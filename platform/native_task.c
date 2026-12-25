@@ -116,6 +116,11 @@ void NativeWorker_Start(struct NativeWorker *worker, void (*function)(void *), v
 	SDL_SignalSemaphore(worker->start);
 }
 
+bool NativeWorker_TryFinish(struct NativeWorker *worker)
+{
+	return SDL_TryWaitSemaphore(worker->done);
+}
+
 void NativeWorker_Finish(struct NativeWorker *worker)
 {
 	SDL_WaitSemaphore(worker->done);

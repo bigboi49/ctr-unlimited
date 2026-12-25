@@ -17,6 +17,8 @@ void NativeTask_Finish(struct NativeTask *task);
 struct NativeWorker;
 struct NativeWorker *NativeWorker_Create(void);
 void NativeWorker_Start(struct NativeWorker *worker, void (*function)(void *), void *context);
+// Consumes the completion of a started job if ready, otherwise leaves it pending.
+bool NativeWorker_TryFinish(struct NativeWorker *worker);
 void NativeWorker_Finish(struct NativeWorker *worker);
 void NativeWorker_Destroy(struct NativeWorker *worker);
 
