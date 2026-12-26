@@ -432,12 +432,14 @@ static RECT MM_CharactersExpanded_CellRect(const struct MM_CharactersExpandedGri
 	const int columns = grid->layout->columns;
 	const int x = grid->originX + (position % columns) * grid->layout->columnStep;
 	const int cellCenter = x + grid->cellW / 2;
-	return (RECT){
+	RECT cell = {
 		.x = (s16)(grid->centerX + Widescreen_ScaleWidth(cellCenter - grid->centerX) - grid->cellW / 2),
 		.y = (s16)(grid->originY + (position / columns - firstRow) * grid->layout->rowStep),
 		.w = (s16)grid->cellW,
 		.h = (s16)grid->cellH,
 	};
+	MM_IconFrame_Compress(&cell);
+	return cell;
 }
 
 static void MM_CharactersExpanded_DrawCursor(int playerIndex, const struct MM_CharactersExpandedGrid *grid,
@@ -446,7 +448,7 @@ static void MM_CharactersExpanded_DrawCursor(int playerIndex, const struct MM_Ch
 	struct GameTracker *gGT = GAME_TRACKER;
 	RECT rect = MM_CharactersExpanded_CellRect(grid, view->cursor, view->firstRow);
 	const int labelY = rect.y + FP_MULT(MM_CHARACTER_SELECT_CURSOR_LABEL_OFFSET_Y, grid->scale);
-	Widescreen_CompressRect(&rect);
+
 	Color playerColor;
 	MM_Characters_AnimateColors((u8 *)&playerColor, playerIndex, (int)(s16)(MM_CHARACTER_SELECT_FLAGS & (u16)(1 << playerIndex)));
 	const Color *outline = &MM_CHARACTER_SELECT_OUTLINE_COLOR;
@@ -457,42 +459,18 @@ static void MM_CharactersExpanded_DrawCursor(int playerIndex, const struct MM_Ch
 		                   labelY, font, WHITE);
 		outline = &playerColor;
 	}
-	RECTMENU_DrawOuterRect_HighLevel(&rect, outline, 0, gGT->backBuffer->otMem.uiOT);
+	RECTMENU_DrawOuterRect_LowLevel(&rect, MM_IconFrame_Side(grid->scale), MM_IconFrame_Top(grid->scale), outline, 0, gGT->backBuffer->otMem.uiOT);
 }
 
 static void MM_CharactersExpanded_DrawIcons(int playerIndex, const struct MM_CharactersExpandedGrid *grid,
                                            const struct MM_CharactersExpandedView *view, int first, int end)
 {
-	struct GameTracker *gGT = GAME_TRACKER;
 	for (int position = first; position < end; position++)
 	{
 		RECT cell = MM_CharactersExpanded_CellRect(grid, position, view->firstRow);
 		const Color color = MM_CharactersExpanded_IsTaken(position, playerIndex) ? s_expandedTakenColor : MM_CHARACTER_SELECT_NEUTRAL_COLOR;
-		MM_RECTMENU_DRAW_POLY_GT4(LOAD_GetCharacterIcon(MM_Characters_GetReference(view->entries[position])),
-		                          cell.x + FP_MULT(MM_CHARACTER_SELECT_ICON_DECAL_OFFSET_X, grid->scale),
-		                          cell.y + FP_MULT(MM_CHARACTER_SELECT_ICON_DECAL_OFFSET_Y, grid->scale),
-		                          &gGT->backBuffer->primMem, gGT->pushBuffer_UI.ptrOT, color, color, color, color, TRANS_50_DECAL, grid->scale);
+		MM_Characters_DrawPortrait(view->entries[position], cell, color, grid->scale);
 	}
-}
-
-// The flashing box under an unconfirmed player's icon.
-static void MM_CharactersExpanded_DrawHighlight(int playerIndex, const struct MM_CharactersExpandedGrid *grid,
-                                               const struct MM_CharactersExpandedView *view)
-{
-	if (MM_Characters_IsConfirmed(playerIndex)) { return; }
-	struct GameTracker *gGT = GAME_TRACKER;
-	Color color;
-	MM_Characters_AnimateColors((u8 *)&color, playerIndex, 0);
-	color.r = MM_Characters_ScaleColor(color.r);
-	color.g = MM_Characters_ScaleColor(color.g);
-	color.b = MM_Characters_ScaleColor(color.b);
-	RECT rect = MM_CharactersExpanded_CellRect(grid, view->cursor, view->firstRow);
-	rect.x += FP_MULT(MM_CHARACTER_SELECT_HIGHLIGHT_OFFSET_X, grid->scale);
-	rect.y += FP_MULT(MM_CHARACTER_SELECT_HIGHLIGHT_OFFSET_Y, grid->scale);
-	rect.w = FP_MULT(MM_CHARACTER_SELECT_HIGHLIGHT_W, grid->scale);
-	rect.h = FP_MULT(MM_CHARACTER_SELECT_HIGHLIGHT_H, grid->scale);
-	Widescreen_CompressRect(&rect);
-	MM_DRAW_SOLID_BOX_WITH_PRIM_MEM(&rect, &color, gGT->backBuffer->otMem.uiOT, &gGT->backBuffer->primMem);
 }
 
 // Scrollbar right of the grid, when its rows do not all fit.
@@ -501,7 +479,7 @@ static void MM_CharactersExpanded_DrawScrollbar(const struct MM_CharactersExpand
 {
 	const struct MM_CharactersExpandedLayout *layout = grid->layout;
 	RECT lastColumn = MM_CharactersExpanded_CellRect(grid, layout->columns - 1, view->firstRow);
-	Widescreen_CompressRect(&lastColumn);
+
 	const RECT bounds = {
 		.x = (s16)(lastColumn.x + lastColumn.w + MM_CHARACTERS_EXPANDED_SCROLLBAR_GAP),
 		.y = (s16)grid->originY,
@@ -526,12 +504,11 @@ static void MM_CharactersExpanded_DrawGrid(int playerIndex)
 	MM_CharactersExpanded_DrawScrollbar(&grid, &view);
 	MM_CharactersExpanded_DrawCursor(playerIndex, &grid, &view);
 	MM_CharactersExpanded_DrawIcons(playerIndex, &grid, &view, first, end);
-	MM_CharactersExpanded_DrawHighlight(playerIndex, &grid, &view);
+	MM_Characters_DrawHighlight(playerIndex, MM_CharactersExpanded_CellRect(&grid, view.cursor, view.firstRow), grid.scale);
 	for (int position = first; position < end; position++)
 	{
 		RECT cell = MM_CharactersExpanded_CellRect(&grid, position, view.firstRow);
-		Widescreen_CompressRect(&cell);
-		RECTMENU_DrawInnerRect(&cell, 0, GAME_TRACKER->backBuffer->otMem.uiOT);
+		RECTMENU_DrawInnerRectWithBorder(&cell, 0, GAME_TRACKER->backBuffer->otMem.uiOT, MM_IconFrame_Side(grid.scale), MM_IconFrame_Top(grid.scale));
 	}
 }
 

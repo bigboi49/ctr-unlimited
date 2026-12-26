@@ -1,4 +1,5 @@
 #include <common.h>
+#include "menu-helpers/MM_IconFrame.h"
 #include <platform/custom-tracks/native_track_library.h>
 #include <platform/custom-tracks/native_track_preview.h>
 #include <platform/custom-tracks/native_track_map.h>
@@ -259,10 +260,10 @@ void MM_TrackSelect_Video_Draw(RECT *r, struct MainMenu_LevelRow *selectMenu, s1
 	struct MainMenu_LevelRow *selectedMenu;
 	s32 videoFileIndex;
 	RECT frame = *r;
-	Widescreen_CompressRect(&frame);
 
 	if (NativeTrackRegistry_Get(NativeTrackLibrary_Current(), selectMenu[trackIndex].levID) != NULL)
 	{
+		Widescreen_CompressRect(&frame);
 		if (MM_TRACK_VIDEO_MEM_ALLOCATED != 0)
 		{
 			NativeSTR_Stop();
@@ -290,6 +291,9 @@ void MM_TrackSelect_Video_Draw(RECT *r, struct MainMenu_LevelRow *selectMenu, s1
 		RECTMENU_DrawInnerRect(&frame, (s16)(rectFlags | 1), GAME_TRACKER->backBuffer->otMem.uiOT);
 		return;
 	}
+	MM_IconFrame_Compress(&frame);
+	RECT target = frame;
+	MM_IconFrame_Inset(&target, FP_ONE);
 	s_previewTrackID = -1;
 	s_customMapTrackID = -1;
 	bigfileHeader = MM_BIGFILE_HEADER;
@@ -335,9 +339,7 @@ void MM_TrackSelect_Video_Draw(RECT *r, struct MainMenu_LevelRow *selectMenu, s1
 
 			if (MM_TRACK_VIDEO_STATE_CURR == MM_TRACK_VIDEO_PLAYING)
 			{
-				RECT target = MM_TrackSelect_VideoPicture(r);
-				TrackPreviewImage_Draw(&target, srcX + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_X, srcY + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_Y,
-				                       r->x + r->w / 2);
+				TrackPreviewImage_Draw(&target, srcX + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_X, srcY + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_Y);
 			}
 		}
 	}
@@ -351,10 +353,8 @@ void MM_TrackSelect_Video_Draw(RECT *r, struct MainMenu_LevelRow *selectMenu, s1
 	// if not playing video, draw icon
 	if (MM_TRACK_VIDEO_STATE_CURR != MM_TRACK_VIDEO_PLAYING)
 	{
-		// Draw Video icon
-		MM_RECTMENU_DRAW_POLY_GT4(GAME_TRACKER->ptrIcons[selectMenu[trackIndex].videoThumbnail], (r->x + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_X),
-		                          (r->y + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_Y), &GAME_TRACKER->backBuffer->primMem, GAME_TRACKER->pushBuffer_UI.ptrOT,
-		                          MM_VIDEO_COLOR, MM_VIDEO_COLOR, MM_VIDEO_COLOR, MM_VIDEO_COLOR, 0, FP(1.0));
+		DecalHUD_DrawFramedIcon(GAME_TRACKER->ptrIcons[selectMenu[trackIndex].videoThumbnail], target,
+		                        &GAME_TRACKER->backBuffer->primMem, GAME_TRACKER->pushBuffer_UI.ptrOT, MM_VIDEO_COLOR, 0, FP_ONE);
 	}
 
 	if (MM_TRACK_VIDEO_STATE_PREV == MM_TRACK_VIDEO_ICON)
@@ -381,7 +381,7 @@ void MM_TrackSelect_Video_Draw(RECT *r, struct MainMenu_LevelRow *selectMenu, s1
 	MM_TRACK_VIDEO_STATE_PREV = MM_TRACK_VIDEO_STATE_CURR;
 
 	// Draw 2D Menu rectangle background
-	RECTMENU_DrawInnerRect(&frame, (s16)(rectFlags | 1), GAME_TRACKER->backBuffer->otMem.uiOT);
+	RECTMENU_DrawInnerRectWithBorder(&frame, (s16)(rectFlags | 1), GAME_TRACKER->backBuffer->otMem.uiOT, MM_IconFrame_Side(FP_ONE), MM_ICON_TOP);
 }
 
 b16 MM_TrackSelect_boolTrackOpen(struct MainMenu_LevelRow *menuSelect)

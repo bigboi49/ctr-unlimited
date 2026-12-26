@@ -84,7 +84,7 @@ static void TrackPreviewImage_DrawCustom(const RECT *target, const struct Native
 }
 
 // The retail track video, decoded into VRAM.
-static void TrackPreviewImage_Draw(const RECT *target, int srcX, int srcY, int centerX)
+static void TrackPreviewImage_Draw(const RECT *target, int srcX, int srcY)
 {
 	u32 *prim;
 	u32 *ot;
@@ -112,20 +112,6 @@ static void TrackPreviewImage_Draw(const RECT *target, int srcX, int srcY, int c
 	for (POLY_FT4 *poly = (POLY_FT4 *)prim; poly < (POLY_FT4 *)nextPrim; poly++)
 	{
 		ScreenElement(&gGT->backBuffer->primMem, poly, NULL, SCREEN_PREVIEW, poly - (POLY_FT4 *)prim);
-		if (g_config.renderer == RENDERER_NATIVE)
-		{
-			struct NativeScreenFlat *flat = (void *)poly;
-			for (int i = 0; i < 4; i++)
-			{
-				Point *corner = &flat->image.points[i];
-				corner->x = centerX + Widescreen_ScaleWidth(corner->x - centerX);
-			}
-			continue;
-		}
-		poly->x0 = centerX + Widescreen_ScaleWidth(poly->x0 - centerX);
-		poly->x1 = centerX + Widescreen_ScaleWidth(poly->x1 - centerX);
-		poly->x2 = centerX + Widescreen_ScaleWidth(poly->x2 - centerX);
-		poly->x3 = centerX + Widescreen_ScaleWidth(poly->x3 - centerX);
 	}
 	for (POLY_FT4 *end = (POLY_FT4 *)nextPrim; end > (POLY_FT4 *)prim;)
 	{

@@ -10,6 +10,7 @@ struct Data data;
 #include "platform/native_gte_core.c"
 #include "platform/native_inline_c.c"
 #include "game/widescreen.c"
+#include "game/230/menu-helpers/MM_IconFrame.h"
 #include "game/MATH/MATH_7_MatrixStubs.c"
 #include "game/CameraView.c"
 #include "game/PushBuffer.c"
@@ -345,8 +346,42 @@ static void TestSplitProjections(void)
 	NativePgxp_EndFrame();
 }
 
+static void TestMenuIconFrames(void)
+{
+	CTR_TEST_SECTION("Character portraits and retail track thumbnails");
+	const int scales[] = {FP_ONE, FP(0.75), FP(0.5)};
+	for (int aspect = 0; aspect < 4; aspect++)
+	{
+		g_config.aspectRatio = aspect;
+		for (size_t i = 0; i < len(scales); i++)
+		{
+			const int scale = scales[i];
+			RECT cell = {0, 0, FP_MULT(52, scale), FP_MULT(33, scale)};
+			MM_IconFrame_Compress(&cell);
+			CTR_TEST_CHECK(abs(cell.w * 1000 - FP_MULT(52, scale) * Widescreen_GetFactor()) <= 500, "nearest frame width");
+			RECT highlight = cell;
+			MM_IconFrame_Inset(&highlight, scale);
+			CTR_TEST_CHECK(highlight.w >= MM_IconFrame_Width(FP_MULT(43, scale)), "the portrait fits the highlight");
+			const int expectedSide = aspect == 0 ? 2 : 1;
+			CTR_TEST_CHECK_EQ(highlight.x - cell.x, scale == FP_ONE ? expectedSide + 1 : expectedSide, "side border follows the icon scale");
+			CTR_TEST_CHECK_EQ(highlight.y - cell.y, scale == FP_ONE ? 2 : 1, "top border follows the icon scale");
+			CTR_TEST_CHECK_EQ(highlight.y - cell.y, cell.y + cell.h - highlight.y - highlight.h, "equal vertical borders");
+			CTR_TEST_CHECK_EQ(highlight.x - cell.x, cell.x + cell.w - highlight.x - highlight.w, "equal side borders");
+		}
+		RECT preview = {0, 0, 176, 75};
+		MM_IconFrame_Compress(&preview);
+		const int widths[] = {176, 132, 147, 99};
+		CTR_TEST_CHECK_EQ(preview.w, widths[aspect], "retail frame width");
+		MM_IconFrame_Inset(&preview, FP_ONE);
+		CTR_TEST_CHECK_EQ(preview.h, 71, "thumbnail and video share the full inner height");
+		CTR_TEST_CHECK_EQ(preview.w, widths[aspect] - 2 * MM_IconFrame_Side(FP_ONE), "preview spans both inside edges");
+		CTR_TEST_CHECK(abs(preview.w - MM_IconFrame_Width(170)) <= 1, "video fits within rounding tolerance");
+	}
+}
+
 int main(void)
 {
+	TestMenuIconFrames();
 	gCTRNativeScratchpadBase = s_scratchpad;
 	g_config.aspectRatio = 0;
 	InitTrigTable();

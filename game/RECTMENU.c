@@ -230,7 +230,7 @@ static void RECTMENU_DrawEdgeWithGap(const RECT *edge, int gap, const Color *col
 	RECTMENU_DrawOuterRect_Edge(&second, color, flags, ot);
 }
 
-void RECTMENU_DrawInnerRectWithGaps(RECT *r, int type, u32 *ot, int topGap, int bottomGap, int rightGap)
+static void RECTMENU_DrawInnerRectImpl(RECT *r, int type, u32 *ot, int sideWidth, int topHeight, int topGap, int bottomGap, int rightGap)
 {
 	u32 *colorDataNormal;
 	RECT adjustedRect;
@@ -245,7 +245,7 @@ void RECTMENU_DrawInnerRectWithGaps(RECT *r, int type, u32 *ot, int topGap, int 
 	{
 		if (topGap == 0 && bottomGap == 0 && rightGap == 0)
 		{
-			RECTMENU_DrawOuterRect_HighLevel(r, (Color *)colorDataNormal, (int)(s16)(type | 0x20), ot);
+			RECTMENU_DrawOuterRect_LowLevel(r, sideWidth, topHeight, (Color *)colorDataNormal, (int)(s16)(type | 0x20), ot);
 		}
 		else
 		{
@@ -266,10 +266,10 @@ void RECTMENU_DrawInnerRectWithGaps(RECT *r, int type, u32 *ot, int topGap, int 
 		adjustedRect = *r;
 		if ((type & 2) == 0)
 		{
-			adjustedRect.x += 3;
-			adjustedRect.y += 2;
-			adjustedRect.w -= 6;
-			adjustedRect.h -= 4;
+			adjustedRect.x += sideWidth;
+			adjustedRect.y += topHeight;
+			adjustedRect.w -= 2 * sideWidth;
+			adjustedRect.h -= 2 * topHeight;
 		}
 
 		if (type & 1)
@@ -307,6 +307,16 @@ void RECTMENU_DrawInnerRectWithGaps(RECT *r, int type, u32 *ot, int topGap, int 
 	}
 
 	return;
+}
+
+void RECTMENU_DrawInnerRectWithBorder(RECT *r, int type, u32 *ot, int sideWidth, int topHeight)
+{
+	RECTMENU_DrawInnerRectImpl(r, type, ot, sideWidth, topHeight, 0, 0, 0);
+}
+
+void RECTMENU_DrawInnerRectWithGaps(RECT *r, int type, u32 *ot, int topGap, int bottomGap, int rightGap)
+{
+	RECTMENU_DrawInnerRectImpl(r, type, ot, 3, 2, topGap, bottomGap, rightGap);
 }
 
 void RECTMENU_DrawInnerRect(RECT *r, int type, u32 *ot)
