@@ -81,9 +81,14 @@ static inline void RenderHistory_SampleSkids(struct Driver *out, const struct Dr
 	}
 }
 
-static inline void RenderHistory_SampleGround(struct Driver *out, const struct RenderGroundPose *from,
-                                              const struct RenderGroundPose *to, int phase)
+static inline void RenderHistory_SampleGround(struct Driver *out, const struct Driver *source,
+                                              const struct RenderGroundPose *from, const struct RenderGroundPose *to, int phase)
 {
+	out->wheelSize = source->wheelSize;
+	out->AxisAngle3_normalVec = source->AxisAngle3_normalVec;
+	// VehPhysForce_GetKartScale also checks whether the driver has finished.
+	out->kartScale = source->kartScale;
+	out->actionsFlagSet = source->actionsFlagSet;
 	if (!from || from->instance != to->instance)
 	{
 		from = to;
