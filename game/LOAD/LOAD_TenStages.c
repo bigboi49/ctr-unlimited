@@ -585,6 +585,7 @@ int LOAD_TenStages(struct GameTracker *gGT, int loadingStage, struct BigHeader *
 
 			// keep track of subpack levels
 			gGT->activeMempackIndex = activeSubpackIndex;
+			gGT->hubLoadTrigger = LOAD_HUB_TRIGGER_NONE;
 			gGT->levID_in_each_mempack[activeSubpackIndex] = gGT->levelID;
 			gGT->levID_in_each_mempack[LOAD_HUB_MEMPACK_PAIR_INDEX_SUM - activeSubpackIndex] = LOAD_NO_LEVEL_IN_MEMPACK;
 

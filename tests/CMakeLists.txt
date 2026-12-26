@@ -230,6 +230,10 @@ ctr_add_test_suite(test_adventure_door
     SOURCES adventure-rules/test_adventure_door.c
 )
 
+ctr_add_test_suite(test_hub_route
+    SOURCES adventure-rules/test_hub_route.c
+)
+
 ctr_add_test_suite(test_adventure_session
     SOURCES adventure-rules/test_adventure_session.c
 )

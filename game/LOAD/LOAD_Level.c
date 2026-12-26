@@ -15,7 +15,8 @@ void LOAD_TalkingMask(int packID, int maskID)
 
 	// invalidate alternative-hub, because
 	// the mask will load in that level's RAM
-	GAME_TRACKER->levID_in_each_mempack[packID] = -1;
+	GAME_TRACKER->levID_in_each_mempack[packID] = LOAD_NO_LEVEL_IN_MEMPACK;
+	GAME_TRACKER->level2 = NULL;
 
 	// Swap to pack of hub you're NOT on,
 	// wipe the pack to reload the new MASK

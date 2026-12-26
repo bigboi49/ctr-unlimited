@@ -65,7 +65,8 @@ static void TestDoor(AdventureHubDoorID id, bool skip, bool seen)
 	sdata->gGT = &tracker;
 	tracker.levelID = N_SANITY_BEACH;
 	tracker.gameMode1 = ADVENTURE_MODE | ADVENTURE_ARENA;
-	tracker.gameMode2 = VEH_FREEZE_DOOR;
+	// A custom route can approach the gate without the first-key spawn freeze.
+	tracker.gameMode2 = skip || seen ? VEH_FREEZE_DOOR : 0;
 	struct Instance kart = {0};
 	kart.matrix.t[0] = AH_DOOR_PAIR_OFFSET / 2;
 	struct Driver driver = {.instSelf = &kart};
@@ -131,5 +132,6 @@ int main(void)
 	TestDoor(AH_DOOR_BEACH_TO_GEMSTONE_VALLEY, false, true);
 	CTR_TEST_SECTION("The same freeze at the two-key gate");
 	TestDoor(AH_DOOR_BEACH_TO_GLACIER_PARK, true, false);
+	TestDoor(AH_DOOR_BEACH_TO_GLACIER_PARK, false, false);
 	return CtrTest_Summary();
 }
