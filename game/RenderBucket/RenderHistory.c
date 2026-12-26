@@ -240,6 +240,28 @@ static void RenderHistory_Record(const struct Instance *inst, const struct Rende
 	slot->tick = renderHistory.tick;
 }
 
+static void RenderHistory_AttachTurbo(struct RenderHistorySlot *flame, const struct RenderHistorySlot *kart)
+{
+	if (!kart->consecutive)
+	{
+		flame->consecutive = false;
+		return;
+	}
+	if (flame->consecutive && !(flame->previous.flags & HIDE_MODEL))
+	{
+		return;
+	}
+
+	// A newly visible flame has no reliable starting pose. Carry its exhaust
+	// offset back to the kart's previous position for this interval only.
+	flame->previous = flame->current;
+	for (int axis = 0; axis < 3; axis++)
+	{
+		flame->previous.matrix.t[axis] += kart->previous.matrix.t[axis] - kart->current.matrix.t[axis];
+	}
+	flame->consecutive = true;
+}
+
 // Shared effects inherit depth and visibility from the same view. The
 // owner's OT addresses must always come from the destination frame.
 static inline void RenderHistory_CopyRange(struct Instance *child, const struct Instance *owner, int views)
