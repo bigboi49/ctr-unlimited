@@ -36,7 +36,7 @@ Both profiles are starting points. You can change individual settings as you pla
 
 ## Features
 
-- **[Jukebox](docs/features/OPTIONS.md#jukebox)** — Preview music from CTR, Crash 1 and Crash 2 with different soundfonts, import your own audio, and choose a song or a random pool for each destination.
+- **[Jukebox](docs/features/OPTIONS.md#jukebox)** — Preview music from CTR and the original Crash trilogy with different soundfonts, import your own audio, and choose a song or a random pool for each destination.
 - **[2P Adventure Mode](docs/features/2P_ADVENTURE.md)** — Play through Adventure with a friend in local co-op!
   You each drive your own kart, but your goals are shared.
 - **[Built-in Adventure Randomizer](docs/features/CUSTOM_ADVENTURES.md)** — Shuffle warp pad destinations, rewards,
@@ -67,7 +67,7 @@ You need your own **NTSC-U retail copy of Crash Team Racing**. Game assets are n
    for Windows or Linux and extract the entire archive.
 2. On Windows, run `crash_team_racing_expanded.exe`. On Linux, open a terminal in the
    extracted directory and run `./crash_team_racing_expanded`.
-3. When prompted, press **Enter** and select your NTSC-U `.bin`. Expanded copies it
+3. When prompted, press **Enter** and select your NTSC-U `.bin` or `.iso`. Expanded copies it
    into `assets/ROMS/` along with a matching `.cue` if present. If the disc ID matches
    but the checksum differs, press **Enter** only if you want to try that image anyway.
 4. Choose **Vanilla** for a PS1-style experience or **Expanded** for native resolution
@@ -82,16 +82,16 @@ crash_team_racing_expanded/
       My US Disc.cue 
 ```
 
-You can also put your BIN files directly in `assets/ROMS/` before launch. The names
+You can also put your disc images directly in `assets/ROMS/` before launch. The names
 are up to you. [Upgrading from 3.12](docs/features/OPTIONS.md#upgrading-from-312)
 moves the old `assets/ctr-u.bin` and `assets/ctr-e.bin` into `assets/ROMS/` automatically
 when the game finds an existing settings file.
 Use [Options → ROMs](docs/features/OPTIONS.md#roms) to add a PAL-EU disc for
 additional voices and original retail text.
 
-**Disc format.** Use a single-track raw PlayStation BIN with MODE2/2352 sectors and the
-data track starting at byte 0. A 2048-byte ISO lacks the XA/STR data needed for audio
-and video. Renaming it to `.bin` won't restore that data.
+**Disc format.** Use a single-track raw PlayStation image (`.bin` or `.iso`) with
+MODE2/2352 sectors and the data track starting at byte 0. An ISO with 2048-byte
+sectors lacks the XA/STR data needed for audio and video.
 
 **Linux application menu.** Run `./install-launcher.sh` from the extracted folder to add the game
 and its icon to your application menu. The shortcut opens a terminal for ROM prompts. Keep it open

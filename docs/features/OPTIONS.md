@@ -21,7 +21,7 @@ disc appears first, followed by optional supported discs. Each entry shows its
 filename or **Missing** in gray. A red filename means the disc ID matches but the
 checksum differs. Highlight the entry to see the warning.
 
-Choose **Add** at the bottom and select a [raw BIN](../../README.md#installation).
+Choose **Add** at the bottom and select a [raw disc image](../../README.md#installation) (`.bin` or `.iso`).
 Expanded copies the image into `assets/ROMS/`. A CUE in the same folder with the
 same base name is copied automatically. For example, selecting `Europe.bin` also
 imports `Europe.cue` if present. Keep the game open until the import finishes.
@@ -101,11 +101,11 @@ music as feedback. The `[Audio]` section stores `fx_volume`, `music_volume`, `vo
 ### Jukebox
 
 Open **Options → System → Audio → Jukebox**. The game reads CTR music directly
-from the NTSC-U disc. To add Crash Bandicoot or Crash Bandicoot 2, use **Options → ROMs → Add**
-with your NTSC-U raw BIN (`SCUS_949.00` or `SCUS_941.54`). Select its verified entry and confirm
+from the NTSC-U disc. Use **Options → ROMs → Add** to select a US disc image of
+Crash Bandicoot, Crash Bandicoot 2 or Crash Bandicoot – Warped. Select the verified entry and confirm
 **Extract music**. Back cancels the conversion before publication. The converted
-SCA files and index live under `assets/music/` in `crash1-scus94900/` or
-`crash2-scus94154/`.
+SCA files and index live under `assets/music/` in `crash1-scus94900/`,
+`crash2-scus94154/` or `crash3-scus94244/`.
 
 - Use **Source** to browse **Retail**, **Custom Tracks**, **Custom Library**
   or **Extra ROMs**. Only Extra ROMs shows the ROM selector. Retail and

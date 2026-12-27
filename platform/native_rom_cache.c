@@ -170,8 +170,14 @@ static bool RomCache_Prepare(struct RomCache *cache, struct RomScan *scan, const
 {
 	NativeRom_Clear(scan->catalog);
 	int count;
-	char **names = SDL_GlobDirectory(dir, "*.bin", SDL_GLOB_CASEINSENSITIVE, &count);
+	char **names = SDL_GlobDirectory(dir, "*", 0, &count);
 	if (!names) { return false; }
+	int images = 0;
+	for (int i = 0; i < count; i++)
+	{
+		if (NativeRom_IsImageName(names[i])) { names[images++] = names[i]; }
+	}
+	count = images;
 	SDL_qsort(names, count, sizeof(*names), RomCache_CompareNames);
 
 	SDL_PathInfo info;

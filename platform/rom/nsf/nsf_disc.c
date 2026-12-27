@@ -150,7 +150,8 @@ bool Nsf_Visit(const struct NsfGame *game, const char *path, NsfVisitor visitor,
 	{
 		unsigned number = game->archives[i];
 		char name[32];
-		SDL_snprintf(name, sizeof(name), "S%X/S%07X.NSF", number / 16, number);
+		unsigned directory = game->directory ? game->directory(number) : number / 16;
+		SDL_snprintf(name, sizeof(name), "S%X/S%07X.NSF", directory, number);
 		unsigned sector = 0;
 		ok = !(cancel && SDL_GetAtomicInt(cancel)) && NativeDiscImage_FindFileFrom(disc, name, &extent) &&
 		     extent.size && extent.size <= NSF_MAX_BYTES &&

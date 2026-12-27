@@ -35,6 +35,10 @@ static void TestRom_Checksums(void)
 		SDL_CloseIO(stream);
 	}
 	CTR_TEST_CHECK(NativeRom_Verify(NATIVE_DISC_IMAGE_BASE, 0x9a742438u) == NATIVE_ROM_VERIFIED, "US retail checksum");
+	CTR_TEST_CHECK(NativeRom_FindBoot("SCUS_942.44") == NATIVE_DISC_IMAGE_CRASH3_US &&
+	               NativeRom_Verify(NATIVE_DISC_IMAGE_CRASH3_US, 0x05e3012bu) == NATIVE_ROM_VERIFIED &&
+	               NativeRom_Verify(NATIVE_DISC_IMAGE_CRASH3_US, 0x395c0916u) == NATIVE_ROM_MISMATCH,
+	               "Warped requires its own raw checksum");
 	CTR_TEST_CHECK(NativeRom_FindBoot("SCUS_949.00") == NATIVE_DISC_IMAGE_CRASH1_US &&
 	               NativeRom_Verify(NATIVE_DISC_IMAGE_CRASH1_US, 0x41b5f211u) == NATIVE_ROM_VERIFIED &&
 	               NativeRom_Verify(NATIVE_DISC_IMAGE_CRASH1_US, 0x395c0916u) == NATIVE_ROM_MISMATCH,

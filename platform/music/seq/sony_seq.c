@@ -106,7 +106,6 @@ static bool Event(struct ChannelWriter *w, const struct ToneMap *map, struct Con
 	case 8:
 	case 9:
 	{
-		if (a < 2 || a >= 107) { return false; } /* HOWL pitch table, with room for bend. */
 		if (type == 8 || !b) { return Emit(w, tick, NOTE_OFF, a, 0); }
 		unsigned slot = map->index[w->program][a];
 		if (slot == MAX_TONES) { return true; } /* Unassigned key in a split kit. */

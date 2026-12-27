@@ -11,7 +11,7 @@ file(COPY "${SOURCE}/resources/intro/presents.png" "${SOURCE}/resources/intro/co
     DESTINATION "${DESTINATION}/resources/intro")
 file(COPY "${SOURCE}/resources/logo.png" DESTINATION "${DESTINATION}/resources")
 file(COPY "${SOURCE}/resources/credits/expanded.toml" DESTINATION "${DESTINATION}/resources/credits")
-file(COPY "${SOURCE}/resources/music/ctr.toml" "${SOURCE}/resources/music/crash1.toml" "${SOURCE}/resources/music/crash2.toml"
+file(COPY "${SOURCE}/resources/music/ctr.toml" "${SOURCE}/resources/music/crash1.toml" "${SOURCE}/resources/music/crash2.toml" "${SOURCE}/resources/music/crash3.toml"
     DESTINATION "${DESTINATION}/resources/music")
 file(COPY "${SOURCE}/LICENSE" "${SOURCE}/THIRD_PARTY_NOTICES.md"
     DESTINATION "${DESTINATION}")

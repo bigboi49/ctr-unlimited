@@ -12,10 +12,11 @@ struct NsfGame
 	const unsigned char *archives;
 	size_t count;
 	unsigned emptyArchive;
+	unsigned (*directory)(unsigned number);
 	bool (*firstSector)(struct NativeDiscImage *disc, unsigned number, unsigned *sector);
 };
 
-extern const struct NsfGame g_crash1, g_crash2;
+extern const struct NsfGame g_crash1, g_crash2, g_crash3;
 const struct NsfGame *Nsf_Game(enum NativeDiscImageId id);
 const struct NsfGame *Nsf_Folder(const char *folder);
 

@@ -114,14 +114,14 @@ static void TestSequence(void)
 	tone[22] = 1;
 	vab[2594] = 2;
 	unsigned char seq[] = {0,0,1,224,7,161,32,4,2,0,0,0,0,
-		0,0x90,60,90, 0,0xe0,0,96, 0x83,96,0x90,60,0, 0,255,47,0};
+		0,0x90,108,90, 0,0xe0,0,96, 0x83,96,0x90,108,0, 0,255,47,0};
 	seq[12] = sizeof(seq) - 13;
 	struct ConvertedSong *song = SDL_malloc(sizeof(*song));
 	if (!song) { CtrTest_Bail("CSEQ allocation"); }
 	CTR_TEST_CHECK(SonySeq_Convert(seq, sizeof(seq), vab, sizeof(vab), song), "convert one quarter note");
 	CTR_TEST_CHECK(song->loopEnd == 240 && song->size == NativeBytes_ReadLE32(song->bytes), "tempo and size");
-	const unsigned char expected[] = {0,9,0, 0,7,0, 0,5,60,180, 0,10,192, 0x81,112,1,60, 0,3};
-	CTR_TEST_CHECK(!memcmp(song->bytes + 34, expected, sizeof(expected)), "note, bend and key release");
+	const unsigned char expected[] = {0,9,0, 0,7,0, 0,5,108,180, 0,10,192, 0x81,112,1,108, 0,3};
+	CTR_TEST_CHECK(!memcmp(song->bytes + 34, expected, sizeof(expected)), "high note, bend and key release");
 	TestExport(song);
 	CTR_TEST_CHECK(!SonySeq_Convert(seq, sizeof(seq) - 1, vab, sizeof(vab), song), "truncated end");
 	vab[20] = vab[32] = 2;
@@ -365,6 +365,13 @@ static void TestMusicNames(void)
 	CTR_TEST_CHECK(catalog.songs[2].category == MUSIC_INVINCIBILITY && catalog.banks[2].name &&
 	               !strcmp(catalog.banks[2].name, "Cortex Power") && catalog.banks[2].category == MUSIC_LEVEL,
 	               "Crash 1 mask shares a level bank");
+	source.game = g_crash3.name;
+	if (!MusicCatalog_Add(&catalog, MUSIC_CSEQ, MUSIC_LEVEL, UINT64_C(0x78fdb76282149b7c),
+	                      UINT64_C(0xde21c564838a4a41), &source)) { CtrTest_Bail("Warped entry"); }
+	MusicCatalog_ApplyNames(&catalog, g_crash3.name, g_crash3.metadata);
+	CTR_TEST_CHECK(Nsf_Folder(g_crash3.folder) == Nsf_Game(NATIVE_DISC_IMAGE_CRASH3_US) &&
+	               catalog.songs[3].category == MUSIC_MENU && catalog.banks[3].name &&
+	               !strcmp(catalog.banks[3].name, "Title Screen"), "Warped title and bank metadata");
 	MusicCatalog_Clear(&catalog);
 }
 

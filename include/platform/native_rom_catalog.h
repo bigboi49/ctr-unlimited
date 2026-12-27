@@ -30,6 +30,7 @@ struct NativeRomCatalog
 	struct NativeRomFile files[NATIVE_DISC_IMAGE_COUNT];
 };
 
+bool NativeRom_IsImageName(const char *name);
 const char *NativeRom_Title(enum NativeDiscImageId id);
 const char *NativeRom_Filename(const struct NativeRomFile *file);
 enum NativeRomStatus NativeRom_Identify(const char *path, struct NativeRomFile *file, struct SDL_AtomicInt *cancel);

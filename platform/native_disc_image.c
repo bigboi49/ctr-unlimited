@@ -346,7 +346,8 @@ const char *NativeDiscImage_Path(enum NativeDiscImageId id)
 int NativeDiscImage_ReadBoot(struct SDL_IOStream *stream, char *boot, size_t capacity)
 {
 	struct NativeDiscImage image = {.file = stream};
-	if (!stream || !boot || !capacity || !NativeDiscImage_LoadRoot(&image)) { return 0; }
+	if (!stream || !boot || !capacity || SDL_GetIOSize(stream) % NATIVE_DISC_IMAGE_RAW_SECTOR_SIZE ||
+	    !NativeDiscImage_LoadRoot(&image)) { return 0; }
 	struct NativeDiscImageFile cnf;
 	u8 flags;
 	u8 data[NATIVE_DISC_IMAGE_FORM1_DATA_SIZE + 1];

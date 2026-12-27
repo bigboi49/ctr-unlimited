@@ -13,7 +13,7 @@ enum MusicCategory { MUSIC_LEVEL, MUSIC_HUB, MUSIC_BOSS, MUSIC_MENU, MUSIC_SCENE
 struct MusicSource
 {
 	char *name, *path, *companion, *author;
-	unsigned song, bank; /* Retail pack and FX bank, or Crash 2 entry ID and NSF number. */
+	unsigned song, bank; /* Retail pack and FX bank, or NSF entry ID and NSF number. */
 	unsigned section;
 	unsigned loopStart, loopEnd;
 	enum MusicOrigin origin;

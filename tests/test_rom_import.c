@@ -213,6 +213,16 @@ int main(void)
 	TestImport_Validation(dir);
 	TestImport_Install(dir);
 	TestImport_Refresh(dir);
+	char warped[1024];
+	snprintf(warped, sizeof(warped), "%swarped.IsO", dir);
+	unsigned char cooked[17 * 2048] = {0};
+	memcpy(cooked + 16 * 2048, "\1CD001\1", 7);
+	CTR_TEST_CHECK(SDL_SaveFile(warped, cooked, sizeof(cooked)) &&
+	               TestImport_Start(warped, ROM_IMPORT_ANY) == ROM_IMPORT_UNKNOWN, "reject a 2048-byte ISO");
+	TestDisc_Create(dir, "warped.IsO", 18, 'W', "BOOT=cdrom:/SCUS_942.44;1");
+	CTR_TEST_CHECK(TestImport_Accept(warped) == ROM_IMPORT_ADDED &&
+	               TestImport_Accept(warped) == ROM_IMPORT_ALREADY_PRESENT, "accept and deduplicate raw ISO images");
+	SDL_RemovePath(warped);
 	char crash1[1024];
 	TestDisc_Create(dir, "crash1.bin", 18, 'C', "BOOT=cdrom:/SCUS_949.00;1");
 	snprintf(crash1, sizeof(crash1), "%scrash1.bin", dir);
@@ -227,6 +237,8 @@ int main(void)
 	CTR_TEST_CHECK(TestImport_Accept(crash2) == ROM_IMPORT_ADDED &&
 	               TestImport_Accept(crash2) == ROM_IMPORT_ALREADY_PRESENT &&
 	               NativeRom_Scan(&s_catalog, s_assets) &&
+	               s_catalog.files[NATIVE_DISC_IMAGE_CRASH3_US].status == NATIVE_ROM_MISMATCH &&
+	               !strcmp(NativeRom_Filename(&s_catalog.files[NATIVE_DISC_IMAGE_CRASH3_US]), "warped.IsO") &&
 	               s_catalog.files[NATIVE_DISC_IMAGE_CRASH1_US].status == NATIVE_ROM_MISMATCH &&
 	               s_catalog.files[NATIVE_DISC_IMAGE_CRASH2_US].status == NATIVE_ROM_MISMATCH &&
 	               !strcmp(NativeRom_Filename(&s_catalog.files[NATIVE_DISC_IMAGE_BASE]), "A.bin"),

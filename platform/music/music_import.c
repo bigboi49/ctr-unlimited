@@ -96,7 +96,7 @@ struct MusicImport *MusicImport_Prepare(const char *directory, const char *path,
 	}
 	const char *ext = SDL_strrchr(name, '.');
 	if (!ext || name[0] == '.' || NativeExternalFile_Inspect(path) != NATIVE_PATH_REGULAR) { return NULL; }
-	if (!SDL_strcasecmp(ext, ".bin")) { return PrepareDisc(directory, path, cancel); }
+	if (NativeRom_IsImageName(name)) { return PrepareDisc(directory, path, cancel); }
 	struct ImportInput input = {path, cancel};
 	SDL_PathInfo info;
 	if (!SDL_GetPathInfo(path, &info) || !MusicFile_Accepts(ext, info.size)) { return NULL; }

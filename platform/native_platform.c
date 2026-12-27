@@ -151,7 +151,7 @@ int NativeFileDialog_OpenMusic(void)
 
 int NativeFileDialog_OpenRom(void)
 {
-	static const SDL_DialogFileFilter filter = {"Disc image", "bin;BIN"};
+	static const SDL_DialogFileFilter filter = {"Disc image", "bin;BIN;iso;ISO"};
 	return NativeFileDialog_Open(&filter, false);
 }
 

@@ -259,7 +259,7 @@ static bool Channel(struct MusicLoop *loop, unsigned char *song, size_t size, si
 		unsigned op = song[pos];
 		if (op >= SDL_arraysize(widths) || pos + widths[op] > size) { return false; }
 		unsigned char arg = widths[op] > 1 ? song[pos + 1] : 0;
-		if (op == 5 && (drum ? arg >= song[5] : !song[4] || arg >= 108)) { return false; }
+		if (op == 5 && (drum ? arg >= song[5] : !song[4] || arg >= 128)) { return false; }
 		if (op == 9 && !drum && arg >= song[4]) { return false; }
 		if (op == 9) { program = arg; }
 		if (op == 6) { volume = arg; }

@@ -1,0 +1,51 @@
+# Catalog IDs are lowercase, 16-digit hexadecimal values.
+[songs]
+"192910396532fa37" = { name = "Warp Room", category = "hub" }
+"5ac293a5ca90458f" = { name = "Dingodile", category = "boss" }
+"428320d5e2a22ce2" = { name = "N. Tropy", category = "boss" }
+"0afa52217d2321ee" = { name = "N. Gin", category = "boss" }
+"63ce18c3da59d118" = { name = "Tiny Tiger", category = "boss" }
+"2d5049da4c4bf698" = { name = "Dr. Neo Cortex", category = "boss" }
+"4162f673d24b72d2" = { name = "Great Wall", category = "level" }
+"4fa072c678762744" = { name = "Medieval", category = "level" }
+"c930e0f3fcdd4673" = { name = "Invincibility", category = "invincibility" }
+"5aa2e99b87306777" = { name = "Medieval - Bonus", category = "bonus" }
+"66a8d96af3795d8f" = { name = "Prehistoric", category = "level" }
+"8f0b7879f8af672e" = { name = "Prehistoric - Bonus", category = "bonus" }
+"d78763db883427f7" = { name = "Prehistoric - Death Route", category = "death_route" }
+"6dcc3b3fe0aedca5" = { name = "Jet Ski", category = "level" }
+"d994e8200497c218" = { name = "Underwater", category = "level" }
+"18a59c2382fa382b" = { name = "Egypt", category = "level" }
+"f412f02d299241ff" = { name = "Egypt - Bonus", category = "bonus" }
+"a82148de374e9a55" = { name = "Egypt - Death Route", category = "death_route" }
+"becc67c9585c0f69" = { name = "Bye Bye Blimps", category = "level" }
+"14dce3c2608a6f74" = { name = "Motorcycle", category = "level" }
+"33383b4ad36bf4e0" = { name = "Arabian", category = "level" }
+"d21a418d41f1212d" = { name = "Arabian - Bonus", category = "bonus" }
+"5f507d14fcab8aea" = { name = "Arabian - Death Route", category = "death_route" }
+"067f4382236c6640" = { name = "Mad Bombers", category = "level" }
+"575dbc7c7ce53ed4" = { name = "Future", category = "level" }
+"79f4d048a69c3b18" = { name = "Future - Bonus", category = "bonus" }
+"a6a2b63d0402b4fc" = { name = "Future - Death Route", category = "death_route" }
+"0062d93e80812836" = { name = "Rings of Power", category = "level" }
+"78fdb76282149b7c" = { name = "Title Screen", category = "menu" }
+
+[soundfonts]
+"a809250f0432e1fb" = { name = "Warp Room", category = "hub" }
+"0313db018235b893" = { name = "Dingodile", category = "boss" }
+"de5c583e076a983a" = { name = "N. Tropy", category = "boss" }
+"e52b60460911ec08" = { name = "N. Gin", category = "boss" }
+"e953b1c88489acb5" = { name = "Tiny Tiger", category = "boss" }
+"8e7ef3f0dae59071" = { name = "Dr. Neo Cortex", category = "boss" }
+"f50647c411351803" = { name = "Great Wall", category = "level" }
+"d6155b6ceb4d1306" = { name = "Medieval", category = "level" }
+"51f2be2abab9afc8" = { name = "Prehistoric", category = "level" }
+"ea24df440cfbf008" = { name = "Jet Ski", category = "level" }
+"294647e4d735b94d" = { name = "Underwater", category = "level" }
+"d00fbc05aabec0ae" = { name = "Egypt", category = "level" }
+"251d4db15102daa4" = { name = "Biplane", category = "level" }
+"8553993c79dd2f13" = { name = "Motorcycle", category = "level" }
+"13d8df43d6ee91f1" = { name = "Arabian", category = "level" }
+"73c65d3dd386cbd5" = { name = "Future", category = "level" }
+"cb0e00a03a08b3ae" = { name = "Rings of Power", category = "level" }
+"de21c564838a4a41" = { name = "Title Screen", category = "menu" }

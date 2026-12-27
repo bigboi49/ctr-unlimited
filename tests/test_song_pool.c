@@ -14,6 +14,7 @@ struct Data data;
 static int s_criticalDepth;
 
 #include <game/LIST.c>
+#include <game/HOWL/HOWL_InstrumentPitch.c>
 #include <game/HOWL/HOWL_SongPool.c>
 #include <game/HOWL/HOWL_CseqMusic.c>
 
@@ -25,6 +26,15 @@ int main(void)
 {
 	static struct GameTracker tracker;
 	sdata->gGT = &tracker;
+	CTR_TEST_SECTION("imported notes outside the retail pitch table");
+	GAME_NOTE_FREQUENCY[96] = 0x8000;
+	GAME_NOTE_FREQUENCY[10] = 0xe4;
+	GAME_DISTORT_CONST_MUSIC[1] = 0x3b2;
+	CTR_TEST_CHECK(howl_InstrumentPitch(512, 96, 128) == 4096 &&
+	               howl_InstrumentPitch(512, 108, 128) == 8192 &&
+	               howl_InstrumentPitch(512, 108, 129) > 8192 &&
+	               howl_InstrumentPitch(512, 120, 128) == 16384, "extended octaves retain tuning");
+	CTR_TEST_CHECK(howl_InstrumentPitch(4096, 0, 0) == 0x72, "bend below the first note");
 	CTR_TEST_SECTION("unsigned sequence offsets and full-width tempo changes");
 	static union { u32 alignment; char bytes[0x10000]; } songs;
 	s16 offset = (s16)0x8000;

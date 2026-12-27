@@ -10,6 +10,8 @@ static const u32 s_romEuChecksums[] = {0x2a98762fu, 0xf21229a3u};
 static const u32 s_crash1UsChecksums[] = {0x41b5f211u};
 // Crash 2 NTSC-U, single MODE2/2352 track. NSF layout in platform/rom/crash2/.
 static const u32 s_crash2UsChecksums[] = {0x395c0916u};
+// Warped NTSC-U, single MODE2/2352 track. NSF layout in platform/rom/crash3/.
+static const u32 s_crash3UsChecksums[] = {0x05e3012bu};
 
 static const struct
 {
@@ -22,6 +24,7 @@ static const struct
 	[NATIVE_DISC_IMAGE_EUROPE] = {"Crash Team Racing - PAL-EU", "SCES_021.05", s_romEuChecksums, SDL_arraysize(s_romEuChecksums)},
 	[NATIVE_DISC_IMAGE_CRASH1_US] = {"Crash Bandicoot - NTSC-U", "SCUS_949.00", s_crash1UsChecksums, SDL_arraysize(s_crash1UsChecksums)},
 	[NATIVE_DISC_IMAGE_CRASH2_US] = {"Crash Bandicoot 2 - NTSC-U", "SCUS_941.54", s_crash2UsChecksums, SDL_arraysize(s_crash2UsChecksums)},
+	[NATIVE_DISC_IMAGE_CRASH3_US] = {"Crash Bandicoot - Warped - NTSC-U", "SCUS_942.44", s_crash3UsChecksums, SDL_arraysize(s_crash3UsChecksums)},
 };
 
 const char *NativeRom_Title(enum NativeDiscImageId id)
@@ -39,10 +42,10 @@ const char *NativeRom_Filename(const struct NativeRomFile *file)
 	return name;
 }
 
-static bool NativeRom_IsBin(const char *name)
+bool NativeRom_IsImageName(const char *name)
 {
 	const char *extension = strrchr(name, '.');
-	return extension && SDL_strcasecmp(extension, ".bin") == 0;
+	return extension && (!SDL_strcasecmp(extension, ".bin") || !SDL_strcasecmp(extension, ".iso"));
 }
 
 static bool NativeRom_Checksum(SDL_IOStream *stream, u32 *out, FILE *copy, SDL_AtomicInt *cancel)
@@ -130,7 +133,7 @@ static enum NativeRomStatus NativeRom_Inspect(const char *path, struct NativeRom
 enum NativeRomStatus NativeRom_Identify(const char *path, struct NativeRomFile *file, SDL_AtomicInt *cancel)
 {
 	*file = (struct NativeRomFile){.id = NATIVE_DISC_IMAGE_COUNT, .status = NATIVE_ROM_UNKNOWN};
-	if (!path || !NativeRom_IsBin(path)) { return file->status; }
+	if (!path || !NativeRom_IsImageName(path)) { return file->status; }
 	SDL_PathInfo info;
 	if (strlen(path) >= sizeof(file->path) || !SDL_GetPathInfo(path, &info))
 	{

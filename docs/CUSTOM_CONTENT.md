@@ -18,15 +18,15 @@ effects and speech stay out of the music list. Installed tracks contribute
 their SCA or normal/final XA pair under the [track library rules](CUSTOM_TRACK_LIBRARY.md).
 
 Music import supports the single-track MODE2/2352 US releases of Crash Bandicoot
-(SCUS-94900) and Crash Bandicoot 2 (SCUS-94154).
+(SCUS-94900), Crash Bandicoot 2 (SCUS-94154) and Warped (SCUS-94244).
 `platform/native_rom_catalog.c` verifies the boot ID and raw disc CRC32.
-`platform/rom/crash1/` and `platform/rom/crash2/` define the archive lists.
+The `crash1`, `crash2` and `crash3` directories under `platform/rom/` define the archive lists.
 Crash 1 uses the NSD index to locate uncompressed pages in each NSF.
 The shared reader in `platform/rom/nsf/` assembles the VAB banks
 and sends each distinct section and bank to the Sony SEQ converter.
 
 After validation the importer publishes the files under `assets/music/` in
-`crash1-scus94900/` or `crash2-scus94154/`.
+`crash1-scus94900/`, `crash2-scus94154/` or `crash3-scus94244/`.
 Each SCA is self-contained and can be copied to a custom track as `track.sca`.
 The optional `sources.ini` maps each NSF number, entry ID and one-based section
 to its SCA filename and loop ticks. The shared invincibility theme appears once per game.

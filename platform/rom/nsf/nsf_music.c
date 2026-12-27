@@ -6,7 +6,7 @@
 
 enum { NAME_BYTES = 48, MASK_SECTION = 2 };
 
-static const struct NsfGame *const games[] = {&g_crash1, &g_crash2};
+static const struct NsfGame *const games[] = {&g_crash1, &g_crash2, &g_crash3};
 
 const struct NsfGame *Nsf_Game(enum NativeDiscImageId id)
 {
