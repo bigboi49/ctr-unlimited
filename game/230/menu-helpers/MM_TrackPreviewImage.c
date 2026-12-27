@@ -31,8 +31,8 @@ static int TrackPreviewImage_Load(const struct NativeTrackMetadata *track, struc
 	                               image);
 }
 
-// Draws the loaded image over its black bars, squeezed around centerX in widescreen.
-static void TrackPreviewImage_DrawCustom(const RECT *target, const struct NativeTrackPreviewImage *image, int centerX)
+// The caller supplies the final screen rectangle, including any letterboxing.
+static void TrackPreviewImage_DrawCustom(RECT target, const struct NativeTrackPreviewImage *image)
 {
 	struct GameTracker *gGT = sdata_static.gGT;
 	struct PrimMem *memory = &gGT->backBuffer->primMem;
@@ -46,12 +46,10 @@ static void TrackPreviewImage_DrawCustom(const RECT *target, const struct Native
 	AddPrim(ot, reset);
 	memory->cursor = reset + 1;
 
-	int left = target->x + image->x * target->w / MM_TRACK_VIDEO_FRAME_WIDTH;
-	int right = left + image->width * target->w / MM_TRACK_VIDEO_FRAME_WIDTH;
-	int top = target->y + image->y * target->h / MM_TRACK_VIDEO_FRAME_HEIGHT;
-	int bottom = top + image->height * target->h / MM_TRACK_VIDEO_FRAME_HEIGHT;
-	left = centerX + Widescreen_ScaleWidth(left - centerX);
-	right = centerX + Widescreen_ScaleWidth(right - centerX);
+	const int left = target.x + image->x * target.w / MM_TRACK_VIDEO_FRAME_WIDTH;
+	const int right = target.x + (image->x + image->width) * target.w / MM_TRACK_VIDEO_FRAME_WIDTH;
+	const int top = target.y + image->y * target.h / MM_TRACK_VIDEO_FRAME_HEIGHT;
+	const int bottom = target.y + (image->y + image->height) * target.h / MM_TRACK_VIDEO_FRAME_HEIGHT;
 	POLY_FT4 *poly = memory->cursor;
 	if (g_config.renderer == RENDERER_NATIVE)
 	{
@@ -76,11 +74,8 @@ static void TrackPreviewImage_DrawCustom(const RECT *target, const struct Native
 	AddPrim(ot, bind);
 	memory->cursor = bind + 1;
 
-	RECT bars = *target;
-	bars.x = (s16)(centerX + Widescreen_ScaleWidth(target->x - centerX));
-	bars.w = (s16)Widescreen_ScaleWidth(target->w);
 	const Color black = MakeColor(0, 0, 0);
-	CTR_Box_DrawSolidBox(&bars, &black, ot, memory);
+	CTR_Box_DrawSolidBox(&target, &black, ot, memory);
 }
 
 // The retail track video, decoded into VRAM.
@@ -132,12 +127,12 @@ void MM_TrackPreview_DrawWindow(const RECT *window)
 {
 	// The stored image keeps its proportions when scaled to the window height.
 	const int height = window->h - 4;
-	const int width = height * MM_TRACK_VIDEO_FRAME_WIDTH / MM_TRACK_VIDEO_FRAME_HEIGHT;
+	const int width = Widescreen_ScaleWidth(height * MM_TRACK_VIDEO_FRAME_WIDTH / MM_TRACK_VIDEO_FRAME_HEIGHT);
 	const int centerX = window->x + window->w / 2;
 	if (s_windowPreviewLoaded)
 	{
 		RECT target = {(s16)(centerX - width / 2), (s16)(window->y + (window->h - height) / 2), (s16)width, (s16)height};
-		TrackPreviewImage_DrawCustom(&target, &s_windowPreview, centerX);
+		TrackPreviewImage_DrawCustom(target, &s_windowPreview);
 	}
 	else
 	{
