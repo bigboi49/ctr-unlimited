@@ -123,8 +123,15 @@ static bool ReadOrigins(struct Scan *scan, FILE *index)
 	char buffer[160];
 	struct NativeIniLine line;
 	enum NativeIniReadResult read;
-	while ((read = NativeIni_Read(index, buffer, sizeof(buffer), true, &line)) == NATIVE_INI_READ_RECORD)
+	while ((read = NativeIni_Read(index, buffer, sizeof(buffer), true, &line)) != NATIVE_INI_READ_END)
 	{
+		if (read == NATIVE_INI_READ_TOO_LONG)
+		{
+			int c;
+			do { c = fgetc(index); } while (c != EOF && c != '\n');
+			continue;
+		}
+		if (read == NATIVE_INI_READ_ERROR) { break; }
 		if (line.type != NATIVE_INI_VALUE) { continue; }
 		unsigned archive, eid, section, start, end;
 		char name[NAME_BYTES];
@@ -142,7 +149,7 @@ static bool ReadOrigins(struct Scan *scan, FILE *index)
 		origin->next = scan->origins;
 		scan->origins = origin;
 	}
-	return read == NATIVE_INI_READ_END;
+	return true;
 }
 
 static SDL_EnumerationResult SDLCALL ScanFile(void *context, const char *directory, const char *name)

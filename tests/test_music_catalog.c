@@ -100,6 +100,11 @@ static void TestExport(struct ConvertedSong *song)
 		CTR_TEST_CHECK(item->category == MUSIC_INVINCIBILITY ? item->sources->loopStart == 10 : item->sources->next != NULL,
 		               "invincibility loop and level aliases");
 	}
+	char damaged[512];
+	SDL_snprintf(damaged, sizeof(damaged), "%0200d\n%s", 1, aliases);
+	CTR_TEST_CHECK(SDL_SaveFile(index, damaged, strlen(damaged)) &&
+	               LoadInputs(&catalog, NULL, &inputs) && catalog.count == 2 && catalog.bankCount == 1,
+	               "ignore oversized origin and keep subsequent ROM entries");
 	SDL_RemovePath(third);
 	SDL_RemovePath(index);
 	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) && catalog.count == 2 &&
