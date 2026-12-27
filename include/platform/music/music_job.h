@@ -22,5 +22,5 @@ struct MusicImport *MusicJob_TakeReview(void);
 bool MusicFile_Import(struct MusicImport *job, struct MusicCatalog *catalog, const char *name, const char *author);
 void MusicJob_Shutdown(void);
 
-bool MusicFile_Save(const struct MusicSource *source, const char *name, const char *author);
+bool MusicFile_Save(struct MusicSource *source, const char *name, const char *author);
 bool MusicFile_Delete(const struct MusicSource *source);

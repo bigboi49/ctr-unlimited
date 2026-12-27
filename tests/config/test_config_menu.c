@@ -192,7 +192,7 @@ void MusicJob_Shutdown(void) {}
 int NativeFileDialog_Next(void) { if (!s_musicNext) { return 0; } s_musicNext--; return 1; }
 int MusicPreview_Busy(void) { return s_previewBusy; }
 bool MusicAssignments_Uses(uint64_t song, uint64_t bank) { (void)song; (void)bank; return true; }
-bool MusicFile_Save(const struct MusicSource *source, const char *title, const char *author)
+bool MusicFile_Save(struct MusicSource *source, const char *title, const char *author)
 {
 	(void)source;
 	s_musicRenames++;

@@ -246,16 +246,17 @@ static void TestImport(void)
 	}
 	uint64_t extraId = catalog.songs[1].id;
 	MusicLibrary_Return(&catalog);
-	CTR_TEST_CHECK(MusicLibrary_Take(&catalog, NULL) == MUSIC_SCANNING, "merge preserves a pending metadata refresh");
+	CTR_TEST_CHECK(MusicLibrary_Take(&catalog, NULL) == MUSIC_READY, "merge keeps edited metadata without a rescan");
 	struct MusicCatalog *refreshed = MusicLibrary_Get(NULL);
 	if (!refreshed || !MusicCatalog_Song(refreshed, extraId) || !MusicCatalog_Song(refreshed, id))
 	{
 		CtrTest_Bail("reload after merge");
 	}
 	struct MusicSource *edited = MusicCatalog_Song(refreshed, id)->sources;
-	CTR_TEST_CHECK(!strcmp(edited->name, "Edited"), "rescan recovers the earlier edit");
+	CTR_TEST_CHECK(!strcmp(edited->name, "Edited"), "merged snapshot retains the earlier edit");
 	CTR_TEST_CHECK(MusicFile_Save(edited, "Song", "Artist") &&
 	               MusicFile_Delete(MusicCatalog_Song(refreshed, extraId)->sources), "restore single-song fixture");
+	MusicLibrary_Return(&catalog);
 	SDL_RemovePath(extra);
 	MusicLibrary_Shutdown();
 	struct NativeTrackRegistry *tracks = NativeTrackRegistry_Create();
@@ -285,7 +286,8 @@ static void TestImport(void)
 	CTR_TEST_CHECK(shared && shared->count == 1 && MusicLibrary_Get(NULL)->songs == shared->songs,
 	               "runtime joins the pending scan without the removed track");
 	CTR_TEST_CHECK(MusicFile_Save(shared->songs[0].sources, "Song", "Artist"), "edit installed metadata");
-	CTR_TEST_CHECK(MusicLibrary_Take(&menu, NULL) == MUSIC_SCANNING, "metadata edits invalidate the shared snapshot");
+	CTR_TEST_CHECK(MusicLibrary_Take(&menu, NULL) == MUSIC_READY, "metadata edits reuse the shared snapshot");
+	MusicLibrary_Return(&menu);
 	MusicLibrary_Shutdown();
 	shared = MusicLibrary_Get(NULL);
 	CTR_TEST_CHECK(shared && MusicLibrary_Take(&menu, NULL) == MUSIC_READY && menu.count == 1,

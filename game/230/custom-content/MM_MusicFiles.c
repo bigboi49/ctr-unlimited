@@ -14,7 +14,7 @@ enum MusicField { FILES_SONG, FILES_INCLUDE, FILES_NAME, FILES_AUTHOR, FILES_FOR
 
 struct MusicFileRow
 {
-	const struct MusicSource *source;
+	struct MusicSource *source;
 	uint64_t song, bank;
 	enum MusicFormat format;
 };
@@ -103,7 +103,7 @@ static void MusicFiles_Index(void)
 	for (size_t i = 0; i < catalog->count && s_musicFiles.count < count; i++)
 	{
 		const struct MusicEntry *song = &catalog->songs[i];
-		for (const struct MusicSource *s = song->sources; s && s_musicFiles.count < count; s = s->next)
+		for (struct MusicSource *s = song->sources; s && s_musicFiles.count < count; s = s->next)
 		{
 			if (s->origin != MUSIC_FILE) { continue; }
 			s_musicFiles.rows[s_musicFiles.count++] = (struct MusicFileRow){s, song->id, song->bankId, song->format};
@@ -193,12 +193,17 @@ static void MusicFiles_Finish(void)
 	s_musicFiles.preview = false;
 	if (s_musicFiles.manage)
 	{
-		const struct MusicSource *source = s_musicFiles.rows[s_musicFiles.index].source;
+		struct MusicSource *source = s_musicFiles.rows[s_musicFiles.index].source;
 		bool ok = s_musicFiles.action == FILES_REMOVE ? MusicFile_Delete(source) : MusicFile_Save(source, s_musicFiles.detail.name, s_musicFiles.detail.author);
 		if (!ok)
 		{
 			s_musicFiles.message = LNG_EXPANDED_JB_FAILED;
 			s_musicFiles.page = FILES_DETAIL;
+			return;
+		}
+		if (s_musicFiles.action != FILES_REMOVE)
+		{
+			s_musicFiles.page = FILES_LIST;
 			return;
 		}
 		SDL_free(s_musicFiles.rows);
