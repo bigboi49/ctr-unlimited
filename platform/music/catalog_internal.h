@@ -1,0 +1,19 @@
+#ifndef CTR_MUSIC_CATALOG_INTERNAL_H
+#define CTR_MUSIC_CATALOG_INTERNAL_H
+#include <platform/music/native_music_catalog.h>
+
+#define MUSIC_HASH_START UINT64_C(14695981039346656037)
+static inline uint64_t MusicHash(uint64_t hash, const unsigned char *bytes, size_t length)
+{
+	for (size_t i = 0; i < length; i++) { hash = (hash ^ bytes[i]) * UINT64_C(1099511628211); }
+	return hash;
+}
+
+bool MusicCatalog_Add(struct MusicCatalog *catalog, enum MusicFormat format, enum MusicCategory category,
+                      uint64_t id, uint64_t bank, const struct MusicSource *source);
+bool MusicCatalog_Reserve(struct MusicCatalog *catalog, size_t extra);
+void MusicCatalog_Merge(struct MusicCatalog *catalog, struct MusicCatalog *prepared);
+bool MusicFile_Accepts(const char *extension, Sint64 size);
+bool MusicCatalog_File(struct MusicCatalog *catalog, const char *path, const struct MusicSource *source,
+                       const char *extension, SDL_AtomicInt *cancel);
+#endif

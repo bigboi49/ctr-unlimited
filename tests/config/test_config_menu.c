@@ -175,7 +175,11 @@ static enum NativeRomImportResult s_importResult;
 static struct NativeRomFile s_romFiles[NATIVE_DISC_IMAGE_COUNT];
 enum NativeFolderDialogResult NativeFolderDialog_Result(void) { return s_dialogResult; }
 int NativeFileDialog_OpenRom(void) { return 1; }
-const char *NativeRom_Title(enum NativeDiscImageId id) { return id ? "PAL" : "BASE"; }
+const char *NativeRom_Title(enum NativeDiscImageId id)
+{
+	if (id == NATIVE_DISC_IMAGE_BASE) { return "BASE"; }
+	return id == NATIVE_DISC_IMAGE_EUROPE ? "PAL" : "Crash 2";
+}
 const char *NativeRom_Filename(const struct NativeRomFile *file) { return file->path; }
 const struct NativeRomFile *NativeRomLibrary_Get(enum NativeDiscImageId id) { return &s_romFiles[id]; }
 bool NativeRomLibrary_RestartRequired(void) { return s_restartRequired; }
@@ -960,7 +964,11 @@ static void TestRomMenu(void)
 	CTR_TEST_CHECK(s_lastPrompt == LANG_GetString(LNG_EXPANDED_ROM_EXISTS), "pending restart does not mask duplicates");
 	s_lastPrompt = NULL;
 	s_mismatchRed = false;
-	RomMenuTest_Tick(BTN_UP);
+	for (int row = ROM_ADD_ROW; row > NATIVE_DISC_IMAGE_EUROPE; row--)
+	{
+		RomMenuTest_Tick(BTN_UP);
+		CTR_TEST_CHECK(s_romMenu.row == row - 1, "each registered ROM has a selectable row");
+	}
 	CTR_TEST_CHECK(s_mismatchRed && s_lastPrompt == LANG_GetString(LNG_EXPANDED_ROM_MISMATCH),
 	               "selected modified image has a red filename and a checksum explanation");
 	RomMenuTest_Tick(BTN_UP);

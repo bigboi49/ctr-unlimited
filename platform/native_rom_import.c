@@ -129,7 +129,7 @@ static enum NativeRomImportResult RomImport_Install(struct RomCache *cache, stru
 static enum NativeRomImportResult RomImport_Run(void)
 {
 	struct NativeRomFile file;
-	enum NativeRomStatus status = NativeRom_CheckSource(s_romImport.source, &file, &s_romImport.cancel);
+	enum NativeRomStatus status = NativeRom_Identify(s_romImport.source, &file, &s_romImport.cancel);
 	if (status == NATIVE_ROM_IO_ERROR) { return ROM_IMPORT_IO_ERROR; }
 	if (status == NATIVE_ROM_UNKNOWN) { return ROM_IMPORT_UNKNOWN; }
 	if (s_romImport.scope == ROM_IMPORT_BASE_ONLY && file.id != NATIVE_DISC_IMAGE_BASE) { return ROM_IMPORT_WRONG_REGION; }

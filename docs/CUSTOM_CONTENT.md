@@ -9,6 +9,43 @@ and custom characters share; each library is described in its own reference:
 - [Custom characters](CUSTOM_CHARACTERS_IMPLEMENTATION.md): character packages,
   Xdelta character detection, selection, resource loading and audio.
 
+## Music catalog
+
+The catalog reads music from mounted NTSC-U and PAL-EU CTR images.
+An extracted `SOUNDS/KART.HWL` overrides the base image. Each pack contributes
+its main sequence. Shared themes retain all source contexts, while mask cues,
+effects and speech stay out of the music list. Installed tracks contribute
+their SCA or normal/final XA pair under the [track library rules](CUSTOM_TRACK_LIBRARY.md).
+
+Import accepts the US Crash 2 SCUS-94154 single-track MODE2/2352 BIN.
+`platform/native_rom_catalog.c` verifies the boot ID and raw disc CRC32.
+`platform/rom/crash2/` locates NSF entries, assembles the shared VAB banks
+and sends each distinct section and bank to the Sony SEQ converter.
+
+The importer publishes `assets/music/crash2-scus94154/` after validation.
+Each SCA is self-contained and can be copied to a custom track as `track.sca`.
+The optional `sources.ini` maps each NSF number, entry ID and one-based section
+to its SCA filename and loop ticks. Secondary sections are marked as variants.
+The catalog indexes instruments and samples independently of the song data,
+so tracks using the same soundfont share a bank ID. Rescans need only the
+exported files. The original disc is required again only for a new extraction.
+
+Standalone SCA, raw stereo XA, WAV, MP3 and Ogg Vorbis files can also be
+imported or placed directly in `assets/music/`. Scanning reads the immediate
+directory and the recognized disc export folder. Importing music does not
+change any track assignments.
+Repeated imports of identical content reuse the installed entry. A name
+collision with different content fails without overwriting the existing file.
+Move a standalone file out of the directory and rescan to remove that source.
+
+`NativeMusicLibrary_Load` builds an owned snapshot on demand. Reload it after
+changing mounted images or replacing the track registry. `NativeContentImport_StartMusic`
+uses the content worker and its poll and cancel operations. Take the completed
+job with `NativeContentImport_TakeMusic`, inspect `MusicImport_Review`, then
+call either `MusicImport_Commit` or `MusicImport_Discard`. Commit updates the
+snapshot after publication. Save content IDs across refreshes, never array
+indices or borrowed strings.
+
 ## Menu
 
 `game/230/custom-content/MM_CustomContent.c` is the **Custom Content** root: it owns

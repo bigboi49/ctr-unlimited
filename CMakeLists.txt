@@ -101,7 +101,10 @@ add_library(tomlc17 STATIC externals/tomlc17/tomlc17.c)
 set_target_properties(tomlc17 PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 target_include_directories(tomlc17 PUBLIC "${CMAKE_SOURCE_DIR}/externals/tomlc17")
 
-add_library(ctr_native_io STATIC platform/native_ini.c platform/native_external_file.c)
+add_library(ctr_native_io STATIC platform/native_ini.c platform/native_external_file.c
+    platform/rom/crash2/crash2_disc.c platform/rom/crash2/crash2_music.c
+    platform/music/seq/sony_seq.c platform/music/sca/sca_writer.c
+    platform/music/native_music_catalog.c platform/music/music_files.c platform/music/music_import.c)
 set_target_properties(ctr_native_io PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 target_include_directories(ctr_native_io PUBLIC "${CMAKE_SOURCE_DIR}/include")
 target_link_libraries(ctr_native_io PUBLIC SDL3::SDL3)
@@ -125,6 +128,7 @@ endif()
 # Crash Team Racing Expanded
 add_executable(crash_team_racing_expanded
     main.c
+    platform/music/native_music_library.c
     game/HOWL/howl_unity.c
     game/UI/ui_unity.c
     game/Vehicle/vehicle_unity.c

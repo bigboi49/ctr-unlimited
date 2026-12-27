@@ -1,4 +1,4 @@
-#include <platform/custom-tracks/native_track_xa.h>
+#include <platform/music/xa/native_track_xa.h>
 #include <platform/custom-tracks/native_track_library.h>
 #include <platform/native_hash.h>
 #include <platform/native_ini.h>

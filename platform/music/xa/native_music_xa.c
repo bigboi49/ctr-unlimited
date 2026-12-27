@@ -1,7 +1,7 @@
 /* Included by native_audio.c. Music and dialogue have independent XA
  * decoder histories, so voice cues never replace the backing track. */
-#include <platform/native_music_xa.h>
-#include <platform/custom-tracks/native_track_xa.h>
+#include <platform/music/xa/native_music_xa.h>
+#include <platform/music/xa/native_track_xa.h>
 
 static NativeMusicXaResolver s_musicResolver;
 

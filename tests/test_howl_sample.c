@@ -1,6 +1,6 @@
 #include <shared/ctr_test.h>
 #include <common.h>
-#include <platform/native_music_xa.h>
+#include <platform/music/xa/native_music_xa.h>
 
 bool NativeMusicXa_Control(enum NativeMusicXaCommand command, int value)
 {

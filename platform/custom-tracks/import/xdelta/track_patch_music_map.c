@@ -11,12 +11,6 @@ enum
 	PATCH_MUSIC_LEVEL_VALUE = -2,
 };
 
-struct PatchMusicBytes
-{
-	unsigned char *data;
-	size_t size;
-};
-
 static int64_t PatchMusic_Register(const struct PatchMusicBytes *code, size_t before, unsigned int reg, int depth)
 {
 	if (reg == 0) { return 0; }

@@ -6,6 +6,8 @@
 // Redump, Sony PlayStation: CRC32 of the entire raw BIN, including sector headers.
 static const u32 s_romUsChecksums[] = {0x9a742438u};
 static const u32 s_romEuChecksums[] = {0x2a98762fu, 0xf21229a3u};
+// Crash 2 NTSC-U, single MODE2/2352 track. NSF layout in platform/rom/crash2/.
+static const u32 s_crash2UsChecksums[] = {0x395c0916u};
 
 static const struct
 {
@@ -16,6 +18,7 @@ static const struct
 } s_romDefinitions[NATIVE_DISC_IMAGE_COUNT] = {
 	[NATIVE_DISC_IMAGE_BASE] = {"Crash Team Racing - NTSC-U", "SCUS_944.26", s_romUsChecksums, SDL_arraysize(s_romUsChecksums)},
 	[NATIVE_DISC_IMAGE_EUROPE] = {"Crash Team Racing - PAL-EU", "SCES_021.05", s_romEuChecksums, SDL_arraysize(s_romEuChecksums)},
+	[NATIVE_DISC_IMAGE_CRASH2_US] = {"Crash Bandicoot 2 - NTSC-U", "SCUS_941.54", s_crash2UsChecksums, SDL_arraysize(s_crash2UsChecksums)},
 };
 
 const char *NativeRom_Title(enum NativeDiscImageId id)
@@ -121,7 +124,7 @@ static enum NativeRomStatus NativeRom_Inspect(const char *path, struct NativeRom
 	return SDL_CloseIO(stream) ? status : NATIVE_ROM_IO_ERROR;
 }
 
-static enum NativeRomStatus NativeRom_CheckSource(const char *path, struct NativeRomFile *file, SDL_AtomicInt *cancel)
+enum NativeRomStatus NativeRom_Identify(const char *path, struct NativeRomFile *file, SDL_AtomicInt *cancel)
 {
 	*file = (struct NativeRomFile){.id = NATIVE_DISC_IMAGE_COUNT, .status = NATIVE_ROM_UNKNOWN};
 	if (!path || !NativeRom_IsBin(path)) { return file->status; }
@@ -139,11 +142,6 @@ static enum NativeRomStatus NativeRom_CheckSource(const char *path, struct Nativ
 		SDL_strlcpy(file->path, path, sizeof(file->path));
 	}
 	return file->status;
-}
-
-enum NativeRomStatus NativeRom_Identify(const char *path, struct NativeRomFile *file)
-{
-	return NativeRom_CheckSource(path, file, NULL);
 }
 
 bool NativeRom_Consider(struct NativeRomCatalog *catalog, const struct NativeRomFile *file)

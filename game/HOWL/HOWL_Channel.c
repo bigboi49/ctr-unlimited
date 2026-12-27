@@ -1,4 +1,4 @@
-#include <platform/native_music_xa.h>
+#include <platform/music/xa/native_music_xa.h>
 #include <common.h>
 #include <platform/native_audio.h>
 

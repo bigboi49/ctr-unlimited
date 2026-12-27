@@ -68,6 +68,11 @@ int NativeContentImport_SetCharacterAnimation(size_t index, int animation, int s
 int NativeContentImport_SetCharacterVoices(size_t index, int source, bool muteMissing);
 
 /* One local import job at a time. All returned text remains owned by the job. */
+struct MusicImport;
+/* Poll as for other content. The caller takes the prepared import for review,
+ * then commits to its catalog or discards it. */
+int NativeContentImport_StartMusic(const char *assets, const char *path);
+struct MusicImport *NativeContentImport_TakeMusic(void);
 int NativeContentImport_Start(const char *assets, const char *patch, NativeCharacterRetailLookup retail);
 /* Review jobs keep their validated candidates private until Commit or Discard. The tracks get
    their minimaps, for which the game tells the slow terrain. */

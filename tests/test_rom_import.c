@@ -92,8 +92,15 @@ static void TestImport_Validation(const char *dir)
 	SDL_PathInfo info;
 	TestDisc_Create(dir, "My Disc.BIN", 18, 'X', "BOOT=cdrom:/SLUS_999.99;1");
 	CTR_TEST_CHECK(TestImport_Start(s_source, ROM_IMPORT_ANY) == ROM_IMPORT_UNKNOWN, "unknown disc rejected");
-	TestDisc_Create(dir, "My Disc.BIN", 18, 'E', "BOOT=cdrom:/SCES_021.05;1");
-	CTR_TEST_CHECK(TestImport_Start(s_source, ROM_IMPORT_BASE_ONLY) == ROM_IMPORT_WRONG_REGION, "startup only accepts the base");
+	for (int id = 0; id < NATIVE_DISC_IMAGE_COUNT; id++)
+	{
+		if (id == NATIVE_DISC_IMAGE_BASE) { continue; }
+		char boot[ROM_BOOT_BYTES];
+		snprintf(boot, sizeof(boot), "BOOT=cdrom:/%s;1", s_romDefinitions[id].boot);
+		TestDisc_Create(dir, "My Disc.BIN", 18, 'X', boot);
+		CTR_TEST_CHECK(TestImport_Start(s_source, ROM_IMPORT_BASE_ONLY) == ROM_IMPORT_WRONG_REGION,
+		               "startup rejects every registered disc except CTR NTSC-U");
+	}
 	TestDisc_Create(dir, "My Disc.BIN", 18, 'U', s_usBoot);
 	CTR_TEST_CHECK(TestImport_Start(s_source, ROM_IMPORT_BASE_ONLY) == ROM_IMPORT_CONFIRM_MISMATCH,
 	               "warn before copying a recognized modified image");
@@ -206,6 +213,16 @@ int main(void)
 	TestImport_Validation(dir);
 	TestImport_Install(dir);
 	TestImport_Refresh(dir);
+	char crash2[1024];
+	TestDisc_Create(dir, "crash2.bin", 18, 'C', "BOOT=cdrom:/SCUS_941.54;1");
+	snprintf(crash2, sizeof(crash2), "%scrash2.bin", dir);
+	CTR_TEST_CHECK(TestImport_Accept(crash2) == ROM_IMPORT_ADDED &&
+	               TestImport_Accept(crash2) == ROM_IMPORT_ALREADY_PRESENT &&
+	               NativeRom_Scan(&s_catalog, s_assets) &&
+	               s_catalog.files[NATIVE_DISC_IMAGE_CRASH2_US].status == NATIVE_ROM_MISMATCH &&
+	               !strcmp(NativeRom_Filename(&s_catalog.files[NATIVE_DISC_IMAGE_BASE]), "A.bin"),
+	               "Crash 2 survives rescan and duplicate import without replacing CTR");
+	SDL_RemovePath(crash2);
 	NativeRomImport_Shutdown();
 	NativeExternalFile_RemoveTree(s_assets);
 	CtrTestScratch_Remove("test-rom-import", "My Disc.BIN");

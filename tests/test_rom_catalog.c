@@ -35,6 +35,10 @@ static void TestRom_Checksums(void)
 		SDL_CloseIO(stream);
 	}
 	CTR_TEST_CHECK(NativeRom_Verify(NATIVE_DISC_IMAGE_BASE, 0x9a742438u) == NATIVE_ROM_VERIFIED, "US retail checksum");
+	CTR_TEST_CHECK(NativeRom_FindBoot("SCUS_941.54") == NATIVE_DISC_IMAGE_CRASH2_US &&
+	               NativeRom_Verify(NATIVE_DISC_IMAGE_CRASH2_US, 0x395c0916u) == NATIVE_ROM_VERIFIED &&
+	               NativeRom_Verify(NATIVE_DISC_IMAGE_BASE, 0x395c0916u) == NATIVE_ROM_MISMATCH,
+	               "Crash 2 has its own boot and checksum in the shared catalog");
 	CTR_TEST_CHECK(NativeRom_Verify(NATIVE_DISC_IMAGE_EUROPE, 0x2a98762fu) == NATIVE_ROM_VERIFIED &&
 	               NativeRom_Verify(NATIVE_DISC_IMAGE_EUROPE, 0xf21229a3u) == NATIVE_ROM_VERIFIED, "both PAL checksums");
 	CTR_TEST_CHECK(NativeRom_Verify(NATIVE_DISC_IMAGE_BASE, 0x2a98762fu) == NATIVE_ROM_MISMATCH, "checksums are region specific");
@@ -147,10 +151,10 @@ static void TestRom_Scan(void)
 	CTR_TEST_CHECK(NativeDiscImage_Generation() == generation, "discovery never changes mounted images");
 	struct NativeRomFile file;
 	snprintf(path, sizeof(path), "%sA.bin", dir);
-	CTR_TEST_CHECK(NativeRom_Identify(path, &file) == NATIVE_ROM_UNKNOWN && !file.crc32 && !NativeRom_Consider(&catalog, &file),
+	CTR_TEST_CHECK(NativeRom_Identify(path, &file, NULL) == NATIVE_ROM_UNKNOWN && !file.crc32 && !NativeRom_Consider(&catalog, &file),
 	               "unknown executable is skipped before checksum");
 	snprintf(path, sizeof(path), "%sabsent.bin", dir);
-	CTR_TEST_CHECK(NativeRom_Identify(path, &file) == NATIVE_ROM_IO_ERROR, "missing source is not a checksum mismatch");
+	CTR_TEST_CHECK(NativeRom_Identify(path, &file, NULL) == NATIVE_ROM_IO_ERROR, "missing source is not a checksum mismatch");
 	CTR_TEST_CHECK(!NativeRom_Scan(&catalog, "") && pal->status == NATIVE_ROM_MISMATCH, "failed refresh preserves the snapshot");
 
 	TestRom_Cache(assets, dir, &catalog);

@@ -1,0 +1,66 @@
+#ifndef CTR_NATIVE_MUSIC_CATALOG_H
+#define CTR_NATIVE_MUSIC_CATALOG_H
+
+#include <SDL3/SDL.h>
+#include <stdint.h>
+#include <stdbool.h>
+
+struct NativeTrackRegistry;
+enum MusicFormat { MUSIC_CSEQ, MUSIC_XA, MUSIC_WAV, MUSIC_MP3, MUSIC_OGG };
+enum MusicOrigin { MUSIC_FILE, MUSIC_TRACK, MUSIC_DISC };
+enum MusicCategory { MUSIC_RACE, MUSIC_ARENA, MUSIC_HUB, MUSIC_BOSS, MUSIC_MENU, MUSIC_SCENE, MUSIC_CUSTOM, MUSIC_LEVEL, MUSIC_VARIANT };
+
+struct MusicSource
+{
+	char *name, *path, *companion;
+	unsigned song, bank; /* Retail pack and FX bank, or Crash 2 entry ID and NSF number. */
+	unsigned section;
+	unsigned loopStart, loopEnd;
+	enum MusicOrigin origin;
+	const char *game; /* Static game label for disc sources, NULL for custom files. */
+	struct MusicSource *next;
+};
+
+struct MusicEntry
+{
+	uint64_t id, bankId; /* Zero bank for recorded audio. */
+	enum MusicFormat format;
+	enum MusicCategory category;
+	struct MusicSource *sources;
+};
+
+struct MusicBank
+{
+	uint64_t id;
+	size_t songIndex; /* A representative source in this snapshot. */
+};
+
+struct MusicCatalog
+{
+	struct MusicEntry *songs;
+	size_t count, capacity, rejected;
+	struct MusicBank *banks;
+	size_t bankCount;
+};
+
+struct MusicHowl
+{
+	const unsigned char *bytes;
+	size_t size;
+	bool european;
+};
+
+/* Zero-initialize before first refresh. All returned strings belong to the snapshot. */
+void MusicCatalog_Clear(struct MusicCatalog *catalog);
+bool MusicCatalog_Refresh(struct MusicCatalog *catalog, const char *directory,
+                          const struct NativeTrackRegistry *tracks, const struct MusicHowl *images, size_t count);
+/* Call on library entry or after a disc/track library change, outside drawing and mixing. */
+bool NativeMusicLibrary_Load(struct MusicCatalog *catalog, const struct NativeTrackRegistry *tracks);
+struct MusicImport;
+/* Preparation can run on a worker. Finish on the catalog owner thread.
+ * Both commit and discard consume the job, including on failure. */
+struct MusicImport *MusicImport_Prepare(const char *directory, const char *source, SDL_AtomicInt *cancel);
+const struct MusicCatalog *MusicImport_Review(const struct MusicImport *job);
+bool MusicImport_Commit(struct MusicImport *job, struct MusicCatalog *catalog);
+void MusicImport_Discard(struct MusicImport *job);
+#endif

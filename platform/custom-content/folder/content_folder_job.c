@@ -6,7 +6,7 @@
 static enum ExpandedLngString ContentImport_BeginFolder(struct ContentImportJob *job, const char *assets, const char *source,
     char trimmed[PATCH_PATH_BYTES], const char **name)
 {
-	if (job->thread != NULL || job->reviewReady) { return LNG_EXPANDED_PATCH_ALREADY_ACTIVE; }
+	if (ContentImport_Busy(job)) { return LNG_EXPANDED_PATCH_ALREADY_ACTIVE; }
 	if (assets == NULL || source == NULL || strlen(assets) >= sizeof(job->assets) || strlen(source) >= PATCH_PATH_BYTES)
 	{
 		return LNG_EXPANDED_PATCH_INVALID_PATH;

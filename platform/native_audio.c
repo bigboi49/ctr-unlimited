@@ -2243,7 +2243,7 @@ internal int NativeAudio_PrepareXAStream(struct NativeAudioXaSource *src, int ch
 	return 1;
 }
 
-#include "native_xa_cache.c"
+#include "music/xa/native_xa_cache.c"
 
 internal void NativeAudio_XaStreamStartNoLock(struct NativeAudioXaPreparedStream *prepared)
 {
@@ -2926,7 +2926,7 @@ b32 NativeAudio_IsSpuSilent(void)
 	return silent;
 }
 
-#include "native_music_xa.c"
+#include "music/xa/native_music_xa.c"
 
 internal void NativeAudio_MixFrame(s16 *outLeft, s16 *outRight)
 {

@@ -1,7 +1,7 @@
 #include <common.h>
 #include <game/custom-characters/character_policy.h>
 #include <platform/native_audio.h>
-#include <platform/native_music_xa.h>
+#include <platform/music/xa/native_music_xa.h>
 
 static bool CustomMusic_ResolveXa(const char *identity, unsigned char *streams[2], size_t sizes[2]);
 
