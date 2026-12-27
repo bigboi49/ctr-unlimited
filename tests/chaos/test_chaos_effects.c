@@ -3421,6 +3421,28 @@ static void TestNitroFueled(void)
 	Chaos_Reset();
 }
 
+static void TestWrongOrchestra(void)
+{
+	CTR_TEST_SECTION("Wrong Orchestra follows the playing song");
+	SetupRace(CHAOS_TRIGGER_EXTERNAL);
+	sdata->chaosSettings.effects[CHAOS_EFFECT_WRONG_ORCHESTRA] = true;
+	sdata->chaosSettings.enabledCount++;
+	s_canChangeBank = false;
+	s_bankChanges = 0;
+	Chaos_PublishEffects();
+	CTR_TEST_CHECK(!strstr(s_externalCatalogue, "wrong-orchestra") &&
+	               !Chaos_Activate(CHAOS_EFFECT_WRONG_ORCHESTRA, 1000), "recordings exclude external and direct requests");
+	s_canChangeBank = true;
+	Chaos_RefreshExternalEffects();
+	CTR_TEST_CHECK(strstr(s_externalCatalogue, "wrong-orchestra\n") &&
+	               Chaos_Activate(CHAOS_EFFECT_WRONG_ORCHESTRA, 1000), "sequence enables the shared effect");
+	CTR_TEST_CHECK(s_bankChanges == 1 && !Chaos_IsActive(CHAOS_EFFECT_WRONG_ORCHESTRA), "one instant bank change");
+	s_canChangeBank = false;
+	Chaos_RefreshExternalEffects();
+	CTR_TEST_CHECK(!strstr(s_externalCatalogue, "wrong-orchestra"), "hide again when the song changes");
+	Chaos_Reset();
+}
+
 static void TestShuffleHappens(void)
 {
 	CTR_TEST_SECTION("Shuffle Happens changes the shared song once");
@@ -4935,6 +4957,7 @@ int main(void)
 	TestWrongKartGame();
 	TestSilentMovie();
 	TestButterfingers();
+	TestWrongOrchestra();
 	TestShuffleHappens();
 	TestTiltPanic();
 	TestVacuumCleaner();

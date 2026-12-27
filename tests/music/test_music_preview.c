@@ -44,6 +44,7 @@ static struct MusicTarget s_target;
 static struct MusicPlayback *s_choice, *s_temporary, *s_shuffle;
 static struct MusicCatalog s_catalog;
 static struct MusicSelection s_prepared;
+static struct MusicPlayback *s_bankPlayback;
 struct MusicCatalog *MusicLibrary_Get(const struct NativeTrackRegistry *tracks)
 {
 	(void)tracks;
@@ -52,6 +53,7 @@ struct MusicCatalog *MusicLibrary_Get(const struct NativeTrackRegistry *tracks)
 struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, const struct MusicSelection *selection)
 {
 	s_prepared = *selection;
+	if (s_bankPlayback && selection->bank) { return selection->bank == 99 ? NULL : s_bankPlayback; }
 	if (catalog && selection->song == 77) { return s_shuffle; }
 	return catalog && selection->song == 42 ? s_temporary : NULL;
 }
@@ -277,28 +279,29 @@ int main(void)
 	Music_RestoreAssignment();
 	CTR_TEST_CHECK(!s_activeMusic && !s_levelSequence, "return to original music");
 	CTR_TEST_SECTION("shuffle persists until a new race selection");
-	struct MusicEntry songs[] = {{.id = 42}, {.id = 77}};
+	struct MusicEntry songs[] = {{.id = 42}, {.id = 77}, {.id = 99}};
 	s_catalog = (struct MusicCatalog){.songs = songs, .count = 2};
 	next.songId = 77;
 	s_shuffle = &next;
 	s_choice = s_temporary = &first;
 	Music_OnRaceRestart();
 	draws = s_draws;
-	Music_Shuffle(0);
+	Music_Shuffle(MUSIC_SHUFFLE_SONG, 0);
 	Music_RestoreAssignment();
 	CTR_TEST_CHECK(s_activeMusic == &next && s_draws == draws, "exclude current track without changing the pool");
 	Music_PlayTemporary(42);
 	CTR_TEST_CHECK(s_activeMusic == &first, "temporary song after shuffle");
 	Music_RestoreAssignment();
 	CTR_TEST_CHECK(s_activeMusic == &next, "restore shuffled song after temporary override");
-	Music_Shuffle(1);
+	Music_Shuffle(MUSIC_SHUFFLE_SONG, 1);
 	CTR_TEST_CHECK(s_activeMusic == &first, "another shuffle skips previous song");
 	s_catalog.count = 1;
 	starts = s_started;
-	Music_Shuffle(0);
+	Music_Shuffle(MUSIC_SHUFFLE_SONG, 0);
 	CTR_TEST_CHECK(s_started == starts, "only the current song is available");
-	s_catalog.count = 2;
-	Music_Shuffle(0);
+	s_catalog.count = 3;
+	Music_Shuffle(MUSIC_SHUFFLE_SONG, 1);
+	CTR_TEST_CHECK(s_activeMusic == &next, "skip an unavailable song and wrap past the current one");
 	Music_OnRaceRestart();
 	CTR_TEST_CHECK(s_activeMusic == &first && s_draws == draws + 1, "restart follows assignments");
 
@@ -330,6 +333,70 @@ int main(void)
 	Music_PlayTemporary(42);
 	Music_RestoreAssignment();
 	CTR_TEST_CHECK(s_activeMusic == &first, "releasing level bindings clears the override");
+	MusicPreview_Shutdown();
+	CTR_TEST_SECTION("live race soundfont changes");
+	struct MusicBank banks[] = {{.id = 15}, {.id = 24}, {.id = 99}};
+	struct MusicSource retail = {.howl = true};
+	struct CseqHeader resident = {.numLongSamples = 1};
+	u16 offsets[] = {17};
+	sdata->ptrCseqHeader = &resident;
+	sdata->howl_songOffsets = offsets;
+	sdata->songSectorOffset = 17;
+	sdata->cseqBoolPlay = true;
+	sdata->cseqHighestIndex = CSEQ_SONG_LEVEL;
+	s_catalog.banks = banks;
+	s_catalog.bankCount = 1;
+	songs[0].sources = &retail;
+	songs[0].bankId = 15;
+	Music_PreloadCatalog();
+	CTR_TEST_CHECK(!Music_CanChangeBank(), "one bank cannot be replaced");
+	s_catalog.bankCount = 2;
+	Music_PreloadCatalog();
+	CTR_TEST_CHECK(Music_CanChangeBank(), "retail song with another bank");
+	sdata->cseqHighestIndex = CSEQ_SONG_UKA;
+	CTR_TEST_CHECK(!Music_CanChangeBank(), "mask takes priority");
+	sdata->cseqHighestIndex = CSEQ_SONG_LEVEL;
+	sdata->channelTaken.first = (struct Item *)&note;
+	sdata->songSeq[0].currNote = original + 24;
+	sdata->songSeq[0].NoteLength = 17;
+	starts = s_started;
+	int rekeys = s_rekeyed;
+	bank.bankId = 24;
+	s_bankPlayback = &change;
+	s_cacheFull = true;
+	Music_Shuffle(MUSIC_SHUFFLE_BANK, 0);
+	CTR_TEST_CHECK(!s_activeMusic && s_started == starts && s_rekeyed == rekeys, "insufficient space leaves native playback intact");
+	s_cacheFull = false;
+	Music_Shuffle(MUSIC_SHUFFLE_BANK, 0);
+	CTR_TEST_CHECK(s_prepared.song == 42 && s_prepared.bank == 24 && !s_levelSequence && s_levelBank == &bank &&
+	               s_started == starts && s_rekeyed == rekeys + 1 && sdata->songSeq[0].currNote == original + 24 &&
+	               sdata->songSeq[0].NoteLength == 17, "change only the native bank and keep the resident cursor");
+	seq.bankId = 15;
+	s_bankPlayback = &first;
+	s_catalog.bankCount = 3;
+	Music_Shuffle(MUSIC_SHUFFLE_BANK, 1);
+	CTR_TEST_CHECK(s_prepared.bank == 15 && bank.bankId == 15 && s_started == starts &&
+	               s_rekeyed == rekeys + 2 && !s_levelSequence, "skip an unavailable bank and wrap without restarting");
+	sdata->channelTaken.first = NULL;
+	MusicPreview_Shutdown();
+	s_choice = &first;
+	Music_OnRaceRestart();
+	starts = s_started;
+	bank.bankId = 24;
+	s_bankPlayback = &change;
+	Music_Shuffle(MUSIC_SHUFFLE_BANK, 1);
+	CTR_TEST_CHECK(s_levelSequence == &seq && seq.bankId == 24 && s_started == starts &&
+	               seq.loops[0].resume == original + 21 && sdata->songSeq[0].currNote == original + 24,
+	               "assigned sequence, loop and playback position survive");
+	s_bankPlayback = NULL;
+	Music_PlayTemporary(42);
+	CTR_TEST_CHECK(!Music_CanChangeBank(), "temporary song takes priority");
+	Music_RestoreAssignment();
+	CTR_TEST_CHECK(s_prepared.bank == 24, "temporary song restores the selected bank");
+	stream.recording = &recording;
+	s_choice = &stream;
+	Music_OnRaceRestart();
+	CTR_TEST_CHECK(!Music_CanChangeBank(), "assigned recordings have no bank");
 	MusicPreview_Shutdown();
 	return CtrTest_Summary();
 }

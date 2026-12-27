@@ -50,7 +50,7 @@ static char s_bankCustomVoiceDirectory[CUSTOM_CHARACTER_VOICE_SLOTS][NATIVE_CHAR
  * without accumulating cache banks or invalidating resident voice slots. */
 static u32 Bank_CacheLimit(void)
 {
-	return s_levelSequence ? CTR_SPU_BYTES_AT((u32)s_levelSamples) : CTR_SPU_CEILING;
+	return s_levelBank ? CTR_SPU_BYTES_AT((u32)s_levelSamples) : CTR_SPU_CEILING;
 }
 
 static u32 Bank_MusicAddress(size_t size)

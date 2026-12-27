@@ -5,6 +5,7 @@
 // Include the real modules in unity order so both suites exercise the same paths.
 #include <shared/ctr_test.h>
 #include <common.h>
+#include <platform/music/music_assignments.h>
 #include <game/DotLights.h>
 #include <game/Vehicle/VehPickState.h>
 #include <game/Vehicle/VehPhysForce.h>
@@ -458,8 +459,15 @@ void Audio_SetDefaults(void) {}
 void Music_SetDefaults(void) {}
 static int s_musicRequests, s_musicRestores;
 static uint64_t s_requestedSong;
-static int s_shuffles;
-void Music_Shuffle(uint32_t random) { (void)random; s_shuffles++; }
+static bool s_canChangeBank;
+static int s_bankChanges, s_shuffles;
+bool Music_CanChangeBank(void) { return s_canChangeBank; }
+void Music_Shuffle(enum MusicShuffleTarget target, uint32_t random)
+{
+	(void)random;
+	if (target == MUSIC_SHUFFLE_BANK) { s_bankChanges++; }
+	else { s_shuffles++; }
+}
 void Music_PreloadCatalog(void) {}
 void Music_PlayTemporary(uint64_t song) { s_requestedSong = song; s_musicRequests++; }
 void Music_RestoreAssignment(void) { s_musicRestores++; }

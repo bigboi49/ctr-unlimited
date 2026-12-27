@@ -585,14 +585,14 @@ int main(void)
 		               sdata->audioAllocPtr == beforeMusic, "retry reuses upper SPU space without advancing voice cache");
 	}
 	struct MusicSequence music = {0};
-	s_levelSequence = &music;
+	s_levelBank = &music;
 	s_writtenCount = 0;
 	sdata->audioAllocPtr = s_levelSamples - 1;
 	CTR_TEST_CHECK(Bank_CacheLimit() == s_expectedDestination && !Bank_UploadCachedSample(wave, sizeof(wave)),
 	               "voice cache cannot overwrite active music");
 	sdata->audioAllocPtr = s_levelSamples + 1;
 	CTR_TEST_CHECK(!Bank_UploadMusic(wave, sizeof(wave)), "reject music that would overlap resident assets");
-	s_levelSequence = NULL;
+	s_levelBank = NULL;
 	CTR_TEST_CHECK(Bank_CacheLimit() == CTR_SPU_CEILING, "release restores the full cache range");
 	return CtrTest_Summary();
 }

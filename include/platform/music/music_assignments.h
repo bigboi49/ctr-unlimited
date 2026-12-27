@@ -25,7 +25,9 @@ void Music_OnAssignmentSaved(struct MusicTarget target);
 void Music_PreloadCatalog(void);
 /* Copies the selection for this race only. A temporary song takes priority. */
 bool Music_SetOverride(const struct MusicSelection *selection);
-void Music_Shuffle(uint32_t random);
+bool Music_CanChangeBank(void);
+enum MusicShuffleTarget { MUSIC_SHUFFLE_SONG, MUSIC_SHUFFLE_BANK };
+void Music_Shuffle(enum MusicShuffleTarget target, uint32_t random);
 void Music_PlayTemporary(uint64_t song);
 void Music_RestoreAssignment(void);
 void Music_OnRaceRestart(void);

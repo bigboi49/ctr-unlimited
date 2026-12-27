@@ -127,6 +127,7 @@ static bool Chaos_HasActivation(ChaosEffectId effect);
 
 bool Chaos_IsEffectReady(ChaosEffectId effect, int player)
 {
+	if (effect == CHAOS_EFFECT_WRONG_ORCHESTRA && !Music_CanChangeBank()) { return false; }
 	if (effect == CHAOS_EFFECT_SHUFFLE_HAPPENS && Chaos_HasActivation(CHAOS_EFFECT_TILT_PANIC)) { return false; }
 	return ChaosEffect_Def(effect) != NULL && *Chaos_EffectCooldown(effect, player) <= 0 &&
 	       !Chaos_IsRunningFor(effect, player) && Chaos_CanLaunchEffect(effect);
@@ -320,7 +321,8 @@ void Chaos_BeginRace(struct GameTracker *gGT)
 		return;
 	}
 	sdata->chaosRuntime.raceInitialized = true;
-	if (sdata->chaosSettings.effects[CHAOS_EFFECT_TILT_PANIC] || sdata->chaosSettings.effects[CHAOS_EFFECT_SHUFFLE_HAPPENS])
+	if (sdata->chaosSettings.effects[CHAOS_EFFECT_TILT_PANIC] || sdata->chaosSettings.effects[CHAOS_EFFECT_SHUFFLE_HAPPENS] ||
+	    sdata->chaosSettings.effects[CHAOS_EFFECT_WRONG_ORCHESTRA])
 	{
 		Music_PreloadCatalog();
 	}

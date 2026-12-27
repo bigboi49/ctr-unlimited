@@ -34,7 +34,7 @@ static void MusicPreview_ClearPending(void)
 
 static void MusicBinding_Release(void)
 {
-	s_levelSequence = NULL;
+	s_levelBank = s_levelSequence = NULL;
 	MusicPlayback_Free(s_activeMusic);
 	s_activeMusic = NULL;
 	s_temporaryMusic = false;
@@ -53,34 +53,55 @@ void MusicPreview_Shutdown(void)
 	s_musicPreviewCurrentPath[0] = s_musicPreviewWantedPath[0] = 0;
 }
 
-static bool MusicPreview_ReplaceBank(struct MusicSequence *next)
+/* On success the new bank belongs to the binding. Event buffers stay put. */
+static bool MusicBinding_ReplaceBank(struct MusicPlayback *playback)
 {
-	struct MusicSequence *active = s_levelSequence;
-	size_t bytes = active->song[4] * sizeof(struct SampleInstrument) + active->song[5] * sizeof(struct SampleDrums);
+	struct MusicSequence *next = playback->sequence;
+	struct MusicSequence *active = s_levelBank;
+	if (!next) { return false; }
+	if (active)
+	{
+		if (active->song[4] != next->song[4] || active->song[5] != next->song[5]) { return false; }
+	}
+	else
+	{
+		const struct CseqHeader *header = sdata->ptrCseqHeader;
+		if (s_activeMusic || !header || header->numLongSamples != next->song[4] ||
+		    header->numShortSamples != next->song[5]) { return false; }
+	}
 
-	// Keep the event buffer alive: channel cursors and loop points refer into it.
 	Smart_EnterCriticalSection();
 	u16 base = Bank_UploadMusic(next->samples, next->sampleBytes);
 	if (base)
 	{
-		NativeAudio_StopSampleRange(CTR_SPU_BYTES_AT((u32)s_levelSamples), (u32)active->sampleBytes);
+		if (active)
+		{
+			NativeAudio_StopSampleRange(CTR_SPU_BYTES_AT((u32)s_levelSamples), (u32)active->sampleBytes);
+			size_t bytes = active->song[4] * sizeof(struct SampleInstrument) + active->song[5] * sizeof(struct SampleDrums);
+			memcpy(active->song + 8, next->song + 8, bytes);
+			unsigned char *old = active->samples;
+			active->bankId = next->bankId;
+			active->trim = next->trim;
+			active->samples = next->samples;
+			active->sampleBytes = next->sampleBytes;
+			next->samples = old;
+		}
+		else
+		{
+			s_activeMusic = playback;
+			s_levelBank = next;
+		}
 		s_levelSamples = base;
-		memcpy(active->song + 8, next->song + 8, bytes);
-		unsigned char *old = active->samples;
-		active->trim = next->trim;
-		active->samples = next->samples;
-		active->sampleBytes = next->sampleBytes;
-		next->samples = old;
-
 		for (struct ChannelStats *ch = (struct ChannelStats *)sdata->channelTaken.first; ch; ch = ch->link.links.next)
 		{
-			if (ch->type == HOWL_CHANNEL_TYPE_MUSIC && MusicBinding_Uses(&sdata->songSeq[ch->soundID]))
+			if (ch->type == HOWL_CHANNEL_TYPE_MUSIC && MusicBinding_UsesBank(&sdata->songSeq[ch->soundID]))
 			{
 				howl_UnPauseChannel(ch);
 			}
 		}
 	}
 	Smart_ExitCriticalSection();
+	if (base && active) { MusicPlayback_Free(playback); }
 	return base != 0;
 }
 
@@ -93,9 +114,8 @@ bool MusicPreview_Play(struct MusicPlayback *playback)
 	    playback->songId == s_activeMusic->songId &&
 	    next->song[4] == s_levelSequence->song[4] && next->song[5] == s_levelSequence->song[5])
 	{
-		if (!MusicPreview_ReplaceBank(next)) { return false; }
+		if (!MusicBinding_ReplaceBank(playback)) { return false; }
 		MusicPreview_ClearPending();
-		MusicPlayback_Free(playback);
 		return true;
 	}
 	MusicPreview_ClearPending();
@@ -126,7 +146,7 @@ static bool MusicBinding_Apply(struct MusicPlayback *playback)
 	if (!base) { return false; }
 	Smart_EnterCriticalSection();
 	s_levelSamples = base;
-	s_levelSequence = seq;
+	s_levelBank = s_levelSequence = seq;
 	Smart_ExitCriticalSection();
 	return true;
 }

@@ -76,6 +76,7 @@ typedef enum {
 	CHAOS_EFFECT_BUTTERFINGERS = 51,
 	CHAOS_EFFECT_TILT_PANIC = 52,
 	CHAOS_EFFECT_SHUFFLE_HAPPENS = 53,
+	CHAOS_EFFECT_WRONG_ORCHESTRA = 54,
 	
 	// IDs are saved bit positions: never renumber existing effects.
 	// Growth within the saved bitset capacity does not change its layout.
@@ -167,7 +168,8 @@ static const ChaosEffectDef g_chaosEffectDefs[CHAOS_EFFECT_COUNT] =
 	[CHAOS_EFFECT_SILENT_MOVIE] = { "silent-movie", "Silent Movie", CHAOS_SCOPE_ALL },
 	[CHAOS_EFFECT_BUTTERFINGERS] = { "butterfingers", "Butterfingers", CHAOS_SCOPE_HUMANS },
 	[CHAOS_EFFECT_TILT_PANIC] = { "tilt-panic", "Tilt Panic", CHAOS_SCOPE_HUMANS },
-	[CHAOS_EFFECT_SHUFFLE_HAPPENS] = { "shuffle-happens", "Shuffle Happens", CHAOS_SCOPE_ALL }
+	[CHAOS_EFFECT_SHUFFLE_HAPPENS] = { "shuffle-happens", "Shuffle Happens", CHAOS_SCOPE_ALL },
+	[CHAOS_EFFECT_WRONG_ORCHESTRA] = { "wrong-orchestra", "Wrong Orchestra", CHAOS_SCOPE_ALL }
 };
 
 static inline bool ChaosEffect_IsInstant(ChaosEffectId id)
@@ -180,7 +182,7 @@ static inline bool ChaosEffect_IsInstant(ChaosEffectId id)
 	       id == CHAOS_EFFECT_YARDRAT_TRAINING || id == CHAOS_EFFECT_DEFECTIVE_TELEPORT || id == CHAOS_EFFECT_KING_CRIMSON ||
 	       id == CHAOS_EFFECT_CLOCKBLOCKED || id == CHAOS_EFFECT_OUT_OF_SIGHT ||
 	       id == CHAOS_EFFECT_RAINY_DAY || id == CHAOS_EFFECT_RETURN_TO_SENDER ||
-	       id == CHAOS_EFFECT_SHUFFLE_HAPPENS;
+	       id == CHAOS_EFFECT_SHUFFLE_HAPPENS || id == CHAOS_EFFECT_WRONG_ORCHESTRA;
 }
 
 static inline const ChaosEffectDef *ChaosEffect_Def(ChaosEffectId id)

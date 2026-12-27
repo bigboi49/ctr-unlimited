@@ -4,13 +4,15 @@
 #include <chaos/chaos_gate.h>
 #include <platform/chaos/native_chaos_ipc.h>
 #include <platform/native_log.h>
+#include <platform/music/music_assignments.h>
 #include "RB_ChaosExternal.h"
 #include "RB_ChaosItems.h"
 #include "RB_ChaosRuntime.h"
 
 // Tracks the host file, so it stays outside the resident checkpoints.
 static bool s_catalogueDirty;
-// Orbs come and go without a Chaos event, so their effects are watched.
+// Orbs and music can change without a Chaos event.
+static bool s_bankChangeAvailable;
 static bool s_mailPublishable;
 static bool s_returnPublishable;
 
@@ -52,6 +54,7 @@ void Chaos_PublishEffects(void)
 		NativeChaosIPC_WriteEffectsCatalogue(catalogue);
 	}
 	s_catalogueDirty = false;
+	s_bankChangeAvailable = Music_CanChangeBank();
 	s_mailPublishable = Chaos_CanLaunchEffect(CHAOS_EFFECT_YOUVE_GOT_MAIL);
 	s_returnPublishable = Chaos_CanLaunchEffect(CHAOS_EFFECT_RETURN_TO_SENDER);
 }
@@ -67,7 +70,9 @@ void Chaos_RefreshExternalEffects(void)
 	{
 		return;
 	}
-	if (s_catalogueDirty || s_mailPublishable != Chaos_CanLaunchEffect(CHAOS_EFFECT_YOUVE_GOT_MAIL) ||
+	if (s_catalogueDirty ||
+	    (sdata->chaosSettings.effects[CHAOS_EFFECT_WRONG_ORCHESTRA] && s_bankChangeAvailable != Music_CanChangeBank()) ||
+	    s_mailPublishable != Chaos_CanLaunchEffect(CHAOS_EFFECT_YOUVE_GOT_MAIL) ||
 	    s_returnPublishable != Chaos_CanLaunchEffect(CHAOS_EFFECT_RETURN_TO_SENDER))
 	{
 		Chaos_PublishEffects();

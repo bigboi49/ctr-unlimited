@@ -148,7 +148,7 @@ int main(void)
 	privateSong.bytes[9] = 123;
 	privateSong.bytes[21] = 99;
 	struct MusicSequence prepared = {.song = privateSong.bytes, .header = 28, .trim = MUSIC_GAIN_MAX};
-	s_levelSequence = &prepared;
+	s_levelBank = s_levelSequence = &prepared;
 	s_levelSamples = 100;
 	song->id = CSEQ_SONG_LEVEL;
 	CTR_TEST_CHECK(GetCseqSongHeader(0) == (void *)(privateSong.bytes + 28) &&
@@ -184,7 +184,7 @@ int main(void)
 	SongPool_Start(song, CSEQ_SONG_LEVEL, 0, true, &sdata->advHubSongSet, 1);
 	CTR_TEST_CHECK(song->CseqSequences[1]->vol_Curr, "ordinary assignments ignore the destination hub mask");
 	SongPool_StopAllCseq(song);
-	s_levelSequence = NULL;
+	s_levelBank = s_levelSequence = NULL;
 	CTR_TEST_CHECK(GetCseqSongHeader(0) == header, "detach restores resident level sequence");
 	return CtrTest_Summary();
 }

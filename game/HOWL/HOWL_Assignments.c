@@ -88,11 +88,6 @@ static bool Music_ChangeInPlace(enum MusicChange change, const struct MusicSelec
 	return true;
 }
 
-void Music_PreloadCatalog(void)
-{
-	if (sdata->boolAudioEnabled) { MusicLibrary_Get(NativeTrackLibrary_Current()); }
-}
-
 static bool Music_SwitchSong(enum MusicChange change, const struct MusicSelection *selection)
 {
 	int tempo = sdata->cseqTempo;
@@ -101,47 +96,100 @@ static bool Music_SwitchSong(enum MusicChange change, const struct MusicSelectio
 	return true;
 }
 
-bool Music_SetOverride(const struct MusicSelection *selection)
-{
-	if (s_temporaryMusic || !selection || !selection->song || selection->count > MUSIC_TONES) { return false; }
-	return Music_SwitchSong(MUSIC_OVERRIDE, selection) && s_musicOverride.song != 0;
-}
+static struct MusicSelection s_residentMusic;
+static bool s_hasAlternateBank;
 
-static size_t Music_CurrentIndex(const struct MusicCatalog *catalog)
+static const struct MusicEntry *Music_ResidentSong(const struct MusicCatalog *catalog)
 {
-	const struct NativeTrackMetadata *track = NULL;
-	if (!s_activeMusic) { track = NativeTrackRegistry_Get(NativeTrackLibrary_Current(), sdata->gGT->levelID); }
+	const struct GameTracker *g = sdata->gGT;
+	const struct NativeTrackMetadata *track = NativeTrackRegistry_Get(NativeTrackLibrary_Current(), g->levelID);
+	bool custom = track && track->musicPath && NativeTrackLibrary_Music(track) < 0 && !IS_BOSS_RACE(g->gameMode1);
 	for (size_t i = 0; i < catalog->count; i++)
 	{
 		const struct MusicEntry *entry = &catalog->songs[i];
-		if (s_activeMusic)
-		{
-			if (entry->id == s_activeMusic->songId) { return i; }
-			continue;
-		}
 		for (const struct MusicSource *source = entry->sources; source; source = source->next)
 		{
-			if (track && track->musicPath && source->origin == MUSIC_TRACK && !strcmp(track->musicPath, source->path)) { return i; }
-			if (source->howl && !source->section && sdata->howl_songOffsets &&
-			    sdata->howl_songOffsets[source->song] == sdata->songSectorOffset) { return i; }
+			if (custom)
+			{
+				if (source->origin == MUSIC_TRACK && !strcmp(track->musicPath, source->path)) { return entry; }
+			}
+			else if (source->howl && !source->section && sdata->howl_songOffsets &&
+			         sdata->howl_songOffsets[source->song] == sdata->songSectorOffset) { return entry; }
 		}
 	}
-	return catalog->count;
+	return NULL;
 }
 
-void Music_Shuffle(uint32_t random)
+void Music_PreloadCatalog(void)
 {
-	if (s_temporaryMusic || !sdata->boolAudioEnabled || MusicPreview_Busy()) { return; }
+	const struct MusicCatalog *catalog = sdata->boolAudioEnabled ? MusicLibrary_Get(NativeTrackLibrary_Current()) : NULL;
+	const struct MusicEntry *entry = catalog ? Music_ResidentSong(catalog) : NULL;
+	// Keep IDs only. The library may be rebuilt from the pause menu.
+	s_residentMusic = entry ? (struct MusicSelection){.song = entry->id, .bank = entry->bankId} : (struct MusicSelection){0};
+	s_hasAlternateBank = catalog && catalog->bankCount > 1;
+}
+
+static struct MusicSelection Music_CurrentSong(void)
+{
+	if (!s_activeMusic) { return s_residentMusic; }
+	return (struct MusicSelection){.song = s_activeMusic->songId, .bank = s_levelBank ? s_levelBank->bankId : 0};
+}
+
+static bool Music_CanShuffle(void)
+{
+	return sdata->boolAudioEnabled && !s_temporaryMusic && !MusicPreview_Busy();
+}
+
+bool Music_CanChangeBank(void)
+{
+	return Music_CanShuffle() && sdata->cseqBoolPlay && sdata->cseqHighestIndex == CSEQ_SONG_LEVEL &&
+	       s_hasAlternateBank && Music_CurrentSong().bank;
+}
+
+bool Music_SetOverride(const struct MusicSelection *selection)
+{
+	if (!Music_CanShuffle() || !selection || !selection->song || selection->count > MUSIC_TONES) { return false; }
+	if (!selection->bank || selection->song != Music_CurrentSong().song || !Music_CanChangeBank())
+	{
+		return Music_SwitchSong(MUSIC_OVERRIDE, selection) && s_musicOverride.song != 0;
+	}
+
+	struct MusicPlayback *playback = Music_PrepareSelection(selection);
+	if (!playback) { return false; }
+	if (!MusicBinding_ReplaceBank(playback))
+	{
+		MusicPlayback_Free(playback);
+		return false;
+	}
+	Music_SaveOverride(*selection);
+	return true;
+}
+
+static uint64_t Music_ShuffleId(const struct MusicCatalog *catalog, enum MusicShuffleTarget target, size_t index)
+{
+	return target == MUSIC_SHUFFLE_BANK ? catalog->banks[index].id : catalog->songs[index].id;
+}
+
+void Music_Shuffle(enum MusicShuffleTarget target, uint32_t random)
+{
+	bool bank = target == MUSIC_SHUFFLE_BANK;
+	if (bank ? !Music_CanChangeBank() : !Music_CanShuffle()) { return; }
 	const struct MusicCatalog *catalog = MusicLibrary_Get(NativeTrackLibrary_Current());
-	if (!catalog || !catalog->count) { return; }
-	size_t current = Music_CurrentIndex(catalog);
-	size_t choices = catalog->count - (current < catalog->count);
+	if (!catalog) { return; }
+
+	struct MusicSelection selection = Music_CurrentSong();
+	if (!bank) { selection.bank = 0; }
+	uint64_t *id = bank ? &selection.bank : &selection.song;
+	size_t count = bank ? catalog->bankCount : catalog->count;
+	size_t current = 0;
+	while (current < count && Music_ShuffleId(catalog, target, current) != *id) { current++; }
+	size_t choices = count - (current < count);
 	if (!choices) { return; }
 	size_t pick = random % choices;
 	for (size_t i = 0; i < choices; i++, pick = (pick + 1) % choices)
 	{
-		const struct MusicEntry *entry = &catalog->songs[pick + (pick >= current)];
-		if (Music_SetOverride(&(struct MusicSelection){.song = entry->id})) { return; }
+		*id = Music_ShuffleId(catalog, target, pick + (pick >= current));
+		if (Music_SetOverride(&selection)) { return; }
 	}
 }
 
