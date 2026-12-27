@@ -384,6 +384,16 @@ static void TestFileChecks(void)
 	SDL_SaveFile(path, wave, sizeof(wave));
 	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) && catalog.count == 1 &&
 	               catalog.songs[0].format == MUSIC_WAV && !catalog.bankCount, "WAV stream has no soundfont");
+	uint64_t wavId = catalog.songs[0].id;
+	struct MusicHashCache hashes = {0};
+	MusicHashCache_Open(&hashes, root);
+	CTR_TEST_CHECK(hashes.previous == 1 && hashes.old[0].id == wavId, "persist recording identity across scans");
+	MusicHashCache_Close(&hashes, false);
+	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) && catalog.count == 1 && catalog.songs[0].id == wavId,
+	               "reuse unchanged recording identity");
+	SDL_SaveFile(path, wave, sizeof(wave) - 1);
+	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) && !catalog.count && catalog.rejected == 1,
+	               "a changed size invalidates the cached recording");
 	SDL_RemovePath(path);
 	SDL_snprintf(path, sizeof(path), "%s/sample.mp3", root);
 	unsigned char mp3[427] = {'I','D','3',4,0,0,0,0,0,0,0xff,0xfb,0x90,0};

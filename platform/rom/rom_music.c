@@ -180,7 +180,7 @@ static SDL_EnumerationResult SDLCALL ScanFile(void *context, const char *directo
 		sources = &item->source;
 	}
 	struct MusicSource fallback = {.path = destination, .name = (char *)name};
-	if (!MusicCatalog_File(scan->catalog, path, sources ? sources : &fallback, ext, scan->cancel))
+	if (!MusicCatalog_File(scan->catalog, path, sources ? sources : &fallback, ext, scan->cancel, NULL))
 	{
 		scan->catalog->rejected++;
 	}

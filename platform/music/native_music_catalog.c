@@ -220,9 +220,16 @@ static void ReadMetadata(struct MusicSource *source, char *name, char *author)
 	if (*name) { source->name = name; source->author = author; }
 }
 
+struct MusicFileScan
+{
+	struct MusicCatalog *catalog;
+	struct MusicHashCache cache;
+};
+
 static SDL_EnumerationResult SDLCALL ScanMusic(void *userdata, const char *directory, const char *name)
 {
-	struct MusicCatalog *catalog = userdata;
+	struct MusicFileScan *scan = userdata;
+	struct MusicCatalog *catalog = scan->catalog;
 	const struct RomMusic *game = RomMusic_Folder(name);
 	if (game)
 	{
@@ -240,7 +247,7 @@ static SDL_EnumerationResult SDLCALL ScanMusic(void *userdata, const char *direc
 	struct MusicSource source = {.path = path, .name = (char *)name};
 	char title[NATIVE_TEXT_EDIT_MAX] = {0}, author[NATIVE_TEXT_EDIT_MAX] = {0};
 	ReadMetadata(&source, title, author);
-	if (!MusicCatalog_File(catalog, path, &source, ext, NULL)) { catalog->rejected++; }
+	if (!MusicCatalog_File(catalog, path, &source, ext, NULL, &scan->cache)) { catalog->rejected++; }
 	SDL_free(path);
 	return SDL_ENUM_CONTINUE;
 }
@@ -249,8 +256,11 @@ bool MusicCatalog_Finish(struct MusicCatalog *catalog, struct MusicCatalog *next
                          const struct NativeTrackRegistry *tracks)
 {
 	SDL_PathInfo info;
-	if (SDL_GetPathInfo(directory, &info) && !SDL_EnumerateDirectory(directory, ScanMusic, next))
+	struct MusicFileScan scan = {.catalog = next};
+	MusicHashCache_Open(&scan.cache, directory);
+	if (SDL_GetPathInfo(directory, &info) && !SDL_EnumerateDirectory(directory, ScanMusic, &scan))
 	{
+		MusicHashCache_Close(&scan.cache, false);
 		MusicCatalog_Clear(next);
 		return false;
 	}
@@ -260,11 +270,12 @@ bool MusicCatalog_Finish(struct MusicCatalog *catalog, struct MusicCatalog *next
 		if (!track->musicPath) { continue; }
 		struct MusicSource source = {.path = (char *)track->musicPath, .name = (char *)track->title,
 		                              .companion = (char *)track->finalLapPath, .origin = MUSIC_TRACK};
-		if (!MusicCatalog_File(next, track->musicPath, &source, track->finalLapPath ? ".xa" : ".sca", NULL))
+		if (!MusicCatalog_File(next, track->musicPath, &source, track->finalLapPath ? ".xa" : ".sca", NULL, &scan.cache))
 		{
 			next->rejected++;
 		}
 	}
+	MusicHashCache_Close(&scan.cache, true);
 	MusicCatalog_Clear(catalog);
 	*catalog = *next;
 	*next = (struct MusicCatalog){0};

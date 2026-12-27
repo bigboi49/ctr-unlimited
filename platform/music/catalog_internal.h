@@ -25,6 +25,15 @@ bool MusicCatalog_Add(struct MusicCatalog *catalog, enum MusicFormat format, enu
 bool MusicCatalog_Reserve(struct MusicCatalog *catalog, size_t extra);
 void MusicCatalog_Merge(struct MusicCatalog *catalog, struct MusicCatalog *prepared);
 bool MusicFile_Accepts(const char *extension, Sint64 size);
+struct MusicHashRecord { uint64_t stamp, id; uint32_t crc, version; };
+struct MusicHashCache
+{
+	struct MusicHashRecord *old, *records;
+	size_t count, capacity, previous;
+	char *path;
+};
+void MusicHashCache_Open(struct MusicHashCache *cache, const char *directory);
+void MusicHashCache_Close(struct MusicHashCache *cache, bool publish);
 bool MusicCatalog_File(struct MusicCatalog *catalog, const char *path, const struct MusicSource *source,
-                       const char *extension, SDL_AtomicInt *cancel);
+                       const char *extension, SDL_AtomicInt *cancel, struct MusicHashCache *cache);
 #endif

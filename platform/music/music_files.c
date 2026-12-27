@@ -1,4 +1,5 @@
 #include "catalog_internal.h"
+#include <platform/native_external_file.h>
 #include <platform/music/xa/native_track_xa.h>
 #include "sca/sca_catalog.h"
 #include "wav/wav_header.h"
@@ -72,12 +73,93 @@ static bool HashStream(SDL_IOStream *file, enum MusicFormat format, uint64_t *ha
 	return true;
 }
 
+// Persist only recording identities. Metadata and source ownership are rebuilt on every scan.
+static int SDLCALL CompareStamp(const void *a, const void *b)
+{
+	uint64_t x = ((const struct MusicHashRecord *)a)->stamp;
+	uint64_t y = ((const struct MusicHashRecord *)b)->stamp;
+	return (x > y) - (x < y);
+}
+
+static bool WriteHashes(FILE *file, const void *context)
+{
+	const struct MusicHashCache *cache = context;
+	return !cache->count || fwrite(cache->records, sizeof(*cache->records), cache->count, file) == cache->count;
+}
+
+void MusicHashCache_Open(struct MusicHashCache *cache, const char *directory)
+{
+	if (SDL_asprintf(&cache->path, "%s/.expanded-music-cache", directory) < 0) { return; }
+	size_t bytes = 0;
+	cache->old = SDL_LoadFile(cache->path, &bytes);
+	if (cache->old) { cache->previous = bytes / sizeof(*cache->old); }
+}
+
+void MusicHashCache_Close(struct MusicHashCache *cache, bool publish)
+{
+	if (publish && cache->path)
+	{
+		if (cache->count) { SDL_qsort(cache->records, cache->count, sizeof(*cache->records), CompareStamp); }
+		if (cache->count != cache->previous ||
+		    (cache->count && memcmp(cache->records, cache->old, cache->count * sizeof(*cache->old))))
+		{
+			NativeExternalFile_SaveAtomic(cache->path, WriteHashes, cache);
+		}
+	}
+	SDL_free(cache->old);
+	SDL_free(cache->records);
+	SDL_free(cache->path);
+}
+
+static uint64_t Stamp(uint64_t hash, const char *path)
+{
+	SDL_PathInfo info;
+	if (!hash || !SDL_GetPathInfo(path, &info) || !info.modify_time) { return 0; }
+	const uint64_t fields[] = {info.size, info.modify_time, info.create_time};
+	hash = MusicHash(hash, (const unsigned char *)path, strlen(path));
+	return MusicHash(hash, (const unsigned char *)fields, sizeof(fields));
+}
+
+static uint32_t HashChecksum(const struct MusicHashRecord *record)
+{
+	return SDL_crc32(0, record, offsetof(struct MusicHashRecord, crc));
+}
+
+static void Remember(struct MusicHashCache *cache, struct MusicHashRecord record)
+{
+	if (cache->count == cache->capacity)
+	{
+		size_t capacity = cache->capacity ? 2 * cache->capacity : 64;
+		void *records = SDL_realloc(cache->records, capacity * sizeof(record));
+		if (!records) { return; }
+		cache->records = records;
+		cache->capacity = capacity;
+	}
+	record.crc = HashChecksum(&record);
+	cache->records[cache->count++] = record;
+}
+
 bool MusicCatalog_File(struct MusicCatalog *catalog, const char *path, const struct MusicSource *source,
-                       const char *extension, SDL_AtomicInt *cancel)
+                       const char *extension, SDL_AtomicInt *cancel, struct MusicHashCache *cache)
 {
 	const struct MusicReader *reader = Reader(extension);
 	if (!reader) { return false; }
 	enum MusicFormat format = reader->format;
+	struct MusicHashRecord record = {.version = 1};
+	if (cache && format != MUSIC_CSEQ)
+	{
+		record.stamp = Stamp(MUSIC_HASH_START, path);
+		if (source->companion) { record.stamp = Stamp(record.stamp, source->companion); }
+		if (record.stamp && cache->previous)
+		{
+			const struct MusicHashRecord *hit = SDL_bsearch(&record, cache->old, cache->previous, sizeof(record), CompareStamp);
+			if (hit && hit->version == record.version && hit->crc == HashChecksum(hit))
+			{
+				Remember(cache, *hit);
+				return MusicCatalog_Add(catalog, format, MUSIC_CUSTOM, hit->id, 0, source);
+			}
+		}
+	}
 	SDL_IOStream *file = SDL_IOFromFile(path, "rb");
 	if (!file) { return false; }
 	bool ok = false;
@@ -104,6 +186,11 @@ bool MusicCatalog_File(struct MusicCatalog *catalog, const char *path, const str
 			SDL_IOStream *final = SDL_IOFromFile(source->companion, "rb");
 			ok = final && HashStream(final, format, &hash, cancel);
 			if (final) { SDL_CloseIO(final); }
+		}
+		if (ok && record.stamp)
+		{
+			record.id = hash;
+			Remember(cache, record);
 		}
 		if (ok) { ok = MusicCatalog_Add(catalog, format, MUSIC_CUSTOM, hash, 0, source); }
 	}

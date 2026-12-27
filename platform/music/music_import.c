@@ -102,7 +102,7 @@ struct MusicImport *MusicImport_Prepare(const char *directory, const char *path,
 		job->temporary = NativeExternalFile_Stage(job->destination, WriteMusic, &input);
 	}
 	struct MusicSource source = {.path = job->temporary, .name = (char *)name};
-	if (!job->temporary || !MusicCatalog_File(&job->review, job->temporary, &source, ext, cancel) ||
+	if (!job->temporary || !MusicCatalog_File(&job->review, job->temporary, &source, ext, cancel, NULL) ||
 	    (cancel && SDL_GetAtomicInt(cancel)))
 	{
 		MusicImport_Discard(job);
