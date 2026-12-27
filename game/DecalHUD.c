@@ -100,7 +100,7 @@ static Point DecalHUD_Point(u32 packed)
 	return (Point){(s16)packed, (s16)(packed >> 16)};
 }
 
-void DecalHUD_DrawFramedIcon(struct Icon *icon, RECT target, struct PrimMem *memory, u32 *ot, Color color, u8 transparency, s16 scale)
+void DecalHUD_DrawFramedIcon(struct Icon *icon, RECT target, struct PrimMem *memory, u32 *ot, Color color, u8 transparency)
 {
 	u32 texture;
 	if (!DecalHUD_BeginIcon(icon, memory, ot, sizeof(POLY_GT4), &texture))
@@ -108,7 +108,7 @@ void DecalHUD_DrawFramedIcon(struct Icon *icon, RECT target, struct PrimMem *mem
 		return;
 	}
 	const int right = target.x + target.w;
-	const int bottom = target.y + FP_MULT(icon->texLayout.v2 - icon->texLayout.v0, scale);
+	const int bottom = target.y + target.h;
 	const Point points[] = {{target.x, target.y}, {right, target.y}, {target.x, bottom}, {right, bottom}};
 	DecalHUD_EmitImage(icon, memory, ot, points, (Color[]){color, color, color, color}, transparency, SCREEN_SHADED_ICON);
 	DecalHUD_EndIcon(icon, texture, memory, ot);

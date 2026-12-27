@@ -293,7 +293,7 @@ void MM_TrackSelect_Video_Draw(RECT *r, struct MainMenu_LevelRow *selectMenu, s1
 	}
 	MM_IconFrame_Compress(&frame);
 	RECT target = frame;
-	MM_IconFrame_Inset(&target, FP_ONE);
+	MM_IconFrame_Inset(&target, MM_IconFrame_Side(FP_ONE), MM_ICON_TOP);
 	s_previewTrackID = -1;
 	s_customMapTrackID = -1;
 	bigfileHeader = MM_BIGFILE_HEADER;
@@ -354,7 +354,7 @@ void MM_TrackSelect_Video_Draw(RECT *r, struct MainMenu_LevelRow *selectMenu, s1
 	if (MM_TRACK_VIDEO_STATE_CURR != MM_TRACK_VIDEO_PLAYING)
 	{
 		DecalHUD_DrawFramedIcon(GAME_TRACKER->ptrIcons[selectMenu[trackIndex].videoThumbnail], target,
-		                        &GAME_TRACKER->backBuffer->primMem, GAME_TRACKER->pushBuffer_UI.ptrOT, MM_VIDEO_COLOR, 0, FP_ONE);
+		                        &GAME_TRACKER->backBuffer->primMem, GAME_TRACKER->pushBuffer_UI.ptrOT, MM_VIDEO_COLOR, 0);
 	}
 
 	if (MM_TRACK_VIDEO_STATE_PREV == MM_TRACK_VIDEO_ICON)

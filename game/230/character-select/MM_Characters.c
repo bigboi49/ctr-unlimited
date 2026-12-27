@@ -101,16 +101,30 @@ static bool MM_Characters_IsPicking(void)
 	return s_characterPick.picked != NULL;
 }
 
-static RECT MM_Characters_CellRect(int index, const struct CharacterSelectMeta *meta)
+struct MM_CharacterIconLayout
+{
+	RECT frame;
+	int scale, side, top, portraitWidth;
+};
+
+static struct MM_CharacterIconLayout MM_Characters_IconLayout(int scale)
+{
+	RECT frame = {0, 0, FP_MULT(MM_CHARACTER_SELECT_ICON_RECT_W, scale), FP_MULT(MM_CHARACTER_SELECT_ICON_RECT_H, scale)};
+	MM_IconFrame_Compress(&frame);
+	return (struct MM_CharacterIconLayout){
+		.frame = frame, .scale = scale, .side = MM_IconFrame_Side(scale), .top = MM_IconFrame_Top(scale),
+		.portraitWidth = MM_IconFrame_Width(FP_MULT(NATIVE_CHARACTER_ICON_WIDTH - 1, scale)),
+	};
+}
+
+static RECT MM_Characters_CellRect(const struct MM_CharacterIconLayout *layout, int index, const struct CharacterSelectMeta *meta)
 {
 	const struct TransitionMeta *transition = &MM_CHARACTER_SELECT_TRANSITION_META[index];
-	int x = transition->currX + meta->posX;
-	const int y = transition->currY + meta->posY;
 	const int halfWidth = MM_CHARACTER_SELECT_ICON_RECT_W / 2;
 	const int center = (MM_ACTIVE_CHARACTER_SELECT_META[0].posX + MM_ACTIVE_CHARACTER_SELECT_META[3].posX) / 2 + halfWidth;
-	x = center + Widescreen_ScaleWidth(x + halfWidth - center) - halfWidth;
-	RECT cell = {x, y, MM_CHARACTER_SELECT_ICON_RECT_W, MM_CHARACTER_SELECT_ICON_RECT_H};
-	MM_IconFrame_Compress(&cell);
+	RECT cell = layout->frame;
+	cell.x += center + Widescreen_ScaleWidth(transition->currX + meta->posX + halfWidth - center) - halfWidth;
+	cell.y = transition->currY + meta->posY;
 	return cell;
 }
 
@@ -1088,19 +1102,22 @@ static inline u8 MM_Characters_ScaleColor(u8 color)
 }
 
 #include "MM_CharacterSelectShared.c"
-static void MM_Characters_DrawPortrait(int character, RECT cell, Color color, int scale)
+static void MM_Characters_DrawPortrait(int character, RECT cell, Color color, const struct MM_CharacterIconLayout *layout)
 {
+	struct Icon *icon = LOAD_GetCharacterIcon(MM_Characters_GetReference(character));
+	if (!icon)
+	{
+		return;
+	}
 	struct GameTracker *gGT = GAME_TRACKER;
-	MM_IconFrame_Inset(&cell, scale);
-	const int width = MM_IconFrame_Width(FP_MULT(NATIVE_CHARACTER_ICON_WIDTH - 1, scale));
-	cell.x += cell.w - width;
-	cell.w = width;
-	cell.y += FP_MULT(MM_CHARACTER_SELECT_ICON_DECAL_OFFSET_Y, scale) - MM_IconFrame_Top(scale);
-	DecalHUD_DrawFramedIcon(LOAD_GetCharacterIcon(MM_Characters_GetReference(character)), cell,
-	                        &gGT->backBuffer->primMem, gGT->pushBuffer_UI.ptrOT, color, TRANS_50_DECAL, scale);
+	cell.x += cell.w - layout->side - layout->portraitWidth;
+	cell.y += FP_MULT(MM_CHARACTER_SELECT_ICON_DECAL_OFFSET_Y, layout->scale);
+	cell.w = layout->portraitWidth;
+	cell.h = FP_MULT(icon->texLayout.v2 - icon->texLayout.v0, layout->scale);
+	DecalHUD_DrawFramedIcon(icon, cell, &gGT->backBuffer->primMem, gGT->pushBuffer_UI.ptrOT, color, TRANS_50_DECAL);
 }
 
-static void MM_Characters_DrawHighlight(int playerIndex, RECT cell, int scale)
+static void MM_Characters_DrawHighlight(int playerIndex, RECT cell, const struct MM_CharacterIconLayout *layout)
 {
 	if (MM_Characters_IsConfirmed(playerIndex))
 	{
@@ -1112,7 +1129,7 @@ static void MM_Characters_DrawHighlight(int playerIndex, RECT cell, int scale)
 	color.r = MM_Characters_ScaleColor(color.r);
 	color.g = MM_Characters_ScaleColor(color.g);
 	color.b = MM_Characters_ScaleColor(color.b);
-	MM_IconFrame_Inset(&cell, scale);
+	MM_IconFrame_Inset(&cell, layout->side, layout->top);
 	MM_DRAW_SOLID_BOX_WITH_PRIM_MEM(&cell, &color, gGT->backBuffer->otMem.uiOT, &gGT->backBuffer->primMem);
 }
 
@@ -1146,6 +1163,7 @@ void MM_Characters_MenuProc(struct RectMenu *unused)
 		MM_CharactersExpanded_Update();
 		return;
 	}
+	const struct MM_CharacterIconLayout icons = MM_Characters_IconLayout(FP_ONE);
 
 	switch (MM_CHARACTER_SELECT_LAYOUT_INDEX)
 	{
@@ -1269,7 +1287,7 @@ dontDrawSelectCharacter:
 		iconPerPlayer[playerIndex] = candidateIcon;
 
 		// The cursor uses the new transition with the pre-input position during movement.
-		drawRect = MM_Characters_CellRect(candidateIconIndex, preInputCharacterMeta);
+		drawRect = MM_Characters_CellRect(&icons, candidateIconIndex, preInputCharacterMeta);
 
 		// if player has not selected a character
 		playerSelectedAfterInput = (((int)(s16)MM_CHARACTER_SELECT_FLAGS >> playerIndex) & 1U) != 0;
@@ -1288,7 +1306,7 @@ dontDrawSelectCharacter:
 		}
 
 		MM_CHARACTERS_LOAD_OUTLINE_GAME_TRACKER(outlineGameTrackerPage);
-		RECTMENU_DrawOuterRect_LowLevel(&drawRect, MM_IconFrame_Side(FP_ONE), MM_ICON_TOP, outlineColor, 0, ((struct GameTracker *)outlineGameTrackerPage)->backBuffer->otMem.uiOT);
+		RECTMENU_DrawOuterRect_LowLevel(&drawRect, icons.side, icons.top, outlineColor, 0, ((struct GameTracker *)outlineGameTrackerPage)->backBuffer->otMem.uiOT);
 		playerIndex++;
 		MM_CHARACTERS_LOAD_OUTER_LOOP_GAME_TRACKER(outerLoopGameTracker);
 	} while (playerIndex < outerLoopGameTracker->numPlyrNextGame);
@@ -1312,7 +1330,7 @@ outerPlayerLoopComplete:
 				break;
 			}
 		}
-		MM_Characters_DrawPortrait(icon, MM_Characters_CellRect(icon, meta), color, FP_ONE);
+		MM_Characters_DrawPortrait(icon, MM_Characters_CellRect(&icons, icon, meta), color, &icons);
 	}
 
 	{
@@ -1343,8 +1361,8 @@ outerPlayerLoopComplete:
 	for (playerIndex = 0; playerIndex < GAME_TRACKER->numPlyrNextGame; playerIndex++)
 	{
 		const int playerIcon = iconPerPlayer[playerIndex];
-		RECT cell = MM_Characters_CellRect(playerIcon, &MM_ACTIVE_CHARACTER_SELECT_META[playerIcon]);
-		MM_Characters_DrawHighlight(playerIndex, cell, FP_ONE);
+		RECT cell = MM_Characters_CellRect(&icons, playerIcon, &MM_ACTIVE_CHARACTER_SELECT_META[playerIcon]);
+		MM_Characters_DrawHighlight(playerIndex, cell, &icons);
 		MM_Characters_DrawName(playerIndex, playerIcon);
 		MM_CHARACTER_SELECT_ANGLE[playerIndex] += MM_CHARACTER_SELECT_SPIN_STEP;
 	}
@@ -1354,8 +1372,8 @@ outerPlayerLoopComplete:
 		const struct CharacterSelectMeta *meta = &MM_ACTIVE_CHARACTER_SELECT_META[icon];
 		if (MM_Characters_IsUnlocked(meta))
 		{
-			RECT cell = MM_Characters_CellRect(icon, meta);
-			RECTMENU_DrawInnerRectWithBorder(&cell, 0, GAME_TRACKER->backBuffer->otMem.uiOT, MM_IconFrame_Side(FP_ONE), MM_ICON_TOP);
+			RECT cell = MM_Characters_CellRect(&icons, icon, meta);
+			RECTMENU_DrawInnerRectWithBorder(&cell, 0, GAME_TRACKER->backBuffer->otMem.uiOT, icons.side, icons.top);
 		}
 	}
 

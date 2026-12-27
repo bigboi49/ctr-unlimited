@@ -52,14 +52,12 @@
 #define MM_FRAME_COUNTER_PAGE_OFFSET                      0
 #define MM_TRIG_APPROX                                    (data.trigApprox)
 #define MM_ACTIVE_CHARACTER_SELECT_META                   (D230.activeCharacterSelectMeta)
-#define MM_CHARACTER_METADATA_PAGE_VALUE                  0U
 #define MM_CHARACTER_SELECT_DESIRED_IDS                   (D230.characterSelectPlayerState.desiredCharacterID)
 #define MM_CHARACTER_SELECT_DESIRED_IDS_ASM_NAME          ""
 #define MM_ACTIVE_CHARACTER_SELECT_WINDOW_POS             (D230.activeCharacterSelectWindowPos)
 #define MM_ACTIVE_CHARACTER_SELECT_WINDOW_POS_ASM_NAME    ""
 #define MM_CHARACTER_SELECT_TRANSITION_META               (D230.characterSelectTransitionMeta)
 #define MM_CHARACTER_SELECT_TRANSITION_META_ASM_NAME      ""
-#define MM_CHARACTER_SELECT_TRANSITION_POINTER_PAGE_VALUE 0U
 #define MM_CHARACTER_SELECT_WINDOW_WIDTH                  (D230.characterSelectWindowWidth)
 #define MM_CHARACTER_SELECT_WINDOW_HEIGHT                 (D230.characterSelectWindowHeight)
 #define MM_CHARACTER_SELECT_NAME_TEXT_Y                   (D230.characterSelectNameTextY)

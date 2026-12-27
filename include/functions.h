@@ -633,7 +633,7 @@ void MEMPACK_PopState(void);
 void MEMPACK_PopToState(s32 id);
 
 void RECTMENU_DrawInnerRect(RECT *r, int x, u32 *ot);
-void DecalHUD_DrawFramedIcon(struct Icon *icon, RECT target, struct PrimMem *memory, u32 *ot, Color color, u8 transparency, s16 scale);
+void DecalHUD_DrawFramedIcon(struct Icon *icon, RECT target, struct PrimMem *memory, u32 *ot, Color color, u8 transparency);
 void RECTMENU_DrawInnerRectWithBorder(RECT *r, int type, u32 *ot, int sideWidth, int topHeight);
 void RECTMENU_DrawInnerRectWithGaps(RECT *r, int type, u32 *ot, int topGap, int bottomGap, int rightGap);
 void RECTMENU_DrawQuip(char *comment, s16 startX, s16 startY, s16 sizeX, s16 fontType, s16 textFlag, s16 boxFlag);

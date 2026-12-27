@@ -30,10 +30,8 @@ static inline void MM_IconFrame_Compress(RECT *frame)
 	frame->w = width;
 }
 
-static inline void MM_IconFrame_Inset(RECT *frame, int scale)
+static inline void MM_IconFrame_Inset(RECT *frame, int side, int top)
 {
-	const int side = MM_IconFrame_Side(scale);
-	const int top = MM_IconFrame_Top(scale);
 	frame->y += top;
 	frame->h -= 2 * top;
 	frame->x += side;

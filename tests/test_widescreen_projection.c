@@ -360,7 +360,7 @@ static void TestMenuIconFrames(void)
 			MM_IconFrame_Compress(&cell);
 			CTR_TEST_CHECK(abs(cell.w * 1000 - FP_MULT(52, scale) * Widescreen_GetFactor()) <= 500, "nearest frame width");
 			RECT highlight = cell;
-			MM_IconFrame_Inset(&highlight, scale);
+			MM_IconFrame_Inset(&highlight, MM_IconFrame_Side(scale), MM_IconFrame_Top(scale));
 			CTR_TEST_CHECK(highlight.w >= MM_IconFrame_Width(FP_MULT(43, scale)), "the portrait fits the highlight");
 			const int expectedSide = aspect == 0 ? 2 : 1;
 			CTR_TEST_CHECK_EQ(highlight.x - cell.x, scale == FP_ONE ? expectedSide + 1 : expectedSide, "side border follows the icon scale");
@@ -372,7 +372,7 @@ static void TestMenuIconFrames(void)
 		MM_IconFrame_Compress(&preview);
 		const int widths[] = {176, 132, 147, 99};
 		CTR_TEST_CHECK_EQ(preview.w, widths[aspect], "retail frame width");
-		MM_IconFrame_Inset(&preview, FP_ONE);
+		MM_IconFrame_Inset(&preview, MM_IconFrame_Side(FP_ONE), MM_ICON_TOP);
 		CTR_TEST_CHECK_EQ(preview.h, 71, "thumbnail and video share the full inner height");
 		CTR_TEST_CHECK_EQ(preview.w, widths[aspect] - 2 * MM_IconFrame_Side(FP_ONE), "preview spans both inside edges");
 		CTR_TEST_CHECK(abs(preview.w - MM_IconFrame_Width(170)) <= 1, "video fits within rounding tolerance");
