@@ -17,7 +17,7 @@ struct ConvertedSong
 	unsigned waves;
 };
 
-/* Input starts at the section ID in a Sony SEQ pack. */
+/* Input starts at a standalone SEQ header or the section ID in a Sony SEQ pack. */
 bool SonySeq_Convert(const unsigned char *seq, size_t length, const unsigned char *vab, size_t size,
                      struct ConvertedSong *song);
 bool SonySeq_SaveSca(const char *path, const struct ConvertedSong *song);

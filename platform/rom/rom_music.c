@@ -1,14 +1,15 @@
-#include "nsf.h"
-#include "../../music/catalog_internal.h"
-#include "../../music/seq/sony_seq.h"
+#include "nsf/nsf.h"
+#include "crashbash/crashbash.h"
+#include "../music/catalog_internal.h"
+#include "../music/seq/sony_seq.h"
 #include <platform/native_external_file.h>
 #include <platform/native_ini.h>
 
 enum { NAME_BYTES = 48, MASK_SECTION = 2 };
 
-static const struct NsfGame *const games[] = {&g_crash1, &g_crash2, &g_crash3};
+static const struct RomMusic *const games[] = {&g_crash1, &g_crash2, &g_crash3, &g_crashBash};
 
-const struct NsfGame *Nsf_Game(enum NativeDiscImageId id)
+const struct RomMusic *RomMusic_Game(enum NativeDiscImageId id)
 {
 	for (size_t i = 0; i < SDL_arraysize(games); i++)
 	{
@@ -17,7 +18,7 @@ const struct NsfGame *Nsf_Game(enum NativeDiscImageId id)
 	return NULL;
 }
 
-const struct NsfGame *Nsf_Folder(const char *folder)
+const struct RomMusic *RomMusic_Folder(const char *folder)
 {
 	for (size_t i = 0; i < SDL_arraysize(games); i++)
 	{
@@ -36,7 +37,7 @@ struct Exported
 
 struct Export
 {
-	const char *directory;
+	const char *directory, *prefix;
 	FILE *index;
 	struct ConvertedSong song;
 	struct Exported *files;
@@ -61,7 +62,7 @@ static bool ExportSection(void *context, unsigned archive, unsigned eid, unsigne
 		file->hash = hash;
 		file->start = out->song.loopStart;
 		file->end = out->song.loopEnd;
-		SDL_snprintf(file->name, sizeof(file->name), "NSF-%02X-%08X-%u.sca", archive, eid, section + 1);
+		SDL_snprintf(file->name, sizeof(file->name), "%s-%02X-%08X-%u.sca", out->prefix, archive, eid, section + 1);
 		char *path = NULL;
 		if (SDL_asprintf(&path, "%s/%s", out->directory, file->name) < 0) { return false; }
 		bool ok = SonySeq_SaveSca(path, &out->song);
@@ -73,17 +74,20 @@ static bool ExportSection(void *context, unsigned archive, unsigned eid, unsigne
 	               file->name, file->start, file->end) > 0;
 }
 
-bool Nsf_Export(const struct NsfGame *game, const char *path, const char *directory, SDL_AtomicInt *cancel)
+bool RomMusic_Export(const struct RomMusic *game, const char *path, const char *directory, SDL_AtomicInt *cancel)
 {
 	char *index = NULL;
 	if (SDL_asprintf(&index, "%s/sources.ini", directory) < 0) { return false; }
 	struct Export *out = SDL_calloc(1, sizeof(*out));
 	if (!out) { SDL_free(index); return false; }
 	out->directory = directory;
+	out->prefix = game->nsf ? "NSF" : "DAT";
 	out->cancel = cancel;
 	out->index = NativeExternalFile_CreateExclusive(index);
 	SDL_free(index);
-	bool ok = out->index && Nsf_Visit(game, path, ExportSection, out, cancel) && out->files;
+	bool ok = out->index && (game->nsf
+	    ? Nsf_Visit(game->nsf, path, ExportSection, out, cancel)
+	    : CrashBash_Visit(path, ExportSection, out, cancel)) && out->files;
 	if (out->index && fclose(out->index)) { ok = false; }
 	while (out->files)
 	{
@@ -108,7 +112,7 @@ struct Scan
 	const char *installed;
 	SDL_AtomicInt *cancel;
 	struct Origin *origins;
-	const char *game;
+	const struct RomMusic *game;
 	const char *invincibility;
 };
 
@@ -129,11 +133,12 @@ static bool ReadOrigins(struct Scan *scan, FILE *index)
 		struct Origin *origin = SDL_calloc(1, sizeof(*origin));
 		if (!origin) { return false; }
 		SDL_strlcpy(origin->name, name, sizeof(origin->name));
-		SDL_snprintf(origin->label, sizeof(origin->label), "NSF %02X / %08X / %u", archive, eid, section);
+		SDL_snprintf(origin->label, sizeof(origin->label), "%s %02X / %08X / %u",
+		             scan->game->nsf ? "NSF" : "DAT", archive, eid, section);
 		origin->source = (struct MusicSource){.name = origin->label, .song = eid, .bank = archive,
-			.section = section - 1, .loopStart = start, .loopEnd = end, .origin = MUSIC_DISC, .game = scan->game};
+			.section = section - 1, .loopStart = start, .loopEnd = end, .origin = MUSIC_DISC, .game = scan->game->name};
 		// The second section repeats the same mask theme with each level's bank.
-		if (section == MASK_SECTION && !scan->invincibility) { scan->invincibility = origin->name; }
+		if (scan->game->nsf && section == MASK_SECTION && !scan->invincibility) { scan->invincibility = origin->name; }
 		origin->next = scan->origins;
 		scan->origins = origin;
 	}
@@ -157,7 +162,7 @@ static SDL_EnumerationResult SDLCALL ScanFile(void *context, const char *directo
 	for (struct Origin *item = scan->origins; item; item = item->next)
 	{
 		if (SDL_strcmp(item->name, name)) { continue; }
-		if (item->source.section == MASK_SECTION - 1 && SDL_strcmp(scan->invincibility, name))
+		if (scan->invincibility && item->source.section == MASK_SECTION - 1 && SDL_strcmp(scan->invincibility, name))
 		{
 			SDL_free(path);
 			SDL_free(destination);
@@ -177,9 +182,9 @@ static SDL_EnumerationResult SDLCALL ScanFile(void *context, const char *directo
 	return SDL_ENUM_CONTINUE;
 }
 
-bool Nsf_Scan(const struct NsfGame *game, struct MusicCatalog *catalog, const char *directory, const char *installed, SDL_AtomicInt *cancel)
+bool RomMusic_Scan(const struct RomMusic *game, struct MusicCatalog *catalog, const char *directory, const char *installed, SDL_AtomicInt *cancel)
 {
-	struct Scan scan = {.game = game->name, .catalog = catalog, .installed = installed, .cancel = cancel};
+	struct Scan scan = {.game = game, .catalog = catalog, .installed = installed, .cancel = cancel};
 	char *path = NULL;
 	if (SDL_asprintf(&path, "%s/sources.ini", directory) < 0) { return false; }
 	FILE *index = fopen(path, "rb");

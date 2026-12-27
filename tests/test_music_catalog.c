@@ -7,7 +7,7 @@
 #include <platform/native_bytes.h>
 #include <platform/native_disc_image.c>
 #include <platform/native_rom_catalog.c>
-#include <platform/rom/nsf/nsf.h>
+#include <platform/rom/rom_music.h>
 
 #include <platform/music/music_job.c>
 #include <platform/music/native_music_library.c>
@@ -122,7 +122,21 @@ static void TestSequence(void)
 	CTR_TEST_CHECK(song->loopEnd == 240 && song->size == NativeBytes_ReadLE32(song->bytes), "tempo and size");
 	const unsigned char expected[] = {0,9,0, 0,7,0, 0,5,108,180, 0,10,192, 0x81,112,1,108, 0,3};
 	CTR_TEST_CHECK(!memcmp(song->bytes + 34, expected, sizeof(expected)), "high note, bend and key release");
+	unsigned char standalone[sizeof(seq) + 2] = {'p','Q','E','S',0,0,0,1};
+	memcpy(standalone + 8, seq + 2, 7);
+	memcpy(standalone + 15, seq + 13, sizeof(seq) - 13);
+	CTR_TEST_CHECK(SonySeq_Convert(standalone, sizeof(standalone), vab, sizeof(vab), song) &&
+	               song->loopEnd == 240 && !memcmp(song->bytes + 34, expected, sizeof(expected)),
+	               "standalone SEQ preserves timing and events");
 	TestExport(song);
+	tone[12] = 0;
+	tone[13] = 5;
+	CTR_TEST_CHECK(SonySeq_Convert(standalone, sizeof(standalone), vab, sizeof(vab), song) &&
+	               song->bytes[10] == 0x80 && song->bytes[11] == 0x85 &&
+	               !memcmp(song->bytes + 34, expected, sizeof(expected)), "store per-tone ranges without scaling the wheel");
+	tone[12] = tone[13] = 2;
+	standalone[7] = 2;
+	CTR_TEST_CHECK(!SonySeq_Convert(standalone, sizeof(standalone), vab, sizeof(vab), song), "unsupported SEQ version");
 	CTR_TEST_CHECK(!SonySeq_Convert(seq, sizeof(seq) - 1, vab, sizeof(vab), song), "truncated end");
 	vab[20] = vab[32] = 2;
 	memcpy(tone + 32, tone, 32);
@@ -369,9 +383,16 @@ static void TestMusicNames(void)
 	if (!MusicCatalog_Add(&catalog, MUSIC_CSEQ, MUSIC_LEVEL, UINT64_C(0x78fdb76282149b7c),
 	                      UINT64_C(0xde21c564838a4a41), &source)) { CtrTest_Bail("Warped entry"); }
 	MusicCatalog_ApplyNames(&catalog, g_crash3.name, g_crash3.metadata);
-	CTR_TEST_CHECK(Nsf_Folder(g_crash3.folder) == Nsf_Game(NATIVE_DISC_IMAGE_CRASH3_US) &&
+	CTR_TEST_CHECK(RomMusic_Folder(g_crash3.folder) == RomMusic_Game(NATIVE_DISC_IMAGE_CRASH3_US) &&
 	               catalog.songs[3].category == MUSIC_MENU && catalog.banks[3].name &&
 	               !strcmp(catalog.banks[3].name, "Title Screen"), "Warped title and bank metadata");
+	source.game = g_crashBash.name;
+	if (!MusicCatalog_Add(&catalog, MUSIC_CSEQ, MUSIC_LEVEL, UINT64_C(0x5e4e7c116d932fb7),
+	                      UINT64_C(0x74185fe439978eca), &source)) { CtrTest_Bail("Crash Bash entry"); }
+	MusicCatalog_ApplyNames(&catalog, g_crashBash.name, g_crashBash.metadata);
+	CTR_TEST_CHECK(RomMusic_Folder(g_crashBash.folder) == RomMusic_Game(NATIVE_DISC_IMAGE_CRASHBASH_US) &&
+	               catalog.songs[4].category == MUSIC_MENU && catalog.banks[4].category == MUSIC_MENU &&
+	               catalog.banks[4].name && !strcmp(catalog.banks[4].name, "Title Screen"), "Crash Bash metadata");
 	MusicCatalog_Clear(&catalog);
 }
 

@@ -22,7 +22,7 @@ static bool FirstSector(struct NativeDiscImage *disc, unsigned number, unsigned 
 	return true;
 }
 
-const struct NsfGame g_crash1 = {
+const struct RomMusic g_crash1 = {
 	.id = NATIVE_DISC_IMAGE_CRASH1_US, .name = "Crash 1", .folder = "crash1-scus94900", .metadata = "crash1.toml",
-	.archives = archives, .count = SDL_arraysize(archives), .firstSector = FirstSector
+	.nsf = &(const struct NsfLayout){.archives = archives, .count = SDL_arraysize(archives), .firstSector = FirstSector}
 };

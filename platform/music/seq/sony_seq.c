@@ -1,4 +1,5 @@
 #include "sony_seq.h"
+#include <platform/music/cseq_song.h>
 #include <SDL3/SDL.h>
 #include <platform/native_bytes.h>
 
@@ -14,6 +15,7 @@ struct ToneMap
 {
 	unsigned char index[PROGRAMS][128], pan[MAX_TONES], bend[MAX_TONES][2];
 	unsigned count;
+	bool standalone;
 };
 
 static bool MapTones(const unsigned char *v, size_t size, struct ToneMap *map, struct ConvertedSong *song)
@@ -55,7 +57,13 @@ static bool MapTones(const unsigned char *v, size_t size, struct ToneMap *map, s
 				map->index[p][key] = (unsigned char)slot;
 			}
 			map->pan[slot] = (unsigned char)SDL_min(255, tone[3] * 2);
-			memcpy(map->bend[slot], tone + 12, 2);
+			if (map->standalone)
+			{
+				if (tone[12] >= CSEQ_BEND_TAG || tone[13] >= CSEQ_BEND_TAG) { return false; }
+				out[2] = CSEQ_BEND_TAG | tone[12];
+				out[3] = CSEQ_BEND_TAG | tone[13];
+			}
+			else { memcpy(map->bend[slot], tone + 12, 2); }
 			double pitch = 4096 * SDL_pow(2.0, (60 - tone[4] + tone[5] / 128.0) / 12);
 			if (pitch < 1 || pitch > 65535) { return false; }
 			out[0] = 1;
@@ -128,9 +136,12 @@ static bool Event(struct ChannelWriter *w, const struct ToneMap *map, struct Con
 	case 14:
 	{
 		int bend = (int)(a + b * 128) - 8192;
-		int range = w->last == MAX_TONES ? 0 : map->bend[w->last][bend > 0];
-		/* Banks without an explicit range use the MIDI default of two semitones. */
-		if (!range) { range = 2; }
+		// Standalone SEQs keep the full wheel position for each active voice.
+		int range = 2;
+		if (!map->standalone && w->last != MAX_TONES && map->bend[w->last][bend > 0])
+		{
+			range = map->bend[w->last][bend > 0];
+		}
 		int value = 128 + bend * range / 128;
 		return Emit(w, tick, SET_BEND, SDL_clamp(value, 0, 255), 0);
 	}
@@ -143,9 +154,11 @@ static bool Event(struct ChannelWriter *w, const struct ToneMap *map, struct Con
 static bool Decode(const unsigned char *s, size_t length, struct ChannelWriter *channels,
                    const struct ToneMap *map, struct ConvertedSong *song)
 {
-	unsigned ppqn = s[2] * 256u + s[3], tempo = s[4] * 65536u + s[5] * 256u + s[6];
+	bool standalone = map->standalone;
+	const unsigned char *timing = s + (standalone ? 8 : 2);
+	unsigned ppqn = timing[0] * 256u + timing[1], tempo = timing[2] * 65536u + timing[3] * 256u + timing[4];
 	if (!ppqn || !tempo) { return false; }
-	size_t i = 13;
+	size_t i = standalone ? 15 : 13;
 	unsigned status = 0;
 	double time = 0;
 	while (i < length)
@@ -192,9 +205,13 @@ bool SonySeq_Convert(const unsigned char *seq, size_t length, const unsigned cha
                      struct ConvertedSong *song)
 {
 	memset(song, 0, sizeof(*song));
-	if (length < 13 || length > SONY_SEQ_LIMIT || seq[9] || seq[10] ||
-	    seq[11] * 256u + seq[12] != length - 13) { return false; }
-	struct ToneMap map = {0};
+	if (length < 13 || length > SONY_SEQ_LIMIT) { return false; }
+	struct ToneMap map = {.standalone = !memcmp(seq, "pQES", 4)};
+	if (map.standalone)
+	{
+		if (length < 15 || memcmp(seq + 4, "\0\0\0\1", 4)) { return false; }
+	}
+	else if (seq[9] || seq[10] || seq[11] * 256u + seq[12] != length - 13) { return false; }
 	if (!MapTones(vab, size, &map, song)) { return false; }
 	struct ChannelWriter channels[CHANNELS] = {0};
 	unsigned char *scratch = SDL_malloc(CHANNELS * sizeof(song->bytes));

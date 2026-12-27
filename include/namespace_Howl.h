@@ -219,8 +219,8 @@ struct ChannelStats
 	u8 type;
 
 	// 0xc
-	// ??? set in "noteon"
-	u8 unk2;
+	// Instrument selected when this music voice started.
+	u8 instrumentID;
 
 	// 0xd
 	// union, either or
@@ -364,7 +364,7 @@ struct SampleInstrument
 	u8 volume;
 
 	// 0x2
-	s16 alwaysZero;
+	u8 bendDown, bendUp;
 
 	// 0x4
 	// middle C at frequency 60

@@ -17,6 +17,66 @@ static int s_criticalDepth;
 #include <game/HOWL/HOWL_InstrumentPitch.c>
 #include <game/HOWL/HOWL_SongPool.c>
 #include <game/HOWL/HOWL_CseqMusic.c>
+#include <game/HOWL/HOWL_CseqOpcode.c>
+
+static struct ChannelStats voices[2];
+
+struct ChannelStats *Channel_AllocSlot(int type, int flags, struct ChannelAttr *attr)
+{
+	(void)flags;
+	(void)attr;
+	unsigned id = GAME_CHANNEL_TAKEN.count;
+	if (id >= len(voices)) { return NULL; }
+	struct ChannelStats *voice = &voices[id];
+	voice->type = type;
+	voice->channelID = id;
+	LIST_AddBack(&GAME_CHANNEL_TAKEN, &voice->link.item);
+	return voice;
+}
+
+void Channel_SetVolume(struct ChannelAttr *attr, int volume, int pan)
+{
+	(void)attr;
+	(void)volume;
+	(void)pan;
+}
+
+static void TestVoicePitch(void)
+{
+	CTR_TEST_SECTION("pitch bend across overlapping instruments");
+	struct SampleInstrument instruments[] = {{.basePitch = 512}, {.basePitch = 1024}};
+	struct SpuAddrEntry address = {0};
+	sdata->ptrCseqLongSamples = instruments;
+	sdata->howl_spuAddrs = &address;
+	sdata->vol_Music = 100;
+	GAME_SONG_POOL[0].vol_Curr = 100;
+	GAME_SONG_POOL[0].id = 1;
+	u8 note[] = {5, 96, 100};
+	struct SongSeq seq = {.currNote = note, .vol_Curr = 100, .distort = 128};
+	cseq_opcode05_noteon(&seq);
+	seq.instrumentID = 1;
+	note[1] = 108;
+	cseq_opcode05_noteon(&seq);
+	note[1] = 129;
+	cseq_opcode0a(&seq);
+	CTR_TEST_CHECK(GAME_CHANNEL_ATTR_NEW[0].pitch == (s16)howl_InstrumentPitch(512, 96, 129) &&
+	               GAME_CHANNEL_ATTR_NEW[1].pitch == (s16)howl_InstrumentPitch(1024, 108, 129),
+	               "each voice bends relative to its own instrument");
+	instruments[0].bendDown = instruments[0].bendUp = CSEQ_BEND_TAG;
+	instruments[1].bendDown = CSEQ_BEND_TAG | 1;
+	instruments[1].bendUp = CSEQ_BEND_TAG | 5;
+	instruments[1].basePitch = 256;
+	GAME_NOTE_FREQUENCY[98] = 36781;
+	note[1] = 192;
+	cseq_opcode0a(&seq);
+	CTR_TEST_CHECK(GAME_CHANNEL_ATTR_NEW[0].pitch == 4096 &&
+	               GAME_CHANNEL_ATTR_NEW[1].pitch == (s16)howl_InstrumentPitch(256, 110, 160),
+	               "fixed percussion and a five-semitone range share one wheel");
+	CTR_TEST_CHECK(VoicePitch(&instruments[1], 97, 0) == howl_InstrumentPitch(256, 96, 128),
+	               "downward bend uses its own range");
+	CTR_TEST_CHECK(howl_InstrumentPitch(512, 96, 129) > 4096, "fractional pitch above unity does not wrap");
+	memset(sdata, 0, sizeof(*sdata));
+}
 
 u8 *howl_GetNextNote(u8 *note, int *length) { *length = *note; return note + 1; }
 void Smart_EnterCriticalSection(void) { s_criticalDepth++; }
@@ -25,7 +85,6 @@ void Smart_ExitCriticalSection(void) { s_criticalDepth--; }
 int main(void)
 {
 	static struct GameTracker tracker;
-	sdata->gGT = &tracker;
 	CTR_TEST_SECTION("imported notes outside the retail pitch table");
 	GAME_NOTE_FREQUENCY[96] = 0x8000;
 	GAME_NOTE_FREQUENCY[10] = 0xe4;
@@ -35,6 +94,8 @@ int main(void)
 	               howl_InstrumentPitch(512, 108, 129) > 8192 &&
 	               howl_InstrumentPitch(512, 120, 128) == 16384, "extended octaves retain tuning");
 	CTR_TEST_CHECK(howl_InstrumentPitch(4096, 0, 0) == 0x72, "bend below the first note");
+	TestVoicePitch();
+	sdata->gGT = &tracker;
 	CTR_TEST_SECTION("unsigned sequence offsets and full-width tempo changes");
 	static union { u32 alignment; char bytes[0x10000]; } songs;
 	s16 offset = (s16)0x8000;

@@ -13,7 +13,7 @@ static unsigned Directory(unsigned number)
 	return number == 0x1f ? 2 : number / 16;
 }
 
-const struct NsfGame g_crash3 = {
+const struct RomMusic g_crash3 = {
 	.id = NATIVE_DISC_IMAGE_CRASH3_US, .name = "Crash 3", .folder = "crash3-scus94244", .metadata = "crash3.toml",
-	.archives = archives, .count = SDL_arraysize(archives), .directory = Directory
+	.nsf = &(const struct NsfLayout){.archives = archives, .count = SDL_arraysize(archives), .directory = Directory}
 };

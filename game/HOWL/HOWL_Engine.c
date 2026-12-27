@@ -42,7 +42,7 @@ b32 EngineAudio_InitOnce(u32 soundID, u32 flags)
 	// if channel was found
 	if (channel != 0)
 	{
-		channel->unk2 = 0;
+		channel->instrumentID = 0;
 		channel->echo = echo;
 		channel->vol = volume;
 		channel->distort = distortion;

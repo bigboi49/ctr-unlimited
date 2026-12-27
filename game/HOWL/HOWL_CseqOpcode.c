@@ -69,6 +69,18 @@ void cseq_opcode04_empty(struct SongSeq *seq)
 	// left empty by ND
 }
 
+static u32 VoicePitch(const struct SampleInstrument *tone, int key, u8 wheel)
+{
+	if ((tone->bendDown & tone->bendUp & CSEQ_BEND_TAG) != 0)
+	{
+		int range = (wheel < 128 ? tone->bendDown : tone->bendUp) & ~CSEQ_BEND_TAG;
+		int bend = ((int)wheel - 128) * range / 2;
+		key += bend / 64;
+		wheel = 128 + bend % 64;
+	}
+	return howl_InstrumentPitch(tone->basePitch, key, wheel);
+}
+
 void howl_InitChannelAttr_Music(struct SongSeq *seq, struct ChannelAttr *attr, int index, int channelVol)
 {
 	int pitch;
@@ -82,7 +94,7 @@ void howl_InitChannelAttr_Music(struct SongSeq *seq, struct ChannelAttr *attr, i
 	{
 		struct SampleInstrument *longSample = &MusicBinding_Instruments(seq)[seq->instrumentID];
 
-		pitch = howl_InstrumentPitch(longSample->basePitch, index, seq->distort);
+		pitch = VoicePitch(longSample, index, seq->distort);
 
 		attr->spuStartAddr = MusicBinding_Address(seq, (u16)longSample->spuIndex);
 
@@ -187,7 +199,7 @@ void cseq_opcode05_noteon(struct SongSeq *seq)
 
 	stats->flags |= 0xe;
 
-	stats->unk2 = 0;
+	stats->instrumentID = seq->instrumentID;
 
 	// dang, what?
 	stats->unk1 = seq->unk;
@@ -292,8 +304,8 @@ void cseq_opcode0a(struct SongSeq *seq)
 		// instrument
 		else
 		{
-			struct SampleInstrument *longSample = &MusicBinding_Instruments(seq)[seq->instrumentID];
-			GAME_CHANNEL_ATTR_NEW[curr->channelID].pitch = howl_InstrumentPitch(longSample->basePitch, curr->drumIndex_pitchIndex, seq->distort);
+			struct SampleInstrument *longSample = &MusicBinding_Instruments(seq)[curr->instrumentID];
+			GAME_CHANNEL_ATTR_NEW[curr->channelID].pitch = VoicePitch(longSample, curr->drumIndex_pitchIndex, seq->distort);
 		}
 
 		// update pitch

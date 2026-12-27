@@ -211,7 +211,13 @@ static bool MapTones(struct MusicSequence *seq, struct MusicPack *bank, const st
 			seq->sampleBytes += waves[i].size;
 		}
 		else { offsets[i] = offsets[j]; }
-		if (c.from.drum == c.to.drum) { memcpy(out, tone, c.from.drum ? 8 : 12); }
+		if (!c.from.drum && !c.to.drum)
+		{
+			// Bend ranges belong to the sequence, even with a replacement bank.
+			memcpy(out, tone, 2);
+			memcpy(out + 4, tone + 4, 8);
+		}
+		else if (c.from.drum && c.to.drum) { memcpy(out, tone, 8); }
 		else
 		{
 			out[1] = tone[1];

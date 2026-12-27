@@ -1,6 +1,6 @@
 #include <platform/music/music_job.h>
 #include "catalog_internal.h"
-#include "../rom/nsf/nsf.h"
+#include "../rom/rom_music.h"
 #include <platform/native_rom_catalog.h>
 #include <platform/native_external_file.h>
 
@@ -54,14 +54,14 @@ void MusicImport_Discard(struct MusicImport *job)
 
 bool MusicJob_SupportsDisc(enum NativeDiscImageId id)
 {
-	return Nsf_Game(id) != NULL;
+	return RomMusic_Game(id) != NULL;
 }
 
 static struct MusicImport *PrepareDisc(const char *directory, const char *path, SDL_AtomicInt *cancel)
 {
 	struct NativeRomFile rom;
 	if (NativeRom_Identify(path, &rom, cancel) != NATIVE_ROM_VERIFIED) { return NULL; }
-	const struct NsfGame *game = Nsf_Game(rom.id);
+	const struct RomMusic *game = RomMusic_Game(rom.id);
 	if (!game) { return NULL; }
 	struct MusicImport *job = SDL_calloc(1, sizeof(*job));
 	if (!job) { return NULL; }
@@ -77,7 +77,7 @@ static struct MusicImport *PrepareDisc(const char *directory, const char *path, 
 		return NULL;
 	}
 	job->temporary = work;
-	if (!Nsf_Export(game, path, work, cancel) || !Nsf_Scan(game, &job->review, work, job->destination, cancel) ||
+	if (!RomMusic_Export(game, path, work, cancel) || !RomMusic_Scan(game, &job->review, work, job->destination, cancel) ||
 	    !job->review.count || job->review.rejected || (cancel && SDL_GetAtomicInt(cancel)))
 	{
 		MusicImport_Discard(job);

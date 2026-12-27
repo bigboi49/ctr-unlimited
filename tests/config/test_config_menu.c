@@ -218,7 +218,8 @@ enum MusicJobResult MusicJob_PollReview(bool cancel, const struct MusicCatalog *
 }
 bool MusicJob_SupportsDisc(enum NativeDiscImageId id)
 {
-	return id == NATIVE_DISC_IMAGE_CRASH1_US || id == NATIVE_DISC_IMAGE_CRASH2_US || id == NATIVE_DISC_IMAGE_CRASH3_US;
+	return id == NATIVE_DISC_IMAGE_CRASH1_US || id == NATIVE_DISC_IMAGE_CRASH2_US ||
+	       id == NATIVE_DISC_IMAGE_CRASH3_US || id == NATIVE_DISC_IMAGE_CRASHBASH_US;
 }
 bool MusicJob_Start(const char *path) { (void)path; return true; }
 enum MusicJobResult MusicJob_Poll(bool cancel, struct MusicCatalog *c, uint64_t *first)
@@ -1031,6 +1032,8 @@ static void TestRomMenu(void)
 	CTR_TEST_CHECK(RomMenu_CanExtractMusic(NATIVE_DISC_IMAGE_CRASH1_US), "verified Crash 1 allows music extraction");
 	s_romFiles[NATIVE_DISC_IMAGE_CRASH3_US].status = NATIVE_ROM_VERIFIED;
 	CTR_TEST_CHECK(RomMenu_CanExtractMusic(NATIVE_DISC_IMAGE_CRASH3_US), "verified Warped allows music extraction");
+	s_romFiles[NATIVE_DISC_IMAGE_CRASHBASH_US].status = NATIVE_ROM_VERIFIED;
+	CTR_TEST_CHECK(RomMenu_CanExtractMusic(NATIVE_DISC_IMAGE_CRASHBASH_US), "verified Crash Bash allows music extraction");
 	s_romFiles[NATIVE_DISC_IMAGE_CRASH2_US].status = NATIVE_ROM_VERIFIED;
 	s_romMenu.row = NATIVE_DISC_IMAGE_CRASH2_US;
 	RomMenuTest_Tick(BTN_CROSS);

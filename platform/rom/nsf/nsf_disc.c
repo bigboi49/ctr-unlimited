@@ -91,7 +91,7 @@ static size_t AssembleBank(const struct Archive *a, const struct MusicRecord *m,
 }
 
 static bool VisitPack(struct Slice seq, struct Slice bank, unsigned archive, unsigned id,
-                      NsfVisitor visitor, void *context)
+                      RomMusicVisitor visitor, void *context)
 {
 	if (seq.length < 19 || memcmp(seq.bytes, "pQES\0\0", 6)) { return false; }
 	size_t pos = 6;
@@ -109,7 +109,7 @@ static bool VisitPack(struct Slice seq, struct Slice bank, unsigned archive, uns
 }
 
 static bool VisitArchive(unsigned number, const struct Archive *a, unsigned char *bank,
-                         NsfVisitor visitor, void *context)
+                         RomMusicVisitor visitor, void *context)
 {
 	if (!a->count) { return false; }
 	const struct MusicRecord *owner = NULL;
@@ -139,7 +139,7 @@ static bool VisitArchive(unsigned number, const struct Archive *a, unsigned char
 	return true;
 }
 
-bool Nsf_Visit(const struct NsfGame *game, const char *path, NsfVisitor visitor, void *context, SDL_AtomicInt *cancel)
+bool Nsf_Visit(const struct NsfLayout *game, const char *path, RomMusicVisitor visitor, void *context, SDL_AtomicInt *cancel)
 {
 	struct NativeDiscImage *disc = NativeDiscImage_OpenReader(path);
 	if (!disc) { return false; }

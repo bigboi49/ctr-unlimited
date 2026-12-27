@@ -102,10 +102,10 @@ music as feedback. The `[Audio]` section stores `fx_volume`, `music_volume`, `vo
 
 Open **Options → System → Audio → Jukebox**. The game reads CTR music directly
 from the NTSC-U disc. Use **Options → ROMs → Add** to select a US disc image of
-Crash Bandicoot, Crash Bandicoot 2 or Crash Bandicoot – Warped. Select the verified entry and confirm
+Crash Bandicoot, Crash Bandicoot 2, Crash Bandicoot – Warped or Crash Bash. Select the verified entry and confirm
 **Extract music**. Back cancels the conversion before publication. The converted
 SCA files and index live under `assets/music/` in `crash1-scus94900/`,
-`crash2-scus94154/` or `crash3-scus94244/`.
+`crash2-scus94154/`, `crash3-scus94244/` or `crashbash-scus94570/`.
 
 - Use **Source** to browse **Retail**, **Custom Tracks**, **Custom Library**
   or **Extra ROMs**. Only Extra ROMs shows the ROM selector. Retail and

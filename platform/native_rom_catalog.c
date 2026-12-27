@@ -12,6 +12,8 @@ static const u32 s_crash1UsChecksums[] = {0x41b5f211u};
 static const u32 s_crash2UsChecksums[] = {0x395c0916u};
 // Warped NTSC-U, single MODE2/2352 track. NSF layout in platform/rom/crash3/.
 static const u32 s_crash3UsChecksums[] = {0x05e3012bu};
+// Crash Bash NTSC-U, single MODE2/2352 track. DAT layout in platform/rom/crashbash/.
+static const u32 s_crashbashUsChecksums[] = {0x69a6cd83u};
 
 static const struct
 {
@@ -25,6 +27,7 @@ static const struct
 	[NATIVE_DISC_IMAGE_CRASH1_US] = {"Crash Bandicoot - NTSC-U", "SCUS_949.00", s_crash1UsChecksums, SDL_arraysize(s_crash1UsChecksums)},
 	[NATIVE_DISC_IMAGE_CRASH2_US] = {"Crash Bandicoot 2 - NTSC-U", "SCUS_941.54", s_crash2UsChecksums, SDL_arraysize(s_crash2UsChecksums)},
 	[NATIVE_DISC_IMAGE_CRASH3_US] = {"Crash Bandicoot - Warped - NTSC-U", "SCUS_942.44", s_crash3UsChecksums, SDL_arraysize(s_crash3UsChecksums)},
+	[NATIVE_DISC_IMAGE_CRASHBASH_US] = {"Crash Bash - NTSC-U", "SCUS_945.70", s_crashbashUsChecksums, SDL_arraysize(s_crashbashUsChecksums)},
 };
 
 const char *NativeRom_Title(enum NativeDiscImageId id)

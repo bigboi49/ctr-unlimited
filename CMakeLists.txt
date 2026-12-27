@@ -111,7 +111,7 @@ if(NOT WIN32)
 endif()
 
 add_library(ctr_native_io STATIC platform/native_ini.c platform/native_external_file.c
-    platform/rom/nsf/nsf_disc.c platform/rom/nsf/nsf_music.c
+    platform/rom/nsf/nsf_disc.c platform/rom/rom_music.c platform/rom/crashbash/crashbash.c
     platform/rom/crash1/crash1.c platform/rom/crash2/crash2.c platform/rom/crash3/crash3.c
     platform/music/seq/sony_seq.c platform/music/sca/sca_writer.c
     platform/music/native_music_catalog.c platform/music/music_names.c platform/music/music_playback.c platform/music/music_stream.c
@@ -172,6 +172,7 @@ configure_file(resources/music/ctr.toml resources/music/ctr.toml COPYONLY)
 configure_file(resources/music/crash1.toml resources/music/crash1.toml COPYONLY)
 configure_file(resources/music/crash2.toml resources/music/crash2.toml COPYONLY)
 configure_file(resources/music/crash3.toml resources/music/crash3.toml COPYONLY)
+configure_file(resources/music/crashbash.toml resources/music/crashbash.toml COPYONLY)
 file(GLOB_RECURSE CTR_SHIPPED_TEXT_CATALOGS CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/resources/text/*/expanded.toml"
     "${CMAKE_SOURCE_DIR}/resources/text/*/retail.toml"
