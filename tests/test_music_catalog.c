@@ -211,12 +211,23 @@ static void TestImport(void)
 	} while (state == MUSIC_SCANNING);
 	CTR_TEST_CHECK(state == MUSIC_READY && menu.count == 2, "scan owns the track paths after registry release");
 	struct MusicEntry *songs = menu.songs;
+	CTR_TEST_CHECK(MusicLibrary_Get(NULL) == &menu, "playback borrows the open editor catalog");
 	MusicLibrary_Return(&menu);
-	CTR_TEST_CHECK(!menu.count && MusicLibrary_Take(&menu, NULL) == MUSIC_READY && menu.songs == songs,
+	CTR_TEST_CHECK(!menu.count && MusicLibrary_Get(NULL)->songs == songs && MusicLibrary_Take(&menu, NULL) == MUSIC_READY && menu.songs == songs,
 	               "second menu reuses the same snapshot immediately");
 	MusicLibrary_Return(&menu);
 	s_tracksGeneration++;
 	CTR_TEST_CHECK(MusicLibrary_Take(&menu, NULL) == MUSIC_SCANNING, "track refresh invalidates the menu snapshot");
+	const struct MusicCatalog *shared = MusicLibrary_Get(NULL);
+	CTR_TEST_CHECK(shared && shared->count == 1 && MusicLibrary_Get(NULL)->songs == shared->songs,
+	               "runtime joins the pending scan without the removed track");
+	MusicImport_Changed();
+	CTR_TEST_CHECK(MusicLibrary_Take(&menu, NULL) == MUSIC_SCANNING, "imports invalidate the shared snapshot");
+	MusicLibrary_Shutdown();
+	shared = MusicLibrary_Get(NULL);
+	CTR_TEST_CHECK(shared && MusicLibrary_Take(&menu, NULL) == MUSIC_READY && menu.count == 1,
+	               "runtime can populate the cache before the editor");
+	MusicLibrary_Return(&menu);
 	MusicLibrary_Shutdown();
 	CTR_TEST_CHECK(catalog.count == 2 && !strcmp(catalog.songs[1].sources->name, "Title"), "snapshot owns metadata");
 	struct MusicHowl invalid = {sector, sizeof(sector)};

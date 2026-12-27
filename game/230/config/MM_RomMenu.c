@@ -16,7 +16,7 @@ static struct
 	char names[NATIVE_DISC_IMAGE_COUNT][NATIVE_DISC_IMAGE_PATH_MAX];
 } s_romMenu;
 
-static struct MusicCatalog s_romMusic;
+static struct MusicCatalog *s_romMusic;
 
 static void RomMenu_Refresh(void)
 {
@@ -137,7 +137,8 @@ static void RomMenu_Update(struct GamepadBuffer *pad, struct GameTracker *gGT, u
 		{
 			if (RomMenu_CanExtractMusic(s_romMenu.row) && FullScreenMenu_Confirm(pad->buttonsTapped))
 			{
-				if (NativeMusicLibrary_Load(&s_romMusic, NativeTrackLibrary_Current()) &&
+				s_romMusic = MusicLibrary_Get(NativeTrackLibrary_Current());
+				if (s_romMusic &&
 				    MusicJob_Start(NativeRomLibrary_Get(s_romMenu.row)->path))
 				{
 					s_romMenu.page = ROM_MUSIC;
@@ -145,7 +146,7 @@ static void RomMenu_Update(struct GamepadBuffer *pad, struct GameTracker *gGT, u
 				else
 				{
 					s_romMenu.message = LNG_EXPANDED_JB_FAILED;
-					MusicCatalog_Clear(&s_romMusic);
+					s_romMusic = NULL;
 				}
 			}
 		}
@@ -183,10 +184,10 @@ static void RomMenu_Update(struct GamepadBuffer *pad, struct GameTracker *gGT, u
 		break;
 	case ROM_MUSIC:
 	{
-		enum MusicJobResult result = MusicJob_Poll(back, &s_romMusic, NULL);
+		enum MusicJobResult result = MusicJob_Poll(back, s_romMusic, NULL);
 		if (result != MUSIC_WORKING)
 		{
-			MusicCatalog_Clear(&s_romMusic);
+			s_romMusic = NULL;
 			s_romMenu.page = ROM_LIST;
 			s_romMenu.message = result == MUSIC_IMPORTED ? LNG_EXPANDED_JB_DONE :
 			                    result == MUSIC_CANCELLED ? 0 : LNG_EXPANDED_JB_FAILED;

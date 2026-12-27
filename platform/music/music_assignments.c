@@ -1,6 +1,5 @@
-#include "catalog_internal.h"
-#include <platform/custom-tracks/native_track_library.h>
 #include <platform/music/music_assignments.h>
+#include <platform/music/native_music_catalog.h>
 #include <platform/music/music_sequence.h>
 #include <platform/native_assets.h>
 #include <platform/native_disc_image.h>
@@ -23,9 +22,7 @@ struct Assignment
 };
 
 static struct Assignment *s_rules;
-static bool s_loaded, s_catalogReady;
-static struct MusicCatalog s_catalog;
-static unsigned s_trackGeneration, s_importGeneration;
+static bool s_loaded;
 static Uint64 s_random;
 
 static bool TargetKey(char key[TARGET_BYTES], struct MusicTarget target)
@@ -249,20 +246,13 @@ bool MusicAssignments_Save(struct MusicTarget target, const struct MusicRule *ru
 		return false;
 	}
 	FreeRule(old);
-	MusicAssignments_Invalidate();
 	return true;
-}
-
-void MusicAssignments_Invalidate(void)
-{
-	s_catalogReady = false;
 }
 
 void MusicAssignments_Shutdown(void)
 {
 	ClearRules();
-	MusicCatalog_Clear(&s_catalog);
-	s_catalogReady = s_loaded = false;
+	s_loaded = false;
 }
 
 bool MusicAssignments_Available(const struct MusicCatalog *catalog, const struct MusicSelection *item)
@@ -283,12 +273,12 @@ bool MusicAssignments_Available(const struct MusicCatalog *catalog, const struct
 	return false;
 }
 
-static bool TryItem(struct Assignment *r, size_t index, MusicAdmit admit)
+static bool TryItem(const struct MusicCatalog *catalog, struct Assignment *r, size_t index, MusicAdmit admit)
 {
 	struct MusicSelection item = r->items[index];
 	if (index == r->last && item.bank == MUSIC_BANK_RANDOM) { item.bank = r->lastBank; }
-	if (!MusicAssignments_Available(&s_catalog, &item)) { return false; }
-	struct MusicPlayback *p = MusicPlayback_Prepare(&s_catalog, &item);
+	if (!MusicAssignments_Available(catalog, &item)) { return false; }
+	struct MusicPlayback *p = MusicPlayback_Prepare(catalog, &item);
 	uint64_t bank = p && p->sequence ? p->sequence->bankId : 0;
 	if (!p || !admit(p))
 	{
@@ -307,20 +297,12 @@ bool MusicAssignments_Play(struct MusicTarget target, const struct NativeTrackRe
 	if (!admit || !Load() || !TargetKey(key, target)) { return false; }
 	struct Assignment *r = *Find(key);
 	if (!r || !r->count || (resume && r->last == SIZE_MAX)) { return false; }
-	unsigned trackGeneration = NativeTrackLibrary_Generation();
-	unsigned importGeneration = MusicImport_Generation();
-	if (!s_catalogReady || s_trackGeneration != trackGeneration ||
-	    s_importGeneration != importGeneration)
-	{
-		s_catalogReady = NativeMusicLibrary_Load(&s_catalog, tracks);
-		if (!s_catalogReady) { return false; }
-		s_trackGeneration = trackGeneration;
-		s_importGeneration = importGeneration;
-	}
-	if (resume) { return TryItem(r, r->last, admit); }
+	const struct MusicCatalog *catalog = MusicLibrary_Get(tracks);
+	if (!catalog) { return false; }
+	if (resume) { return TryItem(catalog, r, r->last, admit); }
 	size_t last = r->last;
 	r->last = SIZE_MAX;
-	if (r->count == 1) { return TryItem(r, 0, admit); }
+	if (r->count == 1) { return TryItem(catalog, r, 0, admit); }
 	size_t *order = SDL_malloc(r->count * sizeof(*order));
 	if (!order) { return false; }
 	if (!s_random) { s_random = SDL_GetPerformanceCounter(); }
@@ -339,7 +321,7 @@ bool MusicAssignments_Play(struct MusicTarget target, const struct NativeTrackRe
 		{
 			size_t j = order[i];
 			int priority = last == j ? 2 : last != SIZE_MAX && r->items[last].song == r->items[j].song ? 1 : 0;
-			if (priority == pass && TryItem(r, j, admit)) { ok = true; break; }
+			if (priority == pass && TryItem(catalog, r, j, admit)) { ok = true; break; }
 		}
 	}
 	SDL_free(order);

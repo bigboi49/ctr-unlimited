@@ -65,9 +65,6 @@ static bool Juke_PreviewTrack(const char *id, bool review)
 	struct MusicRule rule = p ? Juke_Rule(&p->draft) :
 	    MusicAssignments_Get((struct MusicTarget){.boss = -1, .track = id});
 	if (!rule.count) { return false; }
-	struct MusicCatalog catalog = {0};
-	bool ok = NativeMusicLibrary_Load(&catalog, NativeTrackLibrary_Current()) &&
-	          Juke_PreviewRule(&catalog, rule, s_jukeTrackName);
-	MusicCatalog_Clear(&catalog);
-	return ok;
+	const struct MusicCatalog *catalog = MusicLibrary_Get(NativeTrackLibrary_Current());
+	return catalog && Juke_PreviewRule(catalog, rule, s_jukeTrackName);
 }

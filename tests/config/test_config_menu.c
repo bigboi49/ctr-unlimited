@@ -220,8 +220,12 @@ bool MusicJob_Start(const char *path) { (void)path; return true; }
 enum MusicJobResult MusicJob_Poll(bool cancel, struct MusicCatalog *c, uint64_t *first)
 { (void)c; (void)first; return cancel ? MUSIC_CANCELLED : MUSIC_IMPORTED; }
 int NativeFileDialog_OpenMusic(void) { return 1; }
-bool NativeMusicLibrary_Load(struct MusicCatalog *c, const struct NativeTrackRegistry *r)
-{ (void)c; (void)r; return true; }
+struct MusicCatalog *MusicLibrary_Get(const struct NativeTrackRegistry *r)
+{
+	static struct MusicCatalog catalog;
+	(void)r;
+	return &catalog;
+}
 void MusicCatalog_Clear(struct MusicCatalog *c) { *c = (struct MusicCatalog){0}; }
 static struct MusicRule s_menuRule;
 struct MusicRule MusicAssignments_Get(struct MusicTarget t)

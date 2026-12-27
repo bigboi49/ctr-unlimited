@@ -55,8 +55,8 @@ struct MusicHowl
 void MusicCatalog_Clear(struct MusicCatalog *catalog);
 bool MusicCatalog_Refresh(struct MusicCatalog *catalog, const char *directory,
                           const struct NativeTrackRegistry *tracks, const struct MusicHowl *image);
-/* Call on library entry or after a disc/track library change, outside drawing and mixing. */
-bool NativeMusicLibrary_Load(struct MusicCatalog *catalog, const struct NativeTrackRegistry *tracks);
+/* Main thread, borrowed until the next refresh. Joins a pending menu scan. */
+struct MusicCatalog *MusicLibrary_Get(const struct NativeTrackRegistry *tracks);
 struct MusicImport;
 /* Preparation can run on a worker. Finish on the catalog owner thread.
  * Both commit and discard consume the job, including on failure. */

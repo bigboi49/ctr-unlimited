@@ -52,17 +52,11 @@ static bool LoadInputs(struct MusicCatalog *catalog, const struct NativeTrackReg
 	return MusicCatalog_Finish(catalog, &next, inputs->directory, tracks);
 }
 
-bool NativeMusicLibrary_Load(struct MusicCatalog *catalog, const struct NativeTrackRegistry *tracks)
-{
-	struct MusicInputs inputs = {0};
-	return CaptureInputs(&inputs) && LoadInputs(catalog, tracks, &inputs);
-}
-
 static struct
 {
 	struct MusicInputs inputs;
 	struct NativeTrackRegistry *tracks;
-	struct MusicCatalog catalog;
+	struct MusicCatalog catalog, *menu;
 	unsigned library, imports;
 	SDL_Thread *thread;
 	SDL_AtomicInt done;
@@ -104,11 +98,11 @@ static bool BeginScan(const struct NativeTrackRegistry *tracks)
 	return s_scan.thread != NULL;
 }
 
-enum MusicScanResult MusicLibrary_Take(struct MusicCatalog *out, const struct NativeTrackRegistry *tracks)
+static enum MusicScanResult PrepareLibrary(const struct NativeTrackRegistry *tracks, bool background)
 {
 	if (s_scan.thread)
 	{
-		if (!SDL_GetAtomicInt(&s_scan.done)) { return MUSIC_SCANNING; }
+		if (background && !SDL_GetAtomicInt(&s_scan.done)) { return MUSIC_SCANNING; }
 		int ok = 0;
 		SDL_WaitThread(s_scan.thread, &ok);
 		s_scan.thread = NULL;
@@ -122,8 +116,26 @@ enum MusicScanResult MusicLibrary_Take(struct MusicCatalog *out, const struct Na
 		MusicLibrary_Shutdown();
 		s_scan.library = library;
 		s_scan.imports = imports;
-		return BeginScan(tracks) ? MUSIC_SCANNING : MUSIC_SCAN_FAILED;
+		if (background) { return BeginScan(tracks) ? MUSIC_SCANNING : MUSIC_SCAN_FAILED; }
+		s_scan.cached = CaptureInputs(&s_scan.inputs) && LoadInputs(&s_scan.catalog, tracks, &s_scan.inputs);
+		if (!s_scan.cached) { return MUSIC_SCAN_FAILED; }
 	}
+	return MUSIC_READY;
+}
+
+struct MusicCatalog *MusicLibrary_Get(const struct NativeTrackRegistry *tracks)
+{
+	// A menu can be editing the same catalog while the menu theme resumes.
+	if (s_scan.menu) { return s_scan.menu; }
+	return PrepareLibrary(tracks, false) == MUSIC_READY ? &s_scan.catalog : NULL;
+}
+
+enum MusicScanResult MusicLibrary_Take(struct MusicCatalog *out, const struct NativeTrackRegistry *tracks)
+{
+	if (s_scan.menu) { return MUSIC_SCAN_FAILED; }
+	enum MusicScanResult state = PrepareLibrary(tracks, true);
+	if (state != MUSIC_READY) { return state; }
+	s_scan.menu = out;
 	*out = s_scan.catalog;
 	s_scan.catalog = (struct MusicCatalog){0};
 	s_scan.cached = false;
@@ -132,6 +144,8 @@ enum MusicScanResult MusicLibrary_Take(struct MusicCatalog *out, const struct Na
 
 void MusicLibrary_Return(struct MusicCatalog *catalog)
 {
+	if (s_scan.menu != catalog) { return; }
+	s_scan.menu = NULL;
 	s_scan.catalog = *catalog;
 	*catalog = (struct MusicCatalog){0};
 	s_scan.cached = true;

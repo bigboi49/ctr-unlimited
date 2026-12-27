@@ -6,7 +6,6 @@
 
 static char s_base[900];
 static bool s_blockSave, s_reject;
-static unsigned s_imports, s_tracks;
 static unsigned s_loads, s_attempts, s_releases;
 static uint64_t s_song, s_bank;
 static struct MusicEntry s_songs[] = {
@@ -21,19 +20,15 @@ static struct MusicPlayback s_playback = {.sequence = &s_sequence};
 const char *NativeAssets_GetBaseDir(void) { return s_base; }
 bool NativeConfig_CanSave(void) { return true; }
 bool NativeMigrator_EnsureVersion(void) { return !s_blockSave; }
-unsigned MusicImport_Generation(void) { return s_imports; }
-unsigned NativeTrackLibrary_Generation(void) { return s_tracks; }
-
-bool NativeMusicLibrary_Load(struct MusicCatalog *catalog, const struct NativeTrackRegistry *tracks)
+struct MusicCatalog *MusicLibrary_Get(const struct NativeTrackRegistry *tracks)
 {
+	static struct MusicCatalog catalog;
 	(void)tracks;
 	s_loads++;
-	*catalog = (struct MusicCatalog){.songs = s_songs, .count = SDL_arraysize(s_songs),
+	catalog = (struct MusicCatalog){.songs = s_songs, .count = SDL_arraysize(s_songs),
 	                                .banks = s_banks, .bankCount = SDL_arraysize(s_banks)};
-	return true;
+	return &catalog;
 }
-
-void MusicCatalog_Clear(struct MusicCatalog *catalog) { *catalog = (struct MusicCatalog){0}; }
 
 struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, const struct MusicSelection *item)
 {
@@ -90,22 +85,17 @@ int main(void)
 		CTR_TEST_CHECK(Play(level, false) && last != s_song, "no immediate repeat across retries");
 		last = s_song;
 	}
-	CTR_TEST_CHECK(s_loads == 1, "same library reused on retry");
 	struct MusicEntry tmp = s_songs[0];
 	s_songs[0] = s_songs[1];
 	s_songs[1] = tmp;
-	MusicAssignments_Invalidate();
-	CTR_TEST_CHECK(Play(custom, false) && s_song == first && s_loads == 2, "explicit refresh and reordered catalog use IDs");
+	CTR_TEST_CHECK(Play(custom, false) && s_song == first, "reordered catalog uses IDs");
 	s_banks[0].id = 10;
 	CTR_TEST_CHECK(!Play(custom, false) && MusicAssignments_Get(custom).items[0].bank == 7, "missing bank leaves preference intact");
 	CTR_TEST_CHECK(Play(level, false) && s_song == 2 && Play(level, false) && s_song == 2, "only available song can repeat");
 	s_songs[0].id = 11;
 	CTR_TEST_CHECK(!Play(level, false) && MusicAssignments_Get(level).count == 4, "unavailable pool falls back without deletion");
 	s_banks[0].id = 7;
-	s_imports++;
-	CTR_TEST_CHECK(Play(level, false) && s_song == first && s_loads == 3, "reimport is automatically eligible again");
-	s_tracks++;
-	CTR_TEST_CHECK(Play(custom, false) && s_loads == 4, "replacement track library refreshes the snapshot");
+	CTR_TEST_CHECK(Play(level, false) && s_song == first, "reimport is automatically eligible again");
 	s_reject = true;
 	CTR_TEST_CHECK(!Play(boss, false) && s_releases == 1, "failed upload releases prepared playback");
 	s_reject = false;
