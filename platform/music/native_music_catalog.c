@@ -102,8 +102,8 @@ bool MusicCatalog_AppendHowl(struct MusicCatalog *catalog, const struct MusicHow
 		"Papu's Pyramid", "Roo's Tubes", "Hot Air Skyway", "Sewer Speedway", "Mystery Caves",
 		"Cortex Castle", "N. Gin Labs", "Polar Pass", "Oxide Station", "Coco Park", "Tiny Arena",
 		"Slide Coliseum", "Turbo Track", "Nitro Court", "Rampage Ruins", "Parking Lot", "Skull Rock",
-		"The North Bowl", "Rocky Road", "Lab Basement", "Boss", "Adventure", "Main Menu",
-		"Naughty Dog", "Intro Race", "Oxide Ending", "Oxide True Ending", "Credits"
+		"The North Bowl", "Rocky Road", "Lab Basement", "Boss Race", "Adventure", "Main Menu",
+		"Naughty Dog", "Intro Cutscene", "Oxide Ending", "Oxide True Ending", "Credits"
 	};
 	enum { FIRST_ARENA = 18, BOSS = 25, HUB = 26, MENU = 27, HUB_BANK = 31 };
 	struct PatchHowl h = {.bytes = {(unsigned char *)image->bytes, image->size}};
@@ -142,12 +142,10 @@ bool MusicCatalog_AppendHowl(struct MusicCatalog *catalog, const struct MusicHow
 		struct MusicSource source = {.path = "SOUNDS/KART.HWL", .song = i, .bank = bank,
 		                             .origin = MUSIC_DISC, .howl = true, .game = "CTR"};
 		static const char *const hubs[] = {"Gem Stone Valley", "N. Sanity Beach", "The Lost Ruins", "Glacier Park", "Citadel City"};
-		static const char *const bosses[] = {"Ripper Roo", "Papu Papu", "Komodo Joe", "Pinstripe", "Oxide"};
-		size_t contexts = i == HUB ? SDL_arraysize(hubs) : i == BOSS ? SDL_arraysize(bosses) : 1;
+		size_t contexts = i == HUB ? SDL_arraysize(hubs) : 1;
 		for (size_t k = 0; k < contexts; k++)
 		{
-			source.name = (char *)(i == HUB ? hubs[k] : i == BOSS ? bosses[k] : names[i]);
-			source.bank = bank + (i == BOSS ? (unsigned)k : 0);
+			source.name = (char *)(i == HUB ? hubs[k] : names[i]);
 			uint64_t songId = id;
 			if (i == HUB)
 			{

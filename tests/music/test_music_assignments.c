@@ -137,6 +137,23 @@ int main(void)
 	randomItem.corrections = &correction;
 	CTR_TEST_CHECK(!MusicAssignments_Save(level, &randomRule), "fixed overrides require a stable bank");
 	MusicAssignments_Shutdown();
+	CTR_TEST_SECTION("independent boss assignments");
+	for (int i = 0; i < 5; i++)
+	{
+		boss.boss = i;
+		struct MusicSelection theme = {.song = first, .bank = 7, .corrections = &correction, .count = 1};
+		correction.to.index = (uint8_t)i;
+		CTR_TEST_CHECK(MusicAssignments_Save(boss, &(struct MusicRule){&theme, 1}), "save boss mapping");
+	}
+	MusicAssignments_Shutdown();
+	for (int i = 0; i < 5; i++)
+	{
+		boss.boss = i;
+		struct MusicRule rule = MusicAssignments_Get(boss);
+		CTR_TEST_CHECK(rule.count == 1 && rule.items[0].count == 1 && rule.items[0].corrections[0].to.index == i,
+		               "each boss retains its mapping for the shared song");
+	}
+	MusicAssignments_Shutdown();
 	char path[1024];
 	SDL_snprintf(path, sizeof(path), "%smusic.ini", s_base);
 	const char malformed[] = "[pool]\ntarget = level:3\nsong = bad\n";
