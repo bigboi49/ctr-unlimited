@@ -55,7 +55,7 @@ static void RomMenu_DrawRow(const void *context, int row, int y, bool selected, 
 
 static bool RomMenu_CanExtractMusic(int row)
 {
-	return row == NATIVE_DISC_IMAGE_CRASH2_US && NativeRomLibrary_Get(row)->status == NATIVE_ROM_VERIFIED;
+	return MusicJob_SupportsDisc(row) && NativeRomLibrary_Get(row)->status == NATIVE_ROM_VERIFIED;
 }
 
 static void RomMenu_Draw(struct GameTracker *gGT, uint32_t *ot)

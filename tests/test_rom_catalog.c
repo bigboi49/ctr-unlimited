@@ -35,6 +35,10 @@ static void TestRom_Checksums(void)
 		SDL_CloseIO(stream);
 	}
 	CTR_TEST_CHECK(NativeRom_Verify(NATIVE_DISC_IMAGE_BASE, 0x9a742438u) == NATIVE_ROM_VERIFIED, "US retail checksum");
+	CTR_TEST_CHECK(NativeRom_FindBoot("SCUS_949.00") == NATIVE_DISC_IMAGE_CRASH1_US &&
+	               NativeRom_Verify(NATIVE_DISC_IMAGE_CRASH1_US, 0x41b5f211u) == NATIVE_ROM_VERIFIED &&
+	               NativeRom_Verify(NATIVE_DISC_IMAGE_CRASH1_US, 0x395c0916u) == NATIVE_ROM_MISMATCH,
+	               "Crash 1 uses its own raw disc checksum");
 	CTR_TEST_CHECK(NativeRom_FindBoot("SCUS_941.54") == NATIVE_DISC_IMAGE_CRASH2_US &&
 	               NativeRom_Verify(NATIVE_DISC_IMAGE_CRASH2_US, 0x395c0916u) == NATIVE_ROM_VERIFIED &&
 	               NativeRom_Verify(NATIVE_DISC_IMAGE_BASE, 0x395c0916u) == NATIVE_ROM_MISMATCH,

@@ -216,6 +216,10 @@ enum MusicJobResult MusicJob_PollReview(bool cancel, const struct MusicCatalog *
 	*review = s_musicNext ? &other : &s_reviewFixture;
 	return cancel ? MUSIC_CANCELLED : MUSIC_REVIEW;
 }
+bool MusicJob_SupportsDisc(enum NativeDiscImageId id)
+{
+	return id == NATIVE_DISC_IMAGE_CRASH1_US || id == NATIVE_DISC_IMAGE_CRASH2_US;
+}
 bool MusicJob_Start(const char *path) { (void)path; return true; }
 enum MusicJobResult MusicJob_Poll(bool cancel, struct MusicCatalog *c, uint64_t *first)
 { (void)c; (void)first; return cancel ? MUSIC_CANCELLED : MUSIC_IMPORTED; }
@@ -1021,6 +1025,10 @@ static void TestRomMenu(void)
 	CTR_TEST_CHECK(s_romMenu.page == ROM_LIST && !s_romMenu.message && !RomMenu_CanExtractMusic(NATIVE_DISC_IMAGE_EUROPE),
 	               "PAL remains available for localization only");
 	s_romFiles[NATIVE_DISC_IMAGE_EUROPE].status = NATIVE_ROM_MISSING;
+	s_romFiles[NATIVE_DISC_IMAGE_CRASH1_US].status = NATIVE_ROM_MISMATCH;
+	CTR_TEST_CHECK(!RomMenu_CanExtractMusic(NATIVE_DISC_IMAGE_CRASH1_US), "reject unverified Crash 1");
+	s_romFiles[NATIVE_DISC_IMAGE_CRASH1_US].status = NATIVE_ROM_VERIFIED;
+	CTR_TEST_CHECK(RomMenu_CanExtractMusic(NATIVE_DISC_IMAGE_CRASH1_US), "verified Crash 1 allows music extraction");
 	s_romFiles[NATIVE_DISC_IMAGE_CRASH2_US].status = NATIVE_ROM_VERIFIED;
 	s_romMenu.row = NATIVE_DISC_IMAGE_CRASH2_US;
 	RomMenuTest_Tick(BTN_CROSS);

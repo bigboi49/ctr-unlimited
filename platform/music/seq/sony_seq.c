@@ -119,7 +119,8 @@ static bool Event(struct ChannelWriter *w, const struct ToneMap *map, struct Con
 	}
 	case 11:
 		if (a == 7) { return Emit(w, tick, SET_VOLUME, b * 2, 0); }
-		if (a == 99 && b == 20) { song->loopStart = tick; }
+		// Some packs emit an unmatched start after the complete loop.
+		if (a == 99 && b == 20 && !song->loopEnd) { song->loopStart = tick; }
 		if (a == 99 && b == 30) { song->loopEnd = tick; }
 		return true;
 	case 12:

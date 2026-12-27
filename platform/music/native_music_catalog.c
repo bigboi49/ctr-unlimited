@@ -3,7 +3,7 @@
 #include <platform/native_external_file.h>
 #include <platform/text/native_text_edit.h>
 #include "catalog_internal.h"
-#include "../rom/crash2/crash2.h"
+#include "../rom/nsf/nsf.h"
 #include <platform/music/hwl/native_howl_file.h>
 #include <platform/custom-tracks/native_track_registry.h>
 
@@ -230,11 +230,12 @@ static void ReadMetadata(struct MusicSource *source, char *name, char *author)
 static SDL_EnumerationResult SDLCALL ScanMusic(void *userdata, const char *directory, const char *name)
 {
 	struct MusicCatalog *catalog = userdata;
-	if (!SDL_strcmp(name, CRASH2_FOLDER))
+	const struct NsfGame *game = Nsf_Folder(name);
+	if (game)
 	{
 		char *folder = NULL;
 		if (SDL_asprintf(&folder, "%s%s", directory, name) < 0) { return SDL_ENUM_FAILURE; }
-		bool ok = Crash2_Scan(catalog, folder, folder, NULL);
+		bool ok = Nsf_Scan(game, catalog, folder, folder, NULL);
 		SDL_free(folder);
 		return ok ? SDL_ENUM_CONTINUE : SDL_ENUM_FAILURE;
 	}

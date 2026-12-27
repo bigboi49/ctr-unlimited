@@ -1,6 +1,6 @@
 #include <platform/music/music_job.h>
 #include "catalog_internal.h"
-#include "../rom/crash2/crash2.h"
+#include "../rom/nsf/nsf.h"
 #include <platform/native_rom_catalog.h>
 #include <platform/native_external_file.h>
 
@@ -52,16 +52,23 @@ void MusicImport_Discard(struct MusicImport *job)
 	SDL_free(job);
 }
 
+bool MusicJob_SupportsDisc(enum NativeDiscImageId id)
+{
+	return Nsf_Game(id) != NULL;
+}
+
 static struct MusicImport *PrepareDisc(const char *directory, const char *path, SDL_AtomicInt *cancel)
 {
 	struct NativeRomFile rom;
-	if (NativeRom_Identify(path, &rom, cancel) != NATIVE_ROM_VERIFIED || rom.id != NATIVE_DISC_IMAGE_CRASH2_US) { return NULL; }
+	if (NativeRom_Identify(path, &rom, cancel) != NATIVE_ROM_VERIFIED) { return NULL; }
+	const struct NsfGame *game = Nsf_Game(rom.id);
+	if (!game) { return NULL; }
 	struct MusicImport *job = SDL_calloc(1, sizeof(*job));
 	if (!job) { return NULL; }
 	job->folder = true;
 	char *work = NULL;
 	SDL_PathInfo info;
-	if (SDL_asprintf(&job->destination, "%s/%s", directory, CRASH2_FOLDER) < 0 ||
+	if (SDL_asprintf(&job->destination, "%s/%s", directory, game->folder) < 0 ||
 	    SDL_asprintf(&work, "%s/.music-%llu", directory, (unsigned long long)SDL_GetTicksNS()) < 0 ||
 	    SDL_GetPathInfo(work, &info) || !SDL_CreateDirectory(work))
 	{
@@ -70,7 +77,7 @@ static struct MusicImport *PrepareDisc(const char *directory, const char *path, 
 		return NULL;
 	}
 	job->temporary = work;
-	if (!Crash2_Export(path, work, cancel) || !Crash2_Scan(&job->review, work, job->destination, cancel) ||
+	if (!Nsf_Export(game, path, work, cancel) || !Nsf_Scan(game, &job->review, work, job->destination, cancel) ||
 	    !job->review.count || job->review.rejected || (cancel && SDL_GetAtomicInt(cancel)))
 	{
 		MusicImport_Discard(job);

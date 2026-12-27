@@ -7,7 +7,7 @@
 #include <platform/native_bytes.h>
 #include <platform/native_disc_image.c>
 #include <platform/native_rom_catalog.c>
-#include <platform/rom/crash2/crash2.h>
+#include <platform/rom/nsf/nsf.h>
 
 #include <platform/music/music_job.c>
 #include <platform/music/native_music_library.c>
@@ -55,7 +55,7 @@ static void TestExport(struct ConvertedSong *song)
 {
 	char root[1024], folder[1100], first[1200], second[1200], third[1200], index[1200];
 	CtrTestScratch_Open(root, sizeof(root), "music-export", NULL);
-	SDL_snprintf(folder, sizeof(folder), "%s/%s", root, CRASH2_FOLDER);
+	SDL_snprintf(folder, sizeof(folder), "%s/%s", root, g_crash2.folder);
 	SDL_snprintf(first, sizeof(first), "%s/first.sca", folder);
 	SDL_snprintf(second, sizeof(second), "%s/second.sca", folder);
 	SDL_snprintf(third, sizeof(third), "%s/third.sca", folder);
@@ -130,13 +130,13 @@ static void TestSequence(void)
 	tone[32 + 6] = 61;
 	unsigned char split[] = {0,0,1,224,7,161,32,4,2,0,0,0,0,
 		0,0x90,60,90, 0x83,96,0xb0,99,20, 0,0xff,81,15,66,64,
-		0,0x90,61,80, 0x83,96,0xb0,99,30, 0,255,47,0};
+		0,0x90,61,80, 0x83,96,0xb0,99,30, 1,0xb0,99,20, 0,255,47,0};
 	split[12] = sizeof(split) - 13;
 	CTR_TEST_CHECK(SonySeq_Convert(split, sizeof(split), vab, sizeof(vab), song), "two key zones");
 	CTR_TEST_CHECK_EQ(song->bytes[4], 2, "tone count");
 	CTR_TEST_CHECK_EQ(song->bytes[48], 0, "lower zone");
 	CTR_TEST_CHECK_EQ(song->bytes[59], 1, "upper zone");
-	CTR_TEST_CHECK(song->loopStart == 240 && song->loopEnd == 720, "loop and tempo change");
+	CTR_TEST_CHECK(song->loopStart == 240 && song->loopEnd == 720, "ignore a trailing loop start after a complete loop and tempo change");
 	tone[22] = 2;
 	CTR_TEST_CHECK(!SonySeq_Convert(seq, sizeof(seq), vab, sizeof(vab), song), "invalid sample");
 	SDL_free(song);
@@ -358,6 +358,13 @@ static void TestMusicNames(void)
 	CTR_TEST_CHECK(catalog.songs[1].category == MUSIC_BONUS && !strcmp(catalog.songs[1].sources->name, "Snow - Bonus") &&
 	               catalog.banks[1].category == MUSIC_LEVEL && catalog.banks[1].name && !strcmp(catalog.banks[1].name, "Snow"),
 	               "independent song and bank names survive parser release and import");
+	source.game = "Crash 1";
+	if (!MusicCatalog_Add(&catalog, MUSIC_CSEQ, MUSIC_LEVEL, UINT64_C(0x5010cabf41fb8032),
+	                      UINT64_C(0x29fe86b56cfa28ec), &source)) { CtrTest_Bail("Crash 1 entry"); }
+	MusicCatalog_ApplyNames(&catalog, g_crash1.name, g_crash1.metadata);
+	CTR_TEST_CHECK(catalog.songs[2].category == MUSIC_INVINCIBILITY && catalog.banks[2].name &&
+	               !strcmp(catalog.banks[2].name, "Cortex Power") && catalog.banks[2].category == MUSIC_LEVEL,
+	               "Crash 1 mask shares a level bank");
 	MusicCatalog_Clear(&catalog);
 }
 

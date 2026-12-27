@@ -101,10 +101,11 @@ music as feedback. The `[Audio]` section stores `fx_volume`, `music_volume`, `vo
 ### Jukebox
 
 Open **Options → System → Audio → Jukebox**. The game reads CTR music directly
-from the NTSC-U disc. To add Crash Bandicoot 2, use **Options → ROMs → Add**
-with your NTSC-U raw BIN (SCUS_941.54). Select its verified entry and confirm
+from the NTSC-U disc. To add Crash Bandicoot or Crash Bandicoot 2, use **Options → ROMs → Add**
+with your NTSC-U raw BIN (`SCUS_949.00` or `SCUS_941.54`). Select its verified entry and confirm
 **Extract music**. Back cancels the conversion before publication. The converted
-SCA files and index live in `assets/music/crash2-scus94154/`.
+SCA files and index live under `assets/music/` in `crash1-scus94900/` or
+`crash2-scus94154/`.
 
 - Use **Source** to browse **Retail**, **Custom Tracks**, **Custom Library**
   or **Extra ROMs**. Only Extra ROMs shows the ROM selector. Retail and

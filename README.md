@@ -36,7 +36,7 @@ Both profiles are starting points. You can change individual settings as you pla
 
 ## Features
 
-- **[Jukebox](docs/features/OPTIONS.md#jukebox)** — Preview CTR and Crash 2 music with different soundfonts, import your own audio, and choose a song or a random pool for each destination.
+- **[Jukebox](docs/features/OPTIONS.md#jukebox)** — Preview music from CTR, Crash 1 and Crash 2 with different soundfonts, import your own audio, and choose a song or a random pool for each destination.
 - **[2P Adventure Mode](docs/features/2P_ADVENTURE.md)** — Play through Adventure with a friend in local co-op!
   You each drive your own kart, but your goals are shared.
 - **[Built-in Adventure Randomizer](docs/features/CUSTOM_ADVENTURES.md)** — Shuffle warp pad destinations, rewards,

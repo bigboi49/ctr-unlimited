@@ -6,6 +6,8 @@
 // Redump, Sony PlayStation: CRC32 of the entire raw BIN, including sector headers.
 static const u32 s_romUsChecksums[] = {0x9a742438u};
 static const u32 s_romEuChecksums[] = {0x2a98762fu, 0xf21229a3u};
+// Crash Bandicoot NTSC-U, single MODE2/2352 track. NSF layout in platform/rom/crash1/.
+static const u32 s_crash1UsChecksums[] = {0x41b5f211u};
 // Crash 2 NTSC-U, single MODE2/2352 track. NSF layout in platform/rom/crash2/.
 static const u32 s_crash2UsChecksums[] = {0x395c0916u};
 
@@ -18,6 +20,7 @@ static const struct
 } s_romDefinitions[NATIVE_DISC_IMAGE_COUNT] = {
 	[NATIVE_DISC_IMAGE_BASE] = {"Crash Team Racing - NTSC-U", "SCUS_944.26", s_romUsChecksums, SDL_arraysize(s_romUsChecksums)},
 	[NATIVE_DISC_IMAGE_EUROPE] = {"Crash Team Racing - PAL-EU", "SCES_021.05", s_romEuChecksums, SDL_arraysize(s_romEuChecksums)},
+	[NATIVE_DISC_IMAGE_CRASH1_US] = {"Crash Bandicoot - NTSC-U", "SCUS_949.00", s_crash1UsChecksums, SDL_arraysize(s_crash1UsChecksums)},
 	[NATIVE_DISC_IMAGE_CRASH2_US] = {"Crash Bandicoot 2 - NTSC-U", "SCUS_941.54", s_crash2UsChecksums, SDL_arraysize(s_crash2UsChecksums)},
 };
 

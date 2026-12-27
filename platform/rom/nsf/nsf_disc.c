@@ -1,18 +1,11 @@
-#include "crash2.h"
+#include "nsf.h"
 #include "../../music/seq/sony_seq.h"
 #include <platform/native_bytes.h>
 #include <platform/native_disc_image.h>
 #include <stdlib.h>
 
 enum { NSF_MUSIC = 13, NSF_WAVE = 14, NSF_MAX_BYTES = 16 * 1024 * 1024, FRAGMENTS = 7,
-       CRASH2_SECTOR_CHUNK = 65536, MAX_PACKS = 3, NO_MUSIC_ARCHIVE = 0x3b };
-/* Verified SCUS-94154 extent inventory. Require the complete revision, including
- * the archive with no music, so a truncated image cannot publish a partial set. */
-static const unsigned char archives[] = {
-	2,3,6,7,8,9,10,12,13,14,15,16,17,18,19,21,22,23,24,25,26,27,28,29,30,31,
-	32,33,34,35,36,37,38,39,40,41,59,60
-};
-
+       NSF_CHUNK = 65536, MAX_PACKS = 3 };
 struct Slice { const unsigned char *bytes; size_t length; };
 struct MusicRecord { unsigned id; struct Slice header, vh, seq; };
 struct Archive
@@ -61,9 +54,9 @@ static bool ReadEntry(struct Archive *a, struct Slice entry)
 
 static bool ReadArchive(struct Archive *a, const unsigned char *bytes, size_t length)
 {
-	for (size_t pos = 0; pos < length; pos += CRASH2_SECTOR_CHUNK)
+	for (size_t pos = 0; pos < length; pos += NSF_CHUNK)
 	{
-		struct Slice chunk = {bytes + pos, CRASH2_SECTOR_CHUNK};
+		struct Slice chunk = {bytes + pos, NSF_CHUNK};
 		unsigned type = NativeBytes_ReadLE32(chunk.bytes);
 		if (type != 0x1234 && type != 0x41234) { continue; }
 		unsigned count = NativeBytes_ReadLE32(chunk.bytes + 8);
@@ -98,7 +91,7 @@ static size_t AssembleBank(const struct Archive *a, const struct MusicRecord *m,
 }
 
 static bool VisitPack(struct Slice seq, struct Slice bank, unsigned archive, unsigned id,
-                      Crash2Visitor visitor, void *context)
+                      NsfVisitor visitor, void *context)
 {
 	if (seq.length < 19 || memcmp(seq.bytes, "pQES\0\0", 6)) { return false; }
 	size_t pos = 6;
@@ -116,16 +109,21 @@ static bool VisitPack(struct Slice seq, struct Slice bank, unsigned archive, uns
 }
 
 static bool VisitArchive(unsigned number, const struct Archive *a, unsigned char *bank,
-                         Crash2Visitor visitor, void *context)
+                         NsfVisitor visitor, void *context)
 {
-	if (number == NO_MUSIC_ARCHIVE) { return a->count == 0; }
 	if (!a->count) { return false; }
 	const struct MusicRecord *owner = NULL;
 	for (unsigned i = 0; i < a->count; i++)
 	{
 		if (a->music[i].vh.length)
 		{
-			if (owner) { return false; }
+			if (owner)
+			{
+				// N. Sanity Beach repeats the shared VAB header in its second entry.
+				if (owner->vh.length != a->music[i].vh.length ||
+				    memcmp(owner->vh.bytes, a->music[i].vh.bytes, owner->vh.length)) { return false; }
+				continue;
+			}
 			owner = &a->music[i];
 		}
 	}
@@ -141,25 +139,33 @@ static bool VisitArchive(unsigned number, const struct Archive *a, unsigned char
 	return true;
 }
 
-bool Crash2_Visit(const char *path, Crash2Visitor visitor, void *context, SDL_AtomicInt *cancel)
+bool Nsf_Visit(const struct NsfGame *game, const char *path, NsfVisitor visitor, void *context, SDL_AtomicInt *cancel)
 {
 	struct NativeDiscImage *disc = NativeDiscImage_OpenReader(path);
 	if (!disc) { return false; }
 	struct NativeDiscImageFile extent;
 	unsigned char *bank = malloc(SONY_VAB_LIMIT);
 	bool ok = bank != NULL;
-	for (size_t i = 0; ok && i < SDL_arraysize(archives); i++)
+	for (size_t i = 0; ok && i < game->count; i++)
 	{
-		unsigned number = archives[i];
+		unsigned number = game->archives[i];
 		char name[32];
 		SDL_snprintf(name, sizeof(name), "S%X/S%07X.NSF", number / 16, number);
-		unsigned char *bytes = NULL;
-		int length = 0;
-		struct Archive archive = {0};
+		unsigned sector = 0;
 		ok = !(cancel && SDL_GetAtomicInt(cancel)) && NativeDiscImage_FindFileFrom(disc, name, &extent) &&
-		     extent.size && extent.size <= NSF_MAX_BYTES && !(extent.size % CRASH2_SECTOR_CHUNK) &&
-		     NativeDiscImage_ReadFileBytesFrom(disc, name, 0, &bytes, &length) &&
-		     ReadArchive(&archive, bytes, (size_t)length) && VisitArchive(number, &archive, bank, visitor, context);
+		     extent.size && extent.size <= NSF_MAX_BYTES &&
+		     (!game->firstSector || game->firstSector(disc, number, &sector)) && sector < extent.size / NATIVE_DISC_IMAGE_FORM1_DATA_SIZE;
+		if (!ok) { break; }
+		size_t length = extent.size - sector * NATIVE_DISC_IMAGE_FORM1_DATA_SIZE;
+		unsigned char *bytes = malloc(length);
+		struct Archive archive = {0};
+		ok = bytes && !(length % NSF_CHUNK) &&
+		     NativeDiscImage_ReadDataSectorsFrom(disc, &extent, sector, length / NATIVE_DISC_IMAGE_FORM1_DATA_SIZE, bytes) &&
+		     ReadArchive(&archive, bytes, length);
+		if (ok)
+		{
+			ok = number == game->emptyArchive ? !archive.count : VisitArchive(number, &archive, bank, visitor, context);
+		}
 		free(bytes);
 	}
 	free(bank);

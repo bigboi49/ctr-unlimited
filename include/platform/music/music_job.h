@@ -1,5 +1,6 @@
 #pragma once
 #include <platform/music/native_music_catalog.h>
+#include <platform/native_disc_image.h>
 
 /* One menu owns the snapshot between READY and Return. Pending scans may
  * finish after the menu closes and are collected by the next request. */
@@ -9,6 +10,7 @@ void MusicLibrary_Return(struct MusicCatalog *catalog);
 void MusicLibrary_Shutdown(void);
 
 enum MusicJobResult { MUSIC_WORKING, MUSIC_IMPORTED, MUSIC_CANCELLED, MUSIC_FAILED, MUSIC_REVIEW, MUSIC_DUPLICATE };
+bool MusicJob_SupportsDisc(enum NativeDiscImageId id);
 bool MusicJob_Start(const char *path);
 enum MusicJobResult MusicJob_Poll(bool cancel, struct MusicCatalog *catalog, uint64_t *first);
 /* The staged file remains available until commit or shutdown. */

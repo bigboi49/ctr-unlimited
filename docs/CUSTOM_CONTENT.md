@@ -17,15 +17,19 @@ its main sequence. Shared themes retain all source contexts, while mask cues,
 effects and speech stay out of the music list. Installed tracks contribute
 their SCA or normal/final XA pair under the [track library rules](CUSTOM_TRACK_LIBRARY.md).
 
-Import accepts the US Crash 2 SCUS-94154 single-track MODE2/2352 BIN.
+Music import supports the single-track MODE2/2352 US releases of Crash Bandicoot
+(SCUS-94900) and Crash Bandicoot 2 (SCUS-94154).
 `platform/native_rom_catalog.c` verifies the boot ID and raw disc CRC32.
-`platform/rom/crash2/` locates NSF entries, assembles the shared VAB banks
+`platform/rom/crash1/` and `platform/rom/crash2/` define the archive lists.
+Crash 1 uses the NSD index to locate uncompressed pages in each NSF.
+The shared reader in `platform/rom/nsf/` assembles the VAB banks
 and sends each distinct section and bank to the Sony SEQ converter.
 
-The importer publishes `assets/music/crash2-scus94154/` after validation.
+After validation the importer publishes the files under `assets/music/` in
+`crash1-scus94900/` or `crash2-scus94154/`.
 Each SCA is self-contained and can be copied to a custom track as `track.sca`.
 The optional `sources.ini` maps each NSF number, entry ID and one-based section
-to its SCA filename and loop ticks. Secondary sections are marked as variants.
+to its SCA filename and loop ticks. The shared invincibility theme appears once per game.
 The catalog indexes instruments and samples independently of the song data,
 so tracks using the same soundfont share a bank ID. Rescans need only the
 exported files. The original disc is required again only for a new extraction.

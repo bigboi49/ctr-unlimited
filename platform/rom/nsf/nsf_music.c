@@ -1,10 +1,30 @@
-#include "crash2.h"
+#include "nsf.h"
 #include "../../music/catalog_internal.h"
 #include "../../music/seq/sony_seq.h"
 #include <platform/native_external_file.h>
 #include <platform/native_ini.h>
 
 enum { NAME_BYTES = 48, MASK_SECTION = 2 };
+
+static const struct NsfGame *const games[] = {&g_crash1, &g_crash2};
+
+const struct NsfGame *Nsf_Game(enum NativeDiscImageId id)
+{
+	for (size_t i = 0; i < SDL_arraysize(games); i++)
+	{
+		if (games[i]->id == id) { return games[i]; }
+	}
+	return NULL;
+}
+
+const struct NsfGame *Nsf_Folder(const char *folder)
+{
+	for (size_t i = 0; i < SDL_arraysize(games); i++)
+	{
+		if (!strcmp(games[i]->folder, folder)) { return games[i]; }
+	}
+	return NULL;
+}
 
 struct Exported
 {
@@ -53,7 +73,7 @@ static bool ExportSection(void *context, unsigned archive, unsigned eid, unsigne
 	               file->name, file->start, file->end) > 0;
 }
 
-bool Crash2_Export(const char *path, const char *directory, SDL_AtomicInt *cancel)
+bool Nsf_Export(const struct NsfGame *game, const char *path, const char *directory, SDL_AtomicInt *cancel)
 {
 	char *index = NULL;
 	if (SDL_asprintf(&index, "%s/sources.ini", directory) < 0) { return false; }
@@ -63,7 +83,7 @@ bool Crash2_Export(const char *path, const char *directory, SDL_AtomicInt *cance
 	out->cancel = cancel;
 	out->index = NativeExternalFile_CreateExclusive(index);
 	SDL_free(index);
-	bool ok = out->index && Crash2_Visit(path, ExportSection, out, cancel) && out->files;
+	bool ok = out->index && Nsf_Visit(game, path, ExportSection, out, cancel) && out->files;
 	if (out->index && fclose(out->index)) { ok = false; }
 	while (out->files)
 	{
@@ -88,6 +108,7 @@ struct Scan
 	const char *installed;
 	SDL_AtomicInt *cancel;
 	struct Origin *origins;
+	const char *game;
 	const char *invincibility;
 };
 
@@ -110,7 +131,7 @@ static bool ReadOrigins(struct Scan *scan, FILE *index)
 		SDL_strlcpy(origin->name, name, sizeof(origin->name));
 		SDL_snprintf(origin->label, sizeof(origin->label), "NSF %02X / %08X / %u", archive, eid, section);
 		origin->source = (struct MusicSource){.name = origin->label, .song = eid, .bank = archive,
-			.section = section - 1, .loopStart = start, .loopEnd = end, .origin = MUSIC_DISC, .game = "Crash 2"};
+			.section = section - 1, .loopStart = start, .loopEnd = end, .origin = MUSIC_DISC, .game = scan->game};
 		// The second section repeats the same mask theme with each level's bank.
 		if (section == MASK_SECTION && !scan->invincibility) { scan->invincibility = origin->name; }
 		origin->next = scan->origins;
@@ -156,9 +177,9 @@ static SDL_EnumerationResult SDLCALL ScanFile(void *context, const char *directo
 	return SDL_ENUM_CONTINUE;
 }
 
-bool Crash2_Scan(struct MusicCatalog *catalog, const char *directory, const char *installed, SDL_AtomicInt *cancel)
+bool Nsf_Scan(const struct NsfGame *game, struct MusicCatalog *catalog, const char *directory, const char *installed, SDL_AtomicInt *cancel)
 {
-	struct Scan scan = {.catalog = catalog, .installed = installed, .cancel = cancel};
+	struct Scan scan = {.game = game->name, .catalog = catalog, .installed = installed, .cancel = cancel};
 	char *path = NULL;
 	if (SDL_asprintf(&path, "%s/sources.ini", directory) < 0) { return false; }
 	FILE *index = fopen(path, "rb");
@@ -166,7 +187,7 @@ bool Crash2_Scan(struct MusicCatalog *catalog, const char *directory, const char
 	bool ok = !index || ReadOrigins(&scan, index);
 	if (index) { fclose(index); }
 	if (ok) { ok = SDL_EnumerateDirectory(directory, ScanFile, &scan); }
-	if (ok) { MusicCatalog_ApplyNames(catalog, "Crash 2", "crash2.toml"); }
+	if (ok) { MusicCatalog_ApplyNames(catalog, game->name, game->metadata); }
 	while (scan.origins)
 	{
 		struct Origin *next = scan.origins->next;
