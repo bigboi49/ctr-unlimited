@@ -86,6 +86,9 @@ void Music_LoadBanks(void) { s_loading = 1; }
 u32 Music_AsyncParseBanks(void) { return !s_loading; }
 void Music_Stop(void) {}
 void CseqMusic_StopAll(void) {}
+static int s_stops;
+void CseqMusic_Stop(u16 id) { (void)id; s_stops++; }
+bool NativeMusicXa_Control(enum NativeMusicXaCommand command, int value) { (void)value; return command == MUSIC_XA_START; }
 bool NativeAudio_SyncMusic(void (*tick)(void)) { (void)tick; return true; }
 void Music_Adjust(u32 song, int tempo, struct SongSet *set, u32 bits)
 {
@@ -397,6 +400,33 @@ int main(void)
 	s_choice = &stream;
 	Music_OnRaceRestart();
 	CTR_TEST_CHECK(!Music_CanChangeBank(), "assigned recordings have no bank");
+	MusicPreview_Shutdown();
+	seq.songBytes = sizeof(original);
+	seq.song = original;
+	s_activeMusic = &first;
+	s_levelSequence = s_levelBank = &seq;
+	sdata->songPool[0] = (struct Song){.flags = 1, .id = CSEQ_SONG_LEVEL, .numSequences = 1, .CseqSequences = {sdata->songSeq}};
+	sdata->songSeq[0].firstNote = original + 20;
+	sdata->songSeq[0].currNote = original + 24;
+	struct MusicCheckpoint saved;
+	MusicCheckpoint_Capture(&saved);
+	MusicPreview_Shutdown();
+	s_bankPlayback = &change;
+	bank.songBytes = sizeof(original);
+	bank.song = replacement;
+	MusicCheckpoint_Restore(&saved);
+	CTR_TEST_CHECK(s_levelSequence == &bank && sdata->songSeq[0].currNote == replacement + 24 &&
+	               sdata->songSeq[0].firstNote == replacement + 20, "restore heap cursors relative to the reopened sequence");
+	MusicPreview_Shutdown();
+	saved.bank = 99;
+	MusicCheckpoint_Restore(&saved);
+	CTR_TEST_CHECK(s_stops == 1 && !s_levelSequence, "missing bank stops stale cursors");
+	stream.songId = 77;
+	stream.recording = &recording;
+	s_shuffle = &stream;
+	int before = s_bound;
+	MusicCheckpoint_Restore(&(struct MusicCheckpoint){.song = 77});
+	CTR_TEST_CHECK(s_bound == before + 1 && s_activeMusic == &stream, "reopen checkpoint recording");
 	MusicPreview_Shutdown();
 	return CtrTest_Summary();
 }

@@ -1,5 +1,6 @@
 #include "platform/native_checkpoint.h"
 #include <platform/native_audio.h>
+#include <game/HOWL/MusicCheckpoint.h>
 
 #include <common.h>
 #include <game/233/ExpandedCredits.h>
@@ -2146,7 +2147,7 @@ internal int NativeCheckpoint_InitHeader(struct NativeCheckpointHeader *header)
 		offset = NativeCheckpoint_Align4(offset + (u32)regionSize);
 	}
 
-	header->size = offset;
+	header->size = offset + sizeof(struct MusicCheckpoint);
 	return 1;
 }
 
@@ -2247,7 +2248,8 @@ static int NativeCheckpoint_CaptureLocked(void *dst, int dstSize)
 	// The model arena is the last region, so only its live part is captured.
 	struct NativeCheckpointRegion *arenaRegion = &header.regions[header.regionCount - 1];
 	arenaRegion->size = (u32)Platform_GetModelArenaUsedSize();
-	header.size = NativeCheckpoint_Align4(arenaRegion->offset + arenaRegion->size);
+	u32 musicOffset = NativeCheckpoint_Align4(arenaRegion->offset + arenaRegion->size);
+	header.size = musicOffset + sizeof(struct MusicCheckpoint);
 	if ((dst == NULL) || (dstSize < (int)header.size))
 	{
 		return 0;
@@ -2270,6 +2272,9 @@ static int NativeCheckpoint_CaptureLocked(void *dst, int dstSize)
 		}
 	}
 
+	struct MusicCheckpoint music;
+	MusicCheckpoint_Capture(&music);
+	memcpy(bytes + musicOffset, &music, sizeof(music));
 	return (int)header.size;
 }
 
@@ -2306,6 +2311,7 @@ int NativeCheckpoint_Restore(const void *src, int srcSize)
 
 	// The next HOWL update rebinds music after all song pointers are relocated.
 	NativeAudio_SyncMusic(NULL);
+	MusicPreview_Shutdown();
 	// Snapshot pristine overlay defaults before restored regions overwrite them.
 	// Also reset uncaptured state, such as the credits position prefix.
 	OVR230_ResetRuntimeState();
@@ -2355,6 +2361,15 @@ int NativeCheckpoint_Restore(const void *src, int srcSize)
 	if (!NativeState_Restore(&bytes[nativeStateRegion->offset], (int)nativeStateRegion->size))
 	{
 		return 0;
+	}
+	// Older checkpoints end immediately after the live model arena.
+	const struct NativeCheckpointRegion *arena = &header->regions[header->regionCount - 1];
+	u32 musicOffset = NativeCheckpoint_Align4(arena->offset + arena->size);
+	if (header->size - musicOffset == sizeof(struct MusicCheckpoint))
+	{
+		struct MusicCheckpoint music;
+		memcpy(&music, bytes + musicOffset, sizeof(music));
+		MusicCheckpoint_Restore(&music);
 	}
 	Bank_InvalidateLocalizedVoices();
 	if (sdata->lngFile != NULL && !LOAD_ApplyLanguage(g_config.textLanguage))

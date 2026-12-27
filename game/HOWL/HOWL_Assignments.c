@@ -1,4 +1,5 @@
 #include <platform/music/music_assignments.h>
+#include "MusicCheckpoint.h"
 
 static struct MusicTarget Music_CurrentTarget(void)
 {
@@ -211,4 +212,78 @@ void Music_OnRaceRestart(void)
 bool Music_OnHubChange(void)
 {
 	return Music_ChangeInPlace(MUSIC_REDRAW, NULL);
+}
+
+
+void MusicCheckpoint_Capture(struct MusicCheckpoint *state)
+{
+	*state = (struct MusicCheckpoint){0};
+	if (!s_activeMusic) { return; }
+	state->song = s_activeMusic->songId;
+	state->temporary = s_temporaryMusic;
+	state->previousSong = s_musicOverride.song;
+	state->previousBank = s_musicOverride.bank;
+	if (s_levelSequence)
+	{
+		state->songBase = (uintptr_t)s_levelSequence->song;
+		state->songBytes = s_levelSequence->songBytes;
+	}
+	if (s_levelBank)
+	{
+		state->bank = s_levelBank->bankId;
+		for (size_t i = 0; i < s_levelBank->count; i++)
+		{
+			const struct MusicMapping *row = &s_levelBank->mapping[i];
+			if (row->manual) { state->mapping[state->corrections++] = row->pair; }
+		}
+	}
+}
+
+// The checkpoint already contains the SPU bytes and the resident song pool.
+// Only the level sequence can have note cursors outside resident memory.
+static bool MusicCheckpoint_Rebase(const struct MusicCheckpoint *state, const struct MusicSequence *seq)
+{
+	if (!seq || seq->songBytes != state->songBytes) { return false; }
+	for (size_t i = 0; i < len(sdata->songPool); i++)
+	{
+		struct Song *song = &sdata->songPool[i];
+		if (!(song->flags & 1) || song->id != CSEQ_SONG_LEVEL) { continue; }
+		for (int j = 0; j < song->numSequences; j++)
+		{
+			struct SongSeq *channel = song->CseqSequences[j];
+			uintptr_t first = (uintptr_t)channel->firstNote - state->songBase;
+			uintptr_t current = (uintptr_t)channel->currNote - state->songBase;
+			if (first >= seq->songBytes || current >= seq->songBytes) { return false; }
+			channel->firstNote = seq->song + first;
+			channel->currNote = seq->song + current;
+		}
+	}
+	return true;
+}
+
+void MusicCheckpoint_Restore(const struct MusicCheckpoint *state)
+{
+	if (!state->song) { return; }
+	struct MusicSelection selection = {state->song, state->bank, state->mapping, state->corrections};
+	struct MusicPlayback *p = state->corrections <= MUSIC_TONES ? Music_PrepareSelection(&selection) : NULL;
+	if (!p || (state->songBytes && !MusicCheckpoint_Rebase(state, p->sequence)))
+	{
+		MusicPlayback_Free(p);
+		CseqMusic_Stop(CSEQ_SONG_LEVEL);
+		return;
+	}
+	if (p->sequence)
+	{
+		s_activeMusic = p;
+		s_levelBank = p->sequence;
+		s_levelSequence = state->songBytes ? p->sequence : NULL;
+		s_levelSamples = (u16)CTR_SPU_UNITS(Bank_MusicAddress(p->sequence->sampleBytes));
+	}
+	else
+	{
+		Music_Admit(p);
+		NativeMusicXa_Control(MUSIC_XA_START, sdata->cseqTempo);
+	}
+	s_temporaryMusic = state->temporary;
+	s_musicOverride = (struct MusicSelection){.song = state->previousSong, .bank = state->previousBank};
 }

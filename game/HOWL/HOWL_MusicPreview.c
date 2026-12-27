@@ -81,6 +81,8 @@ static bool MusicBinding_ReplaceBank(struct MusicPlayback *playback)
 			memcpy(active->song + 8, next->song + 8, bytes);
 			unsigned char *old = active->samples;
 			active->bankId = next->bankId;
+			active->count = next->count;
+			memcpy(active->mapping, next->mapping, next->count * sizeof(*next->mapping));
 			active->trim = next->trim;
 			active->samples = next->samples;
 			active->sampleBytes = next->sampleBytes;

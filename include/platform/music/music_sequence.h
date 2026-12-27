@@ -24,7 +24,7 @@ struct MusicSequence
 {
 	uint64_t bankId;
 	unsigned char *song, *samples;
-	size_t sampleBytes, header;
+	size_t sampleBytes, header, songBytes;
 	int trim;
 	uint8_t hubMask;
 	uint8_t tones[2];

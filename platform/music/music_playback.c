@@ -311,6 +311,7 @@ static bool PrepareSequence(struct MusicSequence *seq, const struct MusicEntry *
 {
 	unsigned char *p = seq->song = SDL_malloc(song->size);
 	if (!p) { return false; }
+	seq->songBytes = song->size;
 	memcpy(p, song->song, song->size);
 	size_t offsets = 8 + 12u * p[4] + 8u * p[5];
 	unsigned count = NativeBytes_ReadLE16(p + 6);
