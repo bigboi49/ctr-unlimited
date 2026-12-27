@@ -1859,7 +1859,7 @@ static void TestJukeBrowser(void)
 	struct MusicSource retail = {.name = "Retail", .game = "CTR", .origin = MUSIC_DISC};
 	struct MusicSource file = {.name = "File", .author = "Composer", .origin = MUSIC_FILE};
 	struct MusicEntry songs[FULLSCREEN_MENU_MAX_VISIBLE_ROWS + 3];
-	struct MusicBank banks[] = {{11, 0}, {12, 1}};
+	struct MusicBank banks[] = {{11, 0, NULL}, {12, 1, NULL}};
 	for (size_t i = 0; i < len(songs); i++)
 	{
 		songs[i] = (struct MusicEntry){i + 1, i ? 12 : 11, MUSIC_CSEQ, MUSIC_LEVEL, &retail};
@@ -2022,7 +2022,7 @@ static void TestJukePool(void)
 	                        .game = "CTR", .origin = MUSIC_DISC};
 	struct MusicSource b = {.name = "Second", .game = "Crash 2", .origin = MUSIC_DISC};
 	struct MusicEntry songs[] = {{1, 11, MUSIC_CSEQ, MUSIC_LEVEL, &a}, {2, 12, MUSIC_CSEQ, MUSIC_LEVEL, &b}};
-	struct MusicBank banks[] = {{11, 0}, {12, 1}};
+	struct MusicBank banks[] = {{11, 0, NULL}, {12, 1, NULL}};
 	s_juke.catalog = (struct MusicCatalog){.songs = songs, .count = 2, .banks = banks, .bankCount = 2};
 	Juke_Roms();
 	int saves = s_jukeSaves;

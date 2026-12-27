@@ -333,6 +333,29 @@ static void TestFileChecks(void)
 	CtrTestScratch_Remove("music-files", "sample.ogg");
 }
 
+static void TestMusicNames(void)
+{
+	CTR_TEST_SECTION("music metadata resources");
+	struct MusicCatalog catalog = {0}, disc = {0};
+	struct MusicSource source = {.name = "HOWL", .path = "test", .game = "CTR", .origin = MUSIC_DISC};
+	if (!MusicCatalog_Add(&catalog, MUSIC_CSEQ, MUSIC_LEVEL, UINT64_C(0x3e682dd31cd80ab1),
+	                      UINT64_C(0xa2c9f0a30272d1cc), &source)) { CtrTest_Bail("boss entry"); }
+	MusicCatalog_ApplyNames(&catalog, "CTR", "ctr.toml");
+	CTR_TEST_CHECK(catalog.songs[0].category == MUSIC_BOSS && !strcmp(catalog.songs[0].sources->name, "Boss Race"),
+	               "retail song labels use the catalog ID");
+	source.game = "Crash 2";
+	source.name = "NSF";
+	if (!MusicCatalog_Add(&disc, MUSIC_CSEQ, MUSIC_LEVEL, UINT64_C(0x593c1ff662743617),
+	                      UINT64_C(0xf6a40032bbd2be99), &source)) { CtrTest_Bail("bonus entry"); }
+	MusicCatalog_ApplyNames(&disc, "Crash 2", "crash2.toml");
+	if (!MusicCatalog_Reserve(&catalog, disc.count)) { CtrTest_Bail("merge metadata"); }
+	MusicCatalog_Merge(&catalog, &disc);
+	CTR_TEST_CHECK(catalog.songs[1].category == MUSIC_BONUS && !strcmp(catalog.songs[1].sources->name, "Snow - Bonus") &&
+	               catalog.banks[1].name && !strcmp(catalog.banks[1].name, "Snow"),
+	               "independent song and bank names survive parser release and import");
+	MusicCatalog_Clear(&catalog);
+}
+
 static void TestRetailThemes(void)
 {
 	CTR_TEST_SECTION("retail boss and hub music");
@@ -371,7 +394,7 @@ static void TestRetailThemes(void)
 		if (song->category == MUSIC_BOSS)
 		{
 			bosses++;
-			CTR_TEST_CHECK(!song->sources->next && !strcmp(song->sources->name, "Boss Race"), "shared boss theme");
+			CTR_TEST_CHECK(!song->sources->next && !strncmp(song->sources->name, "HOWL ", 5), "unmapped boss keeps a technical label");
 		}
 		if (song->category != MUSIC_HUB) { continue; }
 		CTR_TEST_CHECK(!song->sources->next && song->sources->hubMask == (1u << hubs),
@@ -386,6 +409,7 @@ static void TestRetailThemes(void)
 
 int main(void)
 {
+	TestMusicNames();
 	TestRetailThemes();
 	TestSequence();
 	TestImport();

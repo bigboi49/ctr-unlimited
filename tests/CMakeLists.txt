@@ -63,6 +63,9 @@ function(ctr_add_test_suite NAME)
 endfunction()
 
 ctr_add_test_suite(test_overlay_runtime SOURCES test_overlay_runtime.c)
+foreach(game IN ITEMS ctr crash2)
+    configure_file("${CMAKE_SOURCE_DIR}/resources/music/${game}.toml" "${CTR_TEST_OUTPUT_DIR}/resources/music/${game}.toml" COPYONLY)
+endforeach()
 ctr_add_test_suite(test_music_catalog SOURCES test_music_catalog.c
     ${CMAKE_SOURCE_DIR}/platform/custom-tracks/native_track_registry.c)
 ctr_add_test_suite(test_checkpoint_slots SOURCES test_checkpoint_slots.c)

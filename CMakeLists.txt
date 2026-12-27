@@ -113,11 +113,11 @@ endif()
 add_library(ctr_native_io STATIC platform/native_ini.c platform/native_external_file.c
     platform/rom/crash2/crash2_disc.c platform/rom/crash2/crash2_music.c
     platform/music/seq/sony_seq.c platform/music/sca/sca_writer.c
-    platform/music/native_music_catalog.c platform/music/music_playback.c platform/music/music_stream.c
+    platform/music/native_music_catalog.c platform/music/music_names.c platform/music/music_playback.c platform/music/music_stream.c
     platform/music/music_files.c platform/music/music_import.c)
 set_target_properties(ctr_native_io PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 target_include_directories(ctr_native_io PUBLIC "${CMAKE_SOURCE_DIR}/include")
-target_link_libraries(ctr_native_io PUBLIC SDL3::SDL3 PRIVATE ctr_music_codecs)
+target_link_libraries(ctr_native_io PUBLIC SDL3::SDL3 PRIVATE ctr_music_codecs tomlc17)
 ctr_native_apply_common_options(ctr_native_io)
 if(CRASH_TEAM_RACING_EXPANDED_MSVC_FRONTEND)
     target_compile_definitions(ctr_native_io PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -167,6 +167,8 @@ configure_file(resources/intro/presents.png resources/intro/presents.png COPYONL
 configure_file(resources/intro/copyright.png resources/intro/copyright.png COPYONLY)
 configure_file(resources/logo.png resources/logo.png COPYONLY)
 configure_file(resources/credits/expanded.toml resources/credits/expanded.toml COPYONLY)
+configure_file(resources/music/ctr.toml resources/music/ctr.toml COPYONLY)
+configure_file(resources/music/crash2.toml resources/music/crash2.toml COPYONLY)
 file(GLOB_RECURSE CTR_SHIPPED_TEXT_CATALOGS CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/resources/text/*/expanded.toml"
     "${CMAKE_SOURCE_DIR}/resources/text/*/retail.toml"

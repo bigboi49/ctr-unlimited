@@ -100,7 +100,7 @@ static void TestMusicBanks(void)
 	struct MusicSource first = {.path = a, .loopStart = 20, .loopEnd = 100}, second = {.path = b};
 	struct MusicEntry entries[] = {{.id = 1, .bankId = 3, .sources = &first}, {.id = 2, .bankId = 4, .sources = &second}};
 	struct MusicCatalog catalog = {.songs = entries, .count = 2};
-	struct MusicBank banks[] = {{3, 0}, {4, 1}};
+	struct MusicBank banks[] = {{3, 0, NULL}, {4, 1, NULL}};
 	catalog.banks = banks;
 	struct MusicSelection randomBank = {.song = 2, .bank = MUSIC_BANK_RANDOM};
 	CTR_TEST_CHECK(!MusicPlayback_Prepare(&catalog, &randomBank), "random requires available banks");

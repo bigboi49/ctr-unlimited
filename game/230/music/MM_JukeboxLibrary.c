@@ -1,7 +1,7 @@
 static const int s_jukeCategories[] = {
 	LNG_EXPANDED_JB_ALL, LNG_EXPANDED_JB_LEVEL, LNG_EXPANDED_JB_HUB,
 	LNG_EXPANDED_JB_BOSS, LNG_EXPANDED_JB_MENU, LNG_EXPANDED_JB_SCENE, LNG_EXPANDED_CHARACTERS_SOURCE_CUSTOM,
-	LNG_EXPANDED_JB_VARIANT,
+	LNG_BONUS_ROUND, LNG_EXPANDED_JB_DEATH_ROUTE, LNG_EXPANDED_JB_VARIANT,
 };
 static const int s_jukeOrigins[] = {
 	LNG_EXPANDED_TRACKS_RETAIL, LNG_EXPANDED_ADVENTURE_RANDOMIZE_POOL_CUSTOM, LNG_EXPANDED_JB_LIBRARY, LNG_EXPANDED_JB_EXTRA,
@@ -40,6 +40,18 @@ static void Juke_Roms(void)
 			roms[s_juke.romCount++] = src->game;
 		}
 	}
+}
+
+static const char *Juke_BankLabel(uint64_t id)
+{
+	if (!id) { return LANG_GetString(LNG_EXPANDED_CONFIG_ORIGINAL); }
+	if (id == MUSIC_BANK_RANDOM) { return LANG_GetString(LNG_EXPANDED_RANDOM); }
+	for (size_t i = 0; i < s_juke.catalog.bankCount; i++)
+	{
+		struct MusicBank bank = s_juke.catalog.banks[i];
+		if (bank.id == id) { return bank.name ? bank.name : s_juke.catalog.songs[bank.songIndex].sources->name; }
+	}
+	return LANG_GetString(LNG_EXPANDED_ROM_MISSING);
 }
 
 static uint64_t Juke_BankChoice(int row)
@@ -95,7 +107,7 @@ static void Juke_Filter(enum JukePage page)
 		const struct MusicSource *src = Juke_Matches(song, b);
 		if (!src) { continue; }
 		available[song->category + 1] = true;
-		s_juke.visible[s_juke.count++] = (struct JukeVisible){i, src};
+		s_juke.visible[s_juke.count++] = (struct JukeVisible){.song = i, .source = src};
 	}
 	if (!available[position->category]) { position->category = 0; }
 	b->categoryCount = 0;
@@ -115,6 +127,7 @@ static void Juke_Filter(enum JukePage page)
 			while (j < shown && c->songs[s_juke.visible[j].song].bankId != song->bankId) { j++; }
 			if (j < shown) { continue; }
 		}
+		row.name = banks ? Juke_BankLabel(song->bankId) : row.source->name;
 		s_juke.visible[shown++] = row;
 	}
 	s_juke.count = shown;

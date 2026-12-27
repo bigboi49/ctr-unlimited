@@ -157,6 +157,7 @@ bool Crash2_Scan(struct MusicCatalog *catalog, const char *directory, const char
 	bool ok = !index || ReadOrigins(&scan, index);
 	if (index) { fclose(index); }
 	if (ok) { ok = SDL_EnumerateDirectory(directory, ScanFile, &scan); }
+	if (ok) { MusicCatalog_ApplyNames(catalog, "Crash 2", "crash2.toml"); }
 	while (scan.origins)
 	{
 		struct Origin *next = scan.origins->next;

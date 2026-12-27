@@ -70,6 +70,7 @@ static struct
 	{
 		size_t song;
 		const struct MusicSource *source;
+		const char *name;
 	} *visible;
 	size_t count;
 	int group;
@@ -225,18 +226,6 @@ static struct MusicSelection Juke_BankSelection(uint64_t bank)
 }
 
 static const char *const s_jukeFormats[] = {"CSEQ", "XA", "WAV", "MP3", "OGG"};
-
-static const char *Juke_BankLabel(uint64_t id)
-{
-	if (!id) { return LANG_GetString(LNG_EXPANDED_CONFIG_ORIGINAL); }
-	if (id == MUSIC_BANK_RANDOM) { return LANG_GetString(LNG_EXPANDED_RANDOM); }
-	for (size_t i = 0; i < s_juke.catalog.bankCount; i++)
-	{
-		struct MusicBank bank = s_juke.catalog.banks[i];
-		if (bank.id == id) { return s_juke.catalog.songs[bank.songIndex].sources->name; }
-	}
-	return LANG_GetString(LNG_EXPANDED_ROM_MISSING);
-}
 
 static void Juke_PreviewFailed(void)
 {

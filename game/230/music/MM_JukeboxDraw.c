@@ -59,7 +59,7 @@ static void Juke_DrawRow(const void *context, int row, int y, bool selected, u32
 			label = s_juke.page == JB_BANKS ? Juke_BankLabel(Juke_BankChoice(row)) : LANG_GetString(LNG_EXPANDED_JB_IMPORT);
 			enabled = s_juke.scan == MUSIC_READY;
 		}
-		else { Juke_Name(text, s_juke.visible[row - Juke_FirstSong()].source->name); }
+		else { Juke_Name(text, s_juke.visible[row - Juke_FirstSong()].name); }
 		break;
 	}
 	case JB_DETAIL:

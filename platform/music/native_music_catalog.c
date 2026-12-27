@@ -24,6 +24,7 @@ void MusicCatalog_Clear(struct MusicCatalog *catalog)
 {
 	for (size_t i = 0; i < catalog->count; i++) { FreeSources(catalog->songs[i].sources); }
 	SDL_free(catalog->songs);
+	for (size_t i = 0; i < catalog->bankCount; i++) { SDL_free(catalog->banks[i].name); }
 	SDL_free(catalog->banks);
 	*catalog = (struct MusicCatalog){0};
 }
@@ -61,13 +62,26 @@ static void Insert(struct MusicCatalog *catalog, struct MusicEntry entry)
 	{
 		size_t i = 0;
 		while (i < catalog->bankCount && catalog->banks[i].id != entry.bankId) { i++; }
-		if (i == catalog->bankCount) { catalog->banks[catalog->bankCount++] = (struct MusicBank){entry.bankId, index}; }
+		if (i == catalog->bankCount) { catalog->banks[catalog->bankCount++] = (struct MusicBank){.id = entry.bankId, .songIndex = index}; }
 	}
 }
 
 void MusicCatalog_Merge(struct MusicCatalog *catalog, struct MusicCatalog *prepared)
 {
 	for (size_t i = 0; i < prepared->count; i++) { Insert(catalog, prepared->songs[i]); }
+	for (size_t i = 0; i < prepared->bankCount; i++)
+	{
+		struct MusicBank *from = &prepared->banks[i];
+		if (!from->name) { continue; }
+		for (size_t j = 0; j < catalog->bankCount; j++)
+		{
+			struct MusicBank *to = &catalog->banks[j];
+			if (to->id != from->id || to->name) { continue; }
+			to->name = from->name;
+			from->name = NULL;
+			break;
+		}
+	}
 	prepared->count = 0;
 	MusicCatalog_Clear(prepared);
 }
@@ -97,18 +111,10 @@ bool MusicCatalog_Add(struct MusicCatalog *catalog, enum MusicFormat format, enu
  * Hash instrument descriptors and their actual waves, excluding unrelated FX. */
 bool MusicCatalog_AppendHowl(struct MusicCatalog *catalog, const struct MusicHowl *image)
 {
-	static const char *const names[] = {
-		"Dingo Canyon", "Dragon Mines", "Blizzard Bluff", "Crash Cove", "Tiger Temple",
-		"Papu's Pyramid", "Roo's Tubes", "Hot Air Skyway", "Sewer Speedway", "Mystery Caves",
-		"Cortex Castle", "N. Gin Labs", "Polar Pass", "Oxide Station", "Coco Park", "Tiny Arena",
-		"Slide Coliseum", "Turbo Track", "Nitro Court", "Rampage Ruins", "Parking Lot", "Skull Rock",
-		"The North Bowl", "Rocky Road", "Lab Basement", "Boss Race", "Adventure", "Main Menu",
-		"Naughty Dog", "Intro Cutscene", "Oxide Ending", "Oxide True Ending", "Credits"
-	};
-	enum { BOSS = 25, HUB = 26, MENU = 27, HUB_BANK = 31 };
+	enum { BOSS = 25, HUB = 26, MENU = 27, HUB_BANK = 31, SONGS = 33, HUBS = 5 };
 	struct PatchHowl h = {.bytes = {(unsigned char *)image->bytes, image->size}};
 	struct PatchBank common;
-	if (!PatchMusic_Howl(&h) || h.songs != SDL_arraysize(names) || !PatchMusic_Bank(&h, 0, &common)) { return false; }
+	if (!PatchMusic_Howl(&h) || h.songs != SONGS || !PatchMusic_Bank(&h, 0, &common)) { return false; }
 	for (unsigned i = 0; i < h.songs; i++)
 	{
 		size_t length;
@@ -141,11 +147,12 @@ bool MusicCatalog_AppendHowl(struct MusicCatalog *catalog, const struct MusicHow
 		uint64_t id = MusicHash(hash, tone, length - (size_t)(tone - song));
 		struct MusicSource source = {.path = "SOUNDS/KART.HWL", .song = i, .bank = bank,
 		                             .origin = MUSIC_DISC, .howl = true, .game = "CTR"};
-		static const char *const hubs[] = {"Gem Stone Valley", "N. Sanity Beach", "The Lost Ruins", "Glacier Park", "Citadel City"};
-		size_t contexts = i == HUB ? SDL_arraysize(hubs) : 1;
+		size_t contexts = i == HUB ? HUBS : 1;
 		for (size_t k = 0; k < contexts; k++)
 		{
-			source.name = (char *)(i == HUB ? hubs[k] : names[i]);
+			char label[32];
+			SDL_snprintf(label, sizeof(label), "HOWL %02u / %u", i, (unsigned)k + 1);
+			source.name = label;
 			uint64_t songId = id;
 			if (i == HUB)
 			{
@@ -156,6 +163,7 @@ bool MusicCatalog_AppendHowl(struct MusicCatalog *catalog, const struct MusicHow
 			if (!MusicCatalog_Add(catalog, MUSIC_CSEQ, category, songId, hash, &source)) { return false; }
 		}
 	}
+	MusicCatalog_ApplyNames(catalog, "CTR", "ctr.toml");
 	return true;
 }
 
