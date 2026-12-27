@@ -20,28 +20,51 @@ static void Juke_DrawRow(const void *context, int row, int y, bool selected, u32
 		}
 		break;
 	case JB_SONGS: case JB_BANKS:
-		if (row == JB_TAB) { label = LANG_GetString(s_juke.page == JB_SONGS ? LNG_EXPANDED_JB_SONGS : LNG_EXPANDED_JB_BANKS); right = "L1 / R1"; }
-		else if (row == JB_FIRST && row < Juke_FirstSong()) { label = LANG_GetString(LNG_EXPANDED_JB_IMPORT); enabled = s_juke.scan == MUSIC_READY; }
-		else if (row < JB_FIRST)
+	{
+		const struct JukeBrowser *b = Juke_Browser();
+		if (row < b->headers)
 		{
-			int filter = s_juke.filters[row];
-			label = LANG_GetString(LNG_EXPANDED_JB_GAME + row - JB_GAME);
-			if (row == JB_GAME) { right = filter ? s_jukeGames[filter - 1] : LANG_GetString(LNG_EXPANDED_JB_ALL); }
-			else { FullScreenMenu_DrawRowValue(&s_jukeChoices[row], filter, y, ot); }
+			switch (b->fields[row])
+			{
+			case JB_ORIGIN:
+				label = LANG_GetString(LNG_EXPANDED_JB_ORIGIN);
+				right = LANG_GetString(s_jukeOrigins[b->source]);
+				break;
+			case JB_ROM:
+				label = LANG_GetString(LNG_EXPANDED_JB_ROM);
+				right = s_juke.romCount ? s_juke.roms[b->rom] : "-";
+				break;
+			case JB_CATEGORY:
+				label = LANG_GetString(LNG_EXPANDED_JB_CATEGORY);
+				right = LANG_GetString(s_jukeCategories[b->positions[b->source].category]);
+				break;
+			case JB_FONT:
+				label = LANG_GetString(LNG_EXPANDED_JB_BANKS);
+				enabled = !s_juke.selection.song || *s_juke.bankName;
+				right = enabled ? (*s_juke.bankName ? s_juke.bankName : LANG_GetString(LNG_EXPANDED_JB_ORIGINAL)) : s_juke.format;
+				break;
+			case JB_FIELDS: break;
+			}
 		}
-		else
+		else if (row < Juke_FirstSong())
 		{
-			Juke_Name(text, s_juke.visible[row - Juke_FirstSong()].source->name);
+			label = LANG_GetString(s_juke.page == JB_BANKS ? LNG_EXPANDED_JB_ORIGINAL : LNG_EXPANDED_JB_IMPORT);
+			enabled = s_juke.scan == MUSIC_READY;
 		}
+		else { Juke_Name(text, s_juke.visible[row - Juke_FirstSong()].source->name); }
 		break;
+	}
 	case JB_DETAIL:
 	{
-		static const int keys[] = {LNG_EXPANDED_JB_PLAY, LNG_EXPANDED_JB_BANKS, LNG_EXPANDED_JB_MAP, LNG_EXPANDED_JB_USE};
+		static const int keys[] = {LNG_EXPANDED_TRACKS_MUSIC_TRACK, LNG_EXPANDED_JB_ORIGIN, LNG_EXPANDED_JB_BANKS,
+		                           LNG_EXPANDED_JB_MAP, LNG_EXPANDED_CONFIRM};
 		label = LANG_GetString(keys[row]);
+		if (row == JB_SONG) { right = s_juke.songName; enabled = false; }
+		if (row == JB_SOURCE) { right = s_juke.origin; enabled = false; }
 		if (row == JB_BANK)
 		{
 			enabled = *s_juke.bankName != 0;
-			if (!enabled) { right = s_juke.format; }
+			right = enabled ? s_juke.bankName : s_juke.format;
 		}
 		if (row == JB_MAPPING) { enabled = s_juke.toneCount != 0; }
 		if (row == JB_USE) { enabled = s_juke.prepared; }
@@ -57,7 +80,7 @@ static void Juke_DrawRow(const void *context, int row, int y, bool selected, u32
 	case JB_CLOSED: case JB_PAGES: return;
 	}
 	FullScreenMenu_DrawRowLabelEnabled(label, enabled, y, ot);
-	if (*right) { FullScreenMenu_DrawValueText(right, y, ot); }
+	if (*right) { ContentMenu_DrawValue(right, y, ot); }
 }
 
 static void Juke_Draw(void)
@@ -81,23 +104,40 @@ static void Juke_Draw(void)
 		}
 		else { snprintf(action, sizeof(action), "< %.110s >", LANG_GetString(s_jukeModes[s_juke.draft.mode])); }
 	}
-	else if (s_juke.page == JB_DETAIL || s_juke.page == JB_MAP)
+	else if (s_juke.page == JB_DETAIL) { title = LANG_GetString(LNG_EXPANDED_JB_DETAILS); }
+	else if (s_juke.page == JB_MAP)
 	{
+		title = LANG_GetString(LNG_EXPANDED_JB_MAP);
 		prompt = s_juke.songName;
-		above = s_juke.page == JB_MAP ? "[ - AUTO" : *s_juke.bankName ? s_juke.bankName : s_juke.format;
+		above = "[ - AUTO";
 	}
 	else if (s_juke.page == JB_SONGS || s_juke.page == JB_BANKS)
 	{
-		title = LANG_GetString(s_juke.page == JB_SONGS ? LNG_EXPANDED_JB_SONGS : LNG_EXPANDED_JB_BANKS);
+		if (s_juke.page == JB_BANKS) { title = LANG_GetString(LNG_EXPANDED_JB_BANKS); }
+		else if (s_juke.editing) { title = LANG_GetString(LNG_EXPANDED_JB_PICK); }
 		if (!s_juke.count) { prompt = LANG_GetString(LNG_EXPANDED_JB_EMPTY); }
-		else if (list->row >= Juke_FirstSong())
+		else if (s_juke.selection.song)
 		{
-			const struct MusicSource *src = s_juke.visible[list->row - Juke_FirstSong()].source;
-			prompt = src->game ? src->game : LANG_GetString(s_jukeOrigins[src->origin + 1]);
+			prompt = s_juke.credit;
+			above = s_juke.songName;
+			if (!s_juke.editing && s_juke.page == JB_SONGS && s_juke.selection.bank && s_juke.toneCount)
+			{
+				snprintf(action, sizeof(action), "%.75s  [ - %.38s", s_juke.credit, LANG_GetString(LNG_EXPANDED_JB_MAP));
+				prompt = action;
+			}
 		}
 	}
 	if (s_juke.scan == MUSIC_SCANNING && s_juke.page != JB_TARGETS) { FullScreenMenu_DrawPrompt(LANG_GetString(LNG_LOADING), ot); }
 	else if (s_juke.message) { FullScreenMenu_DrawPrompt(LANG_GetString(s_juke.message), ot); }
 	else if (prompt && *prompt) { FullScreenMenu_DrawPromptLines(prompt, above, ot); }
-	FullScreenMenu_DrawScreen(title, 0, &list->scroll, rows, list->row, Juke_DrawRow, NULL, g, ot);
+	if (s_juke.page == JB_SONGS || s_juke.page == JB_BANKS)
+	{
+		int pinned = Juke_Browser()->headers;
+		int layout = FullScreenMenu_ScrollRows(&list->scroll, rows);
+		list->scroll.offset = SDL_min(list->scroll.offset, SDL_max(0, list->row - pinned));
+		FullScreenMenu_DrawTitle(title, layout, 0, ot);
+		FullScreenMenu_DrawPinnedRows(pinned, &list->scroll, rows, list->row, Juke_DrawRow, NULL, g, ot);
+		FullScreenMenu_DrawFrame(layout);
+	}
+	else { FullScreenMenu_DrawScreen(title, 0, &list->scroll, rows, list->row, Juke_DrawRow, NULL, g, ot); }
 }

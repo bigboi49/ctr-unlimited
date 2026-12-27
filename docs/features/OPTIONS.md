@@ -131,12 +131,16 @@ with your NTSC-U raw BIN (SCUS_941.54). Select its verified entry and confirm
 **Extract music**. Back cancels the conversion before publication. The converted
 SCA files and index live in `assets/music/crash2-scus94154/`.
 
-- Switch between **Songs** and **Soundfonts** with L1/R1. Use Left/Right on
-  Game, Category and Source to narrow the list. Confirm a song to listen.
-- On a sequenced song, confirm **Soundfonts** and select a bank to hear the
-  same song with different instruments. Left/Right on the soundfont row
-  restores the original bank. With no song selected, choosing a soundfont
-  previews a representative song.
+- Use **Source** to browse **Retail**, **Custom Tracks**, **Custom Library**
+  or **Extra ROMs**. Only Extra ROMs shows the ROM selector. Retail and
+  Extra ROMs offer categories based on the songs available. Each source
+  remembers its position while the Jukebox is open.
+- Highlight a song for 300 ms to hear it. Confirm to start it immediately
+  or toggle playback. Moving through the filters keeps the current song playing.
+- On **Soundfonts**, use Left/Right to try different banks or Confirm to
+  browse the filtered bank list. Choose **Original** to reset. The selected
+  bank lasts until you close the Jukebox. Recordings temporarily bypass it.
+- Press Square with an alternate bank active to adjust **Instruments**.
 - **Instruments** lists melodic voices (M) and drums (D). A question mark
   indicates an automatic approximation. Left/Right changes the destination
   and previews the result. Square resets that row. A plus marks an override.
@@ -145,7 +149,8 @@ SCA files and index live in `assets/music/crash2-scus94154/`.
 
 Open **Audio → Music assignments**, pick a destination, then use Left/Right on
 the first row to choose **Original**, **Fixed song** or **Pool**. Add a song,
-choose its soundfont if applicable, then select **Use**. Repeat to add more
+review the song and its source, choose a soundfont if applicable and select
+**Confirm** to add it to the draft. Repeat to add more
 versions. Square removes a selected entry. Choose **Save** to apply the draft
 or Back to discard it. Imported files remain available in either case.
 
