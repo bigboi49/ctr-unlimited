@@ -135,7 +135,7 @@ SCA files and index live in `assets/music/crash2-scus94154/`.
   or **Extra ROMs**. Only Extra ROMs shows the ROM selector. Retail and
   Extra ROMs offer categories based on the songs available. Each source
   remembers its position while the Jukebox is open.
-- Highlight a song for 300 ms to hear it. Confirm to start it immediately
+- Highlight a song for 200 ms to hear it. Confirm to start it immediately
   or toggle playback. Moving through the filters keeps the current song playing.
 - On **Soundfonts**, use Left/Right to try different banks or Confirm to
   browse the filtered bank list. Choose **Original** to reset. The selected
@@ -147,17 +147,25 @@ SCA files and index live in `assets/music/crash2-scus94154/`.
 - Add songs through [Custom Content > Import > Music File](CUSTOM_CONTENT.md#music).
   XA, WAV, MP3 and Ogg are recordings and have no editable instrument bank.
 
-Open **Audio → Music assignments**, pick a destination, then use Left/Right on
-the first row to choose **Original**, **Fixed song** or **Pool**. Add a song,
-review the song and its source, choose a soundfont if applicable and select
-**Confirm** to add it to the draft. Repeat to add more
-versions. Square removes a selected entry. Choose **Save** to apply the draft
-or Back to discard it. Imported files remain available in either case.
+Open **Audio → Music assignments** and use Left/Right on **Category** to
+browse menus, tracks, arenas, hubs, bosses and custom tracks. Each destination
+shows **Original**, a song title or the number of entries in its pool.
+Highlight a destination for 200 ms to hear its music. A pool previews its
+first available song without affecting the next random draw. The same delay
+applies when browsing assigned entries and new candidates.
+
+Select a destination and choose **Add song**. Review the song, choose a
+soundfont if applicable and select **Confirm**. A single entry always plays.
+Adding more entries creates a random pool. Each row shows the soundfont or
+recording format. Select an entry to adjust its instruments or choose
+**Change song** to replace it. Square removes one entry. **Restore original**
+clears the list. Choose **Save** to apply changes or Back to discard them.
+Imported files remain available in either case.
 
 Each entry or race restart draws from that destination's pool, avoiding an
 immediate repeat where possible. Missing entries are retained and skipped.
-An empty or unavailable pool uses the original music. To reset one destination,
-save **Original**. To reset all assignments, close the game and move
+An empty or unavailable pool uses the original music. To reset all assignments,
+close the game and move
 `music.ini` out of the game directory. Volume settings are independent.
 
 ## Controls

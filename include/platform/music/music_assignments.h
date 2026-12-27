@@ -1,10 +1,9 @@
 #pragma once
 #include <platform/music/music_playback.h>
 
-enum MusicMode { MUSIC_ORIGINAL, MUSIC_FIXED, MUSIC_POOL };
+/* Empty restores the original soundtrack. Multiple entries form a random pool. */
 struct MusicRule
 {
-	enum MusicMode mode;
 	const struct MusicSelection *items;
 	size_t count;
 };
@@ -24,6 +23,7 @@ bool MusicAssignments_Uses(uint64_t song, uint64_t bank);
 bool MusicAssignments_Available(const struct MusicCatalog *catalog, const struct MusicSelection *item);
 void MusicAssignments_Invalidate(void);
 void MusicAssignments_Shutdown(void);
+void Music_OnAssignmentSaved(struct MusicTarget target);
 void Music_OnRaceRestart(void);
 bool Music_OnHubChange(void);
 

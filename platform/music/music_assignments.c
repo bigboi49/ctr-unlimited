@@ -16,7 +16,6 @@ enum { TARGET_BYTES = NATIVE_DISC_IMAGE_PATH_MAX + 16 };
 struct Assignment
 {
 	char *key;
-	enum MusicMode mode;
 	struct MusicSelection *items;
 	size_t count, last;
 	struct Assignment *next;
@@ -57,20 +56,19 @@ static struct Assignment **Find(const char *key)
 	return slot;
 }
 
-static struct Assignment *NewRule(const char *key, enum MusicMode mode)
+static struct Assignment *NewRule(const char *key)
 {
 	struct Assignment *r = SDL_calloc(1, sizeof(*r));
 	if (!r) { return NULL; }
 	r->key = SDL_strdup(key);
 	if (!r->key) { FreeRule(r); return NULL; }
-	r->mode = mode;
 	r->last = SIZE_MAX;
 	return r;
 }
 
 static bool AddSong(struct Assignment *r, uint64_t song, uint64_t bank)
 {
-	if (!song || (r->mode == MUSIC_FIXED && r->count) || r->count >= SIZE_MAX / sizeof(*r->items)) { return false; }
+	if (!song || r->count >= SIZE_MAX / sizeof(*r->items)) { return false; }
 	struct MusicSelection *items = SDL_realloc(r->items, (r->count + 1) * sizeof(*items));
 	if (!items) { return false; }
 	r->items = items;
@@ -98,7 +96,7 @@ static bool WriteRules(FILE *file, const void *context)
 {
 	for (const struct Assignment *r = context; r; r = r->next)
 	{
-		if (!NativeIni_WriteSection(file, r->mode == MUSIC_FIXED ? "fixed" : "pool") ||
+		if (!NativeIni_WriteSection(file, "pool") ||
 		    !NativeIni_WriteValue(file, "target", r->key)) { return false; }
 		for (size_t i = 0; i < r->count; i++)
 		{
@@ -146,30 +144,22 @@ static bool ReadRules(FILE *file)
 	struct NativeIniLine line;
 	enum NativeIniReadResult result;
 	struct Assignment *current = NULL;
-	enum MusicMode mode = MUSIC_ORIGINAL;
 	while ((result = NativeIni_Read(file, buffer, sizeof(buffer), true, &line)) == NATIVE_INI_READ_RECORD)
 	{
 		if (line.type == NATIVE_INI_SECTION)
 		{
-			if (!line.section || line.trailingSectionText || (mode != MUSIC_ORIGINAL && !current) ||
-			    (current && current->mode == MUSIC_FIXED && !current->count)) { return false; }
-			if (!strcmp(line.section, "pool")) { mode = MUSIC_POOL; }
-			else if (!strcmp(line.section, "fixed")) { mode = MUSIC_FIXED; }
-			else { return false; }
-			current = NULL;
-		}
-		else if (line.type != NATIVE_INI_VALUE || mode == MUSIC_ORIGINAL) { return false; }
-		else if (!current)
-		{
-			if (strcmp(line.key, "target") || !NativeIni_ValidText(line.value, TARGET_BYTES, false) || *Find(line.value)) { return false; }
-			current = NewRule(line.value, mode);
+			if (!line.section || line.trailingSectionText || strcmp(line.section, "pool")) { return false; }
+			if (NativeIni_Read(file, buffer, sizeof(buffer), true, &line) != NATIVE_INI_READ_RECORD ||
+			    line.type != NATIVE_INI_VALUE || strcmp(line.key, "target") ||
+			    !NativeIni_ValidText(line.value, TARGET_BYTES, false) || *Find(line.value)) { return false; }
+			current = NewRule(line.value);
 			if (!current) { return false; }
 			current->next = s_rules;
 			s_rules = current;
 		}
-		else if (!ReadItem(current, &line)) { return false; }
+		else if (!current || line.type != NATIVE_INI_VALUE || !ReadItem(current, &line)) { return false; }
 	}
-	return result == NATIVE_INI_READ_END && (mode == MUSIC_ORIGINAL || (current && (mode == MUSIC_POOL || current->count)));
+	return result == NATIVE_INI_READ_END;
 }
 
 static bool Path(char *path)
@@ -220,20 +210,19 @@ struct MusicRule MusicAssignments_Get(struct MusicTarget target)
 {
 	char key[TARGET_BYTES];
 	const struct Assignment *r = Load() && TargetKey(key, target) ? *Find(key) : NULL;
-	return r ? (struct MusicRule){r->mode, r->items, r->count} : (struct MusicRule){0};
+	return r ? (struct MusicRule){r->items, r->count} : (struct MusicRule){0};
 }
 
 bool MusicAssignments_Save(struct MusicTarget target, const struct MusicRule *rule)
 {
 	char key[TARGET_BYTES], path[NATIVE_DISC_IMAGE_PATH_MAX];
 	if (!rule || !NativeConfig_CanSave() || !TargetKey(key, target) || !Path(path) || !Load() ||
-	    (unsigned)rule->mode > MUSIC_POOL || (rule->mode == MUSIC_FIXED && rule->count != 1) ||
-	    (rule->count && (!rule->items || rule->mode == MUSIC_ORIGINAL))) { return false; }
+	    (rule->count && !rule->items)) { return false; }
 	struct Assignment **slot = Find(key), *old = *slot, *next = old ? old->next : NULL;
 	struct Assignment *replacement = NULL;
-	if (rule->mode != MUSIC_ORIGINAL)
+	if (rule->count)
 	{
-		replacement = NewRule(key, rule->mode);
+		replacement = NewRule(key);
 		if (!replacement) { return false; }
 		for (size_t i = 0; i < rule->count; i++)
 		{

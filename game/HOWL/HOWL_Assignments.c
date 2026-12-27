@@ -32,7 +32,7 @@ static bool Music_ChangeInPlace(void)
 {
 	if (!sdata->boolAudioEnabled || MusicPreview_Busy()) { return false; }
 	struct MusicTarget target = Music_CurrentTarget();
-	if (!s_activeMusic && MusicAssignments_Get(target).mode == MUSIC_ORIGINAL) { return false; }
+	if (!s_activeMusic && !MusicAssignments_Get(target).count) { return false; }
 	Music_Stop();
 	CseqMusic_StopAll();
 	NativeAudio_SyncMusic(NULL);

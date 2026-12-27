@@ -1,5 +1,6 @@
 #include <common.h>
 #include <platform/native_audio.h>
+#include <platform/music/music_assignments.h>
 #include <platform/custom-tracks/native_track_registry.h>
 #include <stdio.h>
 #include "MusicBinding.h"
@@ -9,6 +10,7 @@ static struct MusicPlayback *s_previewPending, *s_activeMusic;
 enum { MUSIC_PREVIEW_MENU = -1, MUSIC_PREVIEW_CUSTOM = -2, MUSIC_PREVIEW_LIBRARY = -3 };
 static int s_musicPreviewActive, s_musicPreviewLoading, s_musicPreviewWanted = MUSIC_PREVIEW_MENU;
 static int s_musicPreviewCurrent = MUSIC_PREVIEW_MENU;
+static bool s_menuAssignmentChanged;
 static char s_musicPreviewWantedPath[1024], s_musicPreviewCurrentPath[1024];
 static struct NativeTrackRegistry *s_musicPreviewWantedRegistry, *s_musicPreviewCurrentRegistry;
 
@@ -41,6 +43,7 @@ void MusicPreview_Shutdown(void)
 	NativeTrackRegistry_Destroy(s_musicPreviewCurrentRegistry);
 	s_musicPreviewCurrentRegistry = NULL;
 	s_musicPreviewActive = s_musicPreviewLoading = 0;
+	s_menuAssignmentChanged = false;
 	s_musicPreviewCurrent = s_musicPreviewWanted = MUSIC_PREVIEW_MENU;
 	s_musicPreviewCurrentPath[0] = s_musicPreviewWantedPath[0] = 0;
 }
@@ -112,6 +115,17 @@ void MusicPreview_Restore(void)
 	s_musicPreviewWantedPath[0] = '\0';
 }
 
+void Music_OnAssignmentSaved(struct MusicTarget target)
+{
+	if (!sdata->boolAudioEnabled || target.level != MAIN_MENU_LEVEL || target.boss >= 0 || target.track ||
+	    sdata->gGT->levelID != MAIN_MENU_LEVEL) { return; }
+
+	// The saved rule has no previous selection to resume. Reload even if no preview is playing.
+	s_menuAssignmentChanged = true;
+	s_musicPreviewActive = 1;
+	MusicPreview_Restore();
+}
+
 int MusicPreview_Busy(void)
 {
 	return s_musicPreviewActive;
@@ -127,7 +141,11 @@ void MusicPreview_Update(void)
 		if (MusicPreview_Matches() && !MusicBinding_Apply(s_activeMusic)) { MusicPreview_Restore(); }
 		if (MusicPreview_Matches())
 		{
-			if (s_musicPreviewCurrent == MUSIC_PREVIEW_MENU) { Music_ApplyAssignment(true); }
+			if (s_musicPreviewCurrent == MUSIC_PREVIEW_MENU)
+			{
+				Music_ApplyAssignment(!s_menuAssignmentChanged);
+				s_menuAssignmentChanged = false;
+			}
 			Music_Adjust(CSEQ_SONG_LEVEL, 0, NULL, 0);
 			if (s_musicPreviewCurrent == MUSIC_PREVIEW_MENU)
 			{
@@ -139,8 +157,8 @@ void MusicPreview_Update(void)
 	}
 	if (MusicPreview_Matches())
 	{
-		if (s_musicPreviewCurrent == MUSIC_PREVIEW_MENU) { s_musicPreviewActive = 0; }
-		return;
+		if (s_musicPreviewCurrent != MUSIC_PREVIEW_MENU) { return; }
+		if (!s_menuAssignmentChanged) { s_musicPreviewActive = 0; return; }
 	}
 	Music_Stop();
 	CseqMusic_StopAll();

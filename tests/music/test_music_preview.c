@@ -33,7 +33,7 @@ bool NativeMusicXa_Load(const char *id, int volume) { (void)id; (void)volume; re
 struct MusicRule MusicAssignments_Get(struct MusicTarget target)
 {
 	(void)target;
-	return (struct MusicRule){.mode = s_choice ? MUSIC_FIXED : MUSIC_ORIGINAL};
+	return (struct MusicRule){.count = s_choice ? 1 : 0};
 }
 bool MusicAssignments_Play(struct MusicTarget target, const struct NativeTrackRegistry *tracks,
                            bool resume, MusicAdmit admit)
@@ -137,5 +137,43 @@ int main(void)
 	               "custom restart uses stable identity");
 	MusicPreview_Shutdown();
 	NativeTrackRegistry_Destroy(s_tracks);
+	s_tracks = NULL;
+
+	CTR_TEST_SECTION("live menu assignments");
+	struct MusicTarget menu = {.level = MAIN_MENU_LEVEL, .boss = -1};
+	tracker.levelID = CRASH_COVE;
+	Music_OnAssignmentSaved(menu);
+	CTR_TEST_CHECK(!MusicPreview_Busy(), "saving menu music in pause leaves the race alone");
+	tracker.levelID = MAIN_MENU_LEVEL;
+	Music_OnAssignmentSaved((struct MusicTarget){.level = CRASH_COVE, .boss = -1});
+	CTR_TEST_CHECK(!MusicPreview_Busy(), "editing another destination leaves menu music alone");
+	int draws = s_draws, starts = s_started, resumes = s_resumed;
+	s_choice = &first;
+	Music_OnAssignmentSaved(menu);
+	MusicPreview_Update();
+	FinishLoad();
+	CTR_TEST_CHECK(!MusicPreview_Busy() && s_activeMusic == &first && s_draws == draws + 1 &&
+	               s_started == starts + 1 && s_resumed == resumes, "save draws once without a preview");
+	MusicPreview_Play(&first);
+	MusicPreview_Update();
+	s_choice = &next;
+	Music_OnAssignmentSaved(menu);
+	FinishLoad();
+	FinishLoad();
+	CTR_TEST_CHECK(!MusicPreview_Busy() && s_activeMusic == &next && s_draws == draws + 2 &&
+	               s_started == starts + 2, "save during preview loading skips superseded audio");
+	MusicPreview_Restore();
+	MusicPreview_Update();
+	CTR_TEST_CHECK(s_started == starts + 2, "closing the editor does not draw again");
+	MusicPreview_Play(&first);
+	MusicPreview_Update();
+	FinishLoad();
+	s_choice = NULL;
+	Music_OnAssignmentSaved(menu);
+	MusicPreview_Update();
+	FinishLoad();
+	CTR_TEST_CHECK(!MusicPreview_Busy() && !s_activeMusic && !s_levelSequence && s_started == starts + 4,
+	               "reset from a playing preview starts the original menu song");
+	MusicPreview_Shutdown();
 	return CtrTest_Summary();
 }

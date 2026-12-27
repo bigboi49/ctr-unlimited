@@ -74,7 +74,7 @@ static const char *s_customTracksMessage;
 static bool s_customTracksEditing;
 static int s_customTracksPreview;
 
-static void CustomTracks_PreviewMusic(const struct NativeTrackRegistry *registry, const struct NativeTrackMetadata *track);
+static void CustomTracks_PreviewMusic(const struct NativeTrackMetadata *track);
 
 static void CustomTracks_CloseDetail(void)
 {
@@ -190,7 +190,7 @@ static void CustomTracks_DrawAvailable(struct RectMenu *menu, struct GamepadBuff
 		menu->rowSelected = TRACK_REVIEW_INCLUDE;
 		s_customTracksMessage = NULL;
 		s_customContentPage = CUSTOM_TRACKS_DETAIL;
-		if (s_customContentEditingEnabled) { CustomTracks_PreviewMusic(registry, track); }
+		if (s_customContentEditingEnabled) { CustomTracks_PreviewMusic(track); }
 	}
 }
 
@@ -317,21 +317,10 @@ static void CustomTracks_DrawImportReview(const struct TrackImportReviewView *vi
 	                          CustomTracks_DrawReviewRow, view, gGT, ot);
 }
 
-static int CustomTracks_MusicChoice(const struct NativeTrackRegistry *registry, const struct NativeTrackMetadata *track, int *custom)
-{
-	(void)registry;
-	int retail = NativeTrackLibrary_Music(track);
-	*custom = retail < 0 && track->musicPath != NULL;
-	if (!*custom) { return retail >= 0 ? retail : CRASH_COVE; }
-	return 0;
-}
-
-static void CustomTracks_PreviewMusic(const struct NativeTrackRegistry *registry, const struct NativeTrackMetadata *track)
+static void CustomTracks_PreviewMusic(const struct NativeTrackMetadata *track)
 {
 	if (Juke_PreviewTrack(track->identity, false)) { s_customTracksPreview = 1; return; }
-	int custom;
-	int choice = CustomTracks_MusicChoice(registry, track, &custom);
-	MusicPreview_Request(custom ? -1 : choice, custom ? track : NULL);
+	Juke_PreviewLocal(track);
 	s_customTracksPreview = 1;
 }
 
@@ -438,7 +427,7 @@ static void CustomTracks_Detail(struct RectMenu *menu, struct GamepadBuffer *pad
 		else if (!*s_jukeTrackName && s_customContentEditingEnabled && (menu->rowSelected == TRACK_REVIEW_MUSIC_SOURCE || menu->rowSelected == TRACK_REVIEW_MUSIC_TRACK) &&
 		         choiceDirection != 0)
 		{
-			int custom, choice = CustomTracks_MusicChoice(registry, track, &custom);
+			int custom, choice = CustomTracks_MusicChoice(track, &custom);
 			if (menu->rowSelected == TRACK_REVIEW_MUSIC_SOURCE)
 			{
 				if (track->musicPath == NULL) { goto draw; }
@@ -458,7 +447,7 @@ static void CustomTracks_Detail(struct RectMenu *menu, struct GamepadBuffer *pad
 				s_customTracksMessage = NULL;
 				registry = NativeTrackLibrary_Current();
 				track = NativeTrackRegistry_Get(registry, NATIVE_TRACK_CUSTOM_ID_BASE + s_customTracksIndex);
-				if (track != NULL) { CustomTracks_PreviewMusic(registry, track); }
+				if (track != NULL) { CustomTracks_PreviewMusic(track); }
 				if (!confirm) { OtherFX_Play(0, 1); }
 			}
 			goto draw;
@@ -469,7 +458,7 @@ draw:
 	count = (int)NativeTrackRegistry_Count(registry);
 	track = NativeTrackRegistry_Get(registry, NATIVE_TRACK_CUSTOM_ID_BASE + s_customTracksIndex);
 	if (track == NULL) { CustomTracks_CloseDetail(); s_customContentPage = CUSTOM_TRACKS_AVAILABLE; menu->rowSelected = 0; return; }
-	int custom, music = CustomTracks_MusicChoice(registry, track, &custom);
+	int custom, music = CustomTracks_MusicChoice(track, &custom);
 	struct TrackImportReviewView view = {
 		.title = track->title, .author = track->author, .index = s_customTracksIndex, .count = count,
 		.row = menu->rowSelected, .included = NativeTrackLibrary_IsEnabled(track), .installed = 1,
@@ -584,7 +573,7 @@ b32 MM_CustomContent_Update(struct RectMenu *menu)
 		{
 			const struct NativeTrackRegistry *registry = NativeTrackLibrary_Current();
 			const struct NativeTrackMetadata *track = NativeTrackRegistry_Get(registry, NATIVE_TRACK_CUSTOM_ID_BASE + s_customTracksIndex);
-			if (track) { CustomTracks_PreviewMusic(registry, track); }
+			if (track) { CustomTracks_PreviewMusic(track); }
 		}
 	}
 	if (MusicFiles_Active())

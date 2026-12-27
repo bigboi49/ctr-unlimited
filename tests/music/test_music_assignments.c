@@ -60,8 +60,8 @@ int main(void)
 	struct MusicCorrection correction = {{true, 42}, {false, 13}};
 	uint64_t first = s_songs[0].id;
 	struct MusicSelection entries[] = {{first, 7, &correction, 1}, {.song = 2}, {.song = 3}, {.song = 99}};
-	struct MusicRule pool = {MUSIC_POOL, entries, SDL_arraysize(entries)};
-	struct MusicRule fixed = {MUSIC_FIXED, entries, 1};
+	struct MusicRule pool = {entries, SDL_arraysize(entries)};
+	struct MusicRule fixed = {entries, 1};
 	struct MusicRule original = {0};
 	CTR_TEST_SECTION("persistent assignments and stable identities");
 	CTR_TEST_CHECK(!Play(level, false) && !s_loads, "defaults require no catalog scan");
@@ -76,7 +76,7 @@ int main(void)
 	CTR_TEST_CHECK(stored.items[0].song == first && stored.items[0].bank == 7 &&
 	               stored.items[0].corrections[0].from.drum && stored.items[0].corrections[0].to.index == 13,
 	               "64-bit IDs, version and drum correction survive restart and slot change");
-	CTR_TEST_CHECK(MusicAssignments_Get(boss).mode == MUSIC_FIXED && MusicAssignments_Get(level).count == 4,
+	CTR_TEST_CHECK(MusicAssignments_Get(boss).count == 1 && MusicAssignments_Get(level).count == 4,
 	               "boss is independent of underlying level");
 	CTR_TEST_SECTION("pool events, availability and fallback");
 	CTR_TEST_CHECK(Play(level, false) && (s_song == first || s_song == 2), "skip stale and unpreparable entries");
@@ -108,7 +108,7 @@ int main(void)
 	CTR_TEST_CHECK(!Play(boss, false) && s_releases == 1, "failed upload releases prepared playback");
 	s_reject = false;
 	struct MusicSelection variants[] = {{.song = first, .bank = 7}, {.song = first, .bank = 8}};
-	struct MusicRule versions = {MUSIC_POOL, variants, 2};
+	struct MusicRule versions = {variants, 2};
 	CTR_TEST_CHECK(MusicAssignments_Save(level, &versions) && Play(level, false), "two versions of one song");
 	CTR_TEST_CHECK(MusicAssignments_Uses(first, 0) && MusicAssignments_Uses(0, 8) &&
 	               !MusicAssignments_Uses(999, 999), "deletion warning includes songs and alternate banks in pools");
@@ -120,13 +120,12 @@ int main(void)
 	CTR_TEST_CHECK(MusicAssignments_Save(level, &original), "reset to original");
 	MusicAssignments_Shutdown();
 	CTR_TEST_CHECK(!Play(level, false) && Play(boss, false), "reset only removes one rule");
-	struct MusicRule empty = {.mode = MUSIC_POOL};
 	unsigned before = s_attempts;
-	CTR_TEST_CHECK(MusicAssignments_Save(level, &empty) && !Play(level, false) && before == s_attempts, "empty pool uses original");
+	CTR_TEST_CHECK(MusicAssignments_Save(level, &original) && !Play(level, false) && before == s_attempts, "empty pool uses original");
 	MusicAssignments_Shutdown();
 	char path[1024];
 	SDL_snprintf(path, sizeof(path), "%smusic.ini", s_base);
-	const char malformed[] = "[fixed]\ntarget = level:3\nsong = bad\n";
+	const char malformed[] = "[pool]\ntarget = level:3\nsong = bad\n";
 	CTR_TEST_CHECK(SDL_SaveFile(path, malformed, sizeof(malformed) - 1) && !MusicAssignments_Save(level, &fixed),
 	               "refuse to overwrite malformed settings");
 	MusicAssignments_Shutdown();
