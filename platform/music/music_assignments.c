@@ -255,29 +255,10 @@ void MusicAssignments_Shutdown(void)
 	s_loaded = false;
 }
 
-bool MusicAssignments_Available(const struct MusicCatalog *catalog, const struct MusicSelection *item)
-{
-	if (!catalog || !item) { return false; }
-	for (size_t i = 0; i < catalog->count; i++)
-	{
-		if (catalog->songs[i].id != item->song) { continue; }
-		if (!item->bank) { return !item->count || catalog->songs[i].format == MUSIC_CSEQ; }
-		if (catalog->songs[i].format != MUSIC_CSEQ) { return false; }
-		if (item->bank == MUSIC_BANK_RANDOM) { return !item->count && catalog->bankCount != 0; }
-		for (size_t j = 0; j < catalog->bankCount; j++)
-		{
-			if (catalog->banks[j].id == item->bank) { return true; }
-		}
-		return false;
-	}
-	return false;
-}
-
 static bool TryItem(const struct MusicCatalog *catalog, struct Assignment *r, size_t index, MusicAdmit admit)
 {
 	struct MusicSelection item = r->items[index];
 	if (index == r->last && item.bank == MUSIC_BANK_RANDOM) { item.bank = r->lastBank; }
-	if (!MusicAssignments_Available(catalog, &item)) { return false; }
 	struct MusicPlayback *p = MusicPlayback_Prepare(catalog, &item);
 	uint64_t bank = p && p->sequence ? p->sequence->bankId : 0;
 	if (!p || !admit(p))

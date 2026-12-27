@@ -180,15 +180,6 @@ static void Juke_Name(char *out, const char *name)
 	ContentText_Fit(out, JB_NAME, name, FULLSCREEN_MENU_CONTENT_W - 4 * FULLSCREEN_MENU_ROW_PADDING, FONT_SMALL);
 }
 
-static struct MusicEntry *Juke_Song(uint64_t id)
-{
-	for (size_t i = 0; i < s_juke.catalog.count; i++)
-	{
-		if (s_juke.catalog.songs[i].id == id) { return &s_juke.catalog.songs[i]; }
-	}
-	return NULL;
-}
-
 static bool Juke_ChangeChoice(const struct FullScreenMenu_Row *row, int *value, u32 buttons, bool confirm)
 {
 	if (confirm) { return FullScreenMenu_RowChange(row, value, FullScreenMenu_ChoiceDirection(buttons)); }
@@ -238,7 +229,7 @@ static void Juke_PreviewFailed(void)
 
 static void Juke_Select(struct MusicSelection selection, const struct MusicSource *source)
 {
-	struct MusicEntry *song = Juke_Song(selection.song);
+	struct MusicEntry *song = MusicCatalog_Song(&s_juke.catalog, selection.song);
 	if (!song || selection.count > MUSIC_TONES) { Juke_PreviewFailed(); return; }
 	s_juke.format = s_jukeFormats[song->format];
 	if (source || s_juke.selection.song != selection.song)
@@ -565,7 +556,7 @@ static void Juke_Editor(int row, bool confirm, u32 buttons)
 		s_juke.prepared = false;
 		s_juke.bankName[0] = 0;
 		s_juke.songName[0] = 0;
-		if (row && Juke_Song(d->items[index].song)) { Juke_Detail(d->items[index]); }
+		if (row && MusicCatalog_Song(&s_juke.catalog, d->items[index].song)) { Juke_Detail(d->items[index]); }
 		else { Juke_Filter(JB_SONGS); }
 	}
 }

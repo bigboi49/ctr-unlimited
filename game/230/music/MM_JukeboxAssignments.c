@@ -53,9 +53,9 @@ static struct MusicTarget Juke_Target(int row, char *name)
 
 static const struct MusicEntry *Juke_AssignedName(char *out, const struct MusicSelection *item)
 {
-	const struct MusicEntry *song = Juke_Song(item->song);
+	const struct MusicEntry *song = MusicCatalog_Resolve(&s_juke.catalog, item);
 	const char *name = LANG_GetString(s_juke.scan == MUSIC_SCANNING ? LNG_LOADING : LNG_EXPANDED_ROM_MISSING);
-	if (song && MusicAssignments_Available(&s_juke.catalog, item)) { name = song->sources->name; }
+	if (song) { name = song->sources->name; }
 	Juke_Name(out, name);
 	return song;
 }

@@ -75,12 +75,10 @@ struct MusicImport *MusicJob_TakeReview(void)
 	return job;
 }
 
-enum MusicJobResult MusicJob_Poll(bool cancel, struct MusicCatalog *catalog, uint64_t *first)
+enum MusicJobResult MusicJob_Poll(bool cancel, struct MusicCatalog *catalog)
 {
 	enum MusicJobResult result = PollPreparation(cancel);
 	if (result != MUSIC_REVIEW) { return result; }
-	const struct MusicCatalog *review = MusicImport_Review(s_job.job);
-	if (first && review->count) { *first = review->songs[0].id; }
 	return MusicImport_Commit(MusicJob_TakeReview(), catalog) ? MUSIC_IMPORTED : MUSIC_FAILED;
 }
 
@@ -107,7 +105,7 @@ bool MusicFile_Save(const struct MusicSource *source, const char *name, const ch
 {
 	char directory[NATIVE_DISC_IMAGE_PATH_MAX];
 	if (!ManagedFile(source, directory) || !MusicFile_Write(source->path, name, author, true)) { return false; }
-	MusicImport_Changed();
+	MusicLibrary_Changed(NULL);
 	return true;
 }
 
@@ -118,6 +116,6 @@ bool MusicFile_Delete(const struct MusicSource *source)
 	char *metadata = MusicFile_MetadataPath(source->path);
 	if (metadata && NativeExternalFile_Inspect(metadata) == NATIVE_PATH_REGULAR) { SDL_RemovePath(metadata); }
 	SDL_free(metadata);
-	MusicImport_Changed();
+	MusicLibrary_Changed(NULL);
 	return true;
 }

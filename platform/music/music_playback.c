@@ -396,25 +396,15 @@ static uint64_t OpenBank(struct MusicPack *other, const struct MusicCatalog *cat
 
 struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, const struct MusicSelection *selection)
 {
-	if (!catalog || !selection || (selection->count && !selection->corrections)) { return NULL; }
-	const struct MusicEntry *song = NULL;
-	for (size_t i = 0; i < catalog->count; i++)
-	{
-		if (catalog->songs[i].id == selection->song) { song = &catalog->songs[i]; break; }
-	}
+	const struct MusicEntry *song = MusicCatalog_Resolve(catalog, selection);
 	if (!song) { return NULL; }
-	bool randomBank = selection->bank == MUSIC_BANK_RANDOM;
-	if (randomBank && (song->format != MUSIC_CSEQ || selection->count || !catalog->bankCount)) { return NULL; }
 	struct MusicPlayback *p = SDL_calloc(1, sizeof(*p));
 	if (!p) { return NULL; }
 	if (song->format != MUSIC_CSEQ)
 	{
-		if (!selection->bank && !selection->count)
+		for (const struct MusicSource *s = song->sources; s && !p->recording; s = s->next)
 		{
-			for (const struct MusicSource *s = song->sources; s && !p->recording; s = s->next)
-			{
-				p->recording = MusicRecording_Open(song->format, s);
-			}
+			p->recording = MusicRecording_Open(song->format, s);
 		}
 		if (p->recording) { return p; }
 	}

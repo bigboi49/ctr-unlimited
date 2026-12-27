@@ -12,7 +12,7 @@ void MusicLibrary_Shutdown(void);
 enum MusicJobResult { MUSIC_WORKING, MUSIC_IMPORTED, MUSIC_CANCELLED, MUSIC_FAILED, MUSIC_REVIEW, MUSIC_DUPLICATE };
 bool MusicJob_SupportsDisc(enum NativeDiscImageId id);
 bool MusicJob_Start(const char *path);
-enum MusicJobResult MusicJob_Poll(bool cancel, struct MusicCatalog *catalog, uint64_t *first);
+enum MusicJobResult MusicJob_Poll(bool cancel, struct MusicCatalog *catalog);
 /* The staged file remains available until commit or shutdown. */
 enum MusicJobResult MusicJob_PollReview(bool cancel, const struct MusicCatalog *catalog, const struct MusicCatalog **review);
 struct MusicImport *MusicJob_TakeReview(void);

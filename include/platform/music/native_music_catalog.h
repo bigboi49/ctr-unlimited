@@ -53,10 +53,13 @@ struct MusicHowl
 	size_t size;
 };
 
+struct MusicSelection;
+struct MusicEntry *MusicCatalog_Song(const struct MusicCatalog *catalog, uint64_t id);
+struct MusicBank *MusicCatalog_Bank(const struct MusicCatalog *catalog, uint64_t id);
+const struct MusicEntry *MusicCatalog_Resolve(const struct MusicCatalog *catalog, const struct MusicSelection *item);
+
 /* Zero-initialize before first refresh. All returned strings belong to the snapshot. */
 void MusicCatalog_Clear(struct MusicCatalog *catalog);
-bool MusicCatalog_Refresh(struct MusicCatalog *catalog, const char *directory,
-                          const struct NativeTrackRegistry *tracks, const struct MusicHowl *image);
 /* Main thread, borrowed until the next refresh. Joins a pending menu scan. */
 struct MusicCatalog *MusicLibrary_Get(const struct NativeTrackRegistry *tracks);
 struct MusicImport;

@@ -12,8 +12,7 @@ static inline uint64_t MusicHash(uint64_t hash, const unsigned char *bytes, size
 char *MusicFile_MetadataPath(const char *path);
 bool MusicFile_Write(const char *path, const char *name, const char *author, bool replace);
 bool MusicImport_Duplicate(const struct MusicCatalog *catalog, const struct MusicCatalog *review);
-unsigned MusicImport_Generation(void);
-void MusicImport_Changed(void);
+void MusicLibrary_Changed(const struct MusicCatalog *updated);
 void MusicCatalog_ApplyNames(struct MusicCatalog *catalog, const char *game, const char *file);
 bool MusicCatalog_AppendHowl(struct MusicCatalog *catalog, const struct MusicHowl *image);
 /* Consumes next on success or failure. */

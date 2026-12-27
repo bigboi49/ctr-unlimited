@@ -3,7 +3,6 @@
 #include <platform/custom-tracks/native_track_library.h>
 #include <platform/custom-tracks/native_track_validate.h>
 #include <platform/native_external_file.h>
-#include <platform/music/native_music_catalog.h>
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <string.h>
@@ -91,7 +90,6 @@ struct ContentImportJob
 	int musicGenerated, musicSkipped, resultCount;
 	/* What TakeRegistry hands over. */
 	struct NativeTrackRegistry *registry;
-	struct MusicImport *music;
 	char assets[PATCH_PATH_BYTES], patch[PATCH_PATH_BYTES], name[PATCH_NAME_BYTES];
 	char work[PATCH_PATH_BYTES];
 	enum ExpandedLngString result;
@@ -111,44 +109,7 @@ static struct ContentImportJob s_contentImportJob;
 
 static bool ContentImport_Busy(const struct ContentImportJob *job)
 {
-	return job->thread || job->reviewReady || job->music;
-}
-
-static int SDLCALL ContentImport_MusicWorker(void *userdata)
-{
-	struct ContentImportJob *job = userdata;
-	char directory[PATCH_PATH_BYTES];
-	ContentImportProgress_Stage(&job->progress, NATIVE_CONTENT_IMPORT_EXTRACT);
-	if (ContentImport_Path(directory, job->assets, "music"))
-	{
-		job->music = MusicImport_Prepare(directory, job->patch, &job->cancel);
-	}
-	job->succeeded = job->music != NULL;
-	if (job->music) { job->resultCount = (int)MusicImport_Review(job->music)->count; }
-	job->result = job->succeeded ? LNG_EXPANDED_CONTENT_READY :
-	              ContentImport_Error(&job->cancel, LNG_EXPANDED_IMPORT_INVALID_SOURCE);
-	SDL_SetAtomicInt(&job->done, 1);
-	return 0;
-}
-
-int NativeContentImport_StartMusic(const char *assets, const char *path)
-{
-	struct ContentImportJob *job = &s_contentImportJob;
-	if (ContentImport_Busy(job) || job->registry || !assets || !path ||
-	    strlen(assets) >= sizeof(job->assets) || strlen(path) >= sizeof(job->patch)) { return 0; }
-	memset(job, 0, sizeof(*job));
-	SDL_strlcpy(job->assets, assets, sizeof(job->assets));
-	SDL_strlcpy(job->patch, path, sizeof(job->patch));
-	job->thread = SDL_CreateThread(ContentImport_MusicWorker, "music-import", job);
-	return job->thread != NULL;
-}
-
-struct MusicImport *NativeContentImport_TakeMusic(void)
-{
-	if (s_contentImportJob.thread) { return NULL; }
-	struct MusicImport *music = s_contentImportJob.music;
-	s_contentImportJob.music = NULL;
-	return music;
+	return job->thread || job->reviewReady;
 }
 
 #include "xdelta/xdelta_attempts.c"
@@ -421,7 +382,6 @@ void NativeContentImport_Shutdown(void)
 		s_contentImportJob.thread = NULL;
 	}
 	if (s_contentImportJob.reviewReady) { NativeContentImport_ReviewDiscard(); }
-	MusicImport_Discard(NativeContentImport_TakeMusic());
 	NativeTrackRegistry_Destroy(NativeContentImport_TakeRegistry());
 	NativeCharacterImport_Destroy(s_contentImportJob.characters);
 	s_contentImportJob.characters = NULL;

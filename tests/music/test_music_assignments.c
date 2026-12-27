@@ -32,7 +32,7 @@ struct MusicCatalog *MusicLibrary_Get(const struct NativeTrackRegistry *tracks)
 
 struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, const struct MusicSelection *item)
 {
-	(void)catalog;
+	if (!MusicCatalog_Resolve(catalog, item)) { return NULL; }
 	s_attempts++;
 	s_song = item->song;
 	s_bank = item->bank;

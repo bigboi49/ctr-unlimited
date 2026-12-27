@@ -48,22 +48,20 @@ bool MusicCatalog_Reserve(struct MusicCatalog *catalog, size_t extra)
 
 static void Insert(struct MusicCatalog *catalog, struct MusicEntry entry)
 {
-	size_t index = 0;
-	while (index < catalog->count && catalog->songs[index].id != entry.id) { index++; }
-	if (index < catalog->count)
+	struct MusicEntry *existing = MusicCatalog_Song(catalog, entry.id);
+	if (existing)
 	{
 		struct MusicSource *tail = entry.sources;
 		while (tail->next) { tail = tail->next; }
-		tail->next = catalog->songs[index].sources;
-		catalog->songs[index].sources = entry.sources;
+		tail->next = existing->sources;
+		existing->sources = entry.sources;
 		return;
 	}
-	catalog->songs[catalog->count++] = entry;
-	if (entry.bankId)
+	size_t index = catalog->count++;
+	catalog->songs[index] = entry;
+	if (entry.bankId && !MusicCatalog_Bank(catalog, entry.bankId))
 	{
-		size_t i = 0;
-		while (i < catalog->bankCount && catalog->banks[i].id != entry.bankId) { i++; }
-		if (i == catalog->bankCount) { catalog->banks[catalog->bankCount++] = (struct MusicBank){.id = entry.bankId, .songIndex = index}; }
+		catalog->banks[catalog->bankCount++] = (struct MusicBank){.id = entry.bankId, .songIndex = index};
 	}
 }
 
@@ -74,15 +72,11 @@ void MusicCatalog_Merge(struct MusicCatalog *catalog, struct MusicCatalog *prepa
 	{
 		struct MusicBank *from = &prepared->banks[i];
 		if (!from->name) { continue; }
-		for (size_t j = 0; j < catalog->bankCount; j++)
-		{
-			struct MusicBank *to = &catalog->banks[j];
-			if (to->id != from->id || to->name) { continue; }
-			to->name = from->name;
-			to->category = from->category;
-			from->name = NULL;
-			break;
-		}
+		struct MusicBank *to = MusicCatalog_Bank(catalog, from->id);
+		if (!to || to->name) { continue; }
+		to->name = from->name;
+		to->category = from->category;
+		from->name = NULL;
 	}
 	prepared->count = 0;
 	MusicCatalog_Clear(prepared);
@@ -276,12 +270,4 @@ bool MusicCatalog_Finish(struct MusicCatalog *catalog, struct MusicCatalog *next
 	*catalog = *next;
 	*next = (struct MusicCatalog){0};
 	return true;
-}
-
-bool MusicCatalog_Refresh(struct MusicCatalog *catalog, const char *directory,
-                          const struct NativeTrackRegistry *tracks, const struct MusicHowl *image)
-{
-	struct MusicCatalog next = {0};
-	if (image && !MusicCatalog_AppendHowl(&next, image)) { MusicCatalog_Clear(&next); return false; }
-	return MusicCatalog_Finish(catalog, &next, directory, tracks);
 }

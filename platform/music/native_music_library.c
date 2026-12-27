@@ -57,11 +57,20 @@ static struct
 	struct MusicInputs inputs;
 	struct NativeTrackRegistry *tracks;
 	struct MusicCatalog catalog, *menu;
-	unsigned library, imports;
+	unsigned library;
 	SDL_Thread *thread;
 	SDL_AtomicInt done;
-	bool cached;
+	bool cached, dirty;
 } s_scan;
+
+void MusicLibrary_Changed(const struct MusicCatalog *updated)
+{
+	// A merge already updated its destination. Never clear a pending rescan.
+	if (!updated || updated != (s_scan.menu ? s_scan.menu : &s_scan.catalog))
+	{
+		s_scan.dirty = true;
+	}
+}
 
 static int SDLCALL ScanMusicLibrary(void *unused)
 {
@@ -110,12 +119,10 @@ static enum MusicScanResult PrepareLibrary(const struct NativeTrackRegistry *tra
 		s_scan.cached = true;
 	}
 	unsigned library = NativeTrackLibrary_Generation();
-	unsigned imports = MusicImport_Generation();
-	if (!s_scan.cached || library != s_scan.library || imports != s_scan.imports)
+	if (!s_scan.cached || library != s_scan.library || s_scan.dirty)
 	{
 		MusicLibrary_Shutdown();
 		s_scan.library = library;
-		s_scan.imports = imports;
 		if (background) { return BeginScan(tracks) ? MUSIC_SCANNING : MUSIC_SCAN_FAILED; }
 		s_scan.cached = CaptureInputs(&s_scan.inputs) && LoadInputs(&s_scan.catalog, tracks, &s_scan.inputs);
 		if (!s_scan.cached) { return MUSIC_SCAN_FAILED; }

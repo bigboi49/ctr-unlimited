@@ -184,7 +184,7 @@ static void RomMenu_Update(struct GamepadBuffer *pad, struct GameTracker *gGT, u
 		break;
 	case ROM_MUSIC:
 	{
-		enum MusicJobResult result = MusicJob_Poll(back, s_romMusic, NULL);
+		enum MusicJobResult result = MusicJob_Poll(back, s_romMusic);
 		if (result != MUSIC_WORKING)
 		{
 			s_romMusic = NULL;

@@ -222,8 +222,8 @@ bool MusicJob_SupportsDisc(enum NativeDiscImageId id)
 	       id == NATIVE_DISC_IMAGE_CRASH3_US || id == NATIVE_DISC_IMAGE_CRASHBASH_US;
 }
 bool MusicJob_Start(const char *path) { (void)path; return true; }
-enum MusicJobResult MusicJob_Poll(bool cancel, struct MusicCatalog *c, uint64_t *first)
-{ (void)c; (void)first; return cancel ? MUSIC_CANCELLED : MUSIC_IMPORTED; }
+enum MusicJobResult MusicJob_Poll(bool cancel, struct MusicCatalog *c)
+{ (void)c; return cancel ? MUSIC_CANCELLED : MUSIC_IMPORTED; }
 int NativeFileDialog_OpenMusic(void) { return 1; }
 struct MusicCatalog *MusicLibrary_Get(const struct NativeTrackRegistry *r)
 {
@@ -237,8 +237,6 @@ struct MusicRule MusicAssignments_Get(struct MusicTarget t)
 {
 	return t.level == MAIN_MENU_LEVEL && t.boss < 0 && !t.track ? s_menuRule : (struct MusicRule){0};
 }
-bool MusicAssignments_Available(const struct MusicCatalog *c, const struct MusicSelection *item)
-{ (void)c; (void)item; return true; }
 static int s_jukeSaves, s_jukeRefreshes;
 void Music_OnAssignmentSaved(struct MusicTarget target)
 {

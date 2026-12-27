@@ -28,12 +28,12 @@ int NativeAssets_BuildPath(const char *relativePath, char *dst, size_t size)
 	return !strcmp(relativePath, "music") && SDL_strlcpy(dst, s_musicDirectory, size) < size;
 }
 
-static enum MusicJobResult TestPoll(bool cancel, struct MusicCatalog *catalog, uint64_t *first)
+static enum MusicJobResult TestPoll(bool cancel, struct MusicCatalog *catalog)
 {
 	enum MusicJobResult result;
 	do
 	{
-		result = MusicJob_Poll(cancel, catalog, first);
+		result = MusicJob_Poll(cancel, catalog);
 		if (result == MUSIC_WORKING) { SDL_Delay(1); }
 	} while (result == MUSIC_WORKING);
 	return result;
@@ -55,6 +55,8 @@ static void TestExport(struct ConvertedSong *song)
 {
 	char root[1024], folder[1100], first[1200], second[1200], third[1200], index[1200];
 	CtrTestScratch_Open(root, sizeof(root), "music-export", NULL);
+	struct MusicInputs inputs = {0};
+	SDL_strlcpy(inputs.directory, root, sizeof(inputs.directory));
 	SDL_snprintf(folder, sizeof(folder), "%s/%s", root, g_crash2.folder);
 	SDL_snprintf(first, sizeof(first), "%s/first.sca", folder);
 	SDL_snprintf(second, sizeof(second), "%s/second.sca", folder);
@@ -80,7 +82,7 @@ static void TestExport(struct ConvertedSong *song)
 	                       "02-00000001-2 = second.sca 10 240\n03-00000002-2 = third.sca 10 240\n";
 	CTR_TEST_CHECK(SDL_SaveFile(index, aliases, sizeof(aliases) - 1), "write source metadata");
 	struct MusicCatalog catalog = {0};
-	CTR_TEST_CHECK(MusicCatalog_Refresh(&catalog, root, NULL, NULL) && catalog.count == 2 &&
+	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) && catalog.count == 2 &&
 	               catalog.bankCount == 1 && !catalog.rejected, "one separately indexed bank for two songs");
 	for (size_t i = 0; i < catalog.count; i++)
 	{
@@ -91,7 +93,7 @@ static void TestExport(struct ConvertedSong *song)
 	}
 	SDL_RemovePath(third);
 	SDL_RemovePath(index);
-	CTR_TEST_CHECK(MusicCatalog_Refresh(&catalog, root, NULL, NULL) && catalog.count == 2 &&
+	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) && catalog.count == 2 &&
 	               catalog.bankCount == 1 && !catalog.rejected, "SCA files independent of source metadata");
 	MusicCatalog_Clear(&catalog);
 	SDL_RemovePath(first);
@@ -162,6 +164,8 @@ static void TestImport(void)
 	CtrTestScratch_Open(root, sizeof(root), "music-catalog", NULL);
 	SDL_snprintf(path, sizeof(path), "%s/song.xa", root);
 	SDL_snprintf(directory, sizeof(directory), "%s/music", root);
+	struct MusicInputs inputs = {0};
+	SDL_strlcpy(inputs.directory, directory, sizeof(inputs.directory));
 	SDL_snprintf(installed, sizeof(installed), "%s/song.xa", directory);
 	NativeExternalFile_RemoveTree(directory);
 	unsigned char sector[TRACK_XA_SECTOR] = {0,0,0x64,1,0,0,0x64,1};
@@ -176,8 +180,7 @@ static void TestImport(void)
 	MusicImport_Discard(job);
 	CTR_TEST_CHECK(!SDL_GetPathInfo(installed, NULL), "discard unpublished import");
 	s_musicDirectory = directory;
-	uint64_t first = 0;
-	CTR_TEST_CHECK(MusicJob_Start(path) && !MusicJob_Start(path) && TestPoll(true, &catalog, &first) == MUSIC_CANCELLED &&
+	CTR_TEST_CHECK(MusicJob_Start(path) && !MusicJob_Start(path) && TestPoll(true, &catalog) == MUSIC_CANCELLED &&
 	               !catalog.count && !SDL_GetPathInfo(installed, NULL), "cancel an exclusive worker before publication");
 	const struct MusicCatalog *review = NULL;
 	CTR_TEST_CHECK(TestReview(path, &catalog, &review) == MUSIC_REVIEW && !catalog.count &&
@@ -197,13 +200,19 @@ static void TestImport(void)
 	               !catalog.count && !SDL_GetPathInfo(installed, NULL) && SDL_GetPathInfo(metadata, NULL),
 	               "metadata collision leaves the library and existing file untouched");
 	SDL_RemovePath(metadata);
+	if (!MusicLibrary_Get(NULL) || MusicLibrary_Take(&catalog, NULL) != MUSIC_READY) { CtrTest_Bail("open catalog"); }
 	CTR_TEST_CHECK(!SDL_GetPathInfo(installed, NULL) && TestReview(path, &catalog, &review) == MUSIC_REVIEW &&
 	               MusicFile_Import(MusicJob_TakeReview(), &catalog, "Song", "Artist") && catalog.count == 1 && !strcmp(catalog.songs[0].sources->path, installed),
 	               "cancel discards staging and confirming the next import publishes its final path");
+	MusicLibrary_Return(&catalog);
+	if (MusicLibrary_Take(&catalog, NULL) != MUSIC_READY || catalog.count != 1)
+	{
+		CtrTest_Bail("imported menu snapshot should be reusable without a scan");
+	}
 	CTR_TEST_CHECK(TestReview(path, &catalog, &review) == MUSIC_DUPLICATE && !MusicJob_Start(path),
 	               "an identical file is reported before publishing");
 	MusicJob_Shutdown();
-	CTR_TEST_CHECK(MusicJob_Start(path) && TestPoll(false, &catalog, &first) == MUSIC_IMPORTED && catalog.count == 1,
+	CTR_TEST_CHECK(MusicJob_Start(path) && TestPoll(false, &catalog) == MUSIC_IMPORTED && catalog.count == 1,
 	               "reimport from the picker keeps one library row");
 	if (catalog.count != 1) { CtrTest_Bail("committed snapshot"); }
 	uint64_t id = catalog.songs[0].id;
@@ -213,11 +222,33 @@ static void TestImport(void)
 	sector[100]++;
 	SDL_SaveFile(path, sector, sizeof(sector));
 	CTR_TEST_CHECK(!MusicImport_Commit(MusicImport_Prepare(directory, path, NULL), &catalog), "never overwrite a different file");
+	char extra[1200];
+	SDL_snprintf(extra, sizeof(extra), "%s/extra.xa", root);
+	if (!SDL_SaveFile(extra, sector, sizeof(sector)) ||
+	    !MusicFile_Save(catalog.songs[0].sources, "Edited", "Artist") ||
+	    !MusicJob_Start(extra) || TestPoll(false, &catalog) != MUSIC_IMPORTED || catalog.count != 2)
+	{
+		CtrTest_Bail("import after a metadata change");
+	}
+	uint64_t extraId = catalog.songs[1].id;
+	MusicLibrary_Return(&catalog);
+	CTR_TEST_CHECK(MusicLibrary_Take(&catalog, NULL) == MUSIC_SCANNING, "merge preserves a pending metadata refresh");
+	struct MusicCatalog *refreshed = MusicLibrary_Get(NULL);
+	if (!refreshed || !MusicCatalog_Song(refreshed, extraId) || !MusicCatalog_Song(refreshed, id))
+	{
+		CtrTest_Bail("reload after merge");
+	}
+	struct MusicSource *edited = MusicCatalog_Song(refreshed, id)->sources;
+	CTR_TEST_CHECK(!strcmp(edited->name, "Edited"), "rescan recovers the earlier edit");
+	CTR_TEST_CHECK(MusicFile_Save(edited, "Song", "Artist") &&
+	               MusicFile_Delete(MusicCatalog_Song(refreshed, extraId)->sources), "restore single-song fixture");
+	SDL_RemovePath(extra);
+	MusicLibrary_Shutdown();
 	struct NativeTrackRegistry *tracks = NativeTrackRegistry_Create();
 	struct NativeTrackMetadata track = {.identity = "test", .title = "Title", .levPath = "track.lev",
 	                                    .vrmPath = "track.vrm", .musicPath = installed, .finalLapPath = path};
 	if (!NativeTrackRegistry_Add(tracks, &track, NULL)) { CtrTest_Bail("track fixture"); }
-	CTR_TEST_CHECK(MusicCatalog_Refresh(&catalog, directory, tracks, NULL) && catalog.count == 2, "paired XA and standalone XA");
+	CTR_TEST_CHECK(LoadInputs(&catalog, tracks, &inputs) && catalog.count == 2, "paired XA and standalone XA");
 	struct MusicCatalog menu = {0};
 	CTR_TEST_CHECK(MusicLibrary_Take(&menu, tracks) == MUSIC_SCANNING && !menu.count, "menu returns before publication");
 	NativeTrackRegistry_Destroy(tracks);
@@ -239,8 +270,8 @@ static void TestImport(void)
 	const struct MusicCatalog *shared = MusicLibrary_Get(NULL);
 	CTR_TEST_CHECK(shared && shared->count == 1 && MusicLibrary_Get(NULL)->songs == shared->songs,
 	               "runtime joins the pending scan without the removed track");
-	MusicImport_Changed();
-	CTR_TEST_CHECK(MusicLibrary_Take(&menu, NULL) == MUSIC_SCANNING, "imports invalidate the shared snapshot");
+	CTR_TEST_CHECK(MusicFile_Save(shared->songs[0].sources, "Song", "Artist"), "edit installed metadata");
+	CTR_TEST_CHECK(MusicLibrary_Take(&menu, NULL) == MUSIC_SCANNING, "metadata edits invalidate the shared snapshot");
 	MusicLibrary_Shutdown();
 	shared = MusicLibrary_Get(NULL);
 	CTR_TEST_CHECK(shared && MusicLibrary_Take(&menu, NULL) == MUSIC_READY && menu.count == 1,
@@ -248,23 +279,24 @@ static void TestImport(void)
 	MusicLibrary_Return(&menu);
 	MusicLibrary_Shutdown();
 	CTR_TEST_CHECK(catalog.count == 2 && !strcmp(catalog.songs[1].sources->name, "Title"), "snapshot owns metadata");
-	struct MusicHowl invalid = {sector, sizeof(sector)};
-	CTR_TEST_CHECK(!MusicCatalog_Refresh(&catalog, directory, NULL, &invalid) &&
+	SDL_strlcpy(inputs.host, path, sizeof(inputs.host));
+	CTR_TEST_CHECK(!LoadInputs(&catalog, NULL, &inputs) &&
 	               catalog.count == 2, "bad HOWL leaves old snapshot intact");
+	inputs.host[0] = 0;
 	SDL_RemovePath(path);
 	CTR_TEST_CHECK(!MusicFile_Delete(catalog.songs[1].sources) && !MusicFile_Save(catalog.songs[0].sources, "", "Artist"),
 	               "protect track resources and reject blank titles");
 	CTR_TEST_CHECK(!strcmp(catalog.songs[0].sources->name, "Song") && !strcmp(catalog.songs[0].sources->author, "Artist"),
 	               "imported metadata survives refresh");
 	CTR_TEST_CHECK(MusicFile_Save(catalog.songs[0].sources, "New / Title", "New artist") &&
-	               MusicCatalog_Refresh(&catalog, directory, NULL, NULL) && catalog.count == 1 && catalog.songs[0].id == id &&
+	               LoadInputs(&catalog, NULL, &inputs) && catalog.count == 1 && catalog.songs[0].id == id &&
 	               !strcmp(catalog.songs[0].sources->name, "New / Title") && !strcmp(catalog.songs[0].sources->author, "New artist") &&
 	               SDL_GetPathInfo(installed, NULL), "metadata edits preserve path and content identity");
 	CTR_TEST_CHECK(MusicFile_Delete(catalog.songs[0].sources) && !SDL_GetPathInfo(metadata, NULL),
 	               "remove the managed file and its metadata");
 	SDL_SaveFile(path, sector, sizeof(sector) - 1);
 	CTR_TEST_CHECK(!MusicImport_Prepare(directory, path, NULL), "reject partial sector");
-	CTR_TEST_CHECK(MusicCatalog_Refresh(&catalog, directory, NULL, NULL) &&
+	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) &&
 	               !catalog.count && !catalog.rejected, "removed files and cancelled jobs leave nothing indexed");
 	MusicCatalog_Clear(&catalog);
 	SDL_RemovePath(directory);
@@ -275,6 +307,8 @@ static void TestFileChecks(void)
 {
 	char root[1024], path[1200];
 	CtrTestScratch_Open(root, sizeof(root), "music-files", NULL);
+	struct MusicInputs inputs = {0};
+	SDL_strlcpy(inputs.directory, root, sizeof(inputs.directory));
 	struct MusicCatalog catalog = {0};
 	/* One sample, one instrument, one sequence ending after one tick. */
 	unsigned char sca[12 + 2048 + 16 + 12 + 8 + 40] = {0};
@@ -296,7 +330,7 @@ static void TestFileChecks(void)
 	song[35] = 3;
 	SDL_snprintf(path, sizeof(path), "%s/first.sca", root);
 	if (!SDL_SaveFile(path, sca, sizeof(sca))) { CtrTest_Bail("SCA fixture"); }
-	CTR_TEST_CHECK(MusicCatalog_Refresh(&catalog, root, NULL, NULL) &&
+	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) &&
 	               catalog.count == 1 && catalog.bankCount == 1, "standalone SCA without tracks");
 	if (catalog.count)
 	{
@@ -305,12 +339,12 @@ static void TestFileChecks(void)
 	}
 	song[30] = 255;
 	SDL_SaveFile(path, sca, sizeof(sca));
-	CTR_TEST_CHECK(MusicCatalog_Refresh(&catalog, root, NULL, NULL) &&
+	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) &&
 	               catalog.count == 0 && catalog.rejected == 1, "bad channel offset");
 	SDL_RemovePath(path);
 	SDL_snprintf(path, sizeof(path), "%s/truncated.sca", root);
 	SDL_SaveFile(path, "SCA\1", 4);
-	CTR_TEST_CHECK(MusicCatalog_Refresh(&catalog, root, NULL, NULL) &&
+	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) &&
 	               catalog.count == 0 && catalog.rejected == 1, "truncated SCA publishes no entries");
 	SDL_RemovePath(path);
 	SDL_snprintf(path, sizeof(path), "%s/sample.wav", root);
@@ -326,17 +360,17 @@ static void TestFileChecks(void)
 	memcpy(wave + 36, "data", 4);
 	wave[40] = 2;
 	SDL_SaveFile(path, wave, sizeof(wave));
-	CTR_TEST_CHECK(MusicCatalog_Refresh(&catalog, root, NULL, NULL) && catalog.count == 1 &&
+	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) && catalog.count == 1 &&
 	               catalog.songs[0].format == MUSIC_WAV && !catalog.bankCount, "WAV stream has no soundfont");
 	SDL_RemovePath(path);
 	SDL_snprintf(path, sizeof(path), "%s/sample.mp3", root);
 	unsigned char mp3[427] = {'I','D','3',4,0,0,0,0,0,0,0xff,0xfb,0x90,0};
 	SDL_SaveFile(path, mp3, sizeof(mp3));
-	CTR_TEST_CHECK(MusicCatalog_Refresh(&catalog, root, NULL, NULL) && catalog.count == 1 &&
+	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) && catalog.count == 1 &&
 	               catalog.songs[0].format == MUSIC_MP3 && !catalog.bankCount, "MP3 frame after ID3 tag");
 	mp3[10] = 0;
 	SDL_SaveFile(path, mp3, sizeof(mp3));
-	CTR_TEST_CHECK(MusicCatalog_Refresh(&catalog, root, NULL, NULL) && catalog.rejected == 1, "ID3 without frame");
+	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) && catalog.rejected == 1, "ID3 without frame");
 	SDL_RemovePath(path);
 	SDL_snprintf(path, sizeof(path), "%s/sample.ogg", root);
 	unsigned char ogg[58] = {0};
@@ -345,7 +379,7 @@ static void TestFileChecks(void)
 	ogg[27] = 30;
 	memcpy(ogg + 28, "\1vorbis", 7);
 	SDL_SaveFile(path, ogg, sizeof(ogg));
-	CTR_TEST_CHECK(MusicCatalog_Refresh(&catalog, root, NULL, NULL) && catalog.count == 1 &&
+	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) && catalog.count == 1 &&
 	               catalog.songs[0].format == MUSIC_OGG && !catalog.bankCount, "Vorbis identification header");
 	MusicCatalog_Clear(&catalog);
 	CtrTestScratch_Remove("music-files", "sample.ogg");

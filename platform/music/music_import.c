@@ -4,10 +4,6 @@
 #include <platform/native_rom_catalog.h>
 #include <platform/native_external_file.h>
 
-static unsigned s_musicGeneration;
-void MusicImport_Changed(void) { s_musicGeneration++; }
-unsigned MusicImport_Generation(void) { return s_musicGeneration; }
-
 struct MusicImport
 {
 	struct MusicCatalog review;
@@ -126,10 +122,9 @@ bool MusicImport_Duplicate(const struct MusicCatalog *catalog, const struct Musi
 {
 	for (size_t i = 0; i < review->count; i++)
 	{
-		size_t j = 0;
-		while (j < catalog->count && catalog->songs[j].id != review->songs[i].id) { j++; }
-		if (j == catalog->count) { return false; }
-		const struct MusicSource *source = catalog->songs[j].sources;
+		const struct MusicEntry *song = MusicCatalog_Song(catalog, review->songs[i].id);
+		if (!song) { return false; }
+		const struct MusicSource *source = song->sources;
 		while (source && (source->origin == MUSIC_TRACK || NativeExternalFile_Inspect(source->path) != NATIVE_PATH_REGULAR))
 		{
 			source = source->next;
@@ -182,7 +177,7 @@ bool MusicImport_Commit(struct MusicImport *job, struct MusicCatalog *catalog)
 				job->destination = NULL;
 			}
 			MusicCatalog_Merge(catalog, &job->review);
-			MusicImport_Changed();
+			MusicLibrary_Changed(catalog);
 		}
 	}
 	MusicImport_Discard(job);
