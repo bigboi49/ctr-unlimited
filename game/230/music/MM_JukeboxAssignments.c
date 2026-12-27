@@ -72,7 +72,7 @@ static void Juke_Summary(int row, struct JukeSummary *summary)
 			snprintf(summary->value, sizeof(summary->value), "%.100s (%zu)", LANG_GetString(LNG_EXPANDED_JB_POOL), rule.count);
 		}
 		else if (rule.count) { Juke_AssignedName(summary->value, rule.items); }
-		else { Juke_Name(summary->value, LANG_GetString(LNG_EXPANDED_JB_ORIGINAL)); }
+		else { Juke_Name(summary->value, LANG_GetString(LNG_EXPANDED_CONFIG_ORIGINAL)); }
 	}
 	else
 	{

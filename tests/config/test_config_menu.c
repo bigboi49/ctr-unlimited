@@ -1957,7 +1957,7 @@ static void TestAssignmentSummaries(void)
 		const char *summary = s_juke.summaries[1].value;
 		if (!count)
 		{
-			CTR_TEST_CHECK(!strcmp(summary, LANG_GetString(LNG_EXPANDED_JB_ORIGINAL)), "original menu summary");
+			CTR_TEST_CHECK(!strcmp(summary, LANG_GetString(LNG_EXPANDED_CONFIG_ORIGINAL)), "original menu summary");
 			int requests = s_musicPreviewRequests;
 			Juke_Update(BTN_RIGHT);
 			Juke_Update(BTN_DOWN);

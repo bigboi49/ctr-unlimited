@@ -345,7 +345,7 @@ static void MusicFiles_DrawRow(const void *context, int row, int y, bool selecte
 	    LNG_EXPANDED_CONTENT_MUSIC_DELETE, LNG_EXPANDED_TRACKS_CONFIRM_IMPORT};
 	const struct MusicEdit *edit = MusicFiles_Edit();
 	enum MusicField field = MusicFiles_Field(row);
-	int label = field == FILES_SUBMIT && s_musicFiles.manage ? LNG_EXPANDED_JB_SAVE : labels[field];
+	int label = field == FILES_SUBMIT && s_musicFiles.manage ? LNG_MEMCARD_SAVE_ACTION : labels[field];
 	bool text = field == FILES_NAME || field == FILES_AUTHOR;
 	bool locked = edit->duplicate && (text || (field == FILES_INCLUDE && s_musicFiles.catalog == &s_musicFiles.owned));
 	if (field == FILES_SUBMIT && !s_musicFiles.manage && !s_musicFiles.included) { locked = true; }

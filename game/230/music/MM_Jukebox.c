@@ -228,7 +228,7 @@ static const char *const s_jukeFormats[] = {"CSEQ", "XA", "WAV", "MP3", "OGG"};
 
 static const char *Juke_BankLabel(uint64_t id)
 {
-	if (!id) { return LANG_GetString(LNG_EXPANDED_JB_ORIGINAL); }
+	if (!id) { return LANG_GetString(LNG_EXPANDED_CONFIG_ORIGINAL); }
 	if (id == MUSIC_BANK_RANDOM) { return LANG_GetString(LNG_EXPANDED_RANDOM); }
 	for (size_t i = 0; i < s_juke.catalog.bankCount; i++)
 	{
