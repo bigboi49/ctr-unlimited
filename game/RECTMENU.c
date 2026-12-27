@@ -250,10 +250,10 @@ static void RECTMENU_DrawInnerRectImpl(RECT *r, int type, u32 *ot, int sideWidth
 		else
 		{
 			const Color *color = (const Color *)colorDataNormal;
-			const RECT top = {r->x, r->y, r->w, 2};
-			const RECT bottom = {r->x, r->y + r->h - 2, r->w, 2};
-			RECT left = {r->x, r->y + 2, 3, r->h - 4};
-			const RECT right = {r->x + r->w - 3, r->y + 2, 3, r->h - 4};
+			const RECT top = {r->x, r->y, r->w, topHeight};
+			const RECT bottom = {r->x, r->y + r->h - topHeight, r->w, topHeight};
+			RECT left = {r->x, r->y + topHeight, sideWidth, r->h - 2 * topHeight};
+			const RECT right = {r->x + r->w - sideWidth, left.y, sideWidth, left.h};
 			RECTMENU_DrawEdgeWithGap(&top, topGap, color, type | 0x20, ot);
 			RECTMENU_DrawEdgeWithGap(&bottom, bottomGap, color, type | 0x20, ot);
 			RECTMENU_DrawOuterRect_Edge(&left, color, type | 0x20, ot);
