@@ -1,5 +1,7 @@
 # Catalog IDs are lowercase, 16-digit hexadecimal values.
 [songs]
+"1ca1618292505416" = { name = "Aku Aku", category = "invincibility" }
+"1a74508290774677" = { name = "Uka Uka", category = "invincibility" }
 "c809f30d8f8857f7" = { name = "Dingo Canyon", category = "level" }
 "5d5c2db0f9573fa3" = { name = "Dragon Mines", category = "level" }
 "2e5a88fc2be4bd7c" = { name = "Blizzard Bluff", category = "level" }
@@ -37,33 +39,33 @@
 "7f8e114f8eeb68a8" = { name = "Credits", category = "scene" }
 
 [soundfonts]
-"5a1a646bb0294e75" = "Dingo Canyon"
-"bfea1db47150f1b9" = "Dragon Mines"
-"0c19fc577a2446de" = "Blizzard Bluff"
-"2465d60354012e2e" = "Crash Cove"
-"4c0ab484c9ba11ef" = "Tiger Temple"
-"4cee2350b57449bd" = "Papu's Pyramid"
-"fb05b378c8110d32" = "Roo's Tubes"
-"b84d5a8a0301d7bf" = "Hot Air Skyway"
-"4e7e7fc2147da662" = "Sewer Speedway"
-"e388f9794774093c" = "Mystery Caves"
-"f556752ea9872947" = "Cortex Castle"
-"f86b42c85eb19eff" = "N. Gin Labs"
-"85f7ae163effd78d" = "Polar Pass"
-"d6f05043057ea4bd" = "Oxide Station"
-"bd096fa9ed790d4e" = "Coco Park"
-"428365c71bbd9a11" = "Tiny Arena"
-"606c9a95fa0941ee" = "Nitro Court"
-"99293dc72a7996e0" = "Rampage Ruins"
-"a4d1ebd7fc5857fa" = "Parking Lot"
-"23b6cb4ea694531b" = "Skull Rock"
-"cd66db308cbefe37" = "The North Bowl"
-"0bc76eeb287bf4ea" = "Rocky Road"
-"33365150a0117977" = "Lab Basement"
-"a2c9f0a30272d1cc" = "Boss Race"
-"a18c414b65935c00" = "Adventure"
-"f3ece422e42e25a0" = "Main Menu"
-"5a3d7c657f50ebce" = "Naughty Dog"
-"846637c10adc80cf" = "Intro Cutscene"
-"e24903160a99b863" = "Oxide Ending"
-"9c7d5d9d6a64dc31" = "Credits"
+"5a1a646bb0294e75" = { name = "Dingo Canyon", category = "level" }
+"bfea1db47150f1b9" = { name = "Dragon Mines", category = "level" }
+"0c19fc577a2446de" = { name = "Blizzard Bluff", category = "level" }
+"2465d60354012e2e" = { name = "Crash Cove", category = "level" }
+"4c0ab484c9ba11ef" = { name = "Tiger Temple", category = "level" }
+"4cee2350b57449bd" = { name = "Papu's Pyramid", category = "level" }
+"fb05b378c8110d32" = { name = "Roo's Tubes", category = "level" }
+"b84d5a8a0301d7bf" = { name = "Hot Air Skyway", category = "level" }
+"4e7e7fc2147da662" = { name = "Sewer Speedway", category = "level" }
+"e388f9794774093c" = { name = "Mystery Caves", category = "level" }
+"f556752ea9872947" = { name = "Cortex Castle", category = "level" }
+"f86b42c85eb19eff" = { name = "N. Gin Labs", category = "level" }
+"85f7ae163effd78d" = { name = "Polar Pass", category = "level" }
+"d6f05043057ea4bd" = { name = "Oxide Station", category = "level" }
+"bd096fa9ed790d4e" = { name = "Coco Park", category = "level" }
+"428365c71bbd9a11" = { name = "Tiny Arena", category = "level" }
+"606c9a95fa0941ee" = { name = "Nitro Court", category = "level" }
+"99293dc72a7996e0" = { name = "Rampage Ruins", category = "level" }
+"a4d1ebd7fc5857fa" = { name = "Parking Lot", category = "level" }
+"23b6cb4ea694531b" = { name = "Skull Rock", category = "level" }
+"cd66db308cbefe37" = { name = "The North Bowl", category = "level" }
+"0bc76eeb287bf4ea" = { name = "Rocky Road", category = "level" }
+"33365150a0117977" = { name = "Lab Basement", category = "level" }
+"a2c9f0a30272d1cc" = { name = "Boss Race", category = "boss" }
+"a18c414b65935c00" = { name = "Adventure", category = "hub" }
+"f3ece422e42e25a0" = { name = "Main Menu", category = "menu" }
+"5a3d7c657f50ebce" = { name = "Naughty Dog", category = "scene" }
+"846637c10adc80cf" = { name = "Intro Cutscene", category = "scene" }
+"e24903160a99b863" = { name = "Oxide Ending", category = "scene" }
+"9c7d5d9d6a64dc31" = { name = "Credits", category = "scene" }

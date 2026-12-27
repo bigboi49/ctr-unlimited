@@ -1859,11 +1859,12 @@ static void TestJukeBrowser(void)
 	struct MusicSource retail = {.name = "Retail", .game = "CTR", .origin = MUSIC_DISC};
 	struct MusicSource file = {.name = "File", .author = "Composer", .origin = MUSIC_FILE};
 	struct MusicEntry songs[FULLSCREEN_MENU_MAX_VISIBLE_ROWS + 3];
-	struct MusicBank banks[] = {{11, 0, NULL}, {12, 1, NULL}};
+	struct MusicBank banks[] = {{11, 0, NULL, MUSIC_LEVEL}, {12, 1, NULL, MUSIC_LEVEL}};
 	for (size_t i = 0; i < len(songs); i++)
 	{
 		songs[i] = (struct MusicEntry){i + 1, i ? 12 : 11, MUSIC_CSEQ, MUSIC_LEVEL, &retail};
 	}
+	songs[1].category = MUSIC_INVINCIBILITY;
 	songs[len(songs) - 1] = (struct MusicEntry){99, 0, MUSIC_MP3, MUSIC_CUSTOM, &file};
 	Juke_Open(false, NULL, false);
 	s_juke.catalog = (struct MusicCatalog){.songs = songs, .count = len(songs), .banks = banks, .bankCount = len(banks)};
@@ -1889,6 +1890,8 @@ static void TestJukeBrowser(void)
 	CTR_TEST_CHECK(s_juke.selection.bank == 11 && s_juke.preferredBank == 11, "cycle soundfonts directly");
 	Juke_Update(BTN_CROSS);
 	CTR_TEST_CHECK(s_juke.page == JB_BANKS && s_juke.count == 2, "shared banks appear once");
+	CTR_TEST_CHECK(Juke_Browser()->categoryCount == 2 && Juke_Browser()->categories[1] == MUSIC_LEVEL + 1 &&
+	               s_juke.browsers[0].categoryCount == 3, "mask songs do not add a category to shared level banks");
 	int bankPlays = s_libraryPreviews;
 	s_juke.lists[JB_BANKS].row = Juke_FirstSong() - 1;
 	Juke_Update(0);
@@ -2022,7 +2025,7 @@ static void TestJukePool(void)
 	                        .game = "CTR", .origin = MUSIC_DISC};
 	struct MusicSource b = {.name = "Second", .game = "Crash 2", .origin = MUSIC_DISC};
 	struct MusicEntry songs[] = {{1, 11, MUSIC_CSEQ, MUSIC_LEVEL, &a}, {2, 12, MUSIC_CSEQ, MUSIC_LEVEL, &b}};
-	struct MusicBank banks[] = {{11, 0, NULL}, {12, 1, NULL}};
+	struct MusicBank banks[] = {{11, 0, NULL, MUSIC_LEVEL}, {12, 1, NULL, MUSIC_LEVEL}};
 	s_juke.catalog = (struct MusicCatalog){.songs = songs, .count = 2, .banks = banks, .bankCount = 2};
 	Juke_Roms();
 	int saves = s_jukeSaves;

@@ -25,7 +25,7 @@ static enum MusicCategory MusicGroup(toml_datum_t value, enum MusicCategory fall
 	static const char *const names[] = {
 		[MUSIC_LEVEL] = "level", [MUSIC_HUB] = "hub", [MUSIC_BOSS] = "boss",
 		[MUSIC_MENU] = "menu", [MUSIC_SCENE] = "scene", [MUSIC_BONUS] = "bonus",
-		[MUSIC_DEATH_ROUTE] = "death_route", [MUSIC_VARIANT] = "variant"
+		[MUSIC_DEATH_ROUTE] = "death_route", [MUSIC_INVINCIBILITY] = "invincibility"
 	};
 	if (value.type == TOML_STRING)
 	{
@@ -68,7 +68,10 @@ void MusicCatalog_ApplyNames(struct MusicCatalog *catalog, const char *game, con
 	for (size_t i = 0; i < catalog->bankCount; i++)
 	{
 		struct MusicBank *bank = &catalog->banks[i];
-		MusicLabel(&bank->name, MusicMetadata(banks, bank->id));
+		toml_datum_t item = MusicMetadata(banks, bank->id);
+		if (item.type != TOML_TABLE) { continue; }
+		MusicLabel(&bank->name, toml_get(item, "name"));
+		bank->category = MusicGroup(toml_get(item, "category"), bank->category);
 	}
 	toml_free(doc);
 }

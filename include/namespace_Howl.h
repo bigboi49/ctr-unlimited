@@ -157,14 +157,7 @@ enum HowlSong
 	HOWL_SONG_CREDITS = 32,
 };
 
-// Local song indices within a loaded CSEQ song pack. These are relative to
-// whatever song pack is currently resident.
-enum CseqSong
-{
-	CSEQ_SONG_LEVEL = 0,
-	CSEQ_SONG_AKU = 1,
-	CSEQ_SONG_UKA = 2,
-};
+#include <platform/music/cseq_song.h>
 
 // similar to SndRegisterAttr in psyq libsnd.h
 struct ChannelAttr

@@ -1,4 +1,5 @@
 #include <platform/native_ini.h>
+#include <platform/music/cseq_song.h>
 #include <platform/native_external_file.h>
 #include <platform/text/native_text_edit.h>
 #include "catalog_internal.h"
@@ -78,6 +79,7 @@ void MusicCatalog_Merge(struct MusicCatalog *catalog, struct MusicCatalog *prepa
 			struct MusicBank *to = &catalog->banks[j];
 			if (to->id != from->id || to->name) { continue; }
 			to->name = from->name;
+			to->category = from->category;
 			from->name = NULL;
 			break;
 		}
@@ -107,8 +109,7 @@ bool MusicCatalog_Add(struct MusicCatalog *catalog, enum MusicFormat format, enu
 	return true;
 }
 
-/* Only the first song in a retail pack is the level theme. Aku/Uka are cues.
- * Hash instrument descriptors and their actual waves, excluding unrelated FX. */
+/* Hash instrument descriptors and their actual waves, excluding unrelated FX. */
 bool MusicCatalog_AppendHowl(struct MusicCatalog *catalog, const struct MusicHowl *image)
 {
 	enum { BOSS = 25, HUB = 26, MENU = 27, HUB_BANK = 31, SONGS = 33, HUBS = 5 };
@@ -147,11 +148,13 @@ bool MusicCatalog_AppendHowl(struct MusicCatalog *catalog, const struct MusicHow
 		uint64_t id = MusicHash(hash, tone, length - (size_t)(tone - song));
 		struct MusicSource source = {.path = "SOUNDS/KART.HWL", .song = i, .bank = bank,
 		                             .origin = MUSIC_DISC, .howl = true, .game = "CTR"};
-		size_t contexts = i == HUB ? HUBS : 1;
-		for (size_t k = 0; k < contexts; k++)
+		// Race packs repeat the mask themes. Expose them once with the first pack's instruments.
+		unsigned contexts = i == HUB ? HUBS : 1;
+		if (i == 0 && NativeBytes_ReadLE16(song + 6) > CSEQ_SONG_UKA) { contexts = CSEQ_SONG_UKA + 1; }
+		for (unsigned k = 0; k < contexts; k++)
 		{
 			char label[32];
-			SDL_snprintf(label, sizeof(label), "HOWL %02u / %u", i, (unsigned)k + 1);
+			SDL_snprintf(label, sizeof(label), "HOWL %02u / %u", i, k + 1);
 			source.name = label;
 			uint64_t songId = id;
 			if (i == HUB)
@@ -159,6 +162,12 @@ bool MusicCatalog_AppendHowl(struct MusicCatalog *catalog, const struct MusicHow
 				source.hubMask = (uint8_t)(1u << k);
 				// The merged entry previously displayed the last hub (Citadel City).
 				if (k + 1 != contexts) { songId = MusicHash(id, &source.hubMask, sizeof(source.hubMask)); }
+			}
+			else if (k >= CSEQ_SONG_AKU)
+			{
+				source.section = k;
+				category = MUSIC_INVINCIBILITY;
+				songId = MusicHash(id, tone + 2 * k, 2);
 			}
 			if (!MusicCatalog_Add(catalog, MUSIC_CSEQ, category, songId, hash, &source)) { return false; }
 		}

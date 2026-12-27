@@ -4,7 +4,7 @@
 #include <platform/native_external_file.h>
 #include <platform/native_ini.h>
 
-enum { NAME_BYTES = 48 };
+enum { NAME_BYTES = 48, MASK_SECTION = 2 };
 
 struct Exported
 {
@@ -88,6 +88,7 @@ struct Scan
 	const char *installed;
 	SDL_AtomicInt *cancel;
 	struct Origin *origins;
+	const char *invincibility;
 };
 
 /* The index is optional. Only files found by enumeration are opened, so a
@@ -110,6 +111,8 @@ static bool ReadOrigins(struct Scan *scan, FILE *index)
 		SDL_snprintf(origin->label, sizeof(origin->label), "NSF %02X / %08X / %u", archive, eid, section);
 		origin->source = (struct MusicSource){.name = origin->label, .song = eid, .bank = archive,
 			.section = section - 1, .loopStart = start, .loopEnd = end, .origin = MUSIC_DISC, .game = "Crash 2"};
+		// The second section repeats the same mask theme with each level's bank.
+		if (section == MASK_SECTION && !scan->invincibility) { scan->invincibility = origin->name; }
 		origin->next = scan->origins;
 		scan->origins = origin;
 	}
@@ -133,6 +136,12 @@ static SDL_EnumerationResult SDLCALL ScanFile(void *context, const char *directo
 	for (struct Origin *item = scan->origins; item; item = item->next)
 	{
 		if (SDL_strcmp(item->name, name)) { continue; }
+		if (item->source.section == MASK_SECTION - 1 && SDL_strcmp(scan->invincibility, name))
+		{
+			SDL_free(path);
+			SDL_free(destination);
+			return SDL_ENUM_CONTINUE;
+		}
 		item->source.path = destination;
 		item->source.next = sources;
 		sources = &item->source;

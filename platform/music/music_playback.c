@@ -305,8 +305,9 @@ static bool PrepareSequence(struct MusicSequence *seq, const struct MusicSource 
 	memcpy(p, song->song, song->size);
 	size_t offsets = 8 + 12u * p[4] + 8u * p[5];
 	unsigned count = NativeBytes_ReadLE16(p + 6);
-	if (!count || offsets + 2u * count > song->size) { return false; }
-	size_t header = ((offsets + 2u * count + 3) & ~(size_t)3) + NativeBytes_ReadLE16(p + offsets);
+	unsigned section = source->howl ? source->section : 0;
+	if (section >= count || offsets + 2u * count > song->size) { return false; }
+	size_t header = ((offsets + 2u * count + 3) & ~(size_t)3) + NativeBytes_ReadLE16(p + offsets + 2u * section);
 	if (header + 6 > song->size || !NativeBytes_ReadLE16(p + header + 2) || !NativeBytes_ReadLE16(p + header + 4)) { return false; }
 	seq->songId = selection->song;
 	seq->header = header;

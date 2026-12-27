@@ -13,7 +13,7 @@ static struct MusicEntry s_songs[] = {
 	{.id = 2, .format = MUSIC_WAV},
 	{.id = 3, .format = MUSIC_CSEQ, .bankId = 8}
 };
-static struct MusicBank s_banks[] = {{7, 0, NULL}, {8, 2, NULL}};
+static struct MusicBank s_banks[] = {{7, 0, NULL, MUSIC_LEVEL}, {8, 2, NULL, MUSIC_LEVEL}};
 static struct MusicSequence s_sequence;
 static struct MusicPlayback s_playback = {.sequence = &s_sequence};
 

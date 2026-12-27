@@ -8,7 +8,7 @@
 struct NativeTrackRegistry;
 enum MusicFormat { MUSIC_CSEQ, MUSIC_XA, MUSIC_WAV, MUSIC_MP3, MUSIC_OGG };
 enum MusicOrigin { MUSIC_FILE, MUSIC_TRACK, MUSIC_DISC };
-enum MusicCategory { MUSIC_LEVEL, MUSIC_HUB, MUSIC_BOSS, MUSIC_MENU, MUSIC_SCENE, MUSIC_CUSTOM, MUSIC_BONUS, MUSIC_DEATH_ROUTE, MUSIC_VARIANT };
+enum MusicCategory { MUSIC_LEVEL, MUSIC_HUB, MUSIC_BOSS, MUSIC_MENU, MUSIC_SCENE, MUSIC_CUSTOM, MUSIC_BONUS, MUSIC_DEATH_ROUTE, MUSIC_INVINCIBILITY };
 
 struct MusicSource
 {
@@ -36,6 +36,7 @@ struct MusicBank
 	uint64_t id;
 	size_t songIndex; /* A representative source in this snapshot. */
 	char *name; /* Optional title owned by the catalog. */
+	enum MusicCategory category;
 };
 
 struct MusicCatalog

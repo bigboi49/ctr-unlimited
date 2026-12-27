@@ -28,7 +28,7 @@ static bool ScaFile(struct MusicCatalog *catalog, const struct MusicSource *sour
 	for (const struct MusicSource *item = source; item; item = item->next)
 	{
 		enum MusicCategory category = MUSIC_CUSTOM;
-		if (item->origin == MUSIC_DISC) { category = item->section ? MUSIC_VARIANT : MUSIC_LEVEL; }
+		if (item->origin == MUSIC_DISC) { category = item->section ? MUSIC_INVINCIBILITY : MUSIC_LEVEL; }
 		if (!MusicCatalog_Add(catalog, MUSIC_CSEQ, category, id, bank, item)) { return false; }
 	}
 	return true;

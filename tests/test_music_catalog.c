@@ -53,11 +53,12 @@ static enum MusicJobResult TestReview(const char *path, const struct MusicCatalo
 
 static void TestExport(struct ConvertedSong *song)
 {
-	char root[1024], folder[1100], first[1200], second[1200], index[1200];
+	char root[1024], folder[1100], first[1200], second[1200], third[1200], index[1200];
 	CtrTestScratch_Open(root, sizeof(root), "music-export", NULL);
 	SDL_snprintf(folder, sizeof(folder), "%s/%s", root, CRASH2_FOLDER);
 	SDL_snprintf(first, sizeof(first), "%s/first.sca", folder);
 	SDL_snprintf(second, sizeof(second), "%s/second.sca", folder);
+	SDL_snprintf(third, sizeof(third), "%s/third.sca", folder);
 	SDL_snprintf(index, sizeof(index), "%s/sources.ini", folder);
 	if (!SDL_CreateDirectory(folder) || !SonySeq_SaveSca(first, song)) { CtrTest_Bail("write converted SCA"); }
 	CTR_TEST_CHECK(!SonySeq_SaveSca(first, song), "do not replace an existing song");
@@ -73,8 +74,10 @@ static void TestExport(struct ConvertedSong *song)
 	SDL_free(bytes);
 	song->bytes[43]--; /* First note velocity. */
 	CTR_TEST_CHECK(SonySeq_SaveSca(second, song), "second sequence using same bank");
+	song->bytes[9]++;
+	CTR_TEST_CHECK(SonySeq_SaveSca(third, song), "mask theme with another bank");
 	const char aliases[] = "02-00000001-1 = first.sca 0 240\n03-00000002-1 = first.sca 0 240\n"
-	                       "02-00000001-2 = second.sca 10 240\n";
+	                       "02-00000001-2 = second.sca 10 240\n03-00000002-2 = third.sca 10 240\n";
 	CTR_TEST_CHECK(SDL_SaveFile(index, aliases, sizeof(aliases) - 1), "write source metadata");
 	struct MusicCatalog catalog = {0};
 	CTR_TEST_CHECK(MusicCatalog_Refresh(&catalog, root, NULL, NULL) && catalog.count == 2 &&
@@ -83,9 +86,10 @@ static void TestExport(struct ConvertedSong *song)
 	{
 		const struct MusicEntry *item = &catalog.songs[i];
 		CTR_TEST_CHECK(item->format == MUSIC_CSEQ && item->sources->origin == MUSIC_DISC, "disc CSEQ");
-		CTR_TEST_CHECK(item->category == MUSIC_VARIANT ? item->sources->loopStart == 10 : item->sources->next != NULL,
-		               "variant loop and level aliases");
+		CTR_TEST_CHECK(item->category == MUSIC_INVINCIBILITY ? item->sources->loopStart == 10 : item->sources->next != NULL,
+		               "invincibility loop and level aliases");
 	}
+	SDL_RemovePath(third);
 	SDL_RemovePath(index);
 	CTR_TEST_CHECK(MusicCatalog_Refresh(&catalog, root, NULL, NULL) && catalog.count == 2 &&
 	               catalog.bankCount == 1 && !catalog.rejected, "SCA files independent of source metadata");
@@ -341,7 +345,8 @@ static void TestMusicNames(void)
 	if (!MusicCatalog_Add(&catalog, MUSIC_CSEQ, MUSIC_LEVEL, UINT64_C(0x3e682dd31cd80ab1),
 	                      UINT64_C(0xa2c9f0a30272d1cc), &source)) { CtrTest_Bail("boss entry"); }
 	MusicCatalog_ApplyNames(&catalog, "CTR", "ctr.toml");
-	CTR_TEST_CHECK(catalog.songs[0].category == MUSIC_BOSS && !strcmp(catalog.songs[0].sources->name, "Boss Race"),
+	CTR_TEST_CHECK(catalog.songs[0].category == MUSIC_BOSS && catalog.banks[0].category == MUSIC_BOSS &&
+	               !strcmp(catalog.songs[0].sources->name, "Boss Race"),
 	               "retail song labels use the catalog ID");
 	source.game = "Crash 2";
 	source.name = "NSF";
@@ -351,7 +356,7 @@ static void TestMusicNames(void)
 	if (!MusicCatalog_Reserve(&catalog, disc.count)) { CtrTest_Bail("merge metadata"); }
 	MusicCatalog_Merge(&catalog, &disc);
 	CTR_TEST_CHECK(catalog.songs[1].category == MUSIC_BONUS && !strcmp(catalog.songs[1].sources->name, "Snow - Bonus") &&
-	               catalog.banks[1].name && !strcmp(catalog.banks[1].name, "Snow"),
+	               catalog.banks[1].category == MUSIC_LEVEL && catalog.banks[1].name && !strcmp(catalog.banks[1].name, "Snow"),
 	               "independent song and bank names survive parser release and import");
 	MusicCatalog_Clear(&catalog);
 }
@@ -378,9 +383,14 @@ static void TestRetailThemes(void)
 		pack[24] = (unsigned char)i;
 	}
 	struct MusicCatalog catalog = {0};
+	unsigned char *race = bytes + 3 * SECTOR;
+	race[6] = 3;
+	NativeBytes_WriteLE32(race, 64);
+	NativeBytes_WriteLE16(race + 22, 12);
+	NativeBytes_WriteLE16(race + 24, 24);
 	struct MusicHowl image = {bytes, sizeof(bytes)};
 	if (!MusicCatalog_AppendHowl(&catalog, &image)) { CtrTest_Bail("synthetic HOWL"); }
-	unsigned hubs = 0, bosses = 0, levels = 0;
+	unsigned hubs = 0, bosses = 0, levels = 0, masks = 0;
 	for (size_t i = 0; i < catalog.count; i++)
 	{
 		struct MusicEntry *song = &catalog.songs[i];
@@ -390,6 +400,12 @@ static void TestRetailThemes(void)
 			{
 				if (source->song < BOSS) { levels++; }
 			}
+		}
+		if (song->category == MUSIC_INVINCIBILITY)
+		{
+			masks++;
+			CTR_TEST_CHECK(!song->sources->next && !song->sources->song && song->sources->section == masks,
+			               "each mask selects its own section of the first pack");
 		}
 		if (song->category == MUSIC_BOSS)
 		{
@@ -401,6 +417,7 @@ static void TestRetailThemes(void)
 		               "one distinct mix per hub in level order");
 		hubs++;
 	}
+	CTR_TEST_CHECK(masks == 2, "one Aku Aku and one Uka Uka across all race packs");
 	CTR_TEST_CHECK(levels == BOSS, "all 18 race tracks and 7 battle arenas share the level category");
 	CTR_TEST_CHECK(bosses == 1, "one catalog entry for all boss races");
 	CTR_TEST_CHECK(hubs == 5 && catalog.bankCount == 1, "five selectable hub themes share the same soundfont");

@@ -25,7 +25,7 @@ struct JukeBrowser
 	enum JukeSource source;
 	struct JukePosition positions[JB_SOURCES];
 	enum JukeFilter fields[JB_FIELDS];
-	int headers, rom, categoryCount, categories[MUSIC_VARIANT + 2];
+	int headers, rom, categoryCount, categories[MUSIC_INVINCIBILITY + 2];
 	bool restore;
 };
 
@@ -69,6 +69,7 @@ static struct
 	struct JukeVisible
 	{
 		size_t song;
+		int category;
 		const struct MusicSource *source;
 		const char *name;
 	} *visible;
