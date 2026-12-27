@@ -1,3 +1,4 @@
+#include <platform/music/music_stream.h>
 #include <platform/music/music_job.h>
 #include "catalog_internal.h"
 #include "../rom/rom_music.h"
@@ -103,6 +104,12 @@ struct MusicImport *MusicImport_Prepare(const char *directory, const char *path,
 	struct MusicSource source = {.path = job->temporary, .name = (char *)name};
 	if (!job->temporary || !MusicCatalog_File(&job->review, job->temporary, &source, ext, cancel) ||
 	    (cancel && SDL_GetAtomicInt(cancel)))
+	{
+		MusicImport_Discard(job);
+		return NULL;
+	}
+	enum MusicFormat format = job->review.songs[0].format;
+	if (format != MUSIC_CSEQ && format != MUSIC_XA && !MusicStream_Probe(format, job->temporary))
 	{
 		MusicImport_Discard(job);
 		return NULL;

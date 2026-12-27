@@ -374,6 +374,14 @@ static void TestFileChecks(void)
 	memcpy(wave + 36, "data", 4);
 	wave[40] = 2;
 	SDL_SaveFile(path, wave, sizeof(wave));
+	struct MusicImport *valid = MusicImport_Prepare(root, path, NULL);
+	CTR_TEST_CHECK(valid != NULL, "mono WAV passes decoder validation");
+	MusicImport_Discard(valid);
+	wave[22] = 6;
+	SDL_SaveFile(path, wave, sizeof(wave));
+	CTR_TEST_CHECK(!MusicImport_Prepare(root, path, NULL), "reject surround WAV before review");
+	wave[22] = 1;
+	SDL_SaveFile(path, wave, sizeof(wave));
 	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) && catalog.count == 1 &&
 	               catalog.songs[0].format == MUSIC_WAV && !catalog.bankCount, "WAV stream has no soundfont");
 	SDL_RemovePath(path);

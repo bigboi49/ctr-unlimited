@@ -153,20 +153,40 @@ static bool OpenCodec(struct MusicStream *s, const char *path, SDL_AudioSpec *sp
 	return true;
 }
 
-struct MusicStream *MusicStream_Open(enum MusicFormat format, const char *path, int rate, int *trim)
+static struct MusicStream *OpenDecoder(enum MusicFormat format, const char *path, SDL_AudioSpec *from)
 {
 	if (!path) { return NULL; }
 	struct MusicStream *s = SDL_calloc(1, sizeof(*s));
 	if (!s) { return NULL; }
 	s->format = format;
-	SDL_AudioSpec from = {.format = SDL_AUDIO_S16};
-	SDL_AudioSpec to = {.format = SDL_AUDIO_S16, .channels = STEREO, .freq = rate};
-	if (!OpenCodec(s, path, &from)) { SDL_free(s); return NULL; }
-	s->channels = from.channels;
-	if (from.channels >= 1 && from.channels <= STEREO && from.freq > 0 && from.freq <= 384000)
+	*from = (SDL_AudioSpec){.format = SDL_AUDIO_S16};
+	if (!OpenCodec(s, path, from)) { SDL_free(s); return NULL; }
+	if (from->channels < 1 || from->channels > STEREO || from->freq <= 0 || from->freq > 384000)
 	{
-		s->converter = SDL_CreateAudioStream(&from, &to);
+		MusicStream_Close(s);
+		return NULL;
 	}
+	s->channels = from->channels;
+	return s;
+}
+
+bool MusicStream_Probe(enum MusicFormat format, const char *path)
+{
+	SDL_AudioSpec from;
+	struct MusicStream *s = OpenDecoder(format, path, &from);
+	int trim;
+	bool ok = s && MeasureStream(s, from.freq, &trim);
+	MusicStream_Close(s);
+	return ok;
+}
+
+struct MusicStream *MusicStream_Open(enum MusicFormat format, const char *path, int rate, int *trim)
+{
+	SDL_AudioSpec from;
+	struct MusicStream *s = OpenDecoder(format, path, &from);
+	if (!s) { return NULL; }
+	SDL_AudioSpec to = {.format = SDL_AUDIO_S16, .channels = STEREO, .freq = rate};
+	s->converter = SDL_CreateAudioStream(&from, &to);
 	s->space = SDL_CreateSemaphore(0);
 	if (s->converter && s->space && MeasureStream(s, from.freq, trim) && Fill(s, &s->blocks[0]))
 	{
