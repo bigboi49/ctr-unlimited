@@ -263,7 +263,10 @@ static void TestImport(void)
 	struct NativeTrackMetadata track = {.identity = "test", .title = "Title", .levPath = "track.lev",
 	                                    .vrmPath = "track.vrm", .musicPath = installed, .finalLapPath = path};
 	if (!NativeTrackRegistry_Add(tracks, &track, NULL)) { CtrTest_Bail("track fixture"); }
-	CTR_TEST_CHECK(LoadInputs(&catalog, tracks, &inputs) && catalog.count == 2, "paired XA and standalone XA");
+	struct MusicSource *sources = NULL;
+	CTR_TEST_CHECK(MusicCatalog_TrackSources(tracks, &sources) && LoadInputs(&catalog, sources, &inputs) &&
+	               catalog.count == 2, "paired XA and standalone XA");
+	MusicCatalog_FreeSources(sources);
 	struct MusicCatalog menu = {0};
 	CTR_TEST_CHECK(MusicLibrary_Take(&menu, tracks) == MUSIC_SCANNING && !menu.count, "menu returns before publication");
 	NativeTrackRegistry_Destroy(tracks);

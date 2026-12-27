@@ -68,7 +68,7 @@ static bool ReadRetail(struct MusicCatalog *catalog, struct NativeDiscImage *rea
 	return ok;
 }
 
-static bool LoadInputs(struct MusicCatalog *catalog, const struct NativeTrackRegistry *tracks,
+static bool LoadInputs(struct MusicCatalog *catalog, const struct MusicSource *tracks,
                        const struct MusicInputs *inputs)
 {
 	struct MusicCatalog next = {0};
@@ -88,7 +88,7 @@ static bool LoadInputs(struct MusicCatalog *catalog, const struct NativeTrackReg
 static struct
 {
 	struct MusicInputs inputs;
-	struct NativeTrackRegistry *tracks;
+	struct MusicSource *tracks;
 	struct MusicCatalog catalog, *menu;
 	unsigned library;
 	SDL_Thread *thread;
@@ -109,7 +109,8 @@ static int SDLCALL ScanMusicLibrary(void *unused)
 {
 	(void)unused;
 	bool ok = LoadInputs(&s_scan.catalog, s_scan.tracks, &s_scan.inputs);
-	NativeTrackRegistry_Destroy(s_scan.tracks);
+	MusicCatalog_FreeSources(s_scan.tracks);
+	s_scan.tracks = NULL;
 	SDL_SetAtomicInt(&s_scan.done, 1);
 	return ok;
 }
@@ -117,27 +118,9 @@ static int SDLCALL ScanMusicLibrary(void *unused)
 void MusicLibrary_Shutdown(void)
 {
 	if (s_scan.thread) { SDL_WaitThread(s_scan.thread, NULL); }
+	MusicCatalog_FreeSources(s_scan.tracks);
 	MusicCatalog_Clear(&s_scan.catalog);
 	SDL_zero(s_scan);
-}
-
-static bool BeginScan(const struct NativeTrackRegistry *tracks)
-{
-	if (!CaptureInputs(&s_scan.inputs)) { return false; }
-	s_scan.tracks = NativeTrackRegistry_Create();
-	if (!s_scan.tracks) { return false; }
-	for (size_t i = 0; i < NativeTrackRegistry_Count(tracks); i++)
-	{
-		const struct NativeTrackMetadata *track = NativeTrackRegistry_Get(tracks, NATIVE_TRACK_CUSTOM_ID_BASE + (int)i);
-		if (track->musicPath && !NativeTrackRegistry_Add(s_scan.tracks, track, NULL))
-		{
-			NativeTrackRegistry_Destroy(s_scan.tracks);
-			return false;
-		}
-	}
-	s_scan.thread = SDL_CreateThread(ScanMusicLibrary, "music-library", NULL);
-	if (!s_scan.thread) { NativeTrackRegistry_Destroy(s_scan.tracks); }
-	return s_scan.thread != NULL;
 }
 
 static enum MusicScanResult PrepareLibrary(const struct NativeTrackRegistry *tracks, bool background)
@@ -156,8 +139,19 @@ static enum MusicScanResult PrepareLibrary(const struct NativeTrackRegistry *tra
 	{
 		MusicLibrary_Shutdown();
 		s_scan.library = library;
-		if (background) { return BeginScan(tracks) ? MUSIC_SCANNING : MUSIC_SCAN_FAILED; }
-		s_scan.cached = CaptureInputs(&s_scan.inputs) && LoadInputs(&s_scan.catalog, tracks, &s_scan.inputs);
+		if (!CaptureInputs(&s_scan.inputs) || !MusicCatalog_TrackSources(tracks, &s_scan.tracks))
+		{
+			MusicLibrary_Shutdown();
+			return MUSIC_SCAN_FAILED;
+		}
+		if (background)
+		{
+			s_scan.thread = SDL_CreateThread(ScanMusicLibrary, "music-library", NULL);
+			if (s_scan.thread) { return MUSIC_SCANNING; }
+			MusicLibrary_Shutdown();
+			return MUSIC_SCAN_FAILED;
+		}
+		s_scan.cached = ScanMusicLibrary(NULL);
 		if (!s_scan.cached) { return MUSIC_SCAN_FAILED; }
 	}
 	return MUSIC_READY;

@@ -17,9 +17,11 @@ bool MusicImport_Duplicate(const struct MusicCatalog *catalog, const struct Musi
 void MusicLibrary_Changed(const struct MusicCatalog *updated);
 void MusicCatalog_ApplyNames(struct MusicCatalog *catalog, const char *game, const char *file);
 bool MusicCatalog_AppendHowl(struct MusicCatalog *catalog, const unsigned char *bytes, size_t size);
+void MusicCatalog_FreeSources(struct MusicSource *sources);
+bool MusicCatalog_TrackSources(const struct NativeTrackRegistry *tracks, struct MusicSource **out);
 /* Consumes next on success or failure. */
 bool MusicCatalog_Finish(struct MusicCatalog *catalog, struct MusicCatalog *next, const char *directory,
-                         const struct NativeTrackRegistry *tracks);
+                         const struct MusicSource *tracks);
 bool MusicCatalog_Add(struct MusicCatalog *catalog, enum MusicFormat format, enum MusicCategory category,
                       uint64_t id, uint64_t bank, const struct MusicSource *source);
 bool MusicCatalog_Reserve(struct MusicCatalog *catalog, size_t extra);

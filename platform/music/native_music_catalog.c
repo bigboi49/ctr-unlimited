@@ -7,7 +7,7 @@
 #include <platform/music/hwl/native_howl_file.h>
 #include <platform/custom-tracks/native_track_registry.h>
 
-static void FreeSources(struct MusicSource *item)
+void MusicCatalog_FreeSources(struct MusicSource *item)
 {
 	while (item)
 	{
@@ -23,7 +23,7 @@ static void FreeSources(struct MusicSource *item)
 
 void MusicCatalog_Clear(struct MusicCatalog *catalog)
 {
-	for (size_t i = 0; i < catalog->count; i++) { FreeSources(catalog->songs[i].sources); }
+	for (size_t i = 0; i < catalog->count; i++) { MusicCatalog_FreeSources(catalog->songs[i].sources); }
 	SDL_free(catalog->songs);
 	for (size_t i = 0; i < catalog->bankCount; i++) { SDL_free(catalog->banks[i].name); }
 	SDL_free(catalog->banks);
@@ -84,12 +84,10 @@ void MusicCatalog_Merge(struct MusicCatalog *catalog, struct MusicCatalog *prepa
 	MusicCatalog_Clear(prepared);
 }
 
-bool MusicCatalog_Add(struct MusicCatalog *catalog, enum MusicFormat format, enum MusicCategory category,
-                      uint64_t id, uint64_t bank, const struct MusicSource *source)
+static struct MusicSource *CopySource(const struct MusicSource *source)
 {
-	if (!MusicCatalog_Reserve(catalog, 1)) { return false; }
 	struct MusicSource *copy = SDL_calloc(1, sizeof(*copy));
-	if (!copy) { return false; }
+	if (!copy) { return NULL; }
 	*copy = *source;
 	copy->next = NULL;
 	copy->name = SDL_strdup(source->name);
@@ -98,9 +96,32 @@ bool MusicCatalog_Add(struct MusicCatalog *catalog, enum MusicFormat format, enu
 	copy->companion = source->companion ? SDL_strdup(source->companion) : NULL;
 	if ((source->author && !copy->author) || !copy->name || !copy->path || (source->companion && !copy->companion))
 	{
-		FreeSources(copy);
-		return false;
+		MusicCatalog_FreeSources(copy);
+		return NULL;
 	}
+	return copy;
+}
+
+bool MusicCatalog_TrackSources(const struct NativeTrackRegistry *tracks, struct MusicSource **out)
+{
+	for (size_t i = 0; i < NativeTrackRegistry_Count(tracks); i++)
+	{
+		const struct NativeTrackMetadata *track = NativeTrackRegistry_Get(tracks, NATIVE_TRACK_CUSTOM_ID_BASE + (int)i);
+		if (!track->musicPath) { continue; }
+		*out = CopySource(&(struct MusicSource){.path = (char *)track->musicPath, .name = (char *)track->title,
+		                                       .companion = (char *)track->finalLapPath, .origin = MUSIC_TRACK});
+		if (!*out) { return false; }
+		out = &(*out)->next;
+	}
+	return true;
+}
+
+bool MusicCatalog_Add(struct MusicCatalog *catalog, enum MusicFormat format, enum MusicCategory category,
+                      uint64_t id, uint64_t bank, const struct MusicSource *source)
+{
+	if (!MusicCatalog_Reserve(catalog, 1)) { return false; }
+	struct MusicSource *copy = CopySource(source);
+	if (!copy) { return false; }
 	Insert(catalog, (struct MusicEntry){id, bank, format, category, copy});
 	return true;
 }
@@ -255,7 +276,7 @@ static SDL_EnumerationResult SDLCALL ScanMusic(void *userdata, const char *direc
 }
 
 bool MusicCatalog_Finish(struct MusicCatalog *catalog, struct MusicCatalog *next, const char *directory,
-                         const struct NativeTrackRegistry *tracks)
+                         const struct MusicSource *tracks)
 {
 	SDL_PathInfo info;
 	struct MusicFileScan scan = {.catalog = next};
@@ -266,13 +287,9 @@ bool MusicCatalog_Finish(struct MusicCatalog *catalog, struct MusicCatalog *next
 		MusicCatalog_Clear(next);
 		return false;
 	}
-	for (size_t i = 0; i < NativeTrackRegistry_Count(tracks); i++)
+	for (const struct MusicSource *source = tracks; source; source = source->next)
 	{
-		const struct NativeTrackMetadata *track = NativeTrackRegistry_Get(tracks, NATIVE_TRACK_CUSTOM_ID_BASE + (int)i);
-		if (!track->musicPath) { continue; }
-		struct MusicSource source = {.path = (char *)track->musicPath, .name = (char *)track->title,
-		                              .companion = (char *)track->finalLapPath, .origin = MUSIC_TRACK};
-		if (!MusicCatalog_File(next, track->musicPath, &source, track->finalLapPath ? ".xa" : ".sca", NULL, &scan.cache))
+		if (!MusicCatalog_File(next, source->path, source, source->companion ? ".xa" : ".sca", NULL, &scan.cache))
 		{
 			next->rejected++;
 		}
