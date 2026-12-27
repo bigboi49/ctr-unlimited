@@ -60,6 +60,11 @@ exclude each one. You can edit its **Name** and **Author** with the keyboard
 Music is previewed as you browse. **Preview image** opens the track's
 [preview image page](#preview-images), and **Minimap** its [minimap page](#minimaps).
 
+When reviewing or editing a track, choose **Import File** in the song list
+to [import music](CUSTOM_CONTENT.md#music). The last included song opens
+in the picker. Choose **Use** and save the assignment. Cancelling the track
+edit keeps imported songs in the library.
+
 Included tracks without a preview get one [generated automatically](#preview-images) while
 you review. You can keep editing meanwhile; if you confirm before generation has
 finished, the game completes it and then installs. Back returns to the review.

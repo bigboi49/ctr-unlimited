@@ -1,6 +1,7 @@
 #include <platform.h>
 #include <platform/music/music_playback.h>
 #include <platform/music/music_assignments.h>
+#include <platform/music/music_job.h>
 #include <ctr_math.h>
 #include <platform/native_bench.h>
 #include <platform/native_str.h>
@@ -51,6 +52,26 @@ int g_dbg_polygonSelected = 0;
 
 static char s_folderDialogPath[1024];
 static SDL_AtomicInt s_folderDialogResult;
+static char **s_dialogFiles;
+static size_t s_dialogIndex;
+
+static void NativeFileDialog_Clear(void)
+{
+	if (s_dialogFiles)
+	{
+		for (size_t i = 0; s_dialogFiles[i]; i++) { SDL_free(s_dialogFiles[i]); }
+		SDL_free(s_dialogFiles);
+		s_dialogFiles = NULL;
+	}
+	s_dialogIndex = 0;
+}
+
+int NativeFileDialog_Next(void)
+{
+	if (!s_dialogFiles || !s_dialogFiles[s_dialogIndex + 1]) { NativeFileDialog_Clear(); return 0; }
+	SDL_strlcpy(s_folderDialogPath, s_dialogFiles[++s_dialogIndex], sizeof(s_folderDialogPath));
+	return 1;
+}
 
 static void SDLCALL NativeFolderDialog_Callback(void *userdata, const char *const *files, int filter)
 {
@@ -65,6 +86,22 @@ static void SDLCALL NativeFolderDialog_Callback(void *userdata, const char *cons
 		}
 		else if (strlen(files[0]) < sizeof(s_folderDialogPath))
 		{
+			if (files[1])
+			{
+				size_t count = 0;
+				while (files[count]) { count++; }
+				s_dialogFiles = SDL_calloc(count + 1, sizeof(*s_dialogFiles));
+				if (!s_dialogFiles) { SDL_SetAtomicInt(&s_folderDialogResult, result); return; }
+				for (size_t i = 0; i < count; i++)
+				{
+					if (strlen(files[i]) >= sizeof(s_folderDialogPath) || !(s_dialogFiles[i] = SDL_strdup(files[i])))
+					{
+						NativeFileDialog_Clear();
+						SDL_SetAtomicInt(&s_folderDialogResult, result);
+						return;
+					}
+				}
+			}
 			strcpy(s_folderDialogPath, files[0]);
 			result = NATIVE_FOLDER_DIALOG_SELECTED;
 		}
@@ -75,6 +112,7 @@ static void SDLCALL NativeFolderDialog_Callback(void *userdata, const char *cons
 static int NativeFileDialog_Begin(void)
 {
 	if (!g_window && !SDL_WasInit(SDL_INIT_VIDEO)) { return 0; }
+	NativeFileDialog_Clear();
 	s_folderDialogPath[0] = '\0';
 	SDL_SetAtomicInt(&s_folderDialogResult, NATIVE_FOLDER_DIALOG_PENDING);
 	return 1;
@@ -95,21 +133,26 @@ enum NativeFolderDialogResult NativeFolderDialog_Result(void)
 	return (enum NativeFolderDialogResult)SDL_GetAtomicInt(&s_folderDialogResult);
 }
 
-/* One file at a time, with a single filter. */
-static int NativeFileDialog_Open(const SDL_DialogFileFilter *filter)
+static int NativeFileDialog_Open(const SDL_DialogFileFilter *filter, bool multiple)
 {
 	if (!NativeFileDialog_Begin())
 	{
 		return 0;
 	}
-	SDL_ShowOpenFileDialog(NativeFolderDialog_Callback, NULL, g_window, filter, 1, NULL, false);
+	SDL_ShowOpenFileDialog(NativeFolderDialog_Callback, NULL, g_window, filter, 1, NULL, multiple);
 	return 1;
+}
+
+int NativeFileDialog_OpenMusic(void)
+{
+	static const SDL_DialogFileFilter filter = {"Music", "xa;XA;sca;wav;mp3;ogg;SCA;WAV;MP3;OGG"};
+	return NativeFileDialog_Open(&filter, true);
 }
 
 int NativeFileDialog_OpenRom(void)
 {
 	static const SDL_DialogFileFilter filter = {"Disc image", "bin;BIN"};
-	return NativeFileDialog_Open(&filter);
+	return NativeFileDialog_Open(&filter, false);
 }
 
 enum NativeFolderDialogResult NativeFileDialog_SelectStartupRom(void)
@@ -132,19 +175,19 @@ int NativeFileDialog_OpenPatch(void)
 {
 	/* SDL reads the filter after this returns. */
 	static const SDL_DialogFileFilter filter = {"Xdelta patch", "xdelta"};
-	return NativeFileDialog_Open(&filter);
+	return NativeFileDialog_Open(&filter, false);
 }
 
 int NativeFileDialog_OpenImage(void)
 {
 	static const SDL_DialogFileFilter filter = {"Image", "png;jpg;jpeg;bmp"};
-	return NativeFileDialog_Open(&filter);
+	return NativeFileDialog_Open(&filter, false);
 }
 
 int NativeFileDialog_OpenAdventureRules(void)
 {
 	static const SDL_DialogFileFilter filter = {"Custom adventure", "toml"};
-	return NativeFileDialog_Open(&filter);
+	return NativeFileDialog_Open(&filter, false);
 }
 
 const char *NativeFolderDialog_Path(void)
@@ -370,6 +413,9 @@ void Platform_Shutdown(void)
 	Platform_InputShutdown();
 	NativeAudio_Shutdown();
 	MusicPreview_Shutdown();
+	MusicLibrary_Shutdown();
+	MusicJob_Shutdown();
+	NativeFileDialog_Clear();
 	MusicAssignments_Shutdown();
 	NativeRenderer_Shutdown();
 

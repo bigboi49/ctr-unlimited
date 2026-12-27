@@ -5,6 +5,8 @@
 enum AudioConfigConstants
 {
 	AUDIO_CONFIG_ROW_MODE = GAME_OPTIONS_VOLUME_COUNT,
+	AUDIO_CONFIG_JUKEBOX,
+	AUDIO_CONFIG_ASSIGNMENTS,
 	AUDIO_CONFIG_ROW_COUNT,
 	AUDIO_CONFIG_VOLUME_MIN = 0,
 	AUDIO_CONFIG_VOLUME_STEP = 4,
@@ -20,6 +22,11 @@ static void AudioConfig_DrawRow(const void *context, int row, int y, bool select
 {
 	(void)context;
 	(void)selected;
+	if (row >= AUDIO_CONFIG_JUKEBOX)
+	{
+		FullScreenMenu_DrawRowLabel(LANG_GetString(row == AUDIO_CONFIG_JUKEBOX ? LNG_EXPANDED_JB_BOX : LNG_EXPANDED_JB_TARGETS), y, ot);
+		return;
+	}
 	char label[128];
 	snprintf(label, sizeof(label), "%s", sdata->lngStrings[s_audioConfigLabels[row]]);
 	size_t length = strlen(label);
@@ -56,7 +63,17 @@ void MM_MenuProc_Audio(struct RectMenu *menu)
 	FullScreenMenu_NavScroll(pad, &scroll, &menu->rowSelected, AUDIO_CONFIG_ROW_COUNT);
 
 	const int row = menu->rowSelected;
-	if (row == AUDIO_CONFIG_ROW_MODE)
+	if (row >= AUDIO_CONFIG_JUKEBOX)
+	{
+		OptionsMenu_TestSound(HOWL_VOLUME_TYPE_FX, false);
+		if (FullScreenMenu_Confirm(pad->buttonsTapped))
+		{
+			Juke_Open(row == AUDIO_CONFIG_ASSIGNMENTS, NULL, false);
+			Juke_Draw();
+			return;
+		}
+	}
+	else if (row == AUDIO_CONFIG_ROW_MODE)
 	{
 		OptionsMenu_TestSound(HOWL_VOLUME_TYPE_FX, false);
 		if (FullScreenMenu_ChoiceDirection((u32)pad->buttonsTapped) != 0)

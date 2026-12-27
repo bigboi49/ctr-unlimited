@@ -25,7 +25,7 @@ struct Assignment
 static struct Assignment *s_rules;
 static bool s_loaded, s_catalogReady;
 static struct MusicCatalog s_catalog;
-static unsigned s_discGeneration, s_trackGeneration, s_importGeneration;
+static unsigned s_trackGeneration, s_importGeneration;
 static Uint64 s_random;
 
 static bool TargetKey(char key[TARGET_BYTES], struct MusicTarget target)
@@ -203,6 +203,19 @@ static bool Load(void)
 	return s_loaded;
 }
 
+bool MusicAssignments_Uses(uint64_t song, uint64_t bank)
+{
+	if (!Load()) { return true; }
+	for (const struct Assignment *r = s_rules; r; r = r->next)
+	{
+		for (size_t i = 0; i < r->count; i++)
+		{
+			if (r->items[i].song == song || (bank && r->items[i].bank == bank)) { return true; }
+		}
+	}
+	return false;
+}
+
 struct MusicRule MusicAssignments_Get(struct MusicTarget target)
 {
 	char key[TARGET_BYTES];
@@ -299,15 +312,13 @@ bool MusicAssignments_Play(struct MusicTarget target, const struct NativeTrackRe
 	if (!admit || !Load() || !TargetKey(key, target)) { return false; }
 	struct Assignment *r = *Find(key);
 	if (!r || !r->count || (resume && r->last == SIZE_MAX)) { return false; }
-	unsigned generation = NativeDiscImage_Generation();
 	unsigned trackGeneration = NativeTrackLibrary_Generation();
 	unsigned importGeneration = MusicImport_Generation();
-	if (!s_catalogReady || s_discGeneration != generation || s_trackGeneration != trackGeneration ||
+	if (!s_catalogReady || s_trackGeneration != trackGeneration ||
 	    s_importGeneration != importGeneration)
 	{
 		s_catalogReady = NativeMusicLibrary_Load(&s_catalog, tracks);
 		if (!s_catalogReady) { return false; }
-		s_discGeneration = generation;
 		s_trackGeneration = trackGeneration;
 		s_importGeneration = importGeneration;
 	}

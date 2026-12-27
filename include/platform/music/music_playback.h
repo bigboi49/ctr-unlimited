@@ -32,6 +32,7 @@ struct MusicMapping
 struct MusicPlayback;
 struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, const struct MusicSelection *selection);
 const struct MusicMapping *MusicPlayback_Mapping(const struct MusicPlayback *playback, size_t *count);
+unsigned MusicPlayback_Tones(const struct MusicPlayback *playback, bool drum);
 void MusicPlayback_Free(struct MusicPlayback *playback);
 /* Success transfers the prepared selection to HOWL. */
 bool MusicPreview_Play(struct MusicPlayback *playback);

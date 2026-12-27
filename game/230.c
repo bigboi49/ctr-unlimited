@@ -1,3 +1,5 @@
+#include <platform/music/native_music_catalog.h>
+
 #define MM_GAME_TRACKER_PAGE_VALUE                        0U
 #define MM_GAME_TRACKER_PAGE_OFFSET                       0
 #define MM_OVERLAY_PAGE_VALUE                             0U
@@ -229,6 +231,7 @@
 #include "230/R230.c"
 #include "230/D230.c"
 #include "230/MM_Battle.c"
+#include "230/music/MM_Jukebox.c"
 #include "230/custom-content/MM_ContentImport.c"
 #include "230/custom-content/MM_CustomContent.c"
 #include "230/custom-characters/MM_CustomCharacters.c"

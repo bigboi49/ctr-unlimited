@@ -4,7 +4,6 @@
 #include <platform/music/sca/native_sca.h>
 #include <platform/music/hwl/native_howl_file.h>
 #include <platform/native_assets.h>
-#include <platform/native_disc_image.h>
 #include <platform/native_spu_memory.h>
 
 struct MusicWave
@@ -44,12 +43,7 @@ static bool ReadPack(struct MusicPack *p, const struct MusicSource *source)
 		p->size = p->sca.songSize;
 		return true;
 	}
-	if (source->european)
-	{
-		if (!NativeDiscImage_ReadFileBytesOn(NATIVE_DISC_IMAGE_EUROPE, source->path, 0,
-		                                     &p->image.data, &p->image.size)) { return false; }
-	}
-	else if (!NativeAssets_ReadBytes(source->path, NATIVE_ASSET_READ_DATA_FILE, &p->image)) { return false; }
+	if (!NativeAssets_ReadBytes(source->path, NATIVE_ASSET_READ_DATA_FILE, &p->image)) { return false; }
 	p->howl.bytes = (struct PatchMusicBytes){p->image.data, (size_t)p->image.size};
 	if (!PatchMusic_Howl(&p->howl) || !PatchMusic_Bank(&p->howl, source->bank, &p->bank) ||
 	    !PatchMusic_Bank(&p->howl, 0, &p->common)) { return false; }
@@ -125,6 +119,8 @@ static bool MapTones(struct MusicSequence *seq, struct MusicPack *bank, const st
 {
 	const unsigned char *src = seq->song, *dst = bank->song;
 	if (!dst[4] && !dst[5]) { return false; }
+	seq->tones[0] = dst[4];
+	seq->tones[1] = dst[5];
 	seq->count = src[4] + src[5];
 	for (size_t i = 0; i < seq->count; i++)
 	{
@@ -270,6 +266,11 @@ void MusicPlayback_Free(struct MusicPlayback *p)
 	}
 	MusicRecording_Close(p->recording);
 	SDL_free(p);
+}
+
+unsigned MusicPlayback_Tones(const struct MusicPlayback *p, bool drum)
+{
+	return p && p->sequence ? p->sequence->tones[drum] : 0;
 }
 
 const struct MusicMapping *MusicPlayback_Mapping(const struct MusicPlayback *p, size_t *count)

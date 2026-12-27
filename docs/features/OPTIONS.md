@@ -42,7 +42,7 @@ Memory card saves remain in place. Quick states and replay checkpoints from
 ## ROMs
 
 Open **Options → ROMs** from the main menu or while paused. The required NTSC-U
-disc appears first, followed by the optional PAL-EU disc. Each entry shows its
+disc appears first, followed by optional supported discs. Each entry shows its
 filename or **Missing** in gray. A red filename means the disc ID matches but the
 checksum differs. Highlight the entry to see the warning.
 
@@ -122,6 +122,38 @@ The **Audio** section contains the original effects/music/voice volume sliders
 and mono/stereo setting. Left/Right adjusts volumes; confirm switches mono/stereo.
 Previews stop when leaving Audio. In the main menu, Music uses the menu's existing
 music as feedback. The `[Audio]` section stores `fx_volume`, `music_volume`, `voice_volume` and `stereo`.
+
+### Jukebox
+
+Open **Options → System → Audio → Jukebox**. The game reads CTR music directly
+from the NTSC-U disc. To add Crash Bandicoot 2, use **Options → ROMs → Add**
+with your NTSC-U raw BIN (SCUS_941.54). Select its verified entry and confirm
+**Extract music**. Back cancels the conversion before publication. The converted
+SCA files and index live in `assets/music/crash2-scus94154/`.
+
+- Switch between **Songs** and **Soundfonts** with L1/R1. Use Left/Right on
+  Game, Category and Source to narrow the list. Confirm a song to listen.
+- On a sequenced song, confirm **Soundfonts** and select a bank to hear the
+  same song with different instruments. Left/Right on the soundfont row
+  restores the original bank. With no song selected, choosing a soundfont
+  previews a representative song.
+- **Instruments** lists melodic voices (M) and drums (D). A question mark
+  indicates an automatic approximation. Left/Right changes the destination
+  and previews the result. Square resets that row. A plus marks an override.
+- Add songs through [Custom Content > Import > Music File](CUSTOM_CONTENT.md#music).
+  XA, WAV, MP3 and Ogg are recordings and have no editable instrument bank.
+
+Open **Audio → Music assignments**, pick a destination, then use Left/Right on
+the first row to choose **Original**, **Fixed song** or **Pool**. Add a song,
+choose its soundfont if applicable, then select **Use**. Repeat to add more
+versions. Square removes a selected entry. Choose **Save** to apply the draft
+or Back to discard it. Imported files remain available in either case.
+
+Each entry or race restart draws from that destination's pool, avoiding an
+immediate repeat where possible. Missing entries are retained and skipped.
+An empty or unavailable pool uses the original music. To reset one destination,
+save **Original**. To reset all assignments, close the game and move
+`music.ini` out of the game directory. Volume settings are independent.
 
 ## Controls
 

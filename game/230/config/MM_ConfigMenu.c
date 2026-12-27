@@ -153,6 +153,7 @@ void MM_ConfigMenu_Open(struct RectMenu *returnMenu, enum ConfigMenuContext cont
 {
 	s_textExportStatus = 0;
 	s_languageMenuOpen = false;
+	if (Juke_InEditor()) { Juke_Close(); }
 	if (Config_IsSection(s_currentSection, CONFIG_SECTION_AUDIO))
 	{
 		MM_AudioConfig_Leave();
@@ -378,6 +379,13 @@ static void MM_MenuProc_Config(struct RectMenu *menu)
 	struct GameTracker *gGT = sdata->gGT;
 	uint32_t *ot = gGT->backBuffer->otMem.uiOT;
 	struct GamepadBuffer *pad = &sdata->gGamepads->gamepad[0];
+	if (Juke_InEditor() && s_currentSection >= 0 && Config_IsSection(s_currentSection, CONFIG_SECTION_AUDIO))
+	{
+		bool active = Juke_Update(pad->buttonsTapped);
+		RECTMENU_ClearInputAndTaps();
+		if (!active) { MM_MenuProc_Audio(menu); }
+		return;
+	}
 	const bool inRomMenu = s_romMenu.page != ROM_CLOSED;
 	if (inRomMenu)
 	{

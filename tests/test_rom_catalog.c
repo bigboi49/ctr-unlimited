@@ -48,6 +48,10 @@ static void TestRom_Priority(void)
 {
 	CTR_TEST_SECTION("deterministic selection");
 	struct NativeRomCatalog catalog = {0};
+	struct NativeRomFile crash = {.id = NATIVE_DISC_IMAGE_CRASH2_US, .status = NATIVE_ROM_VERIFIED, .path = "crash.bin"};
+	CTR_TEST_CHECK(NativeRom_Consider(&catalog, &crash) && !NativeRom_Consider(&catalog, &crash) &&
+	               catalog.files[NATIVE_DISC_IMAGE_BASE].status == NATIVE_ROM_MISSING,
+	               "a repeated Crash 2 selection occupies only its own slot");
 	struct NativeRomFile bad = {.id = NATIVE_DISC_IMAGE_BASE, .status = NATIVE_ROM_MISMATCH, .path = "a.bin"};
 	struct NativeRomFile good = {.id = NATIVE_DISC_IMAGE_BASE, .status = NATIVE_ROM_VERIFIED, .path = "Z.bin"};
 	struct NativeRomFile first = {.id = NATIVE_DISC_IMAGE_BASE, .status = NATIVE_ROM_VERIFIED, .path = "b.bin"};

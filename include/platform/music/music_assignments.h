@@ -20,6 +20,7 @@ struct MusicTarget
 /* Returned items are borrowed until a successful edit or shutdown. */
 struct MusicRule MusicAssignments_Get(struct MusicTarget target);
 bool MusicAssignments_Save(struct MusicTarget target, const struct MusicRule *rule);
+bool MusicAssignments_Uses(uint64_t song, uint64_t bank);
 bool MusicAssignments_Available(const struct MusicCatalog *catalog, const struct MusicSelection *item);
 void MusicAssignments_Invalidate(void);
 void MusicAssignments_Shutdown(void);

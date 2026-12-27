@@ -37,6 +37,7 @@ enum CustomContentManageRow
 	CUSTOM_CONTENT_MANAGE_TRACKS,
 	CUSTOM_CONTENT_MANAGE_CHARACTERS,
 	CUSTOM_CONTENT_MANAGE_ADVENTURES,
+	CUSTOM_CONTENT_MANAGE_MUSIC,
 };
 
 enum CustomContentImportRow
@@ -44,6 +45,7 @@ enum CustomContentImportRow
 	CUSTOM_CONTENT_IMPORT_FOLDER_ROW,
 	CUSTOM_CONTENT_IMPORT_PATCH_ROW,
 	CUSTOM_CONTENT_IMPORT_ADVENTURE_ROW,
+	CUSTOM_CONTENT_IMPORT_MUSIC_ROW,
 };
 
 enum
@@ -81,11 +83,13 @@ static void CustomTracks_CloseDetail(void)
 	TrackPreviewPage_Close();
 	TrackMinimapPage_Close();
 	if (s_customTracksEditing) { NativeTextEdit_Close(); s_customTracksEditing = false; }
+	s_jukeTrackName[0] = 0;
 	if (s_customTracksPreview) { MusicPreview_Restore(); s_customTracksPreview = 0; }
 }
 
 void MM_CustomContent_ResetNavigation(void)
 {
+	MusicFiles_Reset();
 	MM_ContentImport_Reset();
 	CustomTracks_CloseDetail();
 	MM_CustomCharacters_ResetNavigation();
@@ -107,7 +111,7 @@ static void CustomContent_DrawMenuRow(const void *context, int row, int y, bool 
 	const char *const *labels = context;
 	(void)selected;
 	const bool needsEditing = (s_customContentPage == CUSTOM_CONTENT_ROOT && row != 0) ||
-	                          (s_customContentPage == CUSTOM_CONTENT_MANAGE && row == CUSTOM_CONTENT_MANAGE_ADVENTURES);
+	                          (s_customContentPage == CUSTOM_CONTENT_MANAGE && (row == CUSTOM_CONTENT_MANAGE_ADVENTURES || row == CUSTOM_CONTENT_MANAGE_MUSIC));
 	FullScreenMenu_DrawRowLabelEnabled(labels[row], !needsEditing || s_customContentEditingEnabled, y, ot);
 }
 
@@ -206,7 +210,8 @@ static void CustomTracks_DrawImportReviewRow(const void *context, int row, int y
 	char value[CUSTOM_TRACKS_DETAIL_BYTES];
 	if (row == TRACK_REVIEW_TRACK)
 	{
-		snprintf(value, sizeof(value), "%d / %d", view->index + 1, view->count);
+		ContentMenu_DrawReviewPosition(view->index, view->count, y, ot);
+		return;
 	}
 	else if (row == TRACK_REVIEW_TITLE || row == TRACK_REVIEW_AUTHOR)
 	{
@@ -222,7 +227,12 @@ static void CustomTracks_DrawImportReviewRow(const void *context, int row, int y
 	}
 	else if (row == TRACK_REVIEW_MUSIC_SOURCE || row == TRACK_REVIEW_MUSIC_TRACK)
 	{
-		if (row == TRACK_REVIEW_MUSIC_TRACK && view->musicIndex > 0)
+		if (*s_jukeTrackName)
+		{
+			const char *text = row == TRACK_REVIEW_MUSIC_SOURCE ? LANG_GetString(LNG_EXPANDED_JB_BOX) : s_jukeTrackName;
+			CustomTracks_FormatText(value, sizeof(value), text, FULLSCREEN_MENU_CONTENT_W / 2);
+		}
+		else if (row == TRACK_REVIEW_MUSIC_TRACK && view->musicIndex > 0)
 		{
 			snprintf(value, sizeof(value), "%d", view->musicIndex);
 		}
@@ -234,7 +244,8 @@ static void CustomTracks_DrawImportReviewRow(const void *context, int row, int y
 	}
 	else if (row == TRACK_REVIEW_INCLUDE)
 	{
-		snprintf(value, sizeof(value), "%s", LANG_GetString(view->included ? LNG_EXPANDED_TRACKS_YES : LNG_EXPANDED_TRACKS_NO));
+		ContentMenu_DrawIncluded(view->included, y, ot);
+		return;
 	}
 	else if (row == TRACK_REVIEW_TRACKROM_LOD)
 	{
@@ -317,6 +328,7 @@ static int CustomTracks_MusicChoice(const struct NativeTrackRegistry *registry, 
 
 static void CustomTracks_PreviewMusic(const struct NativeTrackRegistry *registry, const struct NativeTrackMetadata *track)
 {
+	if (Juke_PreviewTrack(track->identity, false)) { s_customTracksPreview = 1; return; }
 	int custom;
 	int choice = CustomTracks_MusicChoice(registry, track, &custom);
 	MusicPreview_Request(custom ? -1 : choice, custom ? track : NULL);
@@ -417,7 +429,13 @@ static void CustomTracks_Detail(struct RectMenu *menu, struct GamepadBuffer *pad
 		{
 			s_relicPage = 1; s_relicRow = 0; s_relicMessage = NULL;
 		}
-		else if (s_customContentEditingEnabled && (menu->rowSelected == TRACK_REVIEW_MUSIC_SOURCE || menu->rowSelected == TRACK_REVIEW_MUSIC_TRACK) &&
+		else if (confirm && s_customContentEditingEnabled &&
+		         (menu->rowSelected == TRACK_REVIEW_MUSIC_SOURCE || menu->rowSelected == TRACK_REVIEW_MUSIC_TRACK))
+		{
+			Juke_Open(true, track, false);
+			if (Juke_InEditor()) { Juke_Draw(); return; }
+		}
+		else if (!*s_jukeTrackName && s_customContentEditingEnabled && (menu->rowSelected == TRACK_REVIEW_MUSIC_SOURCE || menu->rowSelected == TRACK_REVIEW_MUSIC_TRACK) &&
 		         choiceDirection != 0)
 		{
 			int custom, choice = CustomTracks_MusicChoice(registry, track, &custom);
@@ -479,15 +497,8 @@ static void ContentImport_DrawCharacterRow(const void *context, int row, int y, 
 	int label = row == CHARACTER_MENU_SELECTOR ? LNG_EXPANDED_CONTENT_CHARACTERS :
 	    row == CHARACTER_MENU_STATUS ? LNG_EXPANDED_TRACKS_IMPORT : LNG_EXPANDED_TRACKS_BACK;
 	FullScreenMenu_DrawRowLabel(LANG_GetString(label), y, ot);
-	char position[32];
-	const char *value = NULL;
-	if (row == CHARACTER_MENU_SELECTOR)
-	{
-		snprintf(position, sizeof(position), "%d / %d", view->index + 1, view->count);
-		value = position;
-	}
-	else if (row == CHARACTER_MENU_STATUS) { value = LANG_GetString(view->candidate->included ? LNG_EXPANDED_TRACKS_YES : LNG_EXPANDED_TRACKS_NO); }
-	if (value != NULL) { ContentMenu_DrawValue(value, y, ot); }
+	if (row == CHARACTER_MENU_SELECTOR) { ContentMenu_DrawReviewPosition(view->index, view->count, y, ot); }
+	else if (row == CHARACTER_MENU_STATUS) { ContentMenu_DrawIncluded(view->candidate->included, y, ot); }
 }
 
 static void ContentImport_DrawCharacters(const struct CharacterImportReviewView *view, struct GameTracker *gGT, u32 *ot)
@@ -565,6 +576,22 @@ b32 MM_CustomContent_Update(struct RectMenu *menu)
 	struct GameTracker *gGT = sdata->gGT;
 	uint32_t *ot = gGT->backBuffer->otMem.uiOT;
 	struct GamepadBuffer *pad = &sdata->gGamepads->gamepad[0];
+	if (Juke_InEditor())
+	{
+		if (Juke_Update(pad->buttonsTapped)) { return true; }
+		RECTMENU_ClearInputAndTaps();
+		if (s_customContentPage == CUSTOM_TRACKS_DETAIL)
+		{
+			const struct NativeTrackRegistry *registry = NativeTrackLibrary_Current();
+			const struct NativeTrackMetadata *track = NativeTrackRegistry_Get(registry, NATIVE_TRACK_CUSTOM_ID_BASE + s_customTracksIndex);
+			if (track) { CustomTracks_PreviewMusic(registry, track); }
+		}
+	}
+	if (MusicFiles_Active())
+	{
+		if (MusicFiles_Update(pad->buttonsTapped, NULL)) { return true; }
+		RECTMENU_ClearInputAndTaps();
+	}
 	if (s_customContentPage == CUSTOM_CONTENT_CHARACTERS)
 	{
 		if (!MM_CustomCharacters_Update(menu, pad, gGT, ot))
@@ -576,6 +603,7 @@ b32 MM_CustomContent_Update(struct RectMenu *menu)
 	}
 	if (MM_ContentImport_Update((u32)pad->buttonsTapped))
 	{
+		if (Juke_InEditor()) { Juke_Draw(); return true; }
 		struct TrackImportReviewView view;
 		struct CharacterImportReviewView characterView;
 		struct AdventureImportReviewView adventureView;
@@ -655,6 +683,7 @@ b32 MM_CustomContent_Update(struct RectMenu *menu)
 	const char *manageItems[] = {
 		[CUSTOM_CONTENT_MANAGE_TRACKS] = LANG_GetString(LNG_EXPANDED_CONTENT_TRACKS),
 		[CUSTOM_CONTENT_MANAGE_CHARACTERS] = LANG_GetString(LNG_EXPANDED_CONTENT_CHARACTERS),
+		[CUSTOM_CONTENT_MANAGE_MUSIC] = LANG_GetString(LNG_EXPANDED_CONTENT_MUSIC),
 		[CUSTOM_CONTENT_MANAGE_ADVENTURES] = LANG_GetString(LNG_EXPANDED_CONTENT_ADVENTURES),
 	};
 	// A folder holds one track or one character.
@@ -665,6 +694,7 @@ b32 MM_CustomContent_Update(struct RectMenu *menu)
 	const char *importItems[] = {
 		[CUSTOM_CONTENT_IMPORT_FOLDER_ROW] = LANG_GetString(LNG_EXPANDED_TRACKS_FOLDER),
 		[CUSTOM_CONTENT_IMPORT_PATCH_ROW] = LANG_GetString(LNG_EXPANDED_TRACKS_XDELTA_PATCH),
+		[CUSTOM_CONTENT_IMPORT_MUSIC_ROW] = LANG_GetString(LNG_EXPANDED_CONTENT_MUSIC_FILE),
 		[CUSTOM_CONTENT_IMPORT_ADVENTURE_ROW] = LANG_GetString(LNG_EXPANDED_ADVENTURE_TOML),
 	};
 	if (s_customContentPage == CUSTOM_CONTENT_MANAGE || s_customContentPage == CUSTOM_CONTENT_IMPORT_FOLDER)
@@ -686,6 +716,10 @@ b32 MM_CustomContent_Update(struct RectMenu *menu)
 				{
 					sdata->ptrDesiredMenu = MM_AdventureLibrary_Manage(menu);
 				}
+			}
+			else if (menu->rowSelected == CUSTOM_CONTENT_MANAGE_MUSIC)
+			{
+				if (s_customContentEditingEnabled) { MusicFiles_Open(true, NULL); }
 			}
 			else if (menu->rowSelected == CUSTOM_CONTENT_MANAGE_TRACKS)
 			{
@@ -715,6 +749,10 @@ b32 MM_CustomContent_Update(struct RectMenu *menu)
 			s_customContentPage = CUSTOM_CONTENT_IMPORT_FOLDER;
 			menu->rowSelected = 0;
 			s_customContentScroll.offset = 0;
+		}
+		else if (choosingImport && menu->rowSelected == CUSTOM_CONTENT_IMPORT_MUSIC_ROW)
+		{
+			MusicFiles_Open(false, NULL);
 		}
 		else if (choosingImport)
 		{

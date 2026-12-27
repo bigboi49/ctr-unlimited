@@ -16,10 +16,32 @@ Open **Options > Custom Content**:
 - **Import** adds content from a local **Folder**, holding one track or one
   character, from an **Xdelta patch**, which can hold both, or from an
   **Adventure TOML**, a [shared Adventure](CUSTOM_ADVENTURES.md#share).
+- **Import > Music File** and **Manage > Music** let you [add and manage songs](#music).
 - **Manage > Tracks** and **Manage > Characters** list the installed content,
   where you can turn it on or off, edit it or delete it.
 - **Refresh** rescans the track and character libraries. Use it, or restart the
   game, after adding or changing content folders by hand.
+
+## Music
+
+Open **Custom Content > Import > Music File** and select one or more SCA,
+raw XA, WAV, MP3 or Ogg Vorbis files. In **Review Import**, use Left/Right
+on **Music** to browse the songs. Each song plays automatically when selected.
+Set **Import** to Yes or No, edit **Name** and **Author**, and check the format.
+Identical songs appear once. Already installed songs are marked and excluded
+from a standalone import.
+
+**Confirm Import** copies all included songs to `assets/music/`. Back
+discards the entire pending selection. Existing files are never overwritten.
+
+In **Manage > Music**, opening a song starts playback. Edit its name and
+author, then choose **Save** to keep both fields or Back to discard edits.
+Metadata is stored next to the audio file in `<filename>.music.ini`.
+Changing the title preserves the filename and assignments. **Delete Song**
+warns when the song or its soundfont is in use. Press Confirm to delete
+or Back to cancel.
+Deleting the library copy also removes its metadata and leaves assignments
+intact.
 
 ## Import from an Xdelta patch
 

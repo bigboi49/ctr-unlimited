@@ -68,10 +68,20 @@ static int MM_TrackImport_IncludedCount(void)
 	return count;
 }
 
+static int s_jukeReviewIndex = -1;
+static bool s_jukeReviewPlaying;
+
 static void MM_TrackImport_PreviewMusic(void)
 {
 	const struct NativeTrackMetadata *track = MM_TrackImport_ReviewTrack();
 	if (track == NULL) { return; }
+	if (Juke_InEditor()) { return; }
+	if (s_jukeReviewIndex != s_trackReviewIndex)
+	{
+		s_jukeReviewIndex = s_trackReviewIndex;
+		s_jukeReviewPlaying = Juke_PreviewTrack(track->identity, true);
+	}
+	if (s_jukeReviewPlaying) { return; }
 	int custom;
 	int choice = MM_TrackImport_MusicChoice(track, &custom);
 	MusicPreview_Request(custom ? -1 : choice, custom ? MM_TrackImport_CustomMusic(choice) : NULL);
@@ -225,6 +235,7 @@ static void TrackImportReview_Close(void)
 	s_relicPage = s_relicEditing = 0;
 	TrackPreviewPage_Close();
 	TrackMinimapPage_Close();
+	s_jukeReviewIndex = -1;
 	MusicPreview_Restore();
 	NativeTrackRegistry_Destroy(s_trackReviewRegistry);
 	s_trackReviewRegistry = NULL;
@@ -318,6 +329,12 @@ static void MM_TrackImport_ReviewUpdate(u32 buttons)
 	int confirm = !back && FullScreenMenu_Confirm(buttons);
 	int count = (int)NativeTrackRegistry_Count(s_trackReviewRegistry);
 	const int direction = FullScreenMenu_ChoiceDirection(buttons);
+	if (confirm && (s_trackReviewRow == TRACK_REVIEW_MUSIC_SOURCE || s_trackReviewRow == TRACK_REVIEW_MUSIC_TRACK))
+	{
+		s_jukeReviewIndex = -1;
+		Juke_Open(true, track, true);
+		return;
+	}
 	if (!back && s_trackReviewRow == TRACK_REVIEW_TRACKROM_LOD && direction != 0)
 	{
 		s_contentImportMessage = TrackEdit_StepLod(s_trackReviewRegistry, track, direction);
@@ -337,7 +354,7 @@ static void MM_TrackImport_ReviewUpdate(u32 buttons)
 			if (!confirm) { OtherFX_Play(0, 1); }
 		}
 	}
-	if (!back && (s_trackReviewRow == TRACK_REVIEW_MUSIC_SOURCE || s_trackReviewRow == TRACK_REVIEW_MUSIC_TRACK) &&
+	if (!back && !s_jukeReviewPlaying && (s_trackReviewRow == TRACK_REVIEW_MUSIC_SOURCE || s_trackReviewRow == TRACK_REVIEW_MUSIC_TRACK) &&
 	    direction != 0)
 	{
 		int custom;
@@ -372,6 +389,7 @@ static void MM_TrackImport_ReviewUpdate(u32 buttons)
 	}
 	if (back || (confirm && s_trackReviewRow == TRACK_REVIEW_BACK))
 	{
+		s_jukeReviewIndex = -1;
 		MusicPreview_Restore();
 		MM_ContentImport_ShowReview();
 	}

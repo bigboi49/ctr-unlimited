@@ -51,6 +51,18 @@ static inline void ContentMenu_DrawValue(const char *value, int y, u32 *ot)
 	FullScreenMenu_DrawValueText(safe, y, ot);
 }
 
+static inline void ContentMenu_DrawReviewPosition(int index, int count, int y, u32 *ot)
+{
+	char position[32];
+	snprintf(position, sizeof(position), "%d / %d", index + 1, count);
+	ContentMenu_DrawValue(position, y, ot);
+}
+
+static inline void ContentMenu_DrawIncluded(bool included, int y, u32 *ot)
+{
+	ContentMenu_DrawValue(LANG_GetString(included ? LNG_EXPANDED_TRACKS_YES : LNG_EXPANDED_TRACKS_NO), y, ot);
+}
+
 // A value the player can type over: `editing` is the text typed so far, or NULL.
 static inline void ContentMenu_DrawTextValue(const char *value, const char *editing, int y, u32 *ot)
 {

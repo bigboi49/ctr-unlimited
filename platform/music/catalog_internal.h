@@ -9,7 +9,15 @@ static inline uint64_t MusicHash(uint64_t hash, const unsigned char *bytes, size
 	return hash;
 }
 
+char *MusicFile_MetadataPath(const char *path);
+bool MusicFile_Write(const char *path, const char *name, const char *author, bool replace);
+bool MusicImport_Duplicate(const struct MusicCatalog *catalog, const struct MusicCatalog *review);
 unsigned MusicImport_Generation(void);
+void MusicImport_Changed(void);
+bool MusicCatalog_AppendHowl(struct MusicCatalog *catalog, const struct MusicHowl *image);
+/* Consumes next on success or failure. */
+bool MusicCatalog_Finish(struct MusicCatalog *catalog, struct MusicCatalog *next, const char *directory,
+                         const struct NativeTrackRegistry *tracks);
 bool MusicCatalog_Add(struct MusicCatalog *catalog, enum MusicFormat format, enum MusicCategory category,
                       uint64_t id, uint64_t bank, const struct MusicSource *source);
 bool MusicCatalog_Reserve(struct MusicCatalog *catalog, size_t extra);

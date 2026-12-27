@@ -7,7 +7,7 @@
 static char s_base[900];
 static bool s_blockSave, s_reject;
 static unsigned s_imports, s_tracks;
-static unsigned s_loads, s_generation, s_attempts, s_releases;
+static unsigned s_loads, s_attempts, s_releases;
 static uint64_t s_song, s_bank;
 static struct MusicEntry s_songs[] = {
 	{.id = UINT64_C(0xfedcba9876543210), .format = MUSIC_CSEQ, .bankId = 7},
@@ -22,7 +22,6 @@ bool NativeConfig_CanSave(void) { return true; }
 bool NativeMigrator_EnsureVersion(void) { return !s_blockSave; }
 unsigned MusicImport_Generation(void) { return s_imports; }
 unsigned NativeTrackLibrary_Generation(void) { return s_tracks; }
-u32 NativeDiscImage_Generation(void) { return s_generation; }
 
 bool NativeMusicLibrary_Load(struct MusicCatalog *catalog, const struct NativeTrackRegistry *tracks)
 {
@@ -93,8 +92,8 @@ int main(void)
 	struct MusicEntry tmp = s_songs[0];
 	s_songs[0] = s_songs[1];
 	s_songs[1] = tmp;
-	s_generation++;
-	CTR_TEST_CHECK(Play(custom, false) && s_song == first && s_loads == 2, "disc refresh and reordered catalog use IDs");
+	MusicAssignments_Invalidate();
+	CTR_TEST_CHECK(Play(custom, false) && s_song == first && s_loads == 2, "explicit refresh and reordered catalog use IDs");
 	s_banks[0].id = 10;
 	CTR_TEST_CHECK(!Play(custom, false) && MusicAssignments_Get(custom).items[0].bank == 7, "missing bank leaves preference intact");
 	CTR_TEST_CHECK(Play(level, false) && s_song == 2 && Play(level, false) && s_song == 2, "only available song can repeat");
@@ -111,6 +110,8 @@ int main(void)
 	struct MusicSelection variants[] = {{.song = first, .bank = 7}, {.song = first, .bank = 8}};
 	struct MusicRule versions = {MUSIC_POOL, variants, 2};
 	CTR_TEST_CHECK(MusicAssignments_Save(level, &versions) && Play(level, false), "two versions of one song");
+	CTR_TEST_CHECK(MusicAssignments_Uses(first, 0) && MusicAssignments_Uses(0, 8) &&
+	               !MusicAssignments_Uses(999, 999), "deletion warning includes songs and alternate banks in pools");
 	uint64_t bank = s_bank;
 	CTR_TEST_CHECK(Play(level, false) && bank != s_bank, "alternate soundfont preferred over exact repetition");
 	s_blockSave = true;

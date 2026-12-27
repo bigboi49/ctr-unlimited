@@ -346,6 +346,14 @@ int OtherFX_Play(u32 id, int flags) { s_sound = (int)id; (void)flags; return 0; 
 
 // The shared model editor is stubbed above; skip its real implementation.
 #define CTR_MM_CHARACTER_MODELS_C
+static void Juke_DropReview(void) {}
+static bool Juke_ReviewSave(void) { return true; }
+static bool Juke_StartInstall(void) { return NativeContentImport_ReviewCommitStart(); }
+static bool Juke_InEditor(void) { return false; }
+static bool Juke_PreviewTrack(const char *id, bool review) { (void)id; (void)review; return false; }
+static int s_jukeReviewOpens;
+static void Juke_Open(bool edit, const struct NativeTrackMetadata *track, bool review)
+{ if (edit && track && review) { s_jukeReviewOpens++; } }
 #include <game/230/custom-content/MM_ContentImport.c>
 
 static char s_savedColor[CUSTOM_CHARACTER_MAP_COLOR_BYTES];
@@ -815,6 +823,9 @@ int main(void)
 	MM_TrackImport_GetReview(&view);
 	CTR_TEST_CHECK(strcmp(view.musicSource, "Retail") == 0, "custom source cannot be selected without custom audio");
 	s_trackReviewRow = TRACK_REVIEW_MUSIC_TRACK;
+	MM_ContentImport_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_jukeReviewOpens == 1 && s_musicRetail == -1 && s_previewRetail == CRASH_COVE,
+	               "open library in review without advancing the retail selection");
 	MM_ContentImport_Update(BTN_LEFT);
 	CTR_TEST_CHECK(s_musicRetail == CRASH_COVE - 1, "retail music scrolls backwards");
 	CTR_TEST_CHECK(s_previewRetail == CRASH_COVE - 1, "changing the retail selection updates the preview");

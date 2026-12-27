@@ -216,6 +216,8 @@ int main(void)
 	char crash2[1024];
 	TestDisc_Create(dir, "crash2.bin", 18, 'C', "BOOT=cdrom:/SCUS_941.54;1");
 	snprintf(crash2, sizeof(crash2), "%scrash2.bin", dir);
+	CTR_TEST_CHECK(TestImport_Start(crash2, ROM_IMPORT_BASE_ONLY) == ROM_IMPORT_WRONG_REGION,
+	               "the startup importer rejects Crash 2");
 	CTR_TEST_CHECK(TestImport_Accept(crash2) == ROM_IMPORT_ADDED &&
 	               TestImport_Accept(crash2) == ROM_IMPORT_ALREADY_PRESENT &&
 	               NativeRom_Scan(&s_catalog, s_assets) &&

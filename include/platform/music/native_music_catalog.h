@@ -12,12 +12,12 @@ enum MusicCategory { MUSIC_RACE, MUSIC_ARENA, MUSIC_HUB, MUSIC_BOSS, MUSIC_MENU,
 
 struct MusicSource
 {
-	char *name, *path, *companion;
+	char *name, *path, *companion, *author;
 	unsigned song, bank; /* Retail pack and FX bank, or Crash 2 entry ID and NSF number. */
 	unsigned section;
 	unsigned loopStart, loopEnd;
 	enum MusicOrigin origin;
-	bool howl, european;
+	bool howl;
 	const char *game; /* Static game label for disc sources, NULL for custom files. */
 	struct MusicSource *next;
 };
@@ -48,13 +48,12 @@ struct MusicHowl
 {
 	const unsigned char *bytes;
 	size_t size;
-	bool european;
 };
 
 /* Zero-initialize before first refresh. All returned strings belong to the snapshot. */
 void MusicCatalog_Clear(struct MusicCatalog *catalog);
 bool MusicCatalog_Refresh(struct MusicCatalog *catalog, const char *directory,
-                          const struct NativeTrackRegistry *tracks, const struct MusicHowl *images, size_t count);
+                          const struct NativeTrackRegistry *tracks, const struct MusicHowl *image);
 /* Call on library entry or after a disc/track library change, outside drawing and mixing. */
 bool NativeMusicLibrary_Load(struct MusicCatalog *catalog, const struct NativeTrackRegistry *tracks);
 struct MusicImport;

@@ -1,9 +1,11 @@
+#include <platform/music/music_job.h>
 #include "catalog_internal.h"
 #include "../rom/crash2/crash2.h"
 #include <platform/native_rom_catalog.h>
 #include <platform/native_external_file.h>
 
 static unsigned s_musicGeneration;
+void MusicImport_Changed(void) { s_musicGeneration++; }
 unsigned MusicImport_Generation(void) { return s_musicGeneration; }
 
 struct MusicImport
@@ -98,7 +100,7 @@ struct MusicImport *MusicImport_Prepare(const char *directory, const char *path,
 	{
 		job->temporary = NativeExternalFile_Stage(job->destination, WriteMusic, &input);
 	}
-	struct MusicSource source = {.path = job->destination, .name = (char *)name};
+	struct MusicSource source = {.path = job->temporary, .name = (char *)name};
 	if (!job->temporary || !MusicCatalog_File(&job->review, job->temporary, &source, ext, cancel) ||
 	    (cancel && SDL_GetAtomicInt(cancel)))
 	{
@@ -113,7 +115,7 @@ const struct MusicCatalog *MusicImport_Review(const struct MusicImport *job)
 	return job ? &job->review : NULL;
 }
 
-static bool AlreadyInstalled(const struct MusicCatalog *catalog, const struct MusicCatalog *review)
+bool MusicImport_Duplicate(const struct MusicCatalog *catalog, const struct MusicCatalog *review)
 {
 	for (size_t i = 0; i < review->count; i++)
 	{
@@ -130,10 +132,21 @@ static bool AlreadyInstalled(const struct MusicCatalog *catalog, const struct Mu
 	return true;
 }
 
+bool MusicFile_Import(struct MusicImport *job, struct MusicCatalog *catalog, const char *name, const char *author)
+{
+	if (!job || job->folder || !name || !author) { MusicImport_Discard(job); return false; }
+	struct MusicSource *source = job->review.songs[0].sources;
+	SDL_free(source->name);
+	source->name = SDL_strdup(name);
+	source->author = SDL_strdup(author);
+	if (!source->name || !source->author) { MusicImport_Discard(job); return false; }
+	return MusicImport_Commit(job, catalog);
+}
+
 bool MusicImport_Commit(struct MusicImport *job, struct MusicCatalog *catalog)
 {
 	if (!job) { return false; }
-	bool ok = AlreadyInstalled(catalog, &job->review);
+	bool ok = MusicImport_Duplicate(catalog, &job->review);
 	if (!ok && MusicCatalog_Reserve(catalog, job->review.count))
 	{
 		if (job->folder)
@@ -145,11 +158,24 @@ bool MusicImport_Commit(struct MusicImport *job, struct MusicCatalog *catalog)
 		{
 			ok = NativeExternalFile_PublishNew(job->temporary, job->destination);
 			job->temporary = NULL;
+			const struct MusicSource *s = job->review.songs[0].sources;
+			if (ok && s->author && !MusicFile_Write(job->destination, s->name, s->author, false))
+			{
+				SDL_RemovePath(job->destination);
+				ok = false;
+			}
 		}
 		if (ok)
 		{
+			if (!job->folder)
+			{
+				struct MusicSource *source = job->review.songs[0].sources;
+				SDL_free(source->path);
+				source->path = job->destination;
+				job->destination = NULL;
+			}
 			MusicCatalog_Merge(catalog, &job->review);
-			s_musicGeneration++;
+			MusicImport_Changed();
 		}
 	}
 	MusicImport_Discard(job);

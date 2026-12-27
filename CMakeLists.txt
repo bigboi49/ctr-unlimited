@@ -138,7 +138,7 @@ endif()
 # Crash Team Racing Expanded
 add_executable(crash_team_racing_expanded
     main.c
-    platform/music/native_music_library.c platform/music/music_assignments.c
+    platform/music/music_job.c platform/music/native_music_library.c platform/music/music_assignments.c
     game/HOWL/howl_unity.c
     game/UI/ui_unity.c
     game/Vehicle/vehicle_unity.c

@@ -17,6 +17,7 @@ struct MusicSequence
 	unsigned char *song, *samples;
 	size_t sampleBytes, header;
 	bool hubLayers;
+	uint8_t tones[2];
 	struct MusicLoop loops[MUSIC_CHANNELS];
 	struct MusicMapping mapping[MUSIC_TONES];
 	size_t count;
