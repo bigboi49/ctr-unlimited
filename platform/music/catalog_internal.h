@@ -1,6 +1,7 @@
 #ifndef CTR_MUSIC_CATALOG_INTERNAL_H
 #define CTR_MUSIC_CATALOG_INTERNAL_H
 #include <platform/music/native_music_catalog.h>
+#include <platform/native_disc_image.h>
 
 #define MUSIC_HASH_START UINT64_C(14695981039346656037)
 static inline uint64_t MusicHash(uint64_t hash, const unsigned char *bytes, size_t length)
@@ -11,6 +12,7 @@ static inline uint64_t MusicHash(uint64_t hash, const unsigned char *bytes, size
 
 char *MusicFile_MetadataPath(const char *path);
 bool MusicFile_Write(const char *path, const char *name, const char *author, bool replace);
+struct MusicImport *MusicImport_PrepareDisc(const char *directory, const char *path, enum NativeDiscImageId id, SDL_AtomicInt *cancel);
 bool MusicImport_Duplicate(const struct MusicCatalog *catalog, const struct MusicCatalog *review);
 void MusicLibrary_Changed(const struct MusicCatalog *updated);
 void MusicCatalog_ApplyNames(struct MusicCatalog *catalog, const char *game, const char *file);

@@ -237,6 +237,7 @@ int main(void)
 	CTR_TEST_CHECK(TestImport_Accept(crash2) == ROM_IMPORT_ADDED &&
 	               TestImport_Accept(crash2) == ROM_IMPORT_ALREADY_PRESENT &&
 	               NativeRom_Scan(&s_catalog, s_assets) &&
+	               NativeRomImport_InstalledId() == NATIVE_DISC_IMAGE_CRASH2_US &&
 	               s_catalog.files[NATIVE_DISC_IMAGE_CRASH3_US].status == NATIVE_ROM_MISMATCH &&
 	               !strcmp(NativeRom_Filename(&s_catalog.files[NATIVE_DISC_IMAGE_CRASH3_US]), "warped.IsO") &&
 	               s_catalog.files[NATIVE_DISC_IMAGE_CRASH1_US].status == NATIVE_ROM_MISMATCH &&

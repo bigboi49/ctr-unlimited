@@ -81,6 +81,15 @@ static void TestExport(struct ConvertedSong *song)
 	const char aliases[] = "02-00000001-1 = first.sca 0 240\n03-00000002-1 = first.sca 0 240\n"
 	                       "02-00000001-2 = second.sca 10 240\n03-00000002-2 = third.sca 10 240\n";
 	CTR_TEST_CHECK(SDL_SaveFile(index, aliases, sizeof(aliases) - 1), "write source metadata");
+	s_musicDirectory = root;
+	struct NativeRomFile rom = {.id = g_crash2.id, .status = NATIVE_ROM_VERIFIED};
+	SDL_strlcpy(rom.path, first, sizeof(rom.path));
+	CTR_TEST_CHECK(MusicJob_ImportDisc(&rom, MUSIC_ON_STARTUP) == MUSIC_DUPLICATE &&
+	               MusicJob_ImportDisc(&rom, MUSIC_ON_INSTALL) == MUSIC_DUPLICATE, "skip an installed catalog");
+	CTR_TEST_CHECK(MusicJob_ImportDisc(&rom, MUSIC_REIMPORT) == MUSIC_WORKING && TestPoll(false, NULL) == MUSIC_FAILED &&
+	               SDL_GetPathInfo(index, NULL) && SDL_GetPathInfo(first, NULL), "failed regeneration preserves catalog");
+	rom.status = NATIVE_ROM_MISMATCH;
+	CTR_TEST_CHECK(MusicJob_ImportDisc(&rom, MUSIC_REIMPORT) == MUSIC_CANCELLED, "ignore unverified discs");
 	struct MusicCatalog catalog = {0};
 	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) && catalog.count == 2 &&
 	               catalog.bankCount == 1 && !catalog.rejected, "one separately indexed bank for two songs");

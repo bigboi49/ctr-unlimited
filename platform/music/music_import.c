@@ -53,11 +53,9 @@ bool MusicJob_SupportsDisc(enum NativeDiscImageId id)
 	return RomMusic_Game(id) != NULL;
 }
 
-static struct MusicImport *PrepareDisc(const char *directory, const char *path, SDL_AtomicInt *cancel)
+struct MusicImport *MusicImport_PrepareDisc(const char *directory, const char *path, enum NativeDiscImageId id, SDL_AtomicInt *cancel)
 {
-	struct NativeRomFile rom;
-	if (NativeRom_Identify(path, &rom, cancel) != NATIVE_ROM_VERIFIED) { return NULL; }
-	const struct RomMusic *game = RomMusic_Game(rom.id);
+	const struct RomMusic *game = RomMusic_Game(id);
 	if (!game) { return NULL; }
 	struct MusicImport *job = SDL_calloc(1, sizeof(*job));
 	if (!job) { return NULL; }
@@ -92,7 +90,6 @@ struct MusicImport *MusicImport_Prepare(const char *directory, const char *path,
 	}
 	const char *ext = SDL_strrchr(name, '.');
 	if (!ext || name[0] == '.' || NativeExternalFile_Inspect(path) != NATIVE_PATH_REGULAR) { return NULL; }
-	if (NativeRom_IsImageName(name)) { return PrepareDisc(directory, path, cancel); }
 	struct ImportInput input = {path, cancel};
 	SDL_PathInfo info;
 	if (!SDL_GetPathInfo(path, &info) || !MusicFile_Accepts(ext, info.size)) { return NULL; }
@@ -145,37 +142,71 @@ bool MusicFile_Import(struct MusicImport *job, struct MusicCatalog *catalog, con
 	return MusicImport_Commit(job, catalog);
 }
 
+static SDL_EnumerationResult SDLCALL GeneratedFile(void *context, const char *directory, const char *name)
+{
+	(void)context;
+	if (strcmp(name, "sources.ini"))
+	{
+		unsigned archive, eid, section;
+		char expected[48];
+		if ((strncmp(name, "NSF-", 4) && strncmp(name, "DAT-", 4)) ||
+		    sscanf(name + 4, "%2x-%8x-%u", &archive, &eid, &section) != 3) { return SDL_ENUM_FAILURE; }
+		SDL_snprintf(expected, sizeof(expected), "%.3s-%02X-%08X-%u.sca", name, archive, eid, section);
+		if (strcmp(name, expected)) { return SDL_ENUM_FAILURE; }
+	}
+	char path[NATIVE_DISC_IMAGE_PATH_MAX];
+	if (SDL_snprintf(path, sizeof(path), "%s%s", directory, name) >= (int)sizeof(path) ||
+	    NativeExternalFile_Inspect(path) != NATIVE_PATH_REGULAR) { return SDL_ENUM_FAILURE; }
+	return SDL_ENUM_CONTINUE;
+}
+
+static bool PublishDisc(struct MusicImport *job)
+{
+	if (NativeExternalFile_MoveNew(job->temporary, job->destination)) { return true; }
+	// Never replace an unrelated folder or remove user-added files.
+	if (NativeExternalFile_Inspect(job->destination) != NATIVE_PATH_OTHER ||
+	    !SDL_EnumerateDirectory(job->destination, GeneratedFile, NULL)) { return false; }
+	char *backup = NULL;
+	if (SDL_asprintf(&backup, "%s-old", job->temporary) < 0) { return false; }
+	bool ok = false;
+	if (NativeExternalFile_MoveNew(job->destination, backup))
+	{
+		ok = NativeExternalFile_MoveNew(job->temporary, job->destination);
+		if (ok) { NativeExternalFile_RemoveTree(backup); }
+		else if (!NativeExternalFile_MoveNew(backup, job->destination))
+		{
+			SDL_Log("Music backup retained at %s", backup);
+		}
+	}
+	SDL_free(backup);
+	return ok;
+}
+
 bool MusicImport_Commit(struct MusicImport *job, struct MusicCatalog *catalog)
 {
 	if (!job) { return false; }
-	bool ok = MusicImport_Duplicate(catalog, &job->review);
-	if (!ok && MusicCatalog_Reserve(catalog, job->review.count))
+	bool ok = false;
+	if (job->folder)
 	{
-		if (job->folder)
+		ok = PublishDisc(job);
+		if (ok) { MusicLibrary_Changed(NULL); }
+	}
+	else if (catalog && MusicImport_Duplicate(catalog, &job->review)) { ok = true; }
+	else if (catalog && MusicCatalog_Reserve(catalog, job->review.count))
+	{
+		ok = NativeExternalFile_PublishNew(job->temporary, job->destination);
+		job->temporary = NULL;
+		struct MusicSource *source = job->review.songs[0].sources;
+		if (ok && source->author && !MusicFile_Write(job->destination, source->name, source->author, false))
 		{
-			ok = NativeExternalFile_MoveNew(job->temporary, job->destination);
-			if (ok) { SDL_free(job->temporary); job->temporary = NULL; }
-		}
-		else
-		{
-			ok = NativeExternalFile_PublishNew(job->temporary, job->destination);
-			job->temporary = NULL;
-			const struct MusicSource *s = job->review.songs[0].sources;
-			if (ok && s->author && !MusicFile_Write(job->destination, s->name, s->author, false))
-			{
-				SDL_RemovePath(job->destination);
-				ok = false;
-			}
+			SDL_RemovePath(job->destination);
+			ok = false;
 		}
 		if (ok)
 		{
-			if (!job->folder)
-			{
-				struct MusicSource *source = job->review.songs[0].sources;
-				SDL_free(source->path);
-				source->path = job->destination;
-				job->destination = NULL;
-			}
+			SDL_free(source->path);
+			source->path = job->destination;
+			job->destination = NULL;
 			MusicCatalog_Merge(catalog, &job->review);
 			MusicLibrary_Changed(catalog);
 		}

@@ -16,8 +16,6 @@ static struct
 	char names[NATIVE_DISC_IMAGE_COUNT][NATIVE_DISC_IMAGE_PATH_MAX];
 } s_romMenu;
 
-static struct MusicCatalog *s_romMusic;
-
 static void RomMenu_Refresh(void)
 {
 	for (int id = 0; id < NATIVE_DISC_IMAGE_COUNT; id++)
@@ -89,6 +87,13 @@ static void RomMenu_Draw(struct GameTracker *gGT, uint32_t *ot)
 	FullScreenMenu_DrawGroupedScreen(title, ROM_ROWS_PER_ITEM, ROM_ADD_ROW + 1, s_romMenu.row, RomMenu_DrawRow, NULL, gGT, ot);
 }
 
+static void RomMenu_ImportMusic(enum NativeDiscImageId id, enum MusicDiscImport mode)
+{
+	enum MusicJobResult result = MusicJob_ImportDisc(NativeRomLibrary_Get(id), mode);
+	if (result == MUSIC_WORKING) { s_romMenu.page = ROM_MUSIC; }
+	else if (result == MUSIC_FAILED) { s_romMenu.message = LNG_EXPANDED_JB_FAILED; }
+}
+
 static void RomMenu_Poll(void)
 {
 	enum NativeRomImportResult result = NativeRomLibrary_Poll();
@@ -109,7 +114,11 @@ static void RomMenu_Poll(void)
 		RomMenu_Refresh();
 		if (result == ROM_IMPORT_MOUNT_FAILED) { s_romMenu.message = LNG_EXPANDED_ROM_MOUNT_FAILED; }
 		else if (result == ROM_IMPORT_RESTART_REQUIRED) { s_romMenu.message = LNG_EXPANDED_ROM_RESTART; }
-		else { s_romMenu.message = result == ROM_IMPORT_ADDED ? LNG_EXPANDED_ROM_ADDED : LNG_EXPANDED_ROM_EXISTS; }
+		else
+		{
+			s_romMenu.message = result == ROM_IMPORT_ADDED ? LNG_EXPANDED_ROM_ADDED : LNG_EXPANDED_ROM_EXISTS;
+			RomMenu_ImportMusic(NativeRomImport_InstalledId(), MUSIC_ON_INSTALL);
+		}
 		break;
 	case ROM_IMPORT_UNKNOWN: s_romMenu.message = LNG_EXPANDED_ROM_UNKNOWN; break;
 	case ROM_IMPORT_COLLISION: s_romMenu.message = LNG_EXPANDED_ROM_COLLISION; break;
@@ -137,17 +146,7 @@ static void RomMenu_Update(struct GamepadBuffer *pad, struct GameTracker *gGT, u
 		{
 			if (RomMenu_CanExtractMusic(s_romMenu.row) && FullScreenMenu_Confirm(pad->buttonsTapped))
 			{
-				s_romMusic = MusicLibrary_Get(NativeTrackLibrary_Current());
-				if (s_romMusic &&
-				    MusicJob_Start(NativeRomLibrary_Get(s_romMenu.row)->path))
-				{
-					s_romMenu.page = ROM_MUSIC;
-				}
-				else
-				{
-					s_romMenu.message = LNG_EXPANDED_JB_FAILED;
-					s_romMusic = NULL;
-				}
+				RomMenu_ImportMusic(s_romMenu.row, MUSIC_REIMPORT);
 			}
 		}
 		else if (FullScreenMenu_Confirm(pad->buttonsTapped))
@@ -184,10 +183,9 @@ static void RomMenu_Update(struct GamepadBuffer *pad, struct GameTracker *gGT, u
 		break;
 	case ROM_MUSIC:
 	{
-		enum MusicJobResult result = MusicJob_Poll(back, s_romMusic);
+		enum MusicJobResult result = MusicJob_Poll(back, NULL);
 		if (result != MUSIC_WORKING)
 		{
-			s_romMusic = NULL;
 			s_romMenu.page = ROM_LIST;
 			s_romMenu.message = result == MUSIC_IMPORTED ? LNG_EXPANDED_JB_DONE :
 			                    result == MUSIC_CANCELLED ? 0 : LNG_EXPANDED_JB_FAILED;

@@ -2,13 +2,15 @@
 #include <platform/native_assets.h>
 #include <platform/native_external_file.h>
 #include "catalog_internal.h"
-#include <platform/native_disc_image.h>
+#include <platform/native_rom_catalog.h>
+#include "../rom/rom_music.h"
 
 static struct
 {
 	SDL_Thread *thread;
 	SDL_AtomicInt cancel, done;
 	char *path;
+	enum NativeDiscImageId disc;
 	char directory[NATIVE_DISC_IMAGE_PATH_MAX];
 	struct MusicImport *job;
 } s_job;
@@ -16,19 +18,43 @@ static struct
 static int SDLCALL PrepareMusic(void *unused)
 {
 	(void)unused;
-	s_job.job = MusicImport_Prepare(s_job.directory, s_job.path, &s_job.cancel);
+	s_job.job = s_job.disc != NATIVE_DISC_IMAGE_COUNT ?
+		MusicImport_PrepareDisc(s_job.directory, s_job.path, s_job.disc, &s_job.cancel) :
+		MusicImport_Prepare(s_job.directory, s_job.path, &s_job.cancel);
 	SDL_SetAtomicInt(&s_job.done, 1);
 	return 0;
 }
 
-bool MusicJob_Start(const char *path)
+static bool StartImport(const char *path, enum NativeDiscImageId disc)
 {
 	if (s_job.thread || s_job.job || !path || !NativeAssets_BuildPath("music", s_job.directory, sizeof(s_job.directory))) { return false; }
+	s_job.disc = disc;
 	s_job.path = SDL_strdup(path);
 	if (!s_job.path) { return false; }
 	s_job.thread = SDL_CreateThread(PrepareMusic, "music-import", NULL);
 	if (!s_job.thread) { SDL_free(s_job.path); s_job.path = NULL; }
 	return s_job.thread != NULL;
+}
+
+bool MusicJob_Start(const char *path)
+{
+	return StartImport(path, NATIVE_DISC_IMAGE_COUNT);
+}
+
+enum MusicJobResult MusicJob_ImportDisc(const struct NativeRomFile *rom, enum MusicDiscImport mode)
+{
+	const struct RomMusic *game = RomMusic_Game(rom->id);
+	if (!game || rom->status != NATIVE_ROM_VERIFIED) { return MUSIC_CANCELLED; }
+	char directory[NATIVE_DISC_IMAGE_PATH_MAX], index[NATIVE_DISC_IMAGE_PATH_MAX];
+	if (!NativeAssets_BuildPath("music", directory, sizeof(directory)) ||
+	    SDL_snprintf(index, sizeof(index), "%s/%s/sources.ini", directory, game->folder) >= (int)sizeof(index))
+	{
+		return MUSIC_FAILED;
+	}
+	if (mode != MUSIC_REIMPORT && NativeExternalFile_Inspect(index) == NATIVE_PATH_REGULAR) { return MUSIC_DUPLICATE; }
+	if (mode != MUSIC_ON_STARTUP) { return StartImport(rom->path, rom->id) ? MUSIC_WORKING : MUSIC_FAILED; }
+	struct MusicImport *job = MusicImport_PrepareDisc(directory, rom->path, rom->id, NULL);
+	return MusicImport_Commit(job, NULL) ? MUSIC_IMPORTED : MUSIC_FAILED;
 }
 
 static struct MusicImport *FinishMusic(void)

@@ -11,6 +11,9 @@ void MusicLibrary_Shutdown(void);
 
 enum MusicJobResult { MUSIC_WORKING, MUSIC_IMPORTED, MUSIC_CANCELLED, MUSIC_FAILED, MUSIC_REVIEW, MUSIC_DUPLICATE };
 bool MusicJob_SupportsDisc(enum NativeDiscImageId id);
+struct NativeRomFile;
+enum MusicDiscImport { MUSIC_ON_STARTUP, MUSIC_ON_INSTALL, MUSIC_REIMPORT };
+enum MusicJobResult MusicJob_ImportDisc(const struct NativeRomFile *rom, enum MusicDiscImport mode);
 bool MusicJob_Start(const char *path);
 enum MusicJobResult MusicJob_Poll(bool cancel, struct MusicCatalog *catalog);
 /* The staged file remains available until commit or shutdown. */

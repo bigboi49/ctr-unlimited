@@ -287,10 +287,18 @@ const char *NativeRom_Title(enum NativeDiscImageId id)
 }
 const char *NativeRom_Filename(const struct NativeRomFile *file) { return file->path; }
 const struct NativeRomFile *NativeRomLibrary_Get(enum NativeDiscImageId id) { return &s_romFiles[id]; }
+static enum NativeDiscImageId s_installedId = NATIVE_DISC_IMAGE_EUROPE;
+static enum MusicDiscImport s_importMode;
+enum NativeDiscImageId NativeRomImport_InstalledId(void) { return s_installedId; }
+enum MusicJobResult MusicJob_ImportDisc(const struct NativeRomFile *rom, enum MusicDiscImport mode)
+{
+	s_importMode = mode;
+	return rom == &s_romFiles[NATIVE_DISC_IMAGE_CRASH2_US] ? MUSIC_WORKING : MUSIC_CANCELLED;
+}
 bool NativeRomLibrary_RestartRequired(void) { return s_restartRequired; }
 enum NativeRomImportResult NativeRomLibrary_Poll(void)
 {
-	if (s_importResult == ROM_IMPORT_ADDED) { s_europeTextAvailable = true; }
+	if (s_importResult == ROM_IMPORT_ADDED && s_installedId == NATIVE_DISC_IMAGE_EUROPE) { s_europeTextAvailable = true; }
 	return s_importResult;
 }
 bool NativeRomImport_Begin(const char *assets, const char *path, enum NativeRomImportScope scope)
@@ -1035,13 +1043,20 @@ static void TestRomMenu(void)
 	s_romFiles[NATIVE_DISC_IMAGE_CRASH2_US].status = NATIVE_ROM_VERIFIED;
 	s_romMenu.row = NATIVE_DISC_IMAGE_CRASH2_US;
 	RomMenuTest_Tick(BTN_CROSS);
-	CTR_TEST_CHECK(s_romMenu.page == ROM_MUSIC, "verified Crash 2 starts extraction");
+	CTR_TEST_CHECK(s_romMenu.page == ROM_MUSIC && s_importMode == MUSIC_REIMPORT, "manual extraction rebuilds the catalog");
 	RomMenuTest_Tick(BTN_TRIANGLE);
 	CTR_TEST_CHECK(s_romMenu.page == ROM_LIST && s_romMenu.row == NATIVE_DISC_IMAGE_CRASH2_US &&
 	               !s_romMenu.message, "cancel extraction without leaving the ROM list");
 	RomMenuTest_Tick(BTN_CROSS);
 	RomMenuTest_Tick(0);
 	CTR_TEST_CHECK(s_romMenu.message == LNG_EXPANDED_JB_DONE, "finished extraction returns to the same disc");
+	s_installedId = NATIVE_DISC_IMAGE_CRASH2_US;
+	s_importResult = ROM_IMPORT_ADDED;
+	s_romMenu.page = ROM_WORKING;
+	RomMenuTest_Tick(0);
+	CTR_TEST_CHECK(s_romMenu.page == ROM_MUSIC && s_importMode == MUSIC_ON_INSTALL, "disc installation starts music import");
+	RomMenuTest_Tick(0);
+	s_installedId = NATIVE_DISC_IMAGE_EUROPE;
 	s_romMenu.row = NATIVE_DISC_IMAGE_BASE;
 	RomMenuTest_Tick(BTN_UP | BTN_CROSS);
 	CTR_TEST_CHECK(s_romMenu.page == ROM_PICKER, "Add opens from main options");

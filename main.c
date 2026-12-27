@@ -48,6 +48,7 @@
 #include "platform/native_disc_image.c"
 #include "platform/native_rom_catalog.c"
 #include "platform/native_rom_startup.c"
+#include <platform/music/music_job.h>
 #include "platform/text/native_language_disc.c"
 #include <platform/migrations/native_migrator.h>
 #include "platform/native_assets.c"
@@ -225,6 +226,13 @@ int main(int argc, char *argv[])
 
 	if (!NativeRom_Startup(NativeAssets_GetAssetDir(), stdin, stderr)) { return 1; }
 	atexit(NativeRom_UnmountAll);
+	for (int id = 0; id < NATIVE_DISC_IMAGE_COUNT; id++)
+	{
+		if (MusicJob_ImportDisc(NativeRomLibrary_Get(id), MUSIC_ON_STARTUP) == MUSIC_FAILED)
+		{
+			SDL_Log("Cannot import music for %s", NativeRom_Title(id));
+		}
+	}
 
 	if (!NativeAssets_Validate())
 	{

@@ -26,6 +26,10 @@ Expanded copies the image into `assets/ROMS/`. A CUE in the same folder with the
 same base name is copied automatically. For example, selecting `Europe.bin` also
 imports `Europe.cue` if present. Keep the game open until the import finishes.
 
+Verified extra discs with music support automatically install songs and soundfonts.
+Startup also imports missing catalogs. Select a disc and choose **Reimport Music**
+to rebuild its catalog. Removing the disc leaves the music available.
+
 - An unknown disc is rejected. For a checksum mismatch, choose **Confirm Import**
   to proceed or **Cancel** to leave the files untouched. An installed NTSC-U with
   a mismatched checksum requires confirmation in the console at each launch.
