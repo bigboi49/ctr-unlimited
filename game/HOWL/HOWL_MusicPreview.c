@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include "MusicBinding.h"
 
-static struct MusicPlayback *s_previewPending, *s_previewPlaying;
+static struct MusicPlayback *s_previewPending, *s_activeMusic;
 
 enum { MUSIC_PREVIEW_MENU = -1, MUSIC_PREVIEW_CUSTOM = -2, MUSIC_PREVIEW_LIBRARY = -3 };
 static int s_musicPreviewActive, s_musicPreviewLoading, s_musicPreviewWanted = MUSIC_PREVIEW_MENU;
@@ -27,12 +27,17 @@ static void MusicPreview_ClearPending(void)
 	s_musicPreviewWantedRegistry = NULL;
 }
 
+static void MusicBinding_Release(void)
+{
+	s_levelSequence = NULL;
+	MusicPlayback_Free(s_activeMusic);
+	s_activeMusic = NULL;
+}
+
 void MusicPreview_Shutdown(void)
 {
 	MusicPreview_ClearPending();
-	s_levelSequence = NULL;
-	MusicPlayback_Free(s_previewPlaying);
-	s_previewPlaying = NULL;
+	MusicBinding_Release();
 	NativeTrackRegistry_Destroy(s_musicPreviewCurrentRegistry);
 	s_musicPreviewCurrentRegistry = NULL;
 	s_musicPreviewActive = s_musicPreviewLoading = 0;
@@ -57,17 +62,17 @@ static bool MusicPreview_Matches(void)
 	       strcmp(s_musicPreviewCurrentPath, s_musicPreviewWantedPath) == 0;
 }
 
-static bool MusicPreview_Bind(void)
+static bool MusicBinding_Apply(struct MusicPlayback *playback)
 {
-	if (!s_previewPlaying) { return true; }
-	if (s_previewPlaying->recording)
+	if (!playback) { return true; }
+	if (playback->recording)
 	{
-		MusicRecording_Attach(s_previewPlaying->recording, sdata->vol_Music);
-		s_previewPlaying->recording = NULL;
+		MusicRecording_Attach(playback->recording, sdata->vol_Music);
+		playback->recording = NULL;
 		return true;
 	}
-	struct MusicSequence *seq = s_previewPlaying->sequence;
-	u16 base = Bank_UploadCachedSample(seq->samples, seq->sampleBytes);
+	struct MusicSequence *seq = playback->sequence;
+	u16 base = Bank_UploadMusic(seq->samples, seq->sampleBytes);
 	if (!base) { return false; }
 	Smart_EnterCriticalSection();
 	s_levelSamples = base;
@@ -119,9 +124,10 @@ void MusicPreview_Update(void)
 	{
 		if (!Music_AsyncParseBanks()) { return; }
 		s_musicPreviewLoading = 0;
-		if (MusicPreview_Matches() && !MusicPreview_Bind()) { MusicPreview_Restore(); }
+		if (MusicPreview_Matches() && !MusicBinding_Apply(s_activeMusic)) { MusicPreview_Restore(); }
 		if (MusicPreview_Matches())
 		{
+			if (s_musicPreviewCurrent == MUSIC_PREVIEW_MENU) { Music_ApplyAssignment(true); }
 			Music_Adjust(CSEQ_SONG_LEVEL, 0, NULL, 0);
 			if (s_musicPreviewCurrent == MUSIC_PREVIEW_MENU)
 			{
@@ -139,9 +145,8 @@ void MusicPreview_Update(void)
 	Music_Stop();
 	CseqMusic_StopAll();
 	NativeAudio_SyncMusic(NULL);
-	s_levelSequence = NULL;
-	MusicPlayback_Free(s_previewPlaying);
-	s_previewPlaying = s_previewPending;
+	MusicBinding_Release();
+	s_activeMusic = s_previewPending;
 	s_previewPending = NULL;
 	NativeTrackRegistry_Destroy(s_musicPreviewCurrentRegistry);
 	s_musicPreviewCurrentRegistry = s_musicPreviewWantedRegistry;

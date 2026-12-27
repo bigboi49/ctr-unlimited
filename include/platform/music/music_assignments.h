@@ -1,0 +1,33 @@
+#pragma once
+#include <platform/music/music_playback.h>
+
+enum MusicMode { MUSIC_ORIGINAL, MUSIC_FIXED, MUSIC_POOL };
+struct MusicRule
+{
+	enum MusicMode mode;
+	const struct MusicSelection *items;
+	size_t count;
+};
+
+struct NativeTrackRegistry;
+struct MusicTarget
+{
+	int level;
+	int boss; /* -1 outside boss events */
+	const char *track; /* custom identity overrides the transient level slot */
+};
+
+/* Returned items are borrowed until a successful edit or shutdown. */
+struct MusicRule MusicAssignments_Get(struct MusicTarget target);
+bool MusicAssignments_Save(struct MusicTarget target, const struct MusicRule *rule);
+bool MusicAssignments_Available(const struct MusicCatalog *catalog, const struct MusicSelection *item);
+void MusicAssignments_Invalidate(void);
+void MusicAssignments_Shutdown(void);
+void Music_OnRaceRestart(void);
+bool Music_OnHubChange(void);
+
+/* Acceptance transfers ownership. A rejected playback is released here.
+ * Resume retries only the last accepted item, without drawing again. */
+typedef bool (*MusicAdmit)(struct MusicPlayback *playback);
+bool MusicAssignments_Play(struct MusicTarget target, const struct NativeTrackRegistry *tracks,
+                           bool resume, MusicAdmit admit);

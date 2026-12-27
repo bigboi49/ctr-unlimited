@@ -9,6 +9,7 @@ static inline uint64_t MusicHash(uint64_t hash, const unsigned char *bytes, size
 	return hash;
 }
 
+unsigned MusicImport_Generation(void);
 bool MusicCatalog_Add(struct MusicCatalog *catalog, enum MusicFormat format, enum MusicCategory category,
                       uint64_t id, uint64_t bank, const struct MusicSource *source);
 bool MusicCatalog_Reserve(struct MusicCatalog *catalog, size_t extra);

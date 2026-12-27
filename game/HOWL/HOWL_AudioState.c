@@ -1,4 +1,5 @@
 #include <common.h>
+#include <platform/music/music_assignments.h>
 
 void Audio_SetState(u32 state)
 {
@@ -135,7 +136,11 @@ void Audio_AdvHub_SwapSong(int levelID)
 	    // If you're on a map in the Adventure Arena
 	    (levelID - GEM_STONE_VALLEY < 5))
 	{
-		CseqMusic_AdvHubSwap(0, &sdata->advHubSongSet, (1 << (levelID - GEM_STONE_VALLEY)));
+		if (Music_OnHubChange())
+		{
+			Music_Adjust(CSEQ_SONG_LEVEL, 0, &sdata->advHubSongSet, 1 << (levelID - GEM_STONE_VALLEY));
+		}
+		else { CseqMusic_AdvHubSwap(0, &sdata->advHubSongSet, 1 << (levelID - GEM_STONE_VALLEY)); }
 	}
 }
 

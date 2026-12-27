@@ -78,6 +78,8 @@ ctr_add_test_suite(test_rectmenu SOURCES menu-helpers/test_rectmenu.c)
 ctr_add_test_suite(test_ghost_tape SOURCES test_ghost_tape.c)
 ctr_add_test_suite(test_ui_map SOURCES test_ui_map.c)
 ctr_add_test_suite(test_particle_renderer SOURCES particle_renderer_smoke.c ${CMAKE_SOURCE_DIR}/platform/native_gpu_links.c)
+ctr_add_test_suite(test_music_assignments SOURCES music/test_music_assignments.c
+    ${CMAKE_SOURCE_DIR}/platform/music/music_assignments.c)
 ctr_add_test_suite(test_music_preview SOURCES music/test_music_preview.c
     ${CMAKE_SOURCE_DIR}/platform/custom-tracks/native_track_registry.c)
 ctr_add_test_suite(test_song_pool SOURCES test_song_pool.c)

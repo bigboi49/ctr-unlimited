@@ -324,6 +324,7 @@ struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, 
 		p->sequence = SDL_calloc(1, sizeof(*p->sequence));
 		bool ok = p->sequence && source && (own || other.song) &&
 		          PrepareSequence(p->sequence, source, &original, own ? &original : &other, selection);
+		if (ok) { p->sequence->hubLayers = source->howl && song->category == MUSIC_HUB; }
 		ReleasePack(&other);
 		ReleasePack(&original);
 		if (ok) { return p; }

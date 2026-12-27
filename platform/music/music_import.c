@@ -3,6 +3,9 @@
 #include <platform/native_rom_catalog.h>
 #include <platform/native_external_file.h>
 
+static unsigned s_musicGeneration;
+unsigned MusicImport_Generation(void) { return s_musicGeneration; }
+
 struct MusicImport
 {
 	struct MusicCatalog review;
@@ -143,7 +146,11 @@ bool MusicImport_Commit(struct MusicImport *job, struct MusicCatalog *catalog)
 			ok = NativeExternalFile_PublishNew(job->temporary, job->destination);
 			job->temporary = NULL;
 		}
-		if (ok) { MusicCatalog_Merge(catalog, &job->review); }
+		if (ok)
+		{
+			MusicCatalog_Merge(catalog, &job->review);
+			s_musicGeneration++;
+		}
 	}
 	MusicImport_Discard(job);
 	return ok;

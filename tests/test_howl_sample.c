@@ -573,5 +573,26 @@ int main(void)
 	CTR_TEST_CHECK(OtherFX_Play(28, 1) != 0 && s_customReads == before + 1 &&
 	               sdata->channelAttrNew[0].pitch == 1024,
 	               "AI playback leaves the human speaker's sample untouched");
+	CTR_TEST_SECTION("music allocation across retries");
+	u8 wave[32] = {0};
+	int beforeMusic = sdata->audioAllocPtr;
+	s_expectedDestination = CTR_SPU_CEILING - sizeof(wave);
+	for (int retry = 0; retry < 3; retry++)
+	{
+		s_writtenCount = 0;
+		s_levelSamples = Bank_UploadMusic(wave, sizeof(wave));
+		CTR_TEST_CHECK(CTR_SPU_BYTES_AT((u32)s_levelSamples) == s_expectedDestination &&
+		               sdata->audioAllocPtr == beforeMusic, "retry reuses upper SPU space without advancing voice cache");
+	}
+	struct MusicSequence music = {0};
+	s_levelSequence = &music;
+	s_writtenCount = 0;
+	sdata->audioAllocPtr = s_levelSamples - 1;
+	CTR_TEST_CHECK(Bank_CacheLimit() == s_expectedDestination && !Bank_UploadCachedSample(wave, sizeof(wave)),
+	               "voice cache cannot overwrite active music");
+	sdata->audioAllocPtr = s_levelSamples + 1;
+	CTR_TEST_CHECK(!Bank_UploadMusic(wave, sizeof(wave)), "reject music that would overlap resident assets");
+	s_levelSequence = NULL;
+	CTR_TEST_CHECK(Bank_CacheLimit() == CTR_SPU_CEILING, "release restores the full cache range");
 	return CtrTest_Summary();
 }

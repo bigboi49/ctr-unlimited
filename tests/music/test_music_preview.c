@@ -9,12 +9,41 @@ struct Data data;
 static int s_freed, s_started, s_loading, s_bound;
 static bool s_cacheFull;
 
-static u16 Bank_UploadCachedSample(const unsigned char *bytes, size_t size)
+static u16 Bank_UploadMusic(const unsigned char *bytes, size_t size)
 {
 	return bytes && size && !s_cacheFull ? 100 : 0;
 }
 
+#include <platform/music/xa/native_music_xa.h>
+#include <platform/custom-tracks/native_track_library.h>
+#include <game/adventure-rules/AdventureSession.h>
+static void Music_ApplyAssignment(bool resume);
 #include <game/HOWL/HOWL_MusicPreview.c>
+#include <game/HOWL/HOWL_Assignments.c>
+
+static int s_resumed, s_draws;
+static struct MusicTarget s_target;
+static struct MusicPlayback *s_choice;
+static struct NativeTrackRegistry *s_tracks;
+
+const struct NativeTrackRegistry *NativeTrackLibrary_Current(void) { return s_tracks; }
+int NativeTrackLibrary_Music(const struct NativeTrackMetadata *track) { (void)track; return -1; }
+int AdventureSession_BossIdentity(int id) { return id + 1; }
+bool NativeMusicXa_Load(const char *id, int volume) { (void)id; (void)volume; return true; }
+struct MusicRule MusicAssignments_Get(struct MusicTarget target)
+{
+	(void)target;
+	return (struct MusicRule){.mode = s_choice ? MUSIC_FIXED : MUSIC_ORIGINAL};
+}
+bool MusicAssignments_Play(struct MusicTarget target, const struct NativeTrackRegistry *tracks,
+                           bool resume, MusicAdmit admit)
+{
+	(void)tracks;
+	s_target = target;
+	if (resume) { s_resumed++; }
+	else { s_draws++; }
+	return s_choice && admit(s_choice);
+}
 
 void MusicPlayback_Free(struct MusicPlayback *p) { s_freed += p != NULL; }
 void MusicRecording_Attach(struct MusicRecording *r, int volume) { (void)volume; s_bound += r != NULL; }
@@ -39,6 +68,9 @@ static void FinishLoad(void)
 
 int main(void)
 {
+	static struct GameTracker tracker;
+	sdata->gGT = &tracker;
+	tracker.levelID = MAIN_MENU_LEVEL;
 	u8 sample[16] = {0};
 	struct MusicSequence seq = {.samples = sample, .sampleBytes = sizeof(sample)};
 	struct MusicPlayback first = {.sequence = &seq}, next = {.sequence = &seq};
@@ -68,7 +100,7 @@ int main(void)
 	FinishLoad();
 	CTR_TEST_CHECK(s_loading && !s_levelSequence && s_started == 2, "exit during loading skips stale song");
 	FinishLoad();
-	CTR_TEST_CHECK(!MusicPreview_Busy() && s_started == 3 && s_freed == 5, "menu restored and selections released");
+	CTR_TEST_CHECK(!MusicPreview_Busy() && s_started == 3 && s_freed == 5 && s_resumed == 1, "menu restored and selections released");
 	s_cacheFull = true;
 	MusicPreview_Play(&first);
 	MusicPreview_Update();
@@ -78,5 +110,32 @@ int main(void)
 	MusicPreview_Play(&next);
 	MusicPreview_Shutdown();
 	CTR_TEST_CHECK(!MusicPreview_Busy() && s_freed == 7, "shutdown releases queued selection");
+	CTR_TEST_SECTION("selection boundaries");
+	s_cacheFull = false;
+	CTR_TEST_CHECK(!Music_OnHubChange() && !s_draws, "unconfigured hubs keep vanilla layer changes");
+	tracker.levelID = N_SANITY_BEACH;
+	s_choice = &first;
+	CTR_TEST_CHECK(Music_OnHubChange() && s_target.level == N_SANITY_BEACH && s_levelSequence == &seq,
+	               "direct hub crossing selects one assignment");
+	s_choice = NULL;
+	tracker.levelID = GEM_STONE_VALLEY;
+	CTR_TEST_CHECK(Music_OnHubChange() && !s_levelSequence, "return to unassigned hub releases music");
+	tracker.levelID = CRASH_COVE;
+	tracker.bossID = 2;
+	tracker.gameMode1 = (s32)ADVENTURE_BOSS;
+	s_choice = &next;
+	Music_OnRaceRestart();
+	CTR_TEST_CHECK(s_target.boss == 3 && s_draws == 3, "retry uses resolved boss identity once");
+	tracker.gameMode1 = 0;
+	struct NativeTrackMetadata track = {.identity = "music-test", .title = "Track", .levPath = "a", .vrmPath = "b"};
+	s_tracks = NativeTrackRegistry_Create();
+	int level;
+	if (!NativeTrackRegistry_Add(s_tracks, &track, &level)) { CtrTest_Bail("custom registry"); }
+	tracker.levelID = level;
+	Music_OnRaceRestart();
+	CTR_TEST_CHECK(s_target.boss == -1 && s_target.track && !strcmp(s_target.track, track.identity) && s_draws == 4,
+	               "custom restart uses stable identity");
+	MusicPreview_Shutdown();
+	NativeTrackRegistry_Destroy(s_tracks);
 	return CtrTest_Summary();
 }

@@ -1,7 +1,9 @@
 #include <common.h>
 #include <game/adventure-rules/AdventureSession.h>
 #include <platform/custom-tracks/native_track_library.h>
+static void Music_ApplyAssignment(bool resume);
 #include "HOWL_MusicPreview.c"
+#include "HOWL_Assignments.c"
 
 static bool CustomMusic_ResolveXa(const char *identity, unsigned char *streams[2], size_t sizes[2])
 {
@@ -38,6 +40,11 @@ void Music_SetIntro(void)
 
 void Music_LoadBanks(void)
 {
+	if (!s_musicPreviewActive && s_activeMusic)
+	{
+		NativeAudio_SyncMusic(NULL);
+		MusicBinding_Release();
+	}
 	CustomSca_Reset();
 	u32 bankID;
 	struct Bank thisBank;
@@ -470,6 +477,7 @@ u32 Music_AsyncParseBanks(void)
 		{
 			Bank_EnsureOtherFX(HOWL_SFX_SWISH);
 		}
+		if (!s_musicPreviewActive) { Music_ApplyAssignment(false); }
 
 		// go to next stage
 		break;
