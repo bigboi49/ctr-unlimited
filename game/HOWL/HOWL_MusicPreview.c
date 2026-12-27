@@ -6,6 +6,7 @@
 #include "MusicBinding.h"
 
 static struct MusicPlayback *s_previewPending, *s_activeMusic;
+static bool s_temporaryMusic;
 
 enum { MUSIC_PREVIEW_MENU = -1, MUSIC_PREVIEW_CUSTOM = -2, MUSIC_PREVIEW_LIBRARY = -3 };
 static int s_musicPreviewActive, s_musicPreviewLoading, s_musicPreviewWanted = MUSIC_PREVIEW_MENU;
@@ -34,6 +35,7 @@ static void MusicBinding_Release(void)
 	s_levelSequence = NULL;
 	MusicPlayback_Free(s_activeMusic);
 	s_activeMusic = NULL;
+	s_temporaryMusic = false;
 }
 
 void MusicPreview_Shutdown(void)

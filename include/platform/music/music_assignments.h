@@ -22,6 +22,9 @@ bool MusicAssignments_Save(struct MusicTarget target, const struct MusicRule *ru
 bool MusicAssignments_Uses(uint64_t song, uint64_t bank);
 void MusicAssignments_Shutdown(void);
 void Music_OnAssignmentSaved(struct MusicTarget target);
+void Music_PreloadCatalog(void);
+void Music_PlayTemporary(uint64_t song);
+void Music_RestoreAssignment(void);
 void Music_OnRaceRestart(void);
 bool Music_OnHubChange(void);
 

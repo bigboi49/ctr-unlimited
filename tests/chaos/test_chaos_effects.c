@@ -3435,7 +3435,9 @@ static void TestTiltPanic(void)
 	struct CameraDC *camera = &sdata->gGT->cameraDC[0];
 	*camera = (struct CameraDC){.driverToFollow = driver, .pushBuffer = &view};
 
+	s_musicRequests = s_musicRestores = 0;
 	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_TILT_PANIC, 20000), "Tilt Panic activates");
+	CTR_TEST_CHECK(s_musicRequests == 1 && s_requestedSong == UINT64_C(0x5fbf7ae50d567011), "request Crash Bash music");
 	Chaos_PushDriver(driver);
 	CTR_TEST_CHECK_EQ(driver->velocity.x, 0, "the tilt starts level");
 	Tick(CHAOS_TILT_PANIC_SWAY_PERIOD_MS / 4);
@@ -3455,7 +3457,22 @@ static void TestTiltPanic(void)
 	driver->kartState = KS_MASK_GRABBED;
 	Chaos_ApplyCameraRules(camera);
 	CTR_TEST_CHECK_EQ(view.rot.z, 0, "a mask grab adds no roll to the easing camera");
+	CTR_TEST_CHECK(!s_musicRestores, "keep music during the effect");
 	Chaos_Reset();
+	CTR_TEST_CHECK_EQ(s_musicRestores, 1, "reset restores race music");
+
+	struct RacerWorld world;
+	SetupPersonalRacers(&world, 2, 0);
+	sdata->chaosSettings.effects[CHAOS_EFFECT_TILT_PANIC] = true;
+	CTR_TEST_CHECK(Chaos_ActivateForPlayer(CHAOS_EFFECT_TILT_PANIC, 1000, 0) &&
+	               Chaos_ActivateForPlayer(CHAOS_EFFECT_TILT_PANIC, 2000, 1), "overlapping personal activations");
+	CTR_TEST_CHECK_EQ(s_musicRequests, 2, "only the first player changes the music");
+	Tick(1000);
+	CTR_TEST_CHECK_EQ(s_musicRestores, 1, "second player keeps the song");
+	Tick(1000);
+	CTR_TEST_CHECK_EQ(s_musicRestores, 2, "last expiry restores race music");
+	Chaos_Reset();
+	CTR_TEST_CHECK_EQ(s_musicRestores, 2, "no second restoration on reset");
 }
 
 static void TestButterfingers(void)

@@ -1,3 +1,4 @@
+#include <platform/music/native_music_catalog.h>
 #include <shared/ctr_test.h>
 #include <common.h>
 #include <platform/music/music_sequence.h>
@@ -24,6 +25,8 @@ void howl_UnPauseChannel(struct ChannelStats *stats)
 	s_rekeyed++;
 }
 
+static u32 Bank_MusicAddress(size_t size) { return size && !s_cacheFull ? 800 : 0; }
+
 static u16 Bank_UploadMusic(const unsigned char *bytes, size_t size)
 {
 	return bytes && size && !s_cacheFull ? 100 : 0;
@@ -38,7 +41,17 @@ static void Music_ApplyAssignment(bool resume);
 
 static int s_resumed, s_draws;
 static struct MusicTarget s_target;
-static struct MusicPlayback *s_choice;
+static struct MusicPlayback *s_choice, *s_temporary;
+struct MusicCatalog *MusicLibrary_Get(const struct NativeTrackRegistry *tracks)
+{
+	(void)tracks;
+	static struct MusicCatalog catalog;
+	return &catalog;
+}
+struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, const struct MusicSelection *selection)
+{
+	return catalog && selection->song == 42 ? s_temporary : NULL;
+}
 static struct NativeTrackRegistry *s_tracks;
 
 const struct NativeTrackRegistry *NativeTrackLibrary_Current(void) { return s_tracks; }
@@ -232,5 +245,33 @@ int main(void)
 		CTR_TEST_CHECK(s_hubMask == 1 << (level - GEM_STONE_VALLEY), "original hub preview selects its retail mix");
 	}
 	MusicPreview_Shutdown();
+	CTR_TEST_SECTION("temporary race music");
+	tracker.levelID = CRASH_COVE;
+	s_choice = &first;
+	Music_OnRaceRestart();
+	draws = s_draws;
+	resumes = s_resumed;
+	starts = s_started;
+	s_temporary = &next;
+	Music_PlayTemporary(99);
+	Music_RestoreAssignment();
+	s_cacheFull = true;
+	Music_PlayTemporary(42);
+	Music_RestoreAssignment();
+	s_cacheFull = false;
+	CTR_TEST_CHECK(s_activeMusic == &first && s_started == starts && s_resumed == resumes, "failed requests leave music playing");
+	Music_PlayTemporary(42);
+	CTR_TEST_CHECK(s_activeMusic == &next && s_started == starts + 1, "temporary song starts");
+	Music_RestoreAssignment();
+	CTR_TEST_CHECK(s_activeMusic == &first && s_draws == draws && s_resumed == resumes + 1, "restore without redrawing");
+	Music_PlayTemporary(42);
+	Music_OnRaceRestart();
+	Music_RestoreAssignment();
+	CTR_TEST_CHECK(s_activeMusic == &first && s_draws == draws + 1 && s_resumed == resumes + 1, "restart supersedes temporary playback");
+	MusicPreview_Shutdown();
+	s_choice = NULL;
+	Music_PlayTemporary(42);
+	Music_RestoreAssignment();
+	CTR_TEST_CHECK(!s_activeMusic && !s_levelSequence, "return to original music");
 	return CtrTest_Summary();
 }

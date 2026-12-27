@@ -53,11 +53,17 @@ static u32 Bank_CacheLimit(void)
 	return s_levelSequence ? CTR_SPU_BYTES_AT((u32)s_levelSamples) : CTR_SPU_CEILING;
 }
 
-static inline u16 Bank_UploadMusic(const unsigned char *bytes, size_t size)
+static u32 Bank_MusicAddress(size_t size)
 {
 	if (!size || size >= CTR_SPU_CEILING || size % (1u << CTR_SPU_ADDR_SHIFT)) { return 0; }
 	u32 address = CTR_SPU_CEILING - (u32)size;
-	if (address <= CTR_SPU_BYTES_AT((u32)sdata->audioAllocPtr)) { return 0; }
+	return address > CTR_SPU_BYTES_AT((u32)sdata->audioAllocPtr) ? address : 0;
+}
+
+static inline u16 Bank_UploadMusic(const unsigned char *bytes, size_t size)
+{
+	u32 address = Bank_MusicAddress(size);
+	if (!address) { return 0; }
 	SpuSetTransferStartAddr(address);
 	if (SpuWrite((u8 *)bytes, (u32)size) != size) { return 0; }
 	while (!SpuIsTransferCompleted(SPU_TRANSFER_PEEK)) {}

@@ -456,6 +456,11 @@ int CDSYS_XAGetTrackLength(int category, int voice)
 void Bank_ResetAllocator(void) {}
 void Audio_SetDefaults(void) {}
 void Music_SetDefaults(void) {}
+static int s_musicRequests, s_musicRestores;
+static uint64_t s_requestedSong;
+void Music_PreloadCatalog(void) {}
+void Music_PlayTemporary(uint64_t song) { s_requestedSong = song; s_musicRequests++; }
+void Music_RestoreAssignment(void) { s_musicRestores++; }
 unsigned int SpuSetReverbVoice(int enabled, unsigned int voices)
 {
 	(void)enabled; (void)voices;

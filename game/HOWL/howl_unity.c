@@ -1,3 +1,4 @@
+#include <platform/music/native_music_catalog.h>
 #include <common.h>
 
 #include "HOWL_OtherFX.c"
