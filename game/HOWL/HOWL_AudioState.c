@@ -1,6 +1,7 @@
 #include <common.h>
 #include "MusicBinding.h"
 #include <platform/music/music_assignments.h>
+#include <platform/music/xa/native_music_xa.h>
 
 void Audio_SetState(u32 state)
 {
@@ -510,8 +511,7 @@ void Audio_Update1(void)
 				// If you did not just beat N Tropy in Time Trial
 				if ((gGT->gameModeEnd & NTROPY_JUST_BEAT) == 0)
 				{
-					// defeat music
-					uVar1 = 5;
+					uVar1 = MUSIC_XA_DEFEAT;
 
 					// Co-op races grade both racers; other races start with the
 					// retail "human in front won" test, then apply event rules.
@@ -533,8 +533,7 @@ void Audio_Update1(void)
 					{
 						OtherFX_Play(0x5f, 0);
 
-						// victory (fanfare) music
-						uVar1 = 4;
+						uVar1 = MUSIC_XA_VICTORY;
 					}
 				}
 

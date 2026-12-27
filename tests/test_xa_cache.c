@@ -5,6 +5,7 @@
 
 NativeConfig g_config;
 static int s_reads, s_rawReads;
+static bool s_stereoMusic;
 static char s_path[1024];
 
 static unsigned s_libraryGeneration;
@@ -64,6 +65,14 @@ static int ReadTable(u8 **bytes, int *size)
 	x[4] = 102;
 	x[8] = 3;
 	x[16] = EXTRA_COUNT + GAME_COUNT;
+	if (s_stereoMusic)
+	{
+		x[44] = MUSIC_XA_DEFEAT + 1;
+		x[HEADER + MUSIC_XA_VICTORY * 4 + 2] = 3;
+		x[HEADER + MUSIC_XA_DEFEAT * 4] = 1;
+		x[HEADER + MUSIC_XA_DEFEAT * 4 + 2] = 3;
+		return 1;
+	}
 	x[48] = EXTRA_COUNT;
 	x[52] = GAME_COUNT;
 	x[64] = EXTRA_COUNT;
@@ -128,7 +137,7 @@ int NativeDiscImage_ReadRawSectorsFrom(struct NativeDiscImage *reader, const str
 		sector[0] = 1;
 		sector[1] = (u8)((start + i) % 2);
 		sector[2] = 4;
-		sector[3] = reader == &s_pal ? 4 : 0;
+		sector[3] = s_stereoMusic ? 1 : reader == &s_pal ? 4 : 0;
 	}
 	return 1;
 }
@@ -418,6 +427,16 @@ int main(int argc, char **argv)
 	bool audible = false;
 	for (size_t i = 0; i < SDL_arraysize(frames); i++) { audible |= frames[i] != 0; }
 	CTR_TEST_CHECK(audible, "a queued sampled voice reaches the stereo mix");
+	CTR_TEST_SECTION("retail XA result music");
+	s_stereoMusic = true;
+	for (unsigned i = 0; i < 2; i++)
+	{
+		struct MusicSource source = {.path = "XA/ENG.XNF", .origin = MUSIC_DISC, .song = i ? MUSIC_XA_DEFEAT : MUSIC_XA_VICTORY};
+		struct MusicRecording *recording = MusicRecording_Open(MUSIC_XA, &source);
+		CTR_TEST_CHECK(recording && recording->counts[0] == 2 - i && recording->xa[0][1] == i &&
+		               !recording->counts[1], "the music mixer receives only the selected retail channel");
+		MusicRecording_Close(recording);
+	}
 	NativeAudio_Shutdown();
 	return CtrTest_Summary();
 }

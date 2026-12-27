@@ -3,13 +3,16 @@
 #include <platform/native_disc_image.h>
 #include <platform/custom-tracks/native_track_library.h>
 #include "catalog_internal.h"
+#include <platform/native_xa_table.h>
+#include <platform/music/xa/native_music_xa.h>
 
 static const char s_howlFile[] = "SOUNDS/KART.HWL";
+static char s_xnfFile[] = "XA/ENG.XNF";
 
 struct MusicInputs
 {
 	char directory[NATIVE_DISC_IMAGE_PATH_MAX], host[NATIVE_DISC_IMAGE_PATH_MAX];
-	char base[NATIVE_DISC_IMAGE_PATH_MAX];
+	char base[NATIVE_DISC_IMAGE_PATH_MAX], xnf[NATIVE_DISC_IMAGE_PATH_MAX];
 };
 
 static bool CaptureInputs(struct MusicInputs *inputs)
@@ -18,19 +21,43 @@ static bool CaptureInputs(struct MusicInputs *inputs)
 	const char *base = NativeDiscImage_Path(NATIVE_DISC_IMAGE_BASE);
 	if (base) { SDL_strlcpy(inputs->base, base, sizeof(inputs->base)); }
 	if (!NativeAssets_ResolvePath(s_howlFile, inputs->host, sizeof(inputs->host))) { inputs->host[0] = 0; }
+	if (!NativeAssets_ResolvePath(s_xnfFile, inputs->xnf, sizeof(inputs->xnf))) { inputs->xnf[0] = 0; }
 	return true;
 }
 
-static bool AppendDisc(struct MusicCatalog *next, const char *path)
+static bool AppendRaceResults(struct MusicCatalog *catalog, const unsigned char *bytes, size_t size)
 {
-	if (!*path) { return true; }
-	struct NativeDiscImage *reader = NativeDiscImage_OpenReader(path);
-	if (!reader) { return false; }
+	static const unsigned char tracks[] = {MUSIC_XA_VICTORY, MUSIC_XA_DEFEAT};
+	uint64_t id = MusicHash(MUSIC_HASH_START, (const unsigned char *)s_xnfFile, sizeof(s_xnfFile) - 1);
+	for (size_t i = 0; i < SDL_arraysize(tracks); i++)
+	{
+		const unsigned char *entry = NativeXA_TrackEntry(bytes, size, NATIVE_XA_MUSIC, tracks[i]);
+		if (!entry || (int16_t)NativeBytes_ReadLE16(entry + 2) <= 0) { continue; }
+		char label[24];
+		SDL_snprintf(label, sizeof(label), "CTR XA %u", tracks[i]);
+		struct MusicSource source = {.path = s_xnfFile, .name = label, .song = tracks[i],
+		                             .origin = MUSIC_DISC, .game = "CTR"};
+		// Identify the cue by its retail index without scanning the interleaved audio.
+		if (!MusicCatalog_Add(catalog, MUSIC_XA, MUSIC_SCENE, MusicHash(id, &tracks[i], 1), 0, &source)) { return false; }
+	}
+	return true;
+}
+
+static bool ReadRetail(struct MusicCatalog *catalog, struct NativeDiscImage *reader,
+                       const char *path, const char *host, bool optional,
+                       bool (*append)(struct MusicCatalog *, const unsigned char *, size_t))
+{
+	size_t size = 0;
+	void *data = *host ? SDL_LoadFile(host, &size) : NULL;
+	if (data)
+	{
+		bool ok = append(catalog, data, size);
+		SDL_free(data);
+		return ok;
+	}
 	struct NativeAssetsByteBuffer bytes = {0};
-	bool ok = NativeDiscImage_ReadFileBytesFrom(reader, s_howlFile, 0, &bytes.data, &bytes.size);
-	NativeDiscImage_CloseReader(reader);
-	struct MusicHowl image = {bytes.data, (size_t)bytes.size};
-	ok = ok && MusicCatalog_AppendHowl(next, &image);
+	if (!reader || !NativeDiscImage_ReadFileBytesFrom(reader, path, 0, &bytes.data, &bytes.size)) { return optional; }
+	bool ok = append(catalog, bytes.data, bytes.size);
 	NativeAssets_FreeBytes(&bytes);
 	return ok;
 }
@@ -39,11 +66,11 @@ static bool LoadInputs(struct MusicCatalog *catalog, const struct NativeTrackReg
                        const struct MusicInputs *inputs)
 {
 	struct MusicCatalog next = {0};
-	size_t size = 0;
-	void *host = *inputs->host ? SDL_LoadFile(inputs->host, &size) : NULL;
-	struct MusicHowl image = {host, size};
-	bool ok = host ? MusicCatalog_AppendHowl(&next, &image) : AppendDisc(&next, inputs->base);
-	SDL_free(host);
+	struct NativeDiscImage *reader = *inputs->base ? NativeDiscImage_OpenReader(inputs->base) : NULL;
+	bool ok = ReadRetail(&next, reader, s_howlFile, inputs->host, !*inputs->base, MusicCatalog_AppendHowl) &&
+	          ReadRetail(&next, reader, s_xnfFile, inputs->xnf, true, AppendRaceResults);
+	if (reader) { NativeDiscImage_CloseReader(reader); }
+	if (ok && next.count) { MusicCatalog_ApplyNames(&next, "CTR", "ctr.toml"); }
 	if (!ok)
 	{
 		MusicCatalog_Clear(&next);

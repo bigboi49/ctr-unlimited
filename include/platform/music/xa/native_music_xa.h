@@ -3,6 +3,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+// Music track indices in the retail XNF table.
+enum { MUSIC_XA_VICTORY = 4, MUSIC_XA_DEFEAT = 5 };
+
 enum NativeMusicXaCommand
 {
 	MUSIC_XA_START, MUSIC_XA_STOP, MUSIC_XA_PAUSE, MUSIC_XA_RESUME, MUSIC_XA_FADE_OUT,

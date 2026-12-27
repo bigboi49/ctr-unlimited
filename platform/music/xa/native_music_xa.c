@@ -68,6 +68,51 @@ void MusicRecording_Close(struct MusicRecording *r)
 	free(r);
 }
 
+static bool NativeMusicXa_Retail(struct MusicRecording *recording, unsigned track)
+{
+	struct NativeAudioXaTrackInfo info;
+	struct NativeAudioXaSource source;
+	struct NativeAudioXaPreparedStream stream;
+	if (!NativeAudio_ResolveRetailXATrack(NATIVE_XA_MUSIC, track, &info, &source, false)) { return false; }
+	bool ok = NativeAudio_PrepareXAStream(&source, info.channelFilter, info.numSectors, &stream);
+	NativeAudio_XaSourceClose(&source);
+	if (!ok) { return false; }
+	if (stream.numChannels != 2 || stream.sampleRate != XA_SAMPLE_RATE_37800 ||
+	    stream.sectorCount > TRACK_XA_MAX_SECTORS || stream.sectorSize - stream.sectorBase != TRACK_XA_SECTOR)
+	{
+		NativeAudio_XaPreparedStreamClose(&stream);
+		return false;
+	}
+	// Extracted 2352-byte sectors include a sync header. The music mixer expects Form 2.
+	if (stream.sectorBase)
+	{
+		for (int i = 0; i < stream.sectorCount; i++)
+		{
+			memmove(stream.sectors + i * TRACK_XA_SECTOR,
+			        stream.sectors + i * stream.sectorSize + stream.sectorBase, TRACK_XA_SECTOR);
+		}
+	}
+	recording->xa[0] = stream.sectors;
+	recording->counts[0] = stream.sectorCount;
+	return true;
+}
+
+static bool NativeMusicXa_Files(struct MusicRecording *r, const struct MusicSource *source)
+{
+	for (int i = 0; i < (source->companion ? 2 : 1); i++)
+	{
+		SDL_IOStream *file = SDL_IOFromFile(i ? source->companion : source->path, "rb");
+		Sint64 size = file ? SDL_GetIOSize(file) : 0;
+		if (size > 0 && size <= TRACK_XA_LIMIT) { r->xa[i] = malloc((size_t)size); }
+		bool ok = r->xa[i] && SDL_ReadIO(file, r->xa[i], (size_t)size) == (size_t)size &&
+		          NativeMusicXa_Valid(r->xa[i], (size_t)size);
+		if (file) { SDL_CloseIO(file); }
+		if (!ok) { return false; }
+		r->counts[i] = (u32)size / TRACK_XA_SECTOR;
+	}
+	return true;
+}
+
 struct MusicRecording *MusicRecording_Open(enum MusicFormat format, const struct MusicSource *source)
 {
 	if (!source || !source->path) { return NULL; }
@@ -79,17 +124,8 @@ struct MusicRecording *MusicRecording_Open(enum MusicFormat format, const struct
 		if (!r->stream) { MusicRecording_Close(r); return NULL; }
 		return r;
 	}
-	for (int i = 0; i < (source->companion ? 2 : 1); i++)
-	{
-		SDL_IOStream *file = SDL_IOFromFile(i ? source->companion : source->path, "rb");
-		Sint64 size = file ? SDL_GetIOSize(file) : 0;
-		if (size > 0 && size <= TRACK_XA_LIMIT) { r->xa[i] = malloc((size_t)size); }
-		bool ok = r->xa[i] && SDL_ReadIO(file, r->xa[i], (size_t)size) == (size_t)size &&
-		          NativeMusicXa_Valid(r->xa[i], (size_t)size);
-		if (file) { SDL_CloseIO(file); }
-		if (!ok) { MusicRecording_Close(r); return NULL; }
-		r->counts[i] = (u32)size / TRACK_XA_SECTOR;
-	}
+	bool ok = source->origin == MUSIC_DISC ? NativeMusicXa_Retail(r, source->song) : NativeMusicXa_Files(r, source);
+	if (!ok) { MusicRecording_Close(r); return NULL; }
 	r->trim = NativeMusicXa_Trim(r->xa[0], r->counts[0]);
 	if (!r->trim) { MusicRecording_Close(r); return NULL; }
 	return r;

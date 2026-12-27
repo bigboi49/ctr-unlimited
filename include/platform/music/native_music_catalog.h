@@ -13,7 +13,7 @@ enum MusicCategory { MUSIC_LEVEL, MUSIC_HUB, MUSIC_BOSS, MUSIC_MENU, MUSIC_SCENE
 struct MusicSource
 {
 	char *name, *path, *companion, *author;
-	unsigned song, bank; /* Retail pack and FX bank, or NSF entry ID and NSF number. */
+	unsigned song, bank; /* Retail pack and FX bank, XA track index, or archive entry and bank. */
 	unsigned section;
 	unsigned loopStart, loopEnd;
 	enum MusicOrigin origin;
@@ -45,12 +45,6 @@ struct MusicCatalog
 	size_t count, capacity, rejected;
 	struct MusicBank *banks;
 	size_t bankCount;
-};
-
-struct MusicHowl
-{
-	const unsigned char *bytes;
-	size_t size;
 };
 
 struct MusicSelection;

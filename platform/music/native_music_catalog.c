@@ -104,10 +104,10 @@ bool MusicCatalog_Add(struct MusicCatalog *catalog, enum MusicFormat format, enu
 }
 
 /* Hash instrument descriptors and their actual waves, excluding unrelated FX. */
-bool MusicCatalog_AppendHowl(struct MusicCatalog *catalog, const struct MusicHowl *image)
+bool MusicCatalog_AppendHowl(struct MusicCatalog *catalog, const unsigned char *bytes, size_t size)
 {
 	enum { BOSS = 25, HUB = 26, MENU = 27, HUB_BANK = 31, SONGS = 33, HUBS = 5 };
-	struct PatchHowl h = {.bytes = {(unsigned char *)image->bytes, image->size}};
+	struct PatchHowl h = {.bytes = {(unsigned char *)bytes, size}};
 	struct PatchBank common;
 	if (!PatchMusic_Howl(&h) || h.songs != SONGS || !PatchMusic_Bank(&h, 0, &common)) { return false; }
 	for (unsigned i = 0; i < h.songs; i++)
@@ -166,7 +166,6 @@ bool MusicCatalog_AppendHowl(struct MusicCatalog *catalog, const struct MusicHow
 			if (!MusicCatalog_Add(catalog, MUSIC_CSEQ, category, songId, hash, &source)) { return false; }
 		}
 	}
-	MusicCatalog_ApplyNames(catalog, "CTR", "ctr.toml");
 	return true;
 }
 

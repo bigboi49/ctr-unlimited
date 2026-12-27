@@ -6,7 +6,7 @@
 #include <platform/native_bytes.h>
 
 enum NativeXAResult { NATIVE_XA_OK, NATIVE_XA_HEADER, NATIVE_XA_POSITIONS, NATIVE_XA_ENTRIES, NATIVE_XA_RANGE };
-enum { NATIVE_XA_EXTRA = 1, NATIVE_XA_GAME = 2, NATIVE_XA_CATEGORIES = 3 };
+enum { NATIVE_XA_MUSIC = 0, NATIVE_XA_EXTRA = 1, NATIVE_XA_GAME = 2, NATIVE_XA_CATEGORIES = 3 };
 struct NativeXATable { const unsigned char *bytes; size_t entries; uint32_t tracks; };
 
 static inline enum NativeXAResult NativeXA_Parse(const unsigned char *bytes, size_t size, struct NativeXATable *table)
