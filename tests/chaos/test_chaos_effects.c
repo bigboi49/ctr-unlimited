@@ -3421,6 +3421,20 @@ static void TestNitroFueled(void)
 	Chaos_Reset();
 }
 
+static void TestShuffleHappens(void)
+{
+	CTR_TEST_SECTION("Shuffle Happens changes the shared song once");
+	SetupRace(CHAOS_TRIGGER_EXTERNAL);
+	sdata->chaosSettings.effects[CHAOS_EFFECT_SHUFFLE_HAPPENS] = true;
+	sdata->chaosSettings.enabledCount++;
+	s_shuffles = s_musicRestores = 0;
+	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_SHUFFLE_HAPPENS, 1000), "shuffle activates");
+	CTR_TEST_CHECK(s_shuffles == 1 && !Chaos_IsActive(CHAOS_EFFECT_SHUFFLE_HAPPENS), "instant music request");
+	Tick(1500);
+	Chaos_Reset();
+	CTR_TEST_CHECK(s_shuffles == 1 && !s_musicRestores, "no timed restoration");
+}
+
 static void TestTiltPanic(void)
 {
 	CTR_TEST_SECTION("Tilt Panic sways karts and cameras without leaving speed behind");
@@ -3457,6 +3471,7 @@ static void TestTiltPanic(void)
 	driver->kartState = KS_MASK_GRABBED;
 	Chaos_ApplyCameraRules(camera);
 	CTR_TEST_CHECK_EQ(view.rot.z, 0, "a mask grab adds no roll to the easing camera");
+	CTR_TEST_CHECK(!Chaos_IsEffectReady(CHAOS_EFFECT_SHUFFLE_HAPPENS, 0), "shuffle waits for Tilt Panic");
 	CTR_TEST_CHECK(!s_musicRestores, "keep music during the effect");
 	Chaos_Reset();
 	CTR_TEST_CHECK_EQ(s_musicRestores, 1, "reset restores race music");
@@ -4920,6 +4935,7 @@ int main(void)
 	TestWrongKartGame();
 	TestSilentMovie();
 	TestButterfingers();
+	TestShuffleHappens();
 	TestTiltPanic();
 	TestVacuumCleaner();
 	TestHopInputAndCloudOwnership();

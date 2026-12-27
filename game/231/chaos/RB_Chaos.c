@@ -123,8 +123,11 @@ static bool Chaos_IsRunningFor(ChaosEffectId effect, int player)
 	return false;
 }
 
+static bool Chaos_HasActivation(ChaosEffectId effect);
+
 bool Chaos_IsEffectReady(ChaosEffectId effect, int player)
 {
+	if (effect == CHAOS_EFFECT_SHUFFLE_HAPPENS && Chaos_HasActivation(CHAOS_EFFECT_TILT_PANIC)) { return false; }
 	return ChaosEffect_Def(effect) != NULL && *Chaos_EffectCooldown(effect, player) <= 0 &&
 	       !Chaos_IsRunningFor(effect, player) && Chaos_CanLaunchEffect(effect);
 }
@@ -317,7 +320,10 @@ void Chaos_BeginRace(struct GameTracker *gGT)
 		return;
 	}
 	sdata->chaosRuntime.raceInitialized = true;
-	if (sdata->chaosSettings.effects[CHAOS_EFFECT_TILT_PANIC]) { Music_PreloadCatalog(); }
+	if (sdata->chaosSettings.effects[CHAOS_EFFECT_TILT_PANIC] || sdata->chaosSettings.effects[CHAOS_EFFECT_SHUFFLE_HAPPENS])
+	{
+		Music_PreloadCatalog();
+	}
 	for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
 	{
 		sdata->chaosRuntime.players[player].intervalRemainingMS = Chaos_NextTriggerGap();
@@ -331,6 +337,7 @@ static void Chaos_OnEffectDeactivated(const struct ChaosActivation *activation, 
 	if (effect == CHAOS_EFFECT_TILT_PANIC && !Chaos_HasActivation(effect))
 	{
 		Music_RestoreAssignment();
+		Chaos_MarkExternalEffectsDirty();
 	}
 	// A cooling effect stays unavailable; without a cooldown it is ready right away.
 	if (*Chaos_EffectCooldown(effect, player) == 0)

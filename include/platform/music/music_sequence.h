@@ -22,7 +22,7 @@ struct MusicLoop
 
 struct MusicSequence
 {
-	uint64_t songId, bankId;
+	uint64_t bankId;
 	unsigned char *song, *samples;
 	size_t sampleBytes, header;
 	int trim;
@@ -35,6 +35,7 @@ struct MusicSequence
 
 struct MusicPlayback
 {
+	uint64_t songId;
 	struct MusicSequence *sequence;
 	struct MusicRecording *recording;
 };

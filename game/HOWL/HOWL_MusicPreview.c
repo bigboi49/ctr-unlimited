@@ -7,6 +7,8 @@
 
 static struct MusicPlayback *s_previewPending, *s_activeMusic;
 static bool s_temporaryMusic;
+static struct MusicSelection s_musicOverride;
+static struct MusicCorrection s_overrideCorrections[MUSIC_TONES];
 
 enum { MUSIC_PREVIEW_MENU = -1, MUSIC_PREVIEW_CUSTOM = -2, MUSIC_PREVIEW_LIBRARY = -3 };
 static int s_musicPreviewActive, s_musicPreviewLoading, s_musicPreviewWanted = MUSIC_PREVIEW_MENU;
@@ -36,6 +38,7 @@ static void MusicBinding_Release(void)
 	MusicPlayback_Free(s_activeMusic);
 	s_activeMusic = NULL;
 	s_temporaryMusic = false;
+	s_musicOverride = (struct MusicSelection){0};
 }
 
 void MusicPreview_Shutdown(void)
@@ -86,7 +89,8 @@ bool MusicPreview_Play(struct MusicPlayback *playback)
 	if (!playback || (!playback->sequence && !playback->recording) || !sdata->boolAudioEnabled) { return false; }
 	struct MusicSequence *next = playback->sequence;
 	if (s_musicPreviewCurrent == MUSIC_PREVIEW_LIBRARY && s_musicPreviewWanted == MUSIC_PREVIEW_LIBRARY &&
-	    !s_musicPreviewLoading && s_levelSequence && next && next->songId && next->songId == s_levelSequence->songId &&
+	    !s_musicPreviewLoading && s_levelSequence && next && s_activeMusic && playback->songId &&
+	    playback->songId == s_activeMusic->songId &&
 	    next->song[4] == s_levelSequence->song[4] && next->song[5] == s_levelSequence->song[5])
 	{
 		if (!MusicPreview_ReplaceBank(next)) { return false; }

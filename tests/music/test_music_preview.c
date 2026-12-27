@@ -41,15 +41,18 @@ static void Music_ApplyAssignment(bool resume);
 
 static int s_resumed, s_draws;
 static struct MusicTarget s_target;
-static struct MusicPlayback *s_choice, *s_temporary;
+static struct MusicPlayback *s_choice, *s_temporary, *s_shuffle;
+static struct MusicCatalog s_catalog;
+static struct MusicSelection s_prepared;
 struct MusicCatalog *MusicLibrary_Get(const struct NativeTrackRegistry *tracks)
 {
 	(void)tracks;
-	static struct MusicCatalog catalog;
-	return &catalog;
+	return &s_catalog;
 }
 struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, const struct MusicSelection *selection)
 {
+	s_prepared = *selection;
+	if (catalog && selection->song == 77) { return s_shuffle; }
 	return catalog && selection->song == 42 ? s_temporary : NULL;
 }
 static struct NativeTrackRegistry *s_tracks;
@@ -207,11 +210,11 @@ int main(void)
 	CTR_TEST_SECTION("live soundfont changes");
 	u8 original[32] = {[4] = 1, [9] = 90}, replacement[32] = {[4] = 1, [9] = 120};
 	u8 newSamples[32] = {0};
-	seq.songId = 42;
+	first.songId = 42;
 	seq.song = original;
 	seq.loops[0].resume = original + 21;
-	struct MusicSequence bank = {.songId = 42, .song = replacement, .samples = newSamples, .sampleBytes = sizeof(newSamples)};
-	struct MusicPlayback change = {.sequence = &bank};
+	struct MusicSequence bank = {.song = replacement, .samples = newSamples, .sampleBytes = sizeof(newSamples)};
+	struct MusicPlayback change = {.songId = 42, .sequence = &bank};
 	MusicPreview_Play(&first);
 	MusicPreview_Update();
 	FinishLoad();
@@ -273,5 +276,60 @@ int main(void)
 	Music_PlayTemporary(42);
 	Music_RestoreAssignment();
 	CTR_TEST_CHECK(!s_activeMusic && !s_levelSequence, "return to original music");
+	CTR_TEST_SECTION("shuffle persists until a new race selection");
+	struct MusicEntry songs[] = {{.id = 42}, {.id = 77}};
+	s_catalog = (struct MusicCatalog){.songs = songs, .count = 2};
+	next.songId = 77;
+	s_shuffle = &next;
+	s_choice = s_temporary = &first;
+	Music_OnRaceRestart();
+	draws = s_draws;
+	Music_Shuffle(0);
+	Music_RestoreAssignment();
+	CTR_TEST_CHECK(s_activeMusic == &next && s_draws == draws, "exclude current track without changing the pool");
+	Music_PlayTemporary(42);
+	CTR_TEST_CHECK(s_activeMusic == &first, "temporary song after shuffle");
+	Music_RestoreAssignment();
+	CTR_TEST_CHECK(s_activeMusic == &next, "restore shuffled song after temporary override");
+	Music_Shuffle(1);
+	CTR_TEST_CHECK(s_activeMusic == &first, "another shuffle skips previous song");
+	s_catalog.count = 1;
+	starts = s_started;
+	Music_Shuffle(0);
+	CTR_TEST_CHECK(s_started == starts, "only the current song is available");
+	s_catalog.count = 2;
+	Music_Shuffle(0);
+	Music_OnRaceRestart();
+	CTR_TEST_CHECK(s_activeMusic == &first && s_draws == draws + 1, "restart follows assignments");
+
+	CTR_TEST_SECTION("race override owns the complete selection");
+	struct MusicCorrection correction = {.from.index = 3, .to.index = 9};
+	struct MusicSelection selection = {.song = 77, .bank = 15, .corrections = &correction, .count = 1};
+	CTR_TEST_CHECK(Music_SetOverride(&selection), "install a specific bank and mapping");
+	correction.to.index = 10;
+	selection.bank = 16;
+	CTR_TEST_CHECK(!Music_SetOverride(&(struct MusicSelection){.song = 99}) && s_activeMusic == &next,
+	               "unavailable selection leaves current override intact");
+	Music_PlayTemporary(42);
+	CTR_TEST_CHECK(!Music_SetOverride(&selection) && s_activeMusic == &first, "temporary music takes priority");
+	Music_RestoreAssignment();
+	CTR_TEST_CHECK(s_activeMusic == &next && s_prepared.song == 77 && s_prepared.bank == 15 &&
+	               s_prepared.count == 1 && s_prepared.corrections && s_prepared.corrections->to.index == 9,
+	               "restore the original mapping after caller edits");
+	seq.bankId = 24;
+	CTR_TEST_CHECK(Music_SetOverride(&(struct MusicSelection){.song = 77, .bank = MUSIC_BANK_RANDOM}), "use a random bank");
+	Music_PlayTemporary(42);
+	Music_RestoreAssignment();
+	CTR_TEST_CHECK(s_prepared.bank == 24 && !s_prepared.count, "keep the resolved bank and discard old corrections");
+	Music_OnRaceRestart();
+	Music_PlayTemporary(42);
+	Music_RestoreAssignment();
+	CTR_TEST_CHECK(s_activeMusic == &first, "restart clears the override even after a later temporary song");
+	CTR_TEST_CHECK(Music_SetOverride(&selection), "install another override");
+	MusicPreview_Shutdown();
+	Music_PlayTemporary(42);
+	Music_RestoreAssignment();
+	CTR_TEST_CHECK(s_activeMusic == &first, "releasing level bindings clears the override");
+	MusicPreview_Shutdown();
 	return CtrTest_Summary();
 }

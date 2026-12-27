@@ -318,7 +318,6 @@ static bool PrepareSequence(struct MusicSequence *seq, const struct MusicEntry *
 	if (section >= count || offsets + 2u * count > song->size) { return false; }
 	size_t header = ((offsets + 2u * count + 3) & ~(size_t)3) + NativeBytes_ReadLE16(p + offsets + 2u * section);
 	if (header + 6 > song->size || !NativeBytes_ReadLE16(p + header + 2) || !NativeBytes_ReadLE16(p + header + 4)) { return false; }
-	seq->songId = selection->song;
 	seq->header = header;
 	unsigned channels = p[header + 1];
 	size_t notes = (header + 6 + channels * 2 + 3) & ~(size_t)3;
@@ -400,6 +399,7 @@ struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, 
 	if (!song) { return NULL; }
 	struct MusicPlayback *p = SDL_calloc(1, sizeof(*p));
 	if (!p) { return NULL; }
+	p->songId = song->id;
 	if (song->format != MUSIC_CSEQ)
 	{
 		for (const struct MusicSource *s = song->sources; s && !p->recording; s = s->next)
