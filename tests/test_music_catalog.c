@@ -538,6 +538,8 @@ static void TestRetailThemes(void)
 	for (size_t i = 0; i < catalog.count; i++)
 	{
 		struct MusicEntry *song = &catalog.songs[i];
+		CTR_TEST_CHECK(song->bankIndex < catalog.bankCount && catalog.banks[song->bankIndex].id == song->bankId,
+		               "retail song points at its shared bank");
 		if (song->category == MUSIC_LEVEL)
 		{
 			for (const struct MusicSource *source = song->sources; source; source = source->next)

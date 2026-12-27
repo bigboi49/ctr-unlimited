@@ -29,6 +29,7 @@ struct MusicEntry
 	enum MusicFormat format;
 	enum MusicCategory category;
 	struct MusicSource *sources;
+	size_t bankIndex; /* Valid when bankId is nonzero. */
 };
 
 struct MusicBank

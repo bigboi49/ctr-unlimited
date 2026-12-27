@@ -100,20 +100,23 @@ static void Juke_Filter(enum JukePage page)
 		s_juke.visible = rows;
 		s_juke.capacity = c->count;
 	}
+	bool *seen = banks && c->bankCount ? SDL_calloc(c->bankCount, sizeof(*seen)) : NULL;
+	if (banks && c->bankCount && !seen) { s_juke.message = LNG_EXPANDED_JB_FAILED; return; }
 	bool available[len(s_jukeCategories)] = {true};
 	for (size_t i = 0; i < c->count; i++)
 	{
 		const struct MusicEntry *song = &c->songs[i];
-		if (banks && !song->bankId) { continue; }
+		if (banks && (!song->bankId || seen[song->bankIndex])) { continue; }
 		const struct MusicSource *src = Juke_Matches(song, b);
 		if (!src) { continue; }
-		const struct MusicBank *bank = banks ? MusicCatalog_Bank(&s_juke.catalog, song->bankId) : NULL;
-		if (banks && !bank) { continue; }
+		const struct MusicBank *bank = banks ? &c->banks[song->bankIndex] : NULL;
+		if (banks) { seen[song->bankIndex] = true; }
 		int category = (bank ? bank->category : song->category) + 1;
 		available[category] = true;
 		s_juke.visible[s_juke.count++] = (struct JukeVisible){
 			.song = i, .source = src, .category = category, .name = bank ? Juke_BankName(bank) : src->name};
 	}
+	SDL_free(seen);
 	if (!available[position->category]) { position->category = 0; }
 	b->categoryCount = 0;
 	for (int i = 0; i < (int)len(available); i++)
@@ -124,14 +127,7 @@ static void Juke_Filter(enum JukePage page)
 	for (size_t i = 0; i < s_juke.count && shown < (size_t)(INT16_MAX - Juke_FirstSong()); i++)
 	{
 		struct JukeVisible row = s_juke.visible[i];
-		const struct MusicEntry *song = &c->songs[row.song];
 		if (position->category && position->category != row.category) { continue; }
-		if (banks)
-		{
-			size_t j = 0;
-			while (j < shown && c->songs[s_juke.visible[j].song].bankId != song->bankId) { j++; }
-			if (j < shown) { continue; }
-		}
 		s_juke.visible[shown++] = row;
 	}
 	s_juke.count = shown;

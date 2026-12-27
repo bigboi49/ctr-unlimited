@@ -60,11 +60,17 @@ static void Insert(struct MusicCatalog *catalog, struct MusicEntry entry)
 		return;
 	}
 	size_t index = catalog->count++;
-	catalog->songs[index] = entry;
-	if (entry.bankId && !MusicCatalog_Bank(catalog, entry.bankId))
+	if (entry.bankId)
 	{
-		catalog->banks[catalog->bankCount++] = (struct MusicBank){.id = entry.bankId, .songIndex = index};
+		struct MusicBank *bank = MusicCatalog_Bank(catalog, entry.bankId);
+		if (!bank)
+		{
+			bank = &catalog->banks[catalog->bankCount++];
+			*bank = (struct MusicBank){.id = entry.bankId, .songIndex = index};
+		}
+		entry.bankIndex = (size_t)(bank - catalog->banks);
 	}
+	catalog->songs[index] = entry;
 }
 
 void MusicCatalog_Merge(struct MusicCatalog *catalog, struct MusicCatalog *prepared)
@@ -122,7 +128,7 @@ bool MusicCatalog_Add(struct MusicCatalog *catalog, enum MusicFormat format, enu
 	if (!MusicCatalog_Reserve(catalog, 1)) { return false; }
 	struct MusicSource *copy = CopySource(source);
 	if (!copy) { return false; }
-	Insert(catalog, (struct MusicEntry){id, bank, format, category, copy});
+	Insert(catalog, (struct MusicEntry){id, bank, format, category, copy, 0});
 	return true;
 }
 

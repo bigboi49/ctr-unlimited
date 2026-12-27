@@ -1888,10 +1888,10 @@ static void TestJukeBrowser(void)
 	struct MusicBank banks[] = {{11, 0, NULL, MUSIC_LEVEL}, {12, 1, NULL, MUSIC_LEVEL}};
 	for (size_t i = 0; i < len(songs); i++)
 	{
-		songs[i] = (struct MusicEntry){i + 1, i ? 12 : 11, MUSIC_CSEQ, MUSIC_LEVEL, &retail};
+		songs[i] = (struct MusicEntry){i + 1, i ? 12 : 11, MUSIC_CSEQ, MUSIC_LEVEL, &retail, i != 0};
 	}
 	songs[1].category = MUSIC_INVINCIBILITY;
-	songs[len(songs) - 1] = (struct MusicEntry){99, 0, MUSIC_MP3, MUSIC_CUSTOM, &file};
+	songs[len(songs) - 1] = (struct MusicEntry){99, 0, MUSIC_MP3, MUSIC_CUSTOM, &file, 0};
 	Juke_Open(false, NULL, false);
 	s_juke.catalog = (struct MusicCatalog){.songs = songs, .count = len(songs), .banks = banks, .bankCount = len(banks)};
 	Juke_Filter(JB_SONGS);
@@ -2050,7 +2050,7 @@ static void TestJukePool(void)
 	struct MusicSource a = {.name = "A~@[^* VERY LONG SONG NAME WITH LOTS OF TEXT TO FILL THE AVAILABLE SPACE ON THE SCREEN",
 	                        .game = "CTR", .origin = MUSIC_DISC};
 	struct MusicSource b = {.name = "Second", .game = "Crash 2", .origin = MUSIC_DISC};
-	struct MusicEntry songs[] = {{1, 11, MUSIC_CSEQ, MUSIC_LEVEL, &a}, {2, 12, MUSIC_CSEQ, MUSIC_LEVEL, &b}};
+	struct MusicEntry songs[] = {{1, 11, MUSIC_CSEQ, MUSIC_LEVEL, &a, 0}, {2, 12, MUSIC_CSEQ, MUSIC_LEVEL, &b, 1}};
 	struct MusicBank banks[] = {{11, 0, NULL, MUSIC_LEVEL}, {12, 1, NULL, MUSIC_LEVEL}};
 	s_juke.catalog = (struct MusicCatalog){.songs = songs, .count = 2, .banks = banks, .bankCount = 2};
 	Juke_Roms();
