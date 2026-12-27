@@ -119,6 +119,11 @@ void AH_Door_ThDestroy(struct Thread *t)
 	return;
 }
 
+static bool AH_Door_GreetingPending(void)
+{
+	return !g_config.skipHints && !(AH_STORY_REWARDS & ADV_REWARD_HINT_NEW_WORLD_GREETING_MASK);
+}
+
 void AH_Door_ThTick(struct Thread *t)
 {
 	s16 numKeys;
@@ -417,6 +422,11 @@ checkOpening:
 
 	cDC->flags |= CAMERA_FLAG_TRANSITION_BACK;
 
+	// Custom routes can reach the first greeting without the retail key spawn.
+	if (AH_Door_GreetingPending())
+	{
+		gGT->gameMode2 |= VEH_FREEZE_DOOR;
+	}
 	driver->funcPtrs[DRIVER_FUNC_INIT] = VehPhysProc_Driving_Init;
 	door->camFlags = (door->camFlags & ~WdCam_CutscenePlaying) | WdCam_FlyingIn;
 	GAME_TRACKER->hudFlags = (u8)door->hudFlags;
@@ -426,7 +436,7 @@ doorOpened:
 	{
 		return;
 	}
-	if (g_config.skipHints || (AH_STORY_REWARDS & ADV_REWARD_HINT_NEW_WORLD_GREETING_MASK))
+	if (!AH_Door_GreetingPending())
 	{
 		if (dist < AH_DOOR_NEAR_DIST_SQ)
 		{

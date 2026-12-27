@@ -13,10 +13,6 @@ enum
 	NATIVE_TRACK_PREVIEW_PATH_BYTES = 1024,
 	/* Applies to installed previews and to the files a player imports. */
 	NATIVE_TRACK_PREVIEW_FILE_LIMIT = 32 * 1024 * 1024,
-	/* The 512x216 menu is presented at 4:3, so its pixels are not square. */
-	NATIVE_TRACK_PREVIEW_PIXEL_ASPECT_NUM = 9,
-	NATIVE_TRACK_PREVIEW_PIXEL_ASPECT_DEN = 16,
-	NATIVE_TRACK_PREVIEW_FACTOR_SCALE = 1000,
 	/* Larger author images are reduced before upload. */
 	NATIVE_TRACK_PREVIEW_TEXTURE_WIDTH = 1280,
 	NATIVE_TRACK_PREVIEW_TEXTURE_HEIGHT = 960,
@@ -287,11 +283,10 @@ bool NativeTrackPreview_IsCurrent(const struct NativeTrackPreviewImage *shown)
 	return shown->serial == s_previewSerial;
 }
 
-int NativeTrackPreview_Load(const struct NativeTrackMetadata *track, int width, int height, int widescreenFactor,
-                            struct NativeTrackPreviewImage *shown)
+int NativeTrackPreview_Load(const struct NativeTrackMetadata *track, struct NativeTrackPreviewImage *shown)
 {
 	char path[NATIVE_TRACK_PREVIEW_PATH_BYTES];
-	if (width <= 0 || height <= 0 || widescreenFactor <= 0 || !TrackPreview_Find(track, path, sizeof(path)))
+	if (!TrackPreview_Find(track, path, sizeof(path)))
 	{
 		return 0;
 	}
@@ -308,12 +303,7 @@ int NativeTrackPreview_Load(const struct NativeTrackMetadata *track, int width, 
 	{
 		return 0;
 	}
-	/* Fit the whole image, accounting for presentation and non-square pixels. */
-	long long pixelWidth = NATIVE_TRACK_PREVIEW_PIXEL_ASPECT_NUM * NATIVE_TRACK_PREVIEW_FACTOR_SCALE;
-	long long pixelHeight = (long long)NATIVE_TRACK_PREVIEW_PIXEL_ASPECT_DEN * widescreenFactor;
-	TrackPreview_Fit(image->w * pixelHeight, image->h * pixelWidth, width, height, &shown->width, &shown->height);
-	shown->x = (width - shown->width) / 2;
-	shown->y = (height - shown->height) / 2;
+	TrackPreview_Fit(image->w, image->h, NATIVE_TRACK_PREVIEW_WIDTH, NATIVE_TRACK_PREVIEW_HEIGHT, &shown->width, &shown->height);
 	shown->texture = NativeRenderer_UploadTrackPreview(image->pixels, image->pitch, image->w, image->h);
 	shown->serial = ++s_previewSerial;
 	SDL_DestroySurface(image);

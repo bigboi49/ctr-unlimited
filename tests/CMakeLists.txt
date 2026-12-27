@@ -130,6 +130,7 @@ ctr_add_test_suite(test_anisotropy SOURCES graphics/test_anisotropy.c LIBRARIES 
 ctr_add_test_suite(test_cup_standings SOURCES hud/test_cup_standings.c)
 ctr_add_test_suite(test_cup_points SOURCES hud/test_cup_points.c)
 
+ctr_add_test_suite(test_track_video SOURCES test_track_video.c ${CMAKE_SOURCE_DIR}/platform/native_task.c)
 ctr_add_test_suite(test_disc_images
     SOURCES test_disc_images.c
     LIBRARIES SDL3::SDL3
@@ -227,6 +228,10 @@ ctr_add_test_suite(test_adventure_retail_parity
 
 ctr_add_test_suite(test_adventure_door
     SOURCES adventure-rules/test_adventure_door.c
+)
+
+ctr_add_test_suite(test_hub_route
+    SOURCES adventure-rules/test_hub_route.c
 )
 
 ctr_add_test_suite(test_adventure_session

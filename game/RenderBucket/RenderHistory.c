@@ -81,9 +81,14 @@ static inline void RenderHistory_SampleSkids(struct Driver *out, const struct Dr
 	}
 }
 
-static inline void RenderHistory_SampleGround(struct Driver *out, const struct RenderGroundPose *from,
-                                              const struct RenderGroundPose *to, int phase)
+static inline void RenderHistory_SampleGround(struct Driver *out, const struct Driver *source,
+                                              const struct RenderGroundPose *from, const struct RenderGroundPose *to, int phase)
 {
+	out->wheelSize = source->wheelSize;
+	out->AxisAngle3_normalVec = source->AxisAngle3_normalVec;
+	// VehPhysForce_GetKartScale also checks whether the driver has finished.
+	out->kartScale = source->kartScale;
+	out->actionsFlagSet = source->actionsFlagSet;
 	if (!from || from->instance != to->instance)
 	{
 		from = to;
@@ -238,6 +243,28 @@ static void RenderHistory_Record(const struct Instance *inst, const struct Rende
 	slot->current = *pose;
 	slot->model = (uintptr_t)inst->model;
 	slot->tick = renderHistory.tick;
+}
+
+static void RenderHistory_AttachTurbo(struct RenderHistorySlot *flame, const struct RenderHistorySlot *kart)
+{
+	if (!kart->consecutive)
+	{
+		flame->consecutive = false;
+		return;
+	}
+	if (flame->consecutive && !(flame->previous.flags & HIDE_MODEL))
+	{
+		return;
+	}
+
+	// A newly visible flame has no reliable starting pose. Carry its exhaust
+	// offset back to the kart's previous position for this interval only.
+	flame->previous = flame->current;
+	for (int axis = 0; axis < 3; axis++)
+	{
+		flame->previous.matrix.t[axis] += kart->previous.matrix.t[axis] - kart->current.matrix.t[axis];
+	}
+	flame->consecutive = true;
 }
 
 // Shared effects inherit depth and visibility from the same view. The

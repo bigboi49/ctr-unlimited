@@ -1316,7 +1316,7 @@ struct GameTracker
 	s16 levID_in_each_mempack[4];
 
 	// 2554
-	int unk_filler_between_levIDs_winnerIndex;
+	int hubLoadTrigger;
 
 	// 2558,
 	int winnerIndex[4];

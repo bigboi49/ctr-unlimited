@@ -3,6 +3,7 @@
 #include <platform/native_disc_image.h>
 #include <platform/native_renderer.h>
 #include <platform/native_str.h>
+#include <platform/native_task.h>
 #include <psx/libgpu.h>
 
 #include <stdio.h>
@@ -55,6 +56,7 @@ struct NativeSTRState
 	s32 frameIndex;
 	s32 frameLimit;
 	s32 frameSize;
+	bool previewDecoded;
 	s32 width;
 	s32 height;
 	u8 frameData[NATIVE_STR_MAX_FRAME_BYTES];
@@ -89,6 +91,8 @@ struct NativeSTRAcGroup
 };
 
 global_variable struct NativeSTRState s_str;
+global_variable struct NativeWorker *s_previewDecoder;
+global_variable bool s_previewPending;
 
 // NOTE(aalhendi): MDEC tables and BS v1/v2/v3 Huffman groups are transcribed
 // from psx-spx's documented PS1 MDEC/STR format.
@@ -373,7 +377,7 @@ internal u16 NativeSTR_YCbCrToRGB555(s32 y, s32 cb, s32 cr)
 	return (u16)((r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10));
 }
 
-internal s32 NativeSTR_DecodeMacroblock(struct NativeSTRBitReader *br, s32 quant, s32 baseX, s32 baseY)
+internal s32 NativeSTR_DecodeMacroblock(struct NativeSTRState *stream, struct NativeSTRBitReader *br, s32 quant, s32 baseX, s32 baseY)
 {
 	s32 blocks[6][64];
 
@@ -393,7 +397,7 @@ internal s32 NativeSTR_DecodeMacroblock(struct NativeSTRBitReader *br, s32 quant
 			s32 dstY = baseY + y;
 			s32 yBlockIndex;
 
-			if ((dstX >= s_str.width) || (dstY >= s_str.height))
+			if ((dstX >= stream->width) || (dstY >= stream->height))
 			{
 				continue;
 			}
@@ -410,21 +414,21 @@ internal s32 NativeSTR_DecodeMacroblock(struct NativeSTRBitReader *br, s32 quant
 			s32 luma = blocks[yBlockIndex][(y & 7) * 8 + (x & 7)];
 			s32 cr = blocks[0][(y >> 1) * 8 + (x >> 1)];
 			s32 cb = blocks[1][(y >> 1) * 8 + (x >> 1)];
-			s_str.rgb555[dstY * s_str.width + dstX] = NativeSTR_YCbCrToRGB555(luma, cb, cr);
+			stream->rgb555[dstY * stream->width + dstX] = NativeSTR_YCbCrToRGB555(luma, cb, cr);
 		}
 	}
 
 	return 1;
 }
 
-internal s32 NativeSTR_DecodeFrame(void)
+internal s32 NativeSTR_DecodeFrame(struct NativeSTRState *stream)
 {
 	struct NativeSTRBitReader br;
 
-	u16 mdecSize = NativeSTR_ReadLE16(&s_str.frameData[0]);
-	u16 bsId = NativeSTR_ReadLE16(&s_str.frameData[2]);
-	u16 quant = NativeSTR_ReadLE16(&s_str.frameData[4]);
-	u16 version = NativeSTR_ReadLE16(&s_str.frameData[6]);
+	u16 mdecSize = NativeSTR_ReadLE16(&stream->frameData[0]);
+	u16 bsId = NativeSTR_ReadLE16(&stream->frameData[2]);
+	u16 quant = NativeSTR_ReadLE16(&stream->frameData[4]);
+	u16 version = NativeSTR_ReadLE16(&stream->frameData[6]);
 
 	(void)mdecSize;
 
@@ -433,18 +437,18 @@ internal s32 NativeSTR_DecodeFrame(void)
 		return 0;
 	}
 
-	br.data = s_str.frameData;
-	br.size = s_str.frameSize;
+	br.data = stream->frameData;
+	br.size = stream->frameSize;
 	br.bitOffset = 8 * 8;
 
-	s32 codedWidth = (s_str.width + 15) & ~15;
-	s32 codedHeight = (s_str.height + 15) & ~15;
+	s32 codedWidth = (stream->width + 15) & ~15;
+	s32 codedHeight = (stream->height + 15) & ~15;
 
 	for (s32 baseX = 0; baseX < codedWidth; baseX += 16)
 	{
 		for (s32 baseY = 0; baseY < codedHeight; baseY += 16)
 		{
-			if (NativeSTR_DecodeMacroblock(&br, quant, baseX, baseY) == 0)
+			if (NativeSTR_DecodeMacroblock(stream, &br, quant, baseX, baseY) == 0)
 			{
 				return 0;
 			}
@@ -691,6 +695,29 @@ internal s32 NativeSTR_ReadNextFrame(void)
 	return 0;
 }
 
+void NativeSTR_Init(void)
+{
+	// Creating the worker on first playback can stall an active graphics context.
+	s_previewDecoder = NativeWorker_Create();
+}
+
+internal void NativeSTR_DecodePreview(void *context)
+{
+	struct NativeSTRState *stream = context;
+	stream->previewDecoded = NativeSTR_DecodeFrame(stream) != 0;
+}
+
+// The mounted disc cursor and VRAM belong to the main thread. The worker
+// owns the compressed frame and pixel buffer until its job completes.
+internal void NativeSTR_QueuePreview(void)
+{
+	if (NativeSTR_ReadNextFrame())
+	{
+		NativeWorker_Start(s_previewDecoder, NativeSTR_DecodePreview, &s_str);
+		s_previewPending = true;
+	}
+}
+
 s32 NativeSTR_StartTrackPreviewFromBigfileSector(s32 bigfileSector, s32 frameCount)
 {
 	struct NativeDiscImageFile discFile;
@@ -779,6 +806,11 @@ s32 NativeSTR_StartScrapbook(void)
 
 void NativeSTR_Stop(void)
 {
+	if (s_previewPending)
+	{
+		NativeWorker_Finish(s_previewDecoder);
+		s_previewPending = false;
+	}
 	if (s_str.file != NULL)
 	{
 		fclose(s_str.file);
@@ -800,6 +832,13 @@ void NativeSTR_Stop(void)
 	s_str.frameSize = 0;
 }
 
+void NativeSTR_Shutdown(void)
+{
+	NativeSTR_Stop();
+	NativeWorker_Destroy(s_previewDecoder);
+	s_previewDecoder = NULL;
+}
+
 s32 NativeSTR_UploadNextFrame(s32 dstX, s32 dstY)
 {
 	RECT16 rect;
@@ -809,7 +848,26 @@ s32 NativeSTR_UploadNextFrame(s32 dstX, s32 dstY)
 		return 0;
 	}
 
-	if ((NativeSTR_ReadNextFrame() == 0) || (NativeSTR_DecodeFrame() == 0))
+	const bool preview = s_str.format == NATIVE_STR_FORMAT_EXTRACTED && s_previewDecoder;
+	if (preview)
+	{
+		if (!s_previewPending)
+		{
+			NativeSTR_QueuePreview();
+			return 0;
+		}
+		if (!NativeWorker_TryFinish(s_previewDecoder))
+		{
+			return 0;
+		}
+		s_previewPending = false;
+		if (!s_str.previewDecoded)
+		{
+			NativeSTR_QueuePreview();
+			return 0;
+		}
+	}
+	else if (!NativeSTR_ReadNextFrame() || !NativeSTR_DecodeFrame(&s_str))
 	{
 		return 0;
 	}
@@ -823,5 +881,9 @@ s32 NativeSTR_UploadNextFrame(s32 dstX, s32 dstY)
 	// textured primitives. Retail LoadImage is GPU-visible immediately; refresh
 	// the host VRAM texture at that boundary.
 	NativeRenderer_UpdateVRAM();
+	if (preview)
+	{
+		NativeSTR_QueuePreview();
+	}
 	return 1;
 }

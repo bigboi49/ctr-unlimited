@@ -584,7 +584,8 @@ void RenderAllHUD(struct GameTracker *gGT)
 					{
 						AH_Map_Main();
 
-						if (sdata->AkuHint_RequestedHint != -1)
+						// Finish any queued hub read before the mask reuses its pack.
+						if (sdata->AkuHint_RequestedHint != -1 && !sdata->load_inProgress)
 						{
 							AH_MaskHint_Start(sdata->AkuHint_RequestedHint, sdata->AkuHint_boolInterruptWarppad);
 

@@ -39,4 +39,10 @@ void RB_Default_LInB(struct Instance *inst)
 	COLL_SearchBSP_CallbackQUADBLK(SVec3Slot_AsVec3(&scratch->probeTop), SVec3Slot_AsVec3(&scratch->probeBottom), &scratch->sps, 0);
 
 	RB_MakeInstanceReflective(&scratch->sps, inst);
+	// Raised banks can share the ice's reflection flag even where solid ground covers the mirror plane.
+	if ((inst->flags & REFLECTIVE) && scratch->sps.boolDidTouchQuadblock &&
+	    scratch->sps.Union.QuadBlockColl.hitPos.y > inst->vertSplit && scratch->sps.hit.ptrQuadblock->terrain_type != TERRAIN_ICE)
+	{
+		inst->flags &= ~REFLECTIVE;
+	}
 }

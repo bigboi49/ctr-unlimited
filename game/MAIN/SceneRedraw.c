@@ -293,10 +293,8 @@ static void SceneRedraw_Shadows(struct SceneBuffers *buf, int phase)
 		struct Driver *driver = &buf->groundDrivers[i];
 		struct Instance *sample = SceneRedraw_ModelOwner(source->instSelf);
 		driver->instSelf = sample ? sample : source->instSelf;
-		driver->wheelSize = source->wheelSize;
-		driver->AxisAngle3_normalVec = source->AxisAngle3_normalVec;
 		const struct RenderGroundPose *previous = SceneRedraw_PreviousGround(source, i);
-		RenderHistory_SampleGround(driver, previous, &renderHistory.ground[current][i], phase);
+		RenderHistory_SampleGround(driver, source, previous, &renderHistory.ground[current][i], phase);
 		game->drivers[i] = driver;
 	}
 	VehGroundShadow_Main(game);

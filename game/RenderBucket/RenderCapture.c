@@ -158,10 +158,14 @@ void RenderBucket_ShareRange(struct Instance *child, struct Instance *owner)
 	{
 		return;
 	}
-	const struct RenderHistorySlot *dst = RenderCapture_FindOwner(child);
+	struct RenderHistorySlot *dst = RenderCapture_FindOwner(child);
 	const struct RenderHistorySlot *src = RenderCapture_FindOwner(owner);
 	if (dst && src && !renderCapture.items[dst->candidate].rangeOwner)
 	{
+		if (dst->turboFrame)
+		{
+			RenderHistory_AttachTurbo(dst, src);
+		}
 		struct RenderCandidate *item = &renderCapture.items[dst->candidate];
 		item->rangeOwner = &renderCapture.items[src->candidate];
 		item->nextShared = renderCapture.shared;

@@ -513,6 +513,33 @@ static void TestHistory(void)
 	RenderHistory_Begin(&game);
 	CTR_TEST_CHECK(!renderHistory.consecutive, "unpause starts fresh world history");
 	CTR_TEST_SECTION("exhaust animation follows the kart across a model change");
+	struct RenderHistorySlot kart = {.consecutive = true};
+	kart.previous.matrix.t[0] = 20;
+	kart.current.matrix.t[0] = 100;
+	kart.previous.matrix.t[1] = 60;
+	kart.current.matrix.t[1] = 10;
+	struct RenderHistorySlot flame = {0};
+	flame.current.matrix.t[0] = 82;
+	flame.current.matrix.t[1] = 22;
+	RenderHistory_AttachTurbo(&flame, &kart);
+	CTR_TEST_CHECK(flame.consecutive, "a new flame follows a moving kart immediately");
+	for (int phase = 0; phase <= FP_ONE; phase += FP_ONE / 4)
+	{
+		const struct RenderPose car = RenderPose_Sample(&game, &kart.previous, &kart.current, phase);
+		result = RenderPose_Sample(&game, &flame.previous, &flame.current, phase);
+		CTR_TEST_CHECK(result.matrix.t[0] == car.matrix.t[0] - 18 && result.matrix.t[1] == car.matrix.t[1] + 12,
+		               "the first flame stays at the exhaust throughout the landing");
+	}
+	flame.previous.matrix.t[0] = 500;
+	flame.previous.flags = HIDE_MODEL;
+	RenderHistory_AttachTurbo(&flame, &kart);
+	CTR_TEST_CHECK_EQ(flame.previous.matrix.t[0], 2, "a hidden flame cannot leave a stale starting position");
+	flame.previous.matrix.t[0] = 8;
+	RenderHistory_AttachTurbo(&flame, &kart);
+	CTR_TEST_CHECK_EQ(flame.previous.matrix.t[0], 8, "visible flames keep their own turning motion");
+	kart.consecutive = false;
+	RenderHistory_AttachTurbo(&flame, &kart);
+	CTR_TEST_CHECK(!flame.consecutive, "a flame cannot interpolate across a kart discontinuity");
 	models[0].id = STATIC_TURBO_EFFECT7;
 	models[1].id = STATIC_TURBO_EFFECT;
 	effect->model = &models[0];
@@ -964,10 +991,17 @@ int main(void)
 	struct Driver shadow = {0};
 	struct RenderGroundPose start = {.instance = 1, .ground = -64, .yaw = ANG_TWO_PI - 10};
 	struct RenderGroundPose end = {.instance = 1, .ground = 64, .yaw = 10, .position.z = 100};
-	RenderHistory_SampleGround(&shadow, &start, &end, FP_ONE / 2);
+	struct Driver source = {.kartScale = 2.0f};
+	RenderHistory_SampleGround(&shadow, &source, &start, &end, FP_ONE / 2);
+	CTR_TEST_CHECK(shadow.kartScale == 2.0f, "a giant kart keeps its shadow size between ticks");
 	CTR_TEST_CHECK(shadow.quadBlockHeight == 0 && shadow.posCurr.z == 50 && shadow.rotCurr.y == 0, "shadow follows ground and short yaw arc");
+	source.kartScale = 0.5f;
+	RenderHistory_SampleGround(&shadow, &source, &start, &end, FP_ONE / 2);
+	CTR_TEST_CHECK(shadow.kartScale == 0.5f, "a small kart replaces the giant shadow immediately");
 	end.instance++;
-	RenderHistory_SampleGround(&shadow, &start, &end, FP_ONE / 2);
+	source.actionsFlagSet = ACTION_RACE_FINISHED;
+	RenderHistory_SampleGround(&shadow, &source, &start, &end, FP_ONE / 2);
+	CTR_TEST_CHECK(shadow.actionsFlagSet & ACTION_RACE_FINISHED, "the shadow respects the finish-line scale reset");
 	CTR_TEST_CHECK(shadow.posCurr.z == 100 && shadow.rotCurr.y == 10, "new kart never inherits a shadow");
 	TestFrameSelection();
 	TestVertexSampling();

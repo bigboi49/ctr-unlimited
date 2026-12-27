@@ -6,6 +6,7 @@
 #include <platform/custom-characters/native_character_library.h>
 #include <platform/native_assets.h>
 #include "character_select_grid.h"
+#include "../menu-helpers/MM_IconFrame.h"
 #include <game/custom-characters/character_skins.h>
 #include <text/content_text.h>
 #include <text/text_format.h>
@@ -49,7 +50,6 @@ enum
 	MM_CHARACTER_SELECT_INPUT_MENU = BTN_TRIANGLE | BTN_CIRCLE | BTN_SQUARE_one | BTN_CROSS_one,
 	MM_CHARACTER_SELECT_INPUT_CONFIRM = BTN_CIRCLE | BTN_CROSS_one,
 	MM_CHARACTER_SELECT_INPUT_BACK = BTN_TRIANGLE | BTN_SQUARE_one,
-	MM_CHARACTER_SELECT_ICON_DECAL_OFFSET_X = 6,
 	MM_CHARACTER_SELECT_ICON_DECAL_OFFSET_Y = 4,
 	MM_CHARACTER_SELECT_ICON_RECT_W = 0x34,
 	MM_CHARACTER_SELECT_ICON_RECT_H = 0x21,
@@ -60,10 +60,6 @@ enum
 	MM_CHARACTER_SELECT_CUSTOM_ROW_STEP =
 	    (MM_CHARACTER_SELECT_SCREEN_H - MM_CHARACTER_SELECT_ICON_RECT_H - MM_CHARACTER_SELECT_CUSTOM_ROWS_TOP) /
 	    (CHARACTER_GRID_ROWS - 1),
-	MM_CHARACTER_SELECT_HIGHLIGHT_OFFSET_X = 3,
-	MM_CHARACTER_SELECT_HIGHLIGHT_OFFSET_Y = 2,
-	MM_CHARACTER_SELECT_HIGHLIGHT_W = 0x2e,
-	MM_CHARACTER_SELECT_HIGHLIGHT_H = 0x1d,
 	MM_CHARACTER_SELECT_SELECTED_BORDER_COUNT = 2,
 	MM_CHARACTER_SELECT_SELECTED_BORDER_INSET_X = 3,
 	MM_CHARACTER_SELECT_SELECTED_BORDER_INSET_Y = 2,
@@ -105,11 +101,31 @@ static bool MM_Characters_IsPicking(void)
 	return s_characterPick.picked != NULL;
 }
 
-static int MM_Characters_GridX(int x)
+struct MM_CharacterIconLayout
 {
+	RECT frame;
+	int scale, side, top, portraitWidth;
+};
+
+static struct MM_CharacterIconLayout MM_Characters_IconLayout(int scale)
+{
+	RECT frame = {0, 0, FP_MULT(MM_CHARACTER_SELECT_ICON_RECT_W, scale), FP_MULT(MM_CHARACTER_SELECT_ICON_RECT_H, scale)};
+	MM_IconFrame_Compress(&frame);
+	return (struct MM_CharacterIconLayout){
+		.frame = frame, .scale = scale, .side = MM_IconFrame_Side(scale), .top = MM_IconFrame_Top(scale),
+		.portraitWidth = MM_IconFrame_Width(FP_MULT(NATIVE_CHARACTER_ICON_WIDTH - 1, scale)),
+	};
+}
+
+static RECT MM_Characters_CellRect(const struct MM_CharacterIconLayout *layout, int index, const struct CharacterSelectMeta *meta)
+{
+	const struct TransitionMeta *transition = &MM_CHARACTER_SELECT_TRANSITION_META[index];
 	const int halfWidth = MM_CHARACTER_SELECT_ICON_RECT_W / 2;
 	const int center = (MM_ACTIVE_CHARACTER_SELECT_META[0].posX + MM_ACTIVE_CHARACTER_SELECT_META[3].posX) / 2 + halfWidth;
-	return center + Widescreen_ScaleWidth(x + halfWidth - center) - halfWidth;
+	RECT cell = layout->frame;
+	cell.x += center + Widescreen_ScaleWidth(transition->currX + meta->posX + halfWidth - center) - halfWidth;
+	cell.y = transition->currY + meta->posY;
+	return cell;
 }
 
 // NOTE(aalhendi): These local seams reproduce the few instructions whose
@@ -117,14 +133,6 @@ static int MM_Characters_GridX(int x)
 // retain the same game-state operations without the PSX scheduling controls.
 #define MM_CHARACTERS_LOAD_OUTLINE_GAME_TRACKER(gameTracker)    ((gameTracker) = (u32)GAME_TRACKER)
 #define MM_CHARACTERS_LOAD_OUTER_LOOP_GAME_TRACKER(gameTracker) ((gameTracker) = GAME_TRACKER)
-#define MM_CHARACTERS_BEGIN_ICON_COLOR_COPY(characterMetadata)  ((void)(characterMetadata))
-#define MM_CHARACTERS_END_ICON_COLOR_COPY()                     ((void)0)
-#define MM_CHARACTERS_LOAD_HIGHLIGHT_GAME_TRACKER(gameTracker, transitionY, metadataY) \
-	do                                                                                 \
-	{                                                                                  \
-		(gameTracker) = GAME_TRACKER;                                                  \
-		(transitionY) += (metadataY);                                                  \
-	} while (0)
 
 // Snapshot of the active roster, rebuilt each time the screen is entered: the
 // standalone characters, then the skins, each in library order.
@@ -1094,15 +1102,46 @@ static inline u8 MM_Characters_ScaleColor(u8 color)
 }
 
 #include "MM_CharacterSelectShared.c"
+static void MM_Characters_DrawPortrait(int character, RECT cell, Color color, const struct MM_CharacterIconLayout *layout)
+{
+	struct Icon *icon = LOAD_GetCharacterIcon(MM_Characters_GetReference(character));
+	if (!icon)
+	{
+		return;
+	}
+	struct GameTracker *gGT = GAME_TRACKER;
+	cell.x += cell.w - layout->side - layout->portraitWidth;
+	cell.y += FP_MULT(MM_CHARACTER_SELECT_ICON_DECAL_OFFSET_Y, layout->scale);
+	cell.w = layout->portraitWidth;
+	cell.h = FP_MULT(icon->texLayout.v2 - icon->texLayout.v0, layout->scale);
+	DecalHUD_DrawFramedIcon(icon, cell, &gGT->backBuffer->primMem, gGT->pushBuffer_UI.ptrOT, color, TRANS_50_DECAL);
+}
+
+static void MM_Characters_DrawHighlight(int playerIndex, RECT cell, const struct MM_CharacterIconLayout *layout)
+{
+	if (MM_Characters_IsConfirmed(playerIndex))
+	{
+		return;
+	}
+	struct GameTracker *gGT = GAME_TRACKER;
+	Color color;
+	MM_Characters_AnimateColors((u8 *)&color, playerIndex, 0);
+	color.r = MM_Characters_ScaleColor(color.r);
+	color.g = MM_Characters_ScaleColor(color.g);
+	color.b = MM_Characters_ScaleColor(color.b);
+	MM_IconFrame_Inset(&cell, layout->side, layout->top);
+	MM_DRAW_SOLID_BOX_WITH_PRIM_MEM(&cell, &color, gGT->backBuffer->otMem.uiOT, &gGT->backBuffer->primMem);
+}
+
 #include "MM_CharactersExpanded.c"
 
 void MM_Characters_MenuProc(struct RectMenu *unused)
 {
 	s16 iconPerPlayer[4];
 	s16 playerIndex;
-	register s16 *iconMetaTail CTR_PSX_REGISTER("$16");
+
 	RECT drawRect;
-	s32 iconPosX;
+
 	u32 outerGameTrackerPage;
 	register struct GameTracker *outerGameTracker CTR_PSX_REGISTER("$2");
 	register struct GameTracker *outerLoopGameTracker CTR_PSX_REGISTER("$3");
@@ -1124,6 +1163,7 @@ void MM_Characters_MenuProc(struct RectMenu *unused)
 		MM_CharactersExpanded_Update();
 		return;
 	}
+	const struct MM_CharacterIconLayout icons = MM_Characters_IconLayout(FP_ONE);
 
 	switch (MM_CHARACTER_SELECT_LAYOUT_INDEX)
 	{
@@ -1195,9 +1235,6 @@ dontDrawSelectCharacter:
 	do
 	{
 		b32 playerSelectedBeforeInput;
-		struct TransitionMeta *currentIconTransition;
-		struct TransitionMeta *currentIconTransitionBase;
-		s32 currentIconTransitionOffset;
 		b32 playerSelectedAfterInput;
 		const Color *outlineColor;
 		u32 outlineGameTrackerPage;
@@ -1249,21 +1286,8 @@ dontDrawSelectCharacter:
 		}
 		iconPerPlayer[playerIndex] = candidateIcon;
 
-		// transition of each icon
-		currentIconTransitionBase = MM_CHARACTER_SELECT_TRANSITION_META;
-		currentIconTransitionOffset = candidateIconIndex * sizeof(*currentIconTransition);
-		currentIconTransition = (struct TransitionMeta *)(currentIconTransitionOffset + (u32)currentIconTransitionBase);
-
-		// NOTE(aalhendi): Three observations retain GCC 2.8.1's retail pre-draw schedule.
-		CTR_PSX_OBSERVE_VALUE(preInputCharacterMeta);
-		CTR_PSX_OBSERVE_VALUE(preInputCharacterMeta);
-		CTR_PSX_OBSERVE_VALUE(preInputCharacterMeta);
-
-		drawRect.x = MM_Characters_GridX(currentIconTransition->currX + preInputCharacterMeta->posX);
-		drawRect.y = currentIconTransition->currY + preInputCharacterMeta->posY;
-		drawRect.w = MM_CHARACTER_SELECT_ICON_RECT_W;
-		drawRect.h = MM_CHARACTER_SELECT_ICON_RECT_H;
-		Widescreen_CompressRect(&drawRect);
+		// The cursor uses the new transition with the pre-input position during movement.
+		drawRect = MM_Characters_CellRect(&icons, candidateIconIndex, preInputCharacterMeta);
 
 		// if player has not selected a character
 		playerSelectedAfterInput = (((int)(s16)MM_CHARACTER_SELECT_FLAGS >> playerIndex) & 1U) != 0;
@@ -1273,7 +1297,7 @@ dontDrawSelectCharacter:
 			// draw string
 			// "1", "2", "3", "4", above the character icon
 			DecalFont_DrawLine(MM_PLAYER_NUMBER_STRINGS[playerIndex], drawRect.x + MM_CHARACTER_SELECT_CURSOR_LABEL_OFFSET_X,
-			                   currentIconTransition->currY + preInputCharacterMeta->posY + MM_CHARACTER_SELECT_CURSOR_LABEL_OFFSET_Y, FONT_BIG, WHITE);
+			                   drawRect.y + MM_CHARACTER_SELECT_CURSOR_LABEL_OFFSET_Y, FONT_BIG, WHITE);
 			outlineColor = &playerColor;
 		}
 		else
@@ -1282,7 +1306,7 @@ dontDrawSelectCharacter:
 		}
 
 		MM_CHARACTERS_LOAD_OUTLINE_GAME_TRACKER(outlineGameTrackerPage);
-		RECTMENU_DrawOuterRect_HighLevel(&drawRect, outlineColor, 0, ((struct GameTracker *)outlineGameTrackerPage)->backBuffer->otMem.uiOT);
+		RECTMENU_DrawOuterRect_LowLevel(&drawRect, icons.side, icons.top, outlineColor, 0, ((struct GameTracker *)outlineGameTrackerPage)->backBuffer->otMem.uiOT);
 		playerIndex++;
 		MM_CHARACTERS_LOAD_OUTER_LOOP_GAME_TRACKER(outerLoopGameTracker);
 	} while (playerIndex < outerLoopGameTracker->numPlyrNextGame);
@@ -1290,64 +1314,23 @@ dontDrawSelectCharacter:
 outerPlayerLoopComplete:
 	MM_Characters_PreventOverlap();
 
+	for (int icon = 0; icon < D230.nativeCharacterSlotCount; icon++)
 	{
-		preInputCharacterMeta = MM_ACTIVE_CHARACTER_SELECT_META;
-		iconMetaTail = &preInputCharacterMeta->posY;
-
-		// loop through character icons
-		for (playerIndex = 0; playerIndex < D230.nativeCharacterSlotCount; playerIndex++, iconMetaTail += 6, preInputCharacterMeta++)
+		const struct CharacterSelectMeta *meta = &MM_ACTIVE_CHARACTER_SELECT_META[icon];
+		if (!MM_Characters_IsUnlocked(meta))
 		{
-			if (MM_Characters_IsUnlocked(preInputCharacterMeta))
+			continue;
+		}
+		Color color = MM_CHARACTER_SELECT_NEUTRAL_COLOR;
+		for (int player = 0; player < GAME_TRACKER->numPlyrNextGame; player++)
+		{
+			if (iconPerPlayer[player] == icon && MM_Characters_IsConfirmed(player))
 			{
-				register struct TransitionMeta *iconTransition CTR_PSX_REGISTER("$3");
-				register struct MetaDataCHAR *iconCharacterMetadata CTR_PSX_REGISTER("$4");
-				register u32 iconGameTrackerPage CTR_PSX_REGISTER("$7");
-				register u32 iconWork CTR_PSX_REGISTER("$2");
-				const Color *iconColor;
-				s32 iconTransitionIndex;
-				s32 iconTransitionByteOffset;
-				s16 selectedPlayerIndex;
-
-				iconColor = &MM_CHARACTER_SELECT_NEUTRAL_COLOR;
-
-				for (selectedPlayerIndex = 0; selectedPlayerIndex < GAME_TRACKER->numPlyrNextGame; selectedPlayerIndex++)
-				{
-					if (((s16)playerIndex == iconPerPlayer[selectedPlayerIndex]) &&
-
-					    // if player selected a character
-					    ((((int)(s16)MM_CHARACTER_SELECT_FLAGS >> selectedPlayerIndex) & 1U) != 0))
-					{
-						iconColor = &MM_CHARACTER_SELECT_CHOSEN_COLOR;
-					}
-				}
-
-				iconTransitionIndex = playerIndex;
-				iconWork = (s16)iconTransitionIndex;
-				iconCharacterMetadata = (struct MetaDataCHAR *)MM_CHARACTER_SELECT_TRANSITION_POINTER_PAGE_VALUE;
-				CTR_PSX_FORGET_VALUE(iconCharacterMetadata);
-				iconTransitionByteOffset = iconWork * sizeof(*iconTransition);
-				CTR_PSX_LOAD_SYMBOL_PAGE_AFTER(iconGameTrackerPage, RETAIL_GAME_TRACKER_ASM_NAME, iconTransitionByteOffset);
-				CTR_PSX_LOAD_WORD_FROM_PAGE(iconWork, iconCharacterMetadata, MM_CHARACTER_SELECT_TRANSITION_META_ASM_NAME,
-				                            (u32)MM_CHARACTER_SELECT_TRANSITION_META);
-				iconCharacterMetadata = (struct MetaDataCHAR *)MM_CHARACTER_METADATA_PAGE_VALUE;
-				CTR_PSX_FORGET_VALUE(iconCharacterMetadata);
-				iconCharacterMetadata = GAME_CHARACTER_METADATA;
-				MM_CHARACTERS_BEGIN_ICON_COLOR_COPY(iconCharacterMetadata);
-				iconTransitionByteOffset += iconWork;
-				iconTransition = (struct TransitionMeta *)iconTransitionByteOffset;
-				iconPosX = MM_Characters_GridX(iconTransition->currX + preInputCharacterMeta->posX) + MM_CHARACTER_SELECT_ICON_DECAL_OFFSET_X;
-
-				MM_RECTMENU_DRAW_POLY_GT4(
-				    LOAD_GetCharacterIcon(MM_Characters_GetReference(playerIndex)),
-				    iconPosX, iconTransition->currY + iconMetaTail[0] + MM_CHARACTER_SELECT_ICON_DECAL_OFFSET_Y,
-
-				    &CTR_PSX_PAGE_LVALUE(struct GameTracker *, iconGameTrackerPage, MM_GAME_TRACKER_PAGE_OFFSET, GAME_TRACKER)->backBuffer->primMem,
-				    CTR_PSX_PAGE_LVALUE(struct GameTracker *, iconGameTrackerPage, MM_GAME_TRACKER_PAGE_OFFSET, GAME_TRACKER)->pushBuffer_UI.ptrOT,
-
-				    *iconColor, *iconColor, *iconColor, *iconColor, TRANS_50_DECAL, FP(1.0));
-				MM_CHARACTERS_END_ICON_COLOR_COPY();
+				color = MM_CHARACTER_SELECT_CHOSEN_COLOR;
+				break;
 			}
 		}
+		MM_Characters_DrawPortrait(icon, MM_Characters_CellRect(&icons, icon, meta), color, &icons);
 	}
 
 	{
@@ -1375,91 +1358,22 @@ outerPlayerLoopComplete:
 		}
 	}
 
-	playerIndex = 0;
-	if (GAME_TRACKER->numPlyrNextGame != 0)
+	for (playerIndex = 0; playerIndex < GAME_TRACKER->numPlyrNextGame; playerIndex++)
 	{
-		Color animatedColor;
-		register Color *animatedColorPtr CTR_PSX_REGISTER("$20");
-
-		animatedColorPtr = &animatedColor;
-
-		do
-		{
-			s32 menuPlayerIndex;
-			s16 playerIcon;
-			b32 playerSelected;
-
-			menuPlayerIndex = playerIndex;
-			playerIcon = iconPerPlayer[menuPlayerIndex];
-			preInputCharacterMeta = &MM_ACTIVE_CHARACTER_SELECT_META[playerIcon];
-			playerSelected = (((int)(s16)MM_CHARACTER_SELECT_FLAGS >> menuPlayerIndex) & 1U) != 0;
-
-			// if player has not selected a character
-			if (!playerSelected)
-			{
-				register struct GameTracker *highlightGameTracker CTR_PSX_REGISTER("$2");
-				register RECT *highlightRect CTR_PSX_REGISTER("$4");
-				register s32 highlightTransitionY CTR_PSX_REGISTER("$3");
-				register s32 highlightMetadataY CTR_PSX_REGISTER("$5");
-				u16 selectedPlayerFlag;
-
-				selectedPlayerFlag = (u16)(1 << menuPlayerIndex);
-				MM_Characters_AnimateColors((u8 *)animatedColorPtr, menuPlayerIndex,
-
-				                            // flags of which characters are selected
-				                            (int)(s16)(MM_CHARACTER_SELECT_FLAGS & selectedPlayerFlag));
-
-				animatedColor.r = MM_Characters_ScaleColor(animatedColor.r);
-				animatedColor.g = MM_Characters_ScaleColor(animatedColor.g);
-				animatedColor.b = MM_Characters_ScaleColor(animatedColor.b);
-
-				drawRect.x = MM_Characters_GridX(MM_CHARACTER_SELECT_TRANSITION_META[playerIcon].currX + preInputCharacterMeta->posX) +
-				             MM_CHARACTER_SELECT_HIGHLIGHT_OFFSET_X;
-				highlightRect = &drawRect;
-				CTR_PSX_OBSERVE_VALUE(highlightRect);
-				highlightTransitionY = (u16)MM_CHARACTER_SELECT_TRANSITION_META[playerIcon].currY;
-				highlightMetadataY = (u16)preInputCharacterMeta->posY;
-				CTR_PSX_OBSERVE_VALUE(highlightTransitionY);
-				CTR_PSX_OBSERVE_VALUE(highlightMetadataY);
-				drawRect.w = MM_CHARACTER_SELECT_HIGHLIGHT_W;
-				drawRect.h = MM_CHARACTER_SELECT_HIGHLIGHT_H;
-				MM_CHARACTERS_LOAD_HIGHLIGHT_GAME_TRACKER(highlightGameTracker, highlightTransitionY, highlightMetadataY);
-				drawRect.y = highlightTransitionY + MM_CHARACTER_SELECT_HIGHLIGHT_OFFSET_Y;
-				Widescreen_CompressRect(&drawRect);
-
-				// this draws the flashing blue square that appears when you highlight a character in the character select screen
-				MM_DRAW_SOLID_BOX_WITH_PRIM_MEM(highlightRect, animatedColorPtr, highlightGameTracker->backBuffer->otMem.uiOT,
-				                                &highlightGameTracker->backBuffer->primMem);
-			}
-			MM_Characters_DrawName(menuPlayerIndex, playerIcon);
-
-			// spin the character
-			MM_CHARACTER_SELECT_ANGLE[playerIndex] += MM_CHARACTER_SELECT_SPIN_STEP;
-			playerIndex++;
-		} while (playerIndex < GAME_TRACKER->numPlyrNextGame);
+		const int playerIcon = iconPerPlayer[playerIndex];
+		RECT cell = MM_Characters_CellRect(&icons, playerIcon, &MM_ACTIVE_CHARACTER_SELECT_META[playerIcon]);
+		MM_Characters_DrawHighlight(playerIndex, cell, &icons);
+		MM_Characters_DrawName(playerIndex, playerIcon);
+		MM_CHARACTER_SELECT_ANGLE[playerIndex] += MM_CHARACTER_SELECT_SPIN_STEP;
 	}
 
-	// reset
-	playerIndex = 0;
-	preInputCharacterMeta = MM_ACTIVE_CHARACTER_SELECT_META;
-
-	// loop through all icons
-	for (; playerIndex < D230.nativeCharacterSlotCount; playerIndex++, preInputCharacterMeta++)
+	for (int icon = 0; icon < D230.nativeCharacterSlotCount; icon++)
 	{
-		RECT iconRect;
-
-		iconMetaTail = &preInputCharacterMeta->posY;
-
-		if (MM_Characters_IsUnlocked(preInputCharacterMeta))
+		const struct CharacterSelectMeta *meta = &MM_ACTIVE_CHARACTER_SELECT_META[icon];
+		if (MM_Characters_IsUnlocked(meta))
 		{
-			iconRect.x = MM_Characters_GridX(MM_CHARACTER_SELECT_TRANSITION_META[playerIndex].currX + preInputCharacterMeta->posX);
-			iconRect.y = MM_CHARACTER_SELECT_TRANSITION_META[playerIndex].currY + (s16)iconMetaTail[0];
-			iconRect.w = MM_CHARACTER_SELECT_ICON_RECT_W;
-			iconRect.h = MM_CHARACTER_SELECT_ICON_RECT_H;
-			Widescreen_CompressRect(&iconRect);
-
-			// Draw 2D Menu rectangle background
-			RECTMENU_DrawInnerRect(&iconRect, 0, GAME_TRACKER->backBuffer->otMem.uiOT);
+			RECT cell = MM_Characters_CellRect(&icons, icon, meta);
+			RECTMENU_DrawInnerRectWithBorder(&cell, 0, GAME_TRACKER->backBuffer->otMem.uiOT, icons.side, icons.top);
 		}
 	}
 
@@ -1471,6 +1385,3 @@ outerPlayerLoopComplete:
 #undef MM_CHARACTERS_LOAD_OUTER_LOOP_GAME_TRACKER
 #undef MM_CHARACTERS_LOAD_COLLISION_GAME_TRACKER
 #undef MM_CHARACTERS_CAPTURE_FINAL_COLLISION_PAGE
-#undef MM_CHARACTERS_BEGIN_ICON_COLOR_COPY
-#undef MM_CHARACTERS_END_ICON_COLOR_COPY
-#undef MM_CHARACTERS_LOAD_HIGHLIGHT_GAME_TRACKER

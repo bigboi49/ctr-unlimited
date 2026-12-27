@@ -17,10 +17,28 @@ static u32 s_targetOT[5];
 
 #include <platform/native_gpu_links.c>
 #include <game/widescreen.c>
+#include <game/230/menu-helpers/MM_IconFrame.h>
 #include <game/DecalGlobal.c>
 #include <game/custom-characters/character_reference.c>
 #include <game/LOAD/custom-characters/LOAD_CharacterIcons.c>
 #include <game/DecalHUD.c>
+#include <game/Display.c>
+#include <game/230/menu-helpers/MM_TrackPreviewImage.c>
+
+u8 *gCTRNativeScratchpadBase;
+DISPENV *PutDispEnv(DISPENV *env) { return env; }
+DRAWENV *PutDrawEnv(DRAWENV *env) { return env; }
+int max(int a, int b) { return a > b ? a : b; }
+
+static RECT s_previewBars;
+void CTR_Box_DrawSolidBox(RECT *rect, const Color *color, u32 *ot, struct PrimMem *memory)
+{
+	(void)color;
+	(void)ot;
+	(void)memory;
+	s_previewBars = *rect;
+}
+
 #include <game/DecalFont.c>
 #include <game/UI/UI_Icon.c>
 #include <game/DotLights.c>
@@ -362,6 +380,56 @@ static void TestHostIconTextures(void)
 	CTR_TEST_CHECK_EQ(DecalGlobal_GetIconTexture(&icon), 0, "unregistering an already removed binding is harmless");
 }
 
+static void TestPreviewBounds(void)
+{
+	const struct NativeScreenImage *image = (const void *)s_glyphs;
+	CTR_TEST_SECTION("framed icons fill the supplied rectangle regardless of texture size");
+	for (int aspect = 0; aspect < 4; aspect++)
+	{
+		g_config.aspectRatio = aspect;
+		RECT target = {168, 70, 176, 75};
+		MM_IconFrame_Compress(&target);
+		MM_IconFrame_Inset(&target, MM_IconFrame_Side(FP_ONE), MM_ICON_TOP);
+		const Color color = MakeColor(128, 128, 128);
+		ResetDrawing();
+		g_config.renderer = RENDERER_NATIVE;
+		DecalHUD_DrawFramedIcon(&s_icon, target, &s_buffer.primMem, s_originalOT, color, 0);
+		CTR_TEST_CHECK(image->points[0].x == target.x && image->points[0].y == target.y &&
+		               image->points[3].x == target.x + target.w && image->points[3].y == target.y + target.h,
+		               "native thumbnail reaches both inside edges");
+		const Point start = image->points[0];
+		const Point end = image->points[3];
+		ResetDrawing();
+		TrackPreviewImage_Draw(&target, MM_TRACK_VIDEO_FRAME_SRC_OFFSET_X, MM_TRACK_VIDEO_FRAME_SRC_OFFSET_Y);
+		CTR_TEST_CHECK(image->points[0].x == start.x && image->points[0].y == start.y &&
+		               image->points[3].x == end.x && image->points[3].y == end.y, "video matches thumbnail bounds");
+
+		struct NativeTrackPreviewImage preview = {
+			.texture = 1, .width = NATIVE_TRACK_PREVIEW_WIDTH, .height = NATIVE_TRACK_PREVIEW_HEIGHT,
+		};
+		ResetDrawing();
+		s_buffer.primMem.guardEnd = (char *)s_glyphs + sizeof(s_glyphs);
+		TrackPreviewImage_DrawCustom(target, &preview);
+		const struct NativeScreenImage *custom = (const void *)((const char *)s_glyphs + sizeof(DR_PSYX_TEX));
+		CTR_TEST_CHECK(custom->points[0].x == start.x && custom->points[0].y == start.y &&
+		               custom->points[3].x == end.x && custom->points[3].y == end.y, "custom preview matches thumbnail bounds");
+		CTR_TEST_CHECK(s_previewBars.x == target.x && s_previewBars.y == target.y &&
+		               s_previewBars.w == target.w && s_previewBars.h == target.h, "custom backing covers the same area");
+		ResetDrawing();
+		preview.height /= 2;
+		TrackPreviewImage_DrawCustom(target, &preview);
+		CTR_TEST_CHECK(custom->points[0].x == start.x && custom->points[3].x == end.x &&
+		               custom->points[0].y > start.y && custom->points[3].y < end.y, "wide previews keep their letterboxing");
+
+		ResetDrawing();
+		g_config.renderer = RENDERER_CLASSIC;
+		DecalHUD_DrawFramedIcon(&s_icon, target, &s_buffer.primMem, s_originalOT, color, 0);
+		CTR_TEST_CHECK(s_glyphs[0].x0 == target.x && s_glyphs[0].y0 == target.y &&
+		               s_glyphs[0].x3 == target.x + target.w && s_glyphs[0].y3 == target.y + target.h,
+		               "compatibility thumbnail reaches both inside edges");
+	}
+}
+
 int main(void)
 {
 	static u32 colors[4];
@@ -473,20 +541,7 @@ int main(void)
 		CTR_TEST_CHECK_EQ(centered, expectedInsets[aspect], "centered inset scales each edge for the selected aspect ratio");
 		CTR_TEST_CHECK(Widescreen_FixedEdgeShift(49) == 2 * centered, "fixed-edge shift matches both centered edge movements");
 	}
-	CTR_TEST_SECTION("character selection rectangles follow portrait compression");
-	for (int aspect = 0; aspect < 4; aspect++)
-	{
-		g_config.aspectRatio = aspect;
-		RECT frame = {100, 50, 52, 33};
-		RECT highlight = {103, 52, 46, 29};
-		Widescreen_CompressRect(&frame);
-		Widescreen_CompressRect(&highlight);
-		CTR_TEST_CHECK_EQ(2 * frame.x + frame.w, 252, "frame remains centered on the portrait");
-		CTR_TEST_CHECK_EQ(2 * highlight.x + highlight.w, 252, "selection highlight remains centered on the portrait");
-		CTR_TEST_CHECK_EQ(frame.w, 52 - 2 * Widescreen_CenteredEdgeShift(52), "frame width follows the portrait aspect correction");
-		CTR_TEST_CHECK_EQ(frame.y, 50, "frame vertical position is unchanged");
-		CTR_TEST_CHECK_EQ(frame.h, 33, "frame height is unchanged");
-	}
+	TestPreviewBounds();
 	CTR_TEST_SECTION("character grid spacing follows each layout center");
 	for (int aspect = 0; aspect < 4; aspect++)
 	{

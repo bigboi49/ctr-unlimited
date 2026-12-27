@@ -523,7 +523,10 @@ static void RenderLevel_DrawViews(struct GameTracker *game, struct Level *level,
 	{
 		// Native packets use the multiview bucket handlers with either asset bundle.
 		view.highDetail = true;
-		if (g_config.increaseDrawDistance || residentMesh.areaTable)
+		// The exterior and cockpit shots share a mesh. Only the camera's visibility
+		// list separates them while the next intro scene is being streamed.
+		const bool oxideIntro = game->levelID == INTRO_SPACE || game->levelID == INTRO_OXIDE;
+		if (!oxideIntro && (g_config.increaseDrawDistance || residentMesh.areaTable))
 		{
 			view.extendedFaces = residentMesh.extendedFaces;
 		}

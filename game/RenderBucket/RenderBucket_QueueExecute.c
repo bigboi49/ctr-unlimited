@@ -1933,12 +1933,6 @@ static struct RenderBucketEntry *RenderBucket_QueueDraw(struct Instance *inst, s
 	{
 		return rbi;
 	}
-	if (gameMode1 != 0 && g_config.livePauseBackground && inst->thread != NULL &&
-	    (inst->thread->flags & 0xff) == HUD)
-	{
-		return rbi;
-	}
-
 	if (inst->model == 0)
 	{
 		return rbi;
@@ -2147,6 +2141,9 @@ void *RenderBucket_QueueLevInstances(struct CameraDC *cDC, struct OTMem *otState
 
 void *RenderBucket_QueueNonLevInstances(struct Item *item, struct OTMem *otState, void *rbi, u32 lodMask, u8 numPlyr, int gameMode1)
 {
+	// The pause bit clears before the loading flag covers the track.
+	const bool hideHudModels = (gameMode1 && g_config.livePauseBackground) ||
+	                           sdata->Loading.stage == LOAD_REQUESTED || sdata->Loading.stage == LOAD_RESTART;
 	struct RenderBucketEntry *entry = (struct RenderBucketEntry *)rbi;
 	struct RenderBucketQueueState queueState = {0};
 	int count = (int)(u8)numPlyr;
@@ -2165,7 +2162,12 @@ void *RenderBucket_QueueNonLevInstances(struct Item *item, struct OTMem *otState
 	{
 		for (struct Item *curr = item; curr != 0; curr = curr->next)
 		{
-			entry = RenderBucket_QueueDraw((struct Instance *)curr, entry, player, lodMask, gameMode1, &queueState);
+			struct Instance *inst = (struct Instance *)curr;
+			if (hideHudModels && inst->thread && (inst->thread->flags & 0xff) == HUD)
+			{
+				continue;
+			}
+			entry = RenderBucket_QueueDraw(inst, entry, player, lodMask, gameMode1, &queueState);
 		}
 	}
 

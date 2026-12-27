@@ -1,6 +1,7 @@
 #include <platform.h>
 #include <ctr_math.h>
 #include <platform/native_bench.h>
+#include <platform/native_str.h>
 
 #include <macros.h>
 
@@ -323,6 +324,7 @@ void Platform_Init(const char *title, int width, int height)
 	}
 
 	s_platformInitialized = 1;
+	NativeSTR_Init();
 
 	if (!NativeRenderer_InitialiseRender(windowName, width, height, g_config.fullscreen))
 	{
@@ -354,6 +356,7 @@ void Platform_Shutdown(void)
 	s_platformInitialized = 0;
 	// A preview helper must not outlive the game, or hold the review folder open.
 	NativeTrackPreview_CancelCapture();
+	NativeSTR_Shutdown();
 #if defined(CTR_INTERNAL)
 	NativeRenderer_FinishGpuMeasurements();
 	NativePerf_Shutdown();

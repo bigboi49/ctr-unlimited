@@ -3,9 +3,11 @@
 
 #include <macros.h>
 
+void NativeSTR_Init(void);
 s32 NativeSTR_StartTrackPreviewFromBigfileSector(s32 bigfileSector, s32 frameCount);
 s32 NativeSTR_StartScrapbook(void);
 void NativeSTR_Stop(void);
+void NativeSTR_Shutdown(void);
 s32 NativeSTR_UploadNextFrame(s32 dstX, s32 dstY);
 
 #endif

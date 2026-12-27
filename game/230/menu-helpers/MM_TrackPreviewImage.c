@@ -5,8 +5,6 @@
 
 #include <common.h>
 #include <widescreen.h>
-#include <custom-tracks/track_import_view.h>
-#include "MM_ModelPreview.c"
 #include <platform/custom-tracks/native_track_preview.h>
 
 // Custom track previews take the size of the track video box, so track select
@@ -17,7 +15,6 @@ enum
 	MM_TRACK_VIDEO_FRAME_SRC_OFFSET_Y = 2,
 	MM_TRACK_VIDEO_FRAME_WIDTH = 0xaa,
 	MM_TRACK_VIDEO_FRAME_HEIGHT = 0x47,
-	MM_TRACK_PREVIEW_ORIGINAL_ASPECT_FACTOR = 1000,
 	// Texture coordinates are bytes, spread over the whole texture.
 	MM_TRACK_PREVIEW_UV_MAX = 255,
 	MM_TRACK_PREVIEW_UV_SIZE = 256,
@@ -25,14 +22,8 @@ enum
 	MM_TRACK_PREVIEW_TPAGE = 0x100,
 };
 
-static int TrackPreviewImage_Load(const struct NativeTrackMetadata *track, struct NativeTrackPreviewImage *image)
-{
-	return NativeTrackPreview_Load(track, MM_TRACK_VIDEO_FRAME_WIDTH, MM_TRACK_VIDEO_FRAME_HEIGHT, MM_TRACK_PREVIEW_ORIGINAL_ASPECT_FACTOR,
-	                               image);
-}
-
-// Draws the loaded image over its black bars, squeezed around centerX in widescreen.
-static void TrackPreviewImage_DrawCustom(const RECT *target, const struct NativeTrackPreviewImage *image, int centerX)
+// The caller supplies the final screen rectangle, including any letterboxing.
+static void TrackPreviewImage_DrawCustom(RECT target, const struct NativeTrackPreviewImage *image)
 {
 	struct GameTracker *gGT = sdata_static.gGT;
 	struct PrimMem *memory = &gGT->backBuffer->primMem;
@@ -46,12 +37,12 @@ static void TrackPreviewImage_DrawCustom(const RECT *target, const struct Native
 	AddPrim(ot, reset);
 	memory->cursor = reset + 1;
 
-	int left = target->x + image->x * target->w / MM_TRACK_VIDEO_FRAME_WIDTH;
-	int right = left + image->width * target->w / MM_TRACK_VIDEO_FRAME_WIDTH;
-	int top = target->y + image->y * target->h / MM_TRACK_VIDEO_FRAME_HEIGHT;
-	int bottom = top + image->height * target->h / MM_TRACK_VIDEO_FRAME_HEIGHT;
-	left = centerX + Widescreen_ScaleWidth(left - centerX);
-	right = centerX + Widescreen_ScaleWidth(right - centerX);
+	const int width = max(1, (image->width * target.w + NATIVE_TRACK_PREVIEW_WIDTH / 2) / NATIVE_TRACK_PREVIEW_WIDTH);
+	const int height = max(1, (image->height * target.h + NATIVE_TRACK_PREVIEW_HEIGHT / 2) / NATIVE_TRACK_PREVIEW_HEIGHT);
+	const int left = target.x + (target.w - width) / 2;
+	const int top = target.y + (target.h - height) / 2;
+	const int right = left + width;
+	const int bottom = top + height;
 	POLY_FT4 *poly = memory->cursor;
 	if (g_config.renderer == RENDERER_NATIVE)
 	{
@@ -76,15 +67,12 @@ static void TrackPreviewImage_DrawCustom(const RECT *target, const struct Native
 	AddPrim(ot, bind);
 	memory->cursor = bind + 1;
 
-	RECT bars = *target;
-	bars.x = (s16)(centerX + Widescreen_ScaleWidth(target->x - centerX));
-	bars.w = (s16)Widescreen_ScaleWidth(target->w);
 	const Color black = MakeColor(0, 0, 0);
-	CTR_Box_DrawSolidBox(&bars, &black, ot, memory);
+	CTR_Box_DrawSolidBox(&target, &black, ot, memory);
 }
 
 // The retail track video, decoded into VRAM.
-static void TrackPreviewImage_Draw(const RECT *target, int srcX, int srcY, int centerX)
+static void TrackPreviewImage_Draw(const RECT *target, int srcX, int srcY)
 {
 	u32 *prim;
 	u32 *ot;
@@ -112,60 +100,12 @@ static void TrackPreviewImage_Draw(const RECT *target, int srcX, int srcY, int c
 	for (POLY_FT4 *poly = (POLY_FT4 *)prim; poly < (POLY_FT4 *)nextPrim; poly++)
 	{
 		ScreenElement(&gGT->backBuffer->primMem, poly, NULL, SCREEN_PREVIEW, poly - (POLY_FT4 *)prim);
-		if (g_config.renderer == RENDERER_NATIVE)
-		{
-			struct NativeScreenFlat *flat = (void *)poly;
-			for (int i = 0; i < 4; i++)
-			{
-				Point *corner = &flat->image.points[i];
-				corner->x = centerX + Widescreen_ScaleWidth(corner->x - centerX);
-			}
-			continue;
-		}
-		poly->x0 = centerX + Widescreen_ScaleWidth(poly->x0 - centerX);
-		poly->x1 = centerX + Widescreen_ScaleWidth(poly->x1 - centerX);
-		poly->x2 = centerX + Widescreen_ScaleWidth(poly->x2 - centerX);
-		poly->x3 = centerX + Widescreen_ScaleWidth(poly->x3 - centerX);
 	}
 	for (POLY_FT4 *end = (POLY_FT4 *)nextPrim; end > (POLY_FT4 *)prim;)
 	{
 		AddPrim(ot, --end);
 	}
 	gGT->backBuffer->primMem.cursor = nextPrim;
-}
-
-static struct NativeTrackPreviewImage s_windowPreview;
-static int s_windowPreviewLoaded;
-
-void MM_TrackPreview_LoadWindow(const struct NativeTrackMetadata *track)
-{
-	s_windowPreviewLoaded = TrackPreviewImage_Load(track, &s_windowPreview);
-}
-
-void MM_TrackPreview_DrawWindow(const RECT *window)
-{
-	// The stored image keeps its proportions when scaled to the window height.
-	const int height = window->h - 4;
-	const int width = height * MM_TRACK_VIDEO_FRAME_WIDTH / MM_TRACK_VIDEO_FRAME_HEIGHT;
-	const int centerX = window->x + window->w / 2;
-	if (s_windowPreviewLoaded)
-	{
-		RECT target = {(s16)(centerX - width / 2), (s16)(window->y + (window->h - height) / 2), (s16)width, (s16)height};
-		TrackPreviewImage_DrawCustom(&target, &s_windowPreview, centerX);
-	}
-	else
-	{
-		DecalFont_DrawLineOT((char *)LANG_GetString(LNG_EXPANDED_NO_PREVIEW), centerX, window->y + window->h / 2, FONT_SMALL,
-		                     JUSTIFY_CENTER | WHITE, sdata->gGT->backBuffer->otMem.uiOT);
-	}
-	// Within one OT slot the first primitive added ends up in front, so the
-	// black backing follows everything it must sit behind.
-	RECT frame = *window;
-	Widescreen_CompressRect(&frame);
-	Color color = MM_CHARACTER_SELECT_OUTLINE_COLOR;
-	MenuModelPreview_DrawFrame(&frame, &color);
-	const Color black = MakeColor(0, 0, 0);
-	CTR_Box_DrawSolidBox(&frame, &black, sdata->gGT->backBuffer->otMem.uiOT, &sdata->gGT->backBuffer->primMem);
 }
 
 #endif
