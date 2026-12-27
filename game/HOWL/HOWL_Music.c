@@ -1,13 +1,7 @@
 #include <common.h>
 #include <game/adventure-rules/AdventureSession.h>
 #include <platform/custom-tracks/native_track_library.h>
-#include <stdio.h>
-
-enum { MUSIC_PREVIEW_MENU = -1, MUSIC_PREVIEW_CUSTOM = -2 };
-static int s_musicPreviewActive, s_musicPreviewLoading, s_musicPreviewWanted = MUSIC_PREVIEW_MENU;
-static int s_musicPreviewCurrent = MUSIC_PREVIEW_MENU;
-static char s_musicPreviewWantedPath[1024], s_musicPreviewCurrentPath[1024];
-static struct NativeTrackRegistry *s_musicPreviewWantedRegistry, *s_musicPreviewCurrentRegistry;
+#include "HOWL_MusicPreview.c"
 
 static bool CustomMusic_ResolveXa(const char *identity, unsigned char *streams[2], size_t sizes[2])
 {
@@ -48,11 +42,7 @@ void Music_LoadBanks(void)
 	u32 bankID;
 	struct Bank thisBank;
 	struct GameTracker *gGT = sdata->gGT;
-	int level = gGT->levelID;
-	if (s_musicPreviewActive && s_musicPreviewCurrent != MUSIC_PREVIEW_MENU)
-	{
-		level = s_musicPreviewCurrent == MUSIC_PREVIEW_CUSTOM ? CRASH_COVE : s_musicPreviewCurrent;
-	}
+	int level = MusicPreview_Level(gGT->levelID);
 	const struct NativeTrackMetadata *customTrack = NativeTrackRegistry_Get(NativeTrackLibrary_Current(), level);
 	int retailMusic = customTrack != NULL ? NativeTrackLibrary_Music(customTrack) : -1;
 	if (customTrack != NULL)
@@ -134,7 +124,7 @@ u32 Music_AsyncParseBanks(void)
 	if (s_musicPreviewActive && s_musicPreviewCurrent != MUSIC_PREVIEW_MENU)
 	{
 		retailMusic = s_musicPreviewCurrent;
-		level = retailMusic == MUSIC_PREVIEW_CUSTOM ? CRASH_COVE : retailMusic;
+		level = MusicPreview_Level(level);
 		musicRegistry = s_musicPreviewCurrentRegistry;
 		musicLevel = NATIVE_TRACK_CUSTOM_ID_BASE;
 		customTrack = retailMusic == MUSIC_PREVIEW_CUSTOM ? NativeTrackRegistry_Get(musicRegistry, musicLevel) : NULL;
@@ -495,79 +485,6 @@ PARSE_FINISH:
 	// state == 5 is finished.
 	// if false, function failed.
 	return (arr[1] == 5);
-}
-
-void MusicPreview_Request(int retail, const struct NativeTrackMetadata *track)
-{
-	if (!sdata->boolAudioEnabled) { return; }
-	int wanted = track != NULL ? MUSIC_PREVIEW_CUSTOM : retail;
-	const char *path = track != NULL && track->musicPath != NULL ? track->musicPath : "";
-	if (wanted == s_musicPreviewWanted && strcmp(path, s_musicPreviewWantedPath) == 0 && s_musicPreviewActive) { return; }
-	struct NativeTrackRegistry *registry = NULL;
-	if (track != NULL)
-	{
-		registry = NativeTrackRegistry_Create();
-		if (registry == NULL || !NativeTrackRegistry_Add(registry, track, NULL))
-		{
-			NativeTrackRegistry_Destroy(registry);
-			return;
-		}
-	}
-	NativeTrackRegistry_Destroy(s_musicPreviewWantedRegistry);
-	s_musicPreviewWantedRegistry = registry;
-	s_musicPreviewWanted = wanted;
-	snprintf(s_musicPreviewWantedPath, sizeof(s_musicPreviewWantedPath), "%s", path);
-	s_musicPreviewActive = 1;
-}
-
-void MusicPreview_Restore(void)
-{
-	if (!s_musicPreviewActive) { return; }
-	NativeTrackRegistry_Destroy(s_musicPreviewWantedRegistry);
-	s_musicPreviewWantedRegistry = NULL;
-	s_musicPreviewWanted = MUSIC_PREVIEW_MENU;
-	s_musicPreviewWantedPath[0] = '\0';
-}
-
-int MusicPreview_Busy(void)
-{
-	return s_musicPreviewActive;
-}
-
-void MusicPreview_Update(void)
-{
-	if (!s_musicPreviewActive) { return; }
-	if (s_musicPreviewLoading)
-	{
-		if (!Music_AsyncParseBanks()) { return; }
-		s_musicPreviewLoading = 0;
-		if (s_musicPreviewCurrent == s_musicPreviewWanted &&
-		    strcmp(s_musicPreviewCurrentPath, s_musicPreviewWantedPath) == 0)
-		{
-			Music_Adjust(CSEQ_SONG_LEVEL, 0, NULL, 0);
-			if (s_musicPreviewCurrent == MUSIC_PREVIEW_MENU)
-			{
-				s_musicPreviewActive = 0;
-				NativeTrackRegistry_Destroy(s_musicPreviewCurrentRegistry);
-				s_musicPreviewCurrentRegistry = NULL;
-			}
-		}
-	}
-	if (s_musicPreviewCurrent == s_musicPreviewWanted &&
-	    strcmp(s_musicPreviewCurrentPath, s_musicPreviewWantedPath) == 0)
-	{
-		if (s_musicPreviewCurrent == MUSIC_PREVIEW_MENU) { s_musicPreviewActive = 0; }
-		return;
-	}
-	Music_Stop();
-	CseqMusic_StopAll();
-	NativeTrackRegistry_Destroy(s_musicPreviewCurrentRegistry);
-	s_musicPreviewCurrentRegistry = s_musicPreviewWantedRegistry;
-	s_musicPreviewWantedRegistry = NULL;
-	s_musicPreviewCurrent = s_musicPreviewWanted;
-	snprintf(s_musicPreviewCurrentPath, sizeof(s_musicPreviewCurrentPath), "%s", s_musicPreviewWantedPath);
-	Music_LoadBanks();
-	s_musicPreviewLoading = 1;
 }
 
 void Music_SetDefaults(void)

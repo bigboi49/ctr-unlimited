@@ -67,5 +67,30 @@ int main(void)
 	CTR_TEST_CHECK((sdata->ChannelUpdateFlags[0] & (HOWL_CHANNEL_UPDATE_OFF | HOWL_CHANNEL_UPDATE_KEY_ON)) == HOWL_CHANNEL_UPDATE_OFF,
 	               "recycled channels request key-off and clear pending key-on");
 	CTR_TEST_CHECK(!(seq.flags & 1), "a stopped sequence is marked inactive");
+	CTR_TEST_SECTION("private level soundfont and resident cues");
+	struct SampleInstrument resident = {.volume = 77};
+	struct SpuAddrEntry addresses[1] = {{.spuAddr = 10}};
+	sdata->ptrCseqLongSamples = &resident;
+	sdata->howl_spuAddrs = addresses;
+	union { u32 align; u8 bytes[40]; } privateSong = {0};
+	privateSong.bytes[4] = 1;
+	privateSong.bytes[9] = 123;
+	privateSong.bytes[21] = 99;
+	struct MusicSequence prepared = {.song = privateSong.bytes, .header = 28};
+	s_levelSequence = &prepared;
+	s_levelSamples = 100;
+	song->id = CSEQ_SONG_LEVEL;
+	CTR_TEST_CHECK(GetCseqSongHeader(0) == (void *)(privateSong.bytes + 28) &&
+	               MusicBinding_Instruments(&seq)->volume == 123 && MusicBinding_Drums(&seq)->volume == 99 &&
+	               MusicBinding_Address(&seq, 1) == (void *)CTR_SPU_BYTES_AT(101), "level resolves private instruments and drums");
+	song->id = 1;
+	CTR_TEST_CHECK(MusicBinding_Instruments(&seq) == &resident &&
+	               MusicBinding_Address(&seq, 0) == (void *)CTR_SPU_BYTES_AT(10), "jingles retain the resident bank");
+	struct MusicLoop loop = {.program = 2, .pan = 80, .volume = 70, .bend = 128, .delay = 9, .resume = privateSong.bytes + 36};
+	MusicBinding_Loop(&seq, &loop);
+	CTR_TEST_CHECK(seq.currNote == loop.resume && seq.NoteLength == 9 && seq.instrumentID == 2 &&
+	               seq.LR == 80 && seq.vol_Curr == 70 && seq.distort == 128, "loop restores controls and partial delay");
+	s_levelSequence = NULL;
+	CTR_TEST_CHECK(GetCseqSongHeader(0) == header, "detach restores resident level sequence");
 	return CtrTest_Summary();
 }

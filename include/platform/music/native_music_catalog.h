@@ -17,6 +17,7 @@ struct MusicSource
 	unsigned section;
 	unsigned loopStart, loopEnd;
 	enum MusicOrigin origin;
+	bool howl, european;
 	const char *game; /* Static game label for disc sources, NULL for custom files. */
 	struct MusicSource *next;
 };

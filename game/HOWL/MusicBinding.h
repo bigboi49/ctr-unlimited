@@ -1,0 +1,41 @@
+#pragma once
+#include <platform/music/music_sequence.h>
+#include <platform/native_spu_memory.h>
+
+/* The resident CSEQ stays available to jingles. Only song zero borrows
+ * this private sequence and the level cache's allocation. */
+static struct MusicSequence *s_levelSequence;
+static u16 s_levelSamples;
+
+static inline bool MusicBinding_Uses(const struct SongSeq *seq)
+{
+	return s_levelSequence && sdata->songPool[seq->songPoolIndex].id == CSEQ_SONG_LEVEL;
+}
+
+static inline struct SampleInstrument *MusicBinding_Instruments(const struct SongSeq *seq)
+{
+	return MusicBinding_Uses(seq) ? (struct SampleInstrument *)(s_levelSequence->song + 8) : sdata->ptrCseqLongSamples;
+}
+
+static inline struct SampleDrums *MusicBinding_Drums(const struct SongSeq *seq)
+{
+	if (!MusicBinding_Uses(seq)) { return sdata->ptrCseqShortSamples; }
+	return (struct SampleDrums *)(MusicBinding_Instruments(seq) + s_levelSequence->song[4]);
+}
+
+static inline void *MusicBinding_Address(const struct SongSeq *seq, u16 slot)
+{
+	u32 units = MusicBinding_Uses(seq) ? s_levelSamples + slot : sdata->howl_spuAddrs[slot].spuAddr;
+	return (void *)CTR_SPU_BYTES_AT(units);
+}
+
+static inline void MusicBinding_Loop(struct SongSeq *seq, const struct MusicLoop *loop)
+{
+	seq->instrumentID = loop->program;
+	seq->vol_Curr = seq->vol_New = loop->volume;
+	seq->distort = loop->bend;
+	seq->LR = loop->pan;
+	seq->reverb = loop->reverb;
+	seq->currNote = loop->resume;
+	seq->NoteLength = loop->delay;
+}

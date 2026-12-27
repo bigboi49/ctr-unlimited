@@ -78,6 +78,8 @@ ctr_add_test_suite(test_rectmenu SOURCES menu-helpers/test_rectmenu.c)
 ctr_add_test_suite(test_ghost_tape SOURCES test_ghost_tape.c)
 ctr_add_test_suite(test_ui_map SOURCES test_ui_map.c)
 ctr_add_test_suite(test_particle_renderer SOURCES particle_renderer_smoke.c ${CMAKE_SOURCE_DIR}/platform/native_gpu_links.c)
+ctr_add_test_suite(test_music_preview SOURCES music/test_music_preview.c
+    ${CMAKE_SOURCE_DIR}/platform/custom-tracks/native_track_registry.c)
 ctr_add_test_suite(test_song_pool SOURCES test_song_pool.c)
 ctr_add_test_suite(test_gte_gpl_shift SOURCES gte_gpl_shift_regression.c)
 ctr_add_test_suite(test_vs_quip SOURCES hud/test_vs_quip.c)
@@ -158,6 +160,8 @@ ctr_add_test_suite(test_xa_cache
     LIBRARIES SDL3::SDL3
 )
 
+target_compile_definitions(test_xa_cache PRIVATE MUSIC_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/music")
+
 ctr_add_test_suite(test_language_disc
     SOURCES text/test_language_disc.c
 )
@@ -196,6 +200,8 @@ ctr_add_test_suite(test_text_runtime
     SOURCES text/test_text_runtime.c
     LIBRARIES tomlc17 SDL3::SDL3
 )
+
+target_compile_definitions(test_xa_cache PRIVATE MUSIC_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/music")
 
 ctr_add_test_suite(test_language_discovery
     SOURCES text/test_language_discovery.c

@@ -1,0 +1,333 @@
+#include <limits.h>
+#include <platform/music/music_sequence.h>
+#include <platform/music/music_stream.h>
+#include <platform/music/sca/native_sca.h>
+#include <platform/music/hwl/native_howl_file.h>
+#include <platform/native_assets.h>
+#include <platform/native_disc_image.h>
+#include <platform/native_spu_memory.h>
+
+struct MusicWave
+{
+	const unsigned char *data;
+	size_t size;
+};
+
+struct MusicPack
+{
+	struct NativeAssetsByteBuffer image;
+	unsigned char *file;
+	const unsigned char *song;
+	size_t size;
+	struct NativeSca sca;
+	struct PatchHowl howl;
+	struct PatchBank bank, common;
+};
+
+static void ReleasePack(struct MusicPack *p)
+{
+	SDL_free(p->file);
+	NativeAssets_FreeBytes(&p->image);
+}
+
+static bool ReadPack(struct MusicPack *p, const struct MusicSource *source)
+{
+	if (!source || !source->path) { return false; }
+	if (!source->howl)
+	{
+		SDL_PathInfo info;
+		if (!SDL_GetPathInfo(source->path, &info) || info.size <= 0 || info.size > CUSTOM_SCA_LIMIT) { return false; }
+		size_t size;
+		p->file = SDL_LoadFile(source->path, &size);
+		if (!p->file || !NativeSca_Parse(p->file, size, UINT16_MAX + 1u, &p->sca)) { return false; }
+		p->song = p->sca.song;
+		p->size = p->sca.songSize;
+		return true;
+	}
+	if (source->european)
+	{
+		if (!NativeDiscImage_ReadFileBytesOn(NATIVE_DISC_IMAGE_EUROPE, source->path, 0,
+		                                     &p->image.data, &p->image.size)) { return false; }
+	}
+	else if (!NativeAssets_ReadBytes(source->path, NATIVE_ASSET_READ_DATA_FILE, &p->image)) { return false; }
+	p->howl.bytes = (struct PatchMusicBytes){p->image.data, (size_t)p->image.size};
+	if (!PatchMusic_Howl(&p->howl) || !PatchMusic_Bank(&p->howl, source->bank, &p->bank) ||
+	    !PatchMusic_Bank(&p->howl, 0, &p->common)) { return false; }
+	p->song = PatchMusic_Song(&p->howl, source->song, &p->size);
+	return p->song && 8u + p->song[4] * 12u + p->song[5] * 8u <= p->size;
+}
+
+static struct MusicWave Wave(struct MusicPack *p, unsigned id)
+{
+	struct MusicWave wave = {0};
+	if (p->file)
+	{
+		size_t at = CUSTOM_SCA_SECTOR;
+		for (unsigned i = 0; i < p->sca.count; i++)
+		{
+			size_t bytes = NativeBytes_ReadLE16(p->sca.sizes + 2 * i) * 8u;
+			if (NativeBytes_ReadLE16(p->sca.bank + 2 + 2 * i) == id)
+			{
+				return (struct MusicWave){p->sca.bank + at, bytes};
+			}
+			at += bytes;
+		}
+		/* Some track SCAs reference unchanged samples from the base common bank. */
+		if (!p->image.data)
+		{
+			if (!NativeAssets_ReadBytes("SOUNDS/KART.HWL", NATIVE_ASSET_READ_DATA_FILE, &p->image)) { return wave; }
+			p->howl.bytes = (struct PatchMusicBytes){p->image.data, (size_t)p->image.size};
+			if (!PatchMusic_Howl(&p->howl) || !PatchMusic_Bank(&p->howl, 0, &p->common)) { return wave; }
+		}
+	}
+	else { wave.data = PatchMusic_Sample(&p->howl, &p->bank, id, &wave.size); }
+	if (!wave.data) { wave.data = PatchMusic_Sample(&p->howl, &p->common, id, &wave.size); }
+	return wave;
+}
+
+static size_t ToneOffset(const unsigned char *song, struct MusicTone t)
+{
+	return 8 + (t.drum ? song[4] * 12u + t.index * 8u : t.index * 12u);
+}
+
+static unsigned Pitch(const unsigned char *tone, bool drum)
+{
+	return NativeBytes_ReadLE16(tone + (drum ? 2 : 4));
+}
+
+static bool ValidTone(const unsigned char *song, struct MusicTone t)
+{
+	return t.index < song[t.drum ? 5 : 4];
+}
+
+/* ID numbers are local to each pack. Rank same-role candidates by tuning,
+ * attack, sustain and gain. A kit stored as long tones is a fallback. */
+static struct MusicTone Suggest(const unsigned char *src, struct MusicTone from, const unsigned char *bank)
+{
+	bool drum = bank[from.drum ? 5 : 4] ? from.drum : !from.drum;
+	const unsigned char *tone = bank + 8 + (drum ? bank[4] * 12u : 0);
+	int best = INT_MAX;
+	struct MusicTone result = {.drum = drum};
+	for (int i = 0; i < bank[drum ? 5 : 4]; i++, tone += drum ? 8 : 12)
+	{
+		int score = SDL_abs((int)Pitch(src, from.drum) - (int)Pitch(tone, drum)) / 32 +
+		            SDL_abs(src[1] - tone[1]) + SDL_abs(from.index - i);
+		if (!drum && !from.drum)
+		{
+			score += SDL_abs(src[9] - tone[9]) + SDL_abs(src[11] - tone[11]);
+		}
+		if (score < best) { best = score; result.index = (uint8_t)i; }
+	}
+	return result;
+}
+
+static bool MapTones(struct MusicSequence *seq, struct MusicPack *bank, const struct MusicSelection *choice, bool original)
+{
+	const unsigned char *src = seq->song, *dst = bank->song;
+	if (!dst[4] && !dst[5]) { return false; }
+	seq->count = src[4] + src[5];
+	for (size_t i = 0; i < seq->count; i++)
+	{
+		struct MusicTone from = {i >= src[4], (uint8_t)(i >= src[4] ? i - src[4] : i)};
+		struct MusicTone to = original ? from : Suggest(src + ToneOffset(src, from), from, dst);
+		seq->mapping[i] = (struct MusicMapping){.pair = {from, to}, .uncertain = !original};
+	}
+	for (size_t i = 0; i < choice->count; i++)
+	{
+		struct MusicCorrection c = choice->corrections[i];
+		if (!ValidTone(src, c.from) || !ValidTone(dst, c.to)) { return false; }
+		struct MusicMapping *row = &seq->mapping[c.from.index + (c.from.drum ? src[4] : 0)];
+		if (row->manual) { return false; }
+		*row = (struct MusicMapping){.pair = c, .manual = true};
+	}
+	struct MusicWave waves[MUSIC_TONES];
+	unsigned offsets[MUSIC_TONES];
+	for (size_t i = 0; i < seq->count; i++)
+	{
+		struct MusicCorrection c = seq->mapping[i].pair;
+		unsigned char *out = seq->song + ToneOffset(src, c.from);
+		const unsigned char *tone = dst + ToneOffset(dst, c.to);
+		unsigned id = NativeBytes_ReadLE16(tone + (c.to.drum ? 4 : 6));
+		waves[i] = Wave(bank, id);
+		if (!waves[i].data) { return false; }
+		size_t j = 0;
+		while (j < i && waves[j].data != waves[i].data) { j++; }
+		if (j == i)
+		{
+			if (waves[i].size > CTR_SPU_CEILING - seq->sampleBytes) { return false; }
+			offsets[i] = (unsigned)seq->sampleBytes;
+			seq->sampleBytes += waves[i].size;
+		}
+		else { offsets[i] = offsets[j]; }
+		if (c.from.drum == c.to.drum) { memcpy(out, tone, c.from.drum ? 8 : 12); }
+		else
+		{
+			out[1] = tone[1];
+			NativeBytes_WriteLE16(out + (c.from.drum ? 2 : 4), Pitch(tone, c.to.drum));
+		}
+		NativeBytes_WriteLE16(out + (c.from.drum ? 4 : 6), CTR_SPU_UNITS(offsets[i]));
+	}
+	seq->samples = SDL_malloc(seq->sampleBytes);
+	if (!seq->samples || !seq->sampleBytes) { return false; }
+	size_t copied = 0;
+	for (size_t i = 0; i < seq->count; i++)
+	{
+		if (offsets[i] != copied) { continue; }
+		memcpy(seq->samples + copied, waves[i].data, waves[i].size);
+		copied += waves[i].size;
+	}
+	return true;
+}
+
+/* Validate the event stream before HOWL traverses it without bounds checks.
+ * Loop positions use ticks, so the first delay after a jump may be partial. */
+static bool Channel(struct MusicLoop *loop, unsigned char *song, size_t size, size_t pos, const struct MusicSource *source)
+{
+	static const uint8_t widths[] = {1,2,2,1,2,3,2,2,2,2,2};
+	if (pos + 2 >= size) { return false; }
+	bool drum = (song[pos] & 1) != 0;
+	pos += 2;
+	loop->volume = 255;
+	loop->pan = loop->bend = 128;
+	unsigned tick = 0;
+	while (pos < size)
+	{
+		unsigned delay = 0, bytes = 0;
+		do
+		{
+			if (pos >= size || ++bytes > 4) { return false; }
+			delay = delay * 128 + (song[pos] & 127);
+		} while (song[pos++] & 128);
+		if (pos >= size || tick > INT_MAX - delay) { return false; }
+		unsigned previous = tick;
+		tick += delay;
+		unsigned op = song[pos];
+		if (op >= SDL_arraysize(widths) || pos + widths[op] > size) { return false; }
+		unsigned char arg = widths[op] > 1 ? song[pos + 1] : 0;
+		if (op == 5 && (drum ? arg >= song[5] : !song[4] || arg >= 108)) { return false; }
+		if (op == 9 && !drum && arg >= song[4]) { return false; }
+		if (source->loopEnd)
+		{
+			if (tick < source->loopStart)
+			{
+				if (op == 6) { loop->volume = arg; }
+				if (op == 7) { loop->pan = arg; }
+				if (op == 8) { loop->reverb = arg; }
+				if (op == 9) { loop->program = arg; }
+				if (op == 10) { loop->bend = arg; }
+			}
+			else if (!loop->resume)
+			{
+				loop->resume = song + pos;
+				loop->delay = (int)(tick - source->loopStart);
+			}
+			if (tick > source->loopEnd || op == 3)
+			{
+				if (!loop->resume || tick < source->loopEnd || source->loopStart >= source->loopEnd) { return false; }
+				loop->end = song + pos;
+				loop->lastDelay = (int)(source->loopEnd - previous);
+				if (loop->resume == loop->end) { loop->delay = (int)(source->loopEnd - source->loopStart); }
+				return true;
+			}
+		}
+		if (op == 3) { return tick > 0; }
+		pos += widths[op];
+	}
+	return false;
+}
+
+static bool PrepareSequence(struct MusicSequence *seq, const struct MusicSource *source,
+                            struct MusicPack *song, struct MusicPack *bank, const struct MusicSelection *selection)
+{
+	unsigned char *p = seq->song = SDL_malloc(song->size);
+	if (!p) { return false; }
+	memcpy(p, song->song, song->size);
+	size_t offsets = 8 + 12u * p[4] + 8u * p[5];
+	unsigned count = NativeBytes_ReadLE16(p + 6);
+	if (!count || offsets + 2u * count > song->size) { return false; }
+	size_t header = ((offsets + 2u * count + 3) & ~(size_t)3) + NativeBytes_ReadLE16(p + offsets);
+	if (header + 6 > song->size || !NativeBytes_ReadLE16(p + header + 2) || !NativeBytes_ReadLE16(p + header + 4)) { return false; }
+	seq->header = header;
+	unsigned channels = p[header + 1];
+	size_t notes = (header + 6 + channels * 2 + 3) & ~(size_t)3;
+	if (!channels || channels > MUSIC_CHANNELS || notes >= song->size) { return false; }
+	for (unsigned i = 0; i < channels; i++)
+	{
+		size_t pos = notes + NativeBytes_ReadLE16(p + header + 6 + 2 * i);
+		if (!Channel(&seq->loops[i], p, song->size, pos, source)) { return false; }
+	}
+	return MapTones(seq, bank, selection, bank == song);
+}
+
+void MusicPlayback_Free(struct MusicPlayback *p)
+{
+	if (!p) { return; }
+	if (p->sequence)
+	{
+		SDL_free(p->sequence->song);
+		SDL_free(p->sequence->samples);
+		SDL_free(p->sequence);
+	}
+	MusicRecording_Close(p->recording);
+	SDL_free(p);
+}
+
+const struct MusicMapping *MusicPlayback_Mapping(const struct MusicPlayback *p, size_t *count)
+{
+	*count = p && p->sequence ? p->sequence->count : 0;
+	return *count ? p->sequence->mapping : NULL;
+}
+
+static const struct MusicSource *OpenEntry(struct MusicPack *pack, const struct MusicEntry *entry)
+{
+	for (const struct MusicSource *s = entry->sources; s; s = s->next)
+	{
+		if (ReadPack(pack, s)) { return s; }
+		ReleasePack(pack);
+		*pack = (struct MusicPack){0};
+	}
+	return NULL;
+}
+
+struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, const struct MusicSelection *selection)
+{
+	if (!catalog || !selection || (selection->count && !selection->corrections)) { return NULL; }
+	const struct MusicEntry *song = NULL;
+	for (size_t i = 0; i < catalog->count; i++)
+	{
+		if (catalog->songs[i].id == selection->song) { song = &catalog->songs[i]; break; }
+	}
+	if (!song) { return NULL; }
+	struct MusicPlayback *p = SDL_calloc(1, sizeof(*p));
+	if (!p) { return NULL; }
+	if (song->format != MUSIC_CSEQ)
+	{
+		if (!selection->bank && !selection->count)
+		{
+			for (const struct MusicSource *s = song->sources; s && !p->recording; s = s->next)
+			{
+				p->recording = MusicRecording_Open(song->format, s);
+			}
+		}
+		if (p->recording) { return p; }
+	}
+	else
+	{
+		struct MusicPack original = {0}, other = {0};
+		const struct MusicSource *source = OpenEntry(&original, song);
+		bool own = !selection->bank || selection->bank == song->bankId;
+		for (size_t i = 0; source && !own && i < catalog->count; i++)
+		{
+			const struct MusicEntry *candidate = &catalog->songs[i];
+			if (candidate->bankId == selection->bank && OpenEntry(&other, candidate)) { break; }
+		}
+		p->sequence = SDL_calloc(1, sizeof(*p->sequence));
+		bool ok = p->sequence && source && (own || other.song) &&
+		          PrepareSequence(p->sequence, source, &original, own ? &original : &other, selection);
+		ReleasePack(&other);
+		ReleasePack(&original);
+		if (ok) { return p; }
+	}
+	MusicPlayback_Free(p);
+	return NULL;
+}

@@ -1,4 +1,5 @@
 #include <common.h>
+#include "MusicBinding.h"
 #include <platform/native_spu_memory.h>
 
 void cseq_opcode01_noteoff(struct SongSeq *seq)
@@ -79,11 +80,11 @@ void howl_InitChannelAttr_Music(struct SongSeq *seq, struct ChannelAttr *attr, i
 	// instrument
 	if ((seq->flags & 4) == 0)
 	{
-		struct SampleInstrument *longSample = &sdata->ptrCseqLongSamples[seq->instrumentID];
+		struct SampleInstrument *longSample = &MusicBinding_Instruments(seq)[seq->instrumentID];
 
 		pitch = howl_InstrumentPitch(longSample->basePitch, index, seq->distort);
 
-		attr->spuStartAddr = (void *)CTR_SPU_BYTES_AT((u32)sdata->howl_spuAddrs[longSample->spuIndex].spuAddr);
+		attr->spuStartAddr = MusicBinding_Address(seq, (u16)longSample->spuIndex);
 
 		// audio ADSR
 		attr->ad = longSample->ad;
@@ -95,7 +96,7 @@ void howl_InitChannelAttr_Music(struct SongSeq *seq, struct ChannelAttr *attr, i
 	// drums
 	else
 	{
-		struct SampleDrums *shortSample = &sdata->ptrCseqShortSamples[index];
+		struct SampleDrums *shortSample = &MusicBinding_Drums(seq)[index];
 
 		if (seq->distort == HOWL_SFX_DISTORTION_NONE)
 		{
@@ -107,7 +108,7 @@ void howl_InitChannelAttr_Music(struct SongSeq *seq, struct ChannelAttr *attr, i
 			pitch = CTR_MipsSrl(CTR_MipsMulLo((u16)shortSample->pitch, data.distortConst_OtherFX[seq->distort]), 16);
 		}
 
-		attr->spuStartAddr = (void *)CTR_SPU_BYTES_AT((u32)sdata->howl_spuAddrs[shortSample->spuIndex].spuAddr);
+		attr->spuStartAddr = MusicBinding_Address(seq, (u16)shortSample->spuIndex);
 
 		// audio ADSR
 		attr->ad = 0x80ff;
@@ -272,7 +273,7 @@ void cseq_opcode0a(struct SongSeq *seq)
 		// drums
 		if ((seq->flags & 4) != 0)
 		{
-			struct SampleDrums *shortSample = &sdata->ptrCseqShortSamples[curr->drumIndex_pitchIndex];
+			struct SampleDrums *shortSample = &MusicBinding_Drums(seq)[curr->drumIndex_pitchIndex];
 
 			if (seq->distort != HOWL_SFX_DISTORTION_NONE)
 			{
@@ -289,7 +290,7 @@ void cseq_opcode0a(struct SongSeq *seq)
 		// instrument
 		else
 		{
-			struct SampleInstrument *longSample = &sdata->ptrCseqLongSamples[seq->instrumentID];
+			struct SampleInstrument *longSample = &MusicBinding_Instruments(seq)[seq->instrumentID];
 			GAME_CHANNEL_ATTR_NEW[curr->channelID].pitch = howl_InstrumentPitch(longSample->basePitch, curr->drumIndex_pitchIndex, seq->distort);
 		}
 

@@ -138,7 +138,7 @@ static bool Retail(struct MusicCatalog *catalog, const struct MusicHowl *image)
 		                              i == HUB ? MUSIC_HUB : i == MENU ? MUSIC_MENU : MUSIC_SCENE;
 		uint64_t id = MusicHash(hash, tone, length - (size_t)(tone - song));
 		struct MusicSource source = {.path = "SOUNDS/KART.HWL", .song = i, .bank = bank,
-		                             .origin = MUSIC_DISC, .game = image->european ? "CTR PAL" : "CTR NTSC-U"};
+		                             .origin = MUSIC_DISC, .howl = true, .european = image->european, .game = image->european ? "CTR PAL" : "CTR NTSC-U"};
 		static const char *const hubs[] = {"Gem Stone Valley", "N. Sanity Beach", "The Lost Ruins", "Glacier Park", "Citadel City"};
 		static const char *const bosses[] = {"Ripper Roo", "Papu Papu", "Komodo Joe", "Pinstripe", "Oxide"};
 		size_t contexts = i == HUB ? SDL_arraysize(hubs) : i == BOSS ? SDL_arraysize(bosses) : 1;

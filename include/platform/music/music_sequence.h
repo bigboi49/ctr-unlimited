@@ -1,0 +1,28 @@
+#pragma once
+#include <platform/music/music_playback.h>
+struct MusicRecording;
+void MusicRecording_Attach(struct MusicRecording *recording, int volume);
+
+enum { MUSIC_CHANNELS = 24, MUSIC_TONES = UINT8_MAX * 2 };
+
+struct MusicLoop
+{
+	unsigned char *resume, *end;
+	int delay, lastDelay;
+	uint8_t program, volume, pan, bend, reverb;
+};
+
+struct MusicSequence
+{
+	unsigned char *song, *samples;
+	size_t sampleBytes, header;
+	struct MusicLoop loops[MUSIC_CHANNELS];
+	struct MusicMapping mapping[MUSIC_TONES];
+	size_t count;
+};
+
+struct MusicPlayback
+{
+	struct MusicSequence *sequence;
+	struct MusicRecording *recording;
+};

@@ -330,11 +330,15 @@ static void TestTrackXa(const char *path, const char *last)
 	if (path) { SDL_free(bytes); SDL_free(final); }
 }
 
+#include "music/playback.c"
+
 int main(int argc, char **argv)
 {
 	bool pair = argc == 4 && !strcmp(argv[1], "--music-pair");
 	TestTrackXa(pair ? argv[2] : NULL, pair ? argv[3] : NULL);
 	TestMusicClock();
+	TestMusicStreams();
+	TestMusicBanks();
 	SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
 	g_config.voiceLanguage = NATIVE_LANGUAGE_ENGLISH;
 	CTR_TEST_CHECK(!NativeLanguageDisc_HasVoice(NATIVE_LANGUAGE_ITALIAN), "missing PAL is cached before import");

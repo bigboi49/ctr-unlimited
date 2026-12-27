@@ -1,4 +1,6 @@
 #include <macros.h>
+#include <platform/music/music_stream.h>
+#include <platform/music/music_sequence.h>
 #include <platform/native_audio.h>
 #include <platform/custom-characters/native_character_library.h>
 #include <platform/graphics/native_frame_clock.h>
@@ -366,6 +368,7 @@ struct NativeMusicXaState
 	s16 samples[XA_SECTOR_MAX_SAMPLES];
 };
 
+static struct MusicStream *s_recording;
 static struct NativeMusicXaState s_musicXa;
 static u8 *s_musicStream[2];
 static u32 s_musicCount[2];
@@ -2724,7 +2727,8 @@ int NativeAudio_CaptureState(void *dst, int dstSize)
 		NativeAudio_CopyVoiceToState(&snapshot->voices[i], &s_audio.voices[i]);
 	}
 	NativeAudio_CopyXAToState(&snapshot->xa, &s_audio.xa);
-	snapshot->music = s_musicXa;
+	/* Preview files have no persistent track identity. */
+	if (s_musicXa.identity[0]) { snapshot->music = s_musicXa; }
 	memcpy(snapshot->spuSampleMem, s_audio.spu.memory, sizeof(snapshot->spuSampleMem));
 
 	NativeAudio_UnlockOutput();
@@ -2814,6 +2818,8 @@ int NativeAudio_RestoreState(const void *src, int srcSize)
 		return 0;
 	}
 	NativeAudio_LockOutput();
+	struct MusicStream *previousRecording = s_recording;
+	s_recording = NULL;
 	s_musicXa = *music;
 	if (!s_musicXa.identity[0]) { NativeMusicXa_ClearStreams(); }
 
@@ -2879,6 +2885,7 @@ int NativeAudio_RestoreState(const void *src, int srcSize)
 	NativeAudio_ClearOutputQueueNoLock();
 
 	NativeAudio_UnlockOutput();
+	MusicStream_Close(previousRecording);
 	NativeAudio_XaPreparedStreamClose(&xaPrepared);
 
 	return 1;

@@ -1,4 +1,5 @@
 #include <platform.h>
+#include <platform/music/music_playback.h>
 #include <ctr_math.h>
 #include <platform/native_bench.h>
 #include <platform/native_str.h>
@@ -367,6 +368,7 @@ void Platform_Shutdown(void)
 #endif
 	Platform_InputShutdown();
 	NativeAudio_Shutdown();
+	MusicPreview_Shutdown();
 	NativeRenderer_Shutdown();
 
 	if (g_window != NULL)

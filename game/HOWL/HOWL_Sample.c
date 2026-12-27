@@ -45,7 +45,7 @@ static struct BankCachedVoice s_bankLocalizedVoices[LOCAL_VOICE_LANGUAGES][LOCAL
 static struct BankCachedVoice s_bankCustomVoices[CUSTOM_CHARACTER_VOICE_SLOTS][NATIVE_CHARACTER_SHORT_VOICES];
 static char s_bankCustomVoiceDirectory[CUSTOM_CHARACTER_VOICE_SLOTS][NATIVE_CHARACTER_PATH_BYTES];
 
-static u16 Bank_UploadVoiceSample(const unsigned char *bytes, size_t size)
+static u16 Bank_UploadCachedSample(const unsigned char *bytes, size_t size)
 {
 	if (!Bank_CacheCanAllocate()) { return 0; }
 	u32 destination = CTR_SPU_BYTES_AT((u32)sdata->audioAllocPtr);
@@ -61,7 +61,7 @@ static u16 Bank_UploadVoiceSample(const unsigned char *bytes, size_t size)
 
 static bool Bank_CacheVoiceSample(struct BankCachedVoice *cached, unsigned char *bytes, size_t size, struct OtherFX metadata)
 {
-	cached->addr = Bank_UploadVoiceSample(bytes, size);
+	cached->addr = Bank_UploadCachedSample(bytes, size);
 	free(bytes);
 	if (cached->addr == 0)
 	{

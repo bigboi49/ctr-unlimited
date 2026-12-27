@@ -37,6 +37,8 @@ function(ctr_native_add_label_warning_if_supported target warning flag_check)
     endif()
 endfunction()
 
+check_c_compiler_flag("-Wenum-conversion" CTR_HAS_ENUM_CONVERSION)
+
 # The warning set every first-party target is held to, so a test and the code it
 # covers report the same diagnostics.
 function(ctr_native_apply_common_options target)
@@ -54,7 +56,7 @@ function(ctr_native_apply_common_options target)
     else()
         target_compile_options(${target} PRIVATE
             -msse2
-            -Wenum-conversion
+            $<$<BOOL:${CTR_HAS_ENUM_CONVERSION}>:-Wenum-conversion>
             -Wenum-compare
             -Wswitch-enum
             -Wformat
@@ -101,13 +103,21 @@ add_library(tomlc17 STATIC externals/tomlc17/tomlc17.c)
 set_target_properties(tomlc17 PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 target_include_directories(tomlc17 PUBLIC "${CMAKE_SOURCE_DIR}/externals/tomlc17")
 
+add_library(ctr_music_codecs STATIC externals/music/decoders.c)
+target_include_directories(ctr_music_codecs SYSTEM PUBLIC "${CMAKE_SOURCE_DIR}/externals/music")
+set_target_properties(ctr_music_codecs PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+if(NOT WIN32)
+    target_link_libraries(ctr_music_codecs PUBLIC m)
+endif()
+
 add_library(ctr_native_io STATIC platform/native_ini.c platform/native_external_file.c
     platform/rom/crash2/crash2_disc.c platform/rom/crash2/crash2_music.c
     platform/music/seq/sony_seq.c platform/music/sca/sca_writer.c
-    platform/music/native_music_catalog.c platform/music/music_files.c platform/music/music_import.c)
+    platform/music/native_music_catalog.c platform/music/music_playback.c platform/music/music_stream.c
+    platform/music/music_files.c platform/music/music_import.c)
 set_target_properties(ctr_native_io PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 target_include_directories(ctr_native_io PUBLIC "${CMAKE_SOURCE_DIR}/include")
-target_link_libraries(ctr_native_io PUBLIC SDL3::SDL3)
+target_link_libraries(ctr_native_io PUBLIC SDL3::SDL3 PRIVATE ctr_music_codecs)
 ctr_native_apply_common_options(ctr_native_io)
 if(CRASH_TEAM_RACING_EXPANDED_MSVC_FRONTEND)
     target_compile_definitions(ctr_native_io PRIVATE _CRT_SECURE_NO_WARNINGS)
