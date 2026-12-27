@@ -1,4 +1,5 @@
 #include <limits.h>
+#include <platform/native_adpcm.h>
 #include <platform/music/music_sequence.h>
 #include <platform/music/music_stream.h>
 #include <platform/music/sca/native_sca.h>
@@ -115,7 +116,60 @@ static struct MusicTone Suggest(const unsigned char *src, struct MusicTone from,
 	return result;
 }
 
-static bool MapTones(struct MusicSequence *seq, struct MusicPack *bank, const struct MusicSelection *choice, bool original)
+struct MusicLevels
+{
+	uint64_t weights[MUSIC_TONES];
+	unsigned notes;
+};
+
+static double WavePower(struct MusicWave wave)
+{
+	enum { PROBE_BLOCKS = 128 };
+	uint64_t energy = 0;
+	unsigned samples = 0;
+	int old = 0, older = 0;
+	size_t blocks = SDL_min(wave.size / NATIVE_AUDIO_ADPCM_BLOCK_BYTES, (size_t)PROBE_BLOCKS);
+	for (size_t i = 0; i < blocks; i++)
+	{
+		const unsigned char *block = wave.data + i * NATIVE_AUDIO_ADPCM_BLOCK_BYTES;
+		for (int j = 0; j < NATIVE_AUDIO_ADPCM_SAMPLES_PER_BLOCK; j++)
+		{
+			int nibble = (block[2 + j / 2] >> (4 * (j & 1))) & 15;
+			int sample = NativeAudio_DecodeAdpcmNibble(block[0], nibble, &old, &older);
+			energy += sample * sample;
+		}
+		samples += NATIVE_AUDIO_ADPCM_SAMPLES_PER_BLOCK;
+		if (block[1] & ADPCM_LOOP_END) { break; }
+	}
+	return samples ? (double)energy / samples : 0;
+}
+
+/* Approximate the median CTR note RMS after instrument, channel and velocity
+ * gains. One fixed trim preserves dynamics and the balance between instruments. */
+static void NormalizeSequence(struct MusicSequence *seq, const struct MusicLevels *levels, const struct MusicWave *waves)
+{
+	enum { TARGET_NOTE_RMS = 2500 };
+	if (!levels->notes) { return; }
+	double energy = 0;
+	for (size_t i = 0; i < seq->count; i++)
+	{
+		if (!levels->weights[i]) { continue; }
+		unsigned volume = seq->song[ToneOffset(seq->song, seq->mapping[i].pair.from) + 1];
+		double gain = volume / (255.0 * 255 * 255);
+		energy += WavePower(waves[i]) * levels->weights[i] * gain * gain;
+	}
+	double rms = SDL_sqrt(energy / levels->notes);
+	if (rms <= TARGET_NOTE_RMS) { return; }
+	double trim = TARGET_NOTE_RMS / rms;
+	for (size_t i = 0; i < seq->count; i++)
+	{
+		unsigned char *tone = seq->song + ToneOffset(seq->song, seq->mapping[i].pair.from);
+		tone[1] = (unsigned char)(tone[1] * trim + 0.5);
+	}
+}
+
+static bool MapTones(struct MusicSequence *seq, struct MusicPack *bank, const struct MusicSelection *choice,
+                     bool original, const struct MusicLevels *levels)
 {
 	const unsigned char *src = seq->song, *dst = bank->song;
 	if (!dst[4] && !dst[5]) { return false; }
@@ -163,6 +217,7 @@ static bool MapTones(struct MusicSequence *seq, struct MusicPack *bank, const st
 		}
 		NativeBytes_WriteLE16(out + (c.from.drum ? 4 : 6), CTR_SPU_UNITS(offsets[i]));
 	}
+	if (levels) { NormalizeSequence(seq, levels, waves); }
 	seq->samples = SDL_malloc(seq->sampleBytes);
 	if (!seq->samples || !seq->sampleBytes) { return false; }
 	size_t copied = 0;
@@ -177,7 +232,8 @@ static bool MapTones(struct MusicSequence *seq, struct MusicPack *bank, const st
 
 /* Validate the event stream before HOWL traverses it without bounds checks.
  * Loop positions use ticks, so the first delay after a jump may be partial. */
-static bool Channel(struct MusicLoop *loop, unsigned char *song, size_t size, size_t pos, const struct MusicSource *source)
+static bool Channel(struct MusicLoop *loop, unsigned char *song, size_t size, size_t pos,
+                    const struct MusicSource *source, struct MusicLevels *levels)
 {
 	static const uint8_t widths[] = {1,2,2,1,2,3,2,2,2,2,2};
 	if (pos + 2 >= size) { return false; }
@@ -185,7 +241,7 @@ static bool Channel(struct MusicLoop *loop, unsigned char *song, size_t size, si
 	pos += 2;
 	loop->volume = 255;
 	loop->pan = loop->bend = 128;
-	unsigned tick = 0;
+	unsigned tick = 0, program = 0, volume = 255;
 	while (pos < size)
 	{
 		unsigned delay = 0, bytes = 0;
@@ -202,6 +258,15 @@ static bool Channel(struct MusicLoop *loop, unsigned char *song, size_t size, si
 		unsigned char arg = widths[op] > 1 ? song[pos + 1] : 0;
 		if (op == 5 && (drum ? arg >= song[5] : !song[4] || arg >= 108)) { return false; }
 		if (op == 9 && !drum && arg >= song[4]) { return false; }
+		if (op == 9) { program = arg; }
+		if (op == 6) { volume = arg; }
+		if (levels && op == 5)
+		{
+			unsigned instrument = drum ? song[4] + arg : program;
+			unsigned gain = volume * song[pos + 2];
+			levels->weights[instrument] += (uint64_t)gain * gain;
+			levels->notes++;
+		}
 		if (source->loopEnd)
 		{
 			if (tick < source->loopStart)
@@ -247,12 +312,15 @@ static bool PrepareSequence(struct MusicSequence *seq, const struct MusicSource 
 	unsigned channels = p[header + 1];
 	size_t notes = (header + 6 + channels * 2 + 3) & ~(size_t)3;
 	if (!channels || channels > MUSIC_CHANNELS || notes >= song->size) { return false; }
+	struct MusicLevels levels = {0};
+	bool retail = source->howl && bank == song && !selection->count;
+	struct MusicLevels *probe = retail ? NULL : &levels;
 	for (unsigned i = 0; i < channels; i++)
 	{
 		size_t pos = notes + NativeBytes_ReadLE16(p + header + 6 + 2 * i);
-		if (!Channel(&seq->loops[i], p, song->size, pos, source)) { return false; }
+		if (!Channel(&seq->loops[i], p, song->size, pos, source, probe)) { return false; }
 	}
-	return MapTones(seq, bank, selection, bank == song);
+	return MapTones(seq, bank, selection, bank == song, probe);
 }
 
 void MusicPlayback_Free(struct MusicPlayback *p)

@@ -101,6 +101,24 @@ static void TestMusicBanks(void)
 	CTR_TEST_CHECK(!MusicPlayback_Prepare(&catalog, &selection), "out of range correction rejected");
 	correction.to.index = 1;
 	p = MusicPlayback_Prepare(&catalog, &selection);
+	/* Full velocity and a constant 20480 sample give a known note RMS.
+	 * The unused quiet instrument must receive the very same trim. */
+	samples[0] = 0;
+	memset(samples + 2, 0x55, 14);
+	song.bytes[9] = 204;
+	song.bytes[21] = 102;
+	song.bytes[12 + 2 * 12 + 16] = 255;
+	SDL_RemovePath(b);
+	if (!SonySeq_SaveSca(b, &song)) { CtrTest_Bail("loud SCA"); }
+	struct MusicSelection loud = {.song = 2};
+	struct MusicPlayback *normalized = MusicPlayback_Prepare(&catalog, &loud);
+	CTR_TEST_CHECK(normalized && normalized->sequence->song[9] == 31 && normalized->sequence->song[21] == 16,
+	               "one attenuation for the entire soundfont");
+	MusicPlayback_Free(normalized);
+	loud.bank = 3;
+	normalized = MusicPlayback_Prepare(&catalog, &loud);
+	CTR_TEST_CHECK(normalized && normalized->sequence->song[9] == 90, "quiet replacement bank stays unchanged");
+	MusicPlayback_Free(normalized);
 	SDL_RemovePath(a);
 	SDL_RemovePath(b);
 	CTR_TEST_CHECK(!MusicPlayback_Prepare(&catalog, &selection), "removed song is unavailable");

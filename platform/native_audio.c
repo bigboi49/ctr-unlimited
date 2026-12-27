@@ -2,6 +2,7 @@
 #include <platform/music/music_stream.h>
 #include <platform/music/music_sequence.h>
 #include <platform/native_audio.h>
+#include <platform/native_adpcm.h>
 #include <platform/custom-characters/native_character_library.h>
 #include <platform/graphics/native_frame_clock.h>
 #include <platform/native_assets.h>
@@ -26,10 +27,6 @@
 // As long as the fade of the loading screen, at 44.1 kHz.
 #define NATIVE_AUDIO_SPU_FADE_FRAMES         4410
 #define NATIVE_AUDIO_SPU_MEMSIZE             CTR_SPU_BYTES
-// streaming ADPCM decode like the real SPU: 16-byte blocks decoded on the fly
-// per voice, reading SPU RAM live (psx-spx "SPU ADPCM Samples/Pitch") -penta3
-#define NATIVE_AUDIO_ADPCM_BLOCK_BYTES       16
-#define NATIVE_AUDIO_ADPCM_SAMPLES_PER_BLOCK 28
 #define NATIVE_AUDIO_PITCH_SAMPLE_SHIFT      12
 #define NATIVE_AUDIO_PITCH_STEP_MAX          0x4000u
 #define NATIVE_AUDIO_PITCH_BLOCK_SPAN        ((u32)NATIVE_AUDIO_ADPCM_SAMPLES_PER_BLOCK << NATIVE_AUDIO_PITCH_SAMPLE_SHIFT)
@@ -78,13 +75,6 @@
 #define NATIVE_AUDIO_XA_RING_FRAMES          8192
 #define XA_SAMPLE_RATE_37800                 37800
 #define XA_SAMPLE_RATE_18900                 18900
-
-enum
-{
-	ADPCM_LOOP_END = 1 << 0,
-	ADPCM_REPEAT = 1 << 1,
-	ADPCM_LOOP_START = 1 << 2
-};
 
 enum NativeAudioAdsrPhase
 {
@@ -435,8 +425,6 @@ void NativeAudio_UnlockOutput(void)
 	}
 }
 
-global_variable const int s_posTable[5] = {0, 60, 115, 98, 122};
-global_variable const int s_negTable[5] = {0, 0, -52, -55, -60};
 // NOTE(aalhendi): PS1 SPU Gaussian interpolation coefficient table.
 // Source reference: https://psx-spx.consoledev.net/soundprocessingunitspu/
 global_variable const s16 s_gaussTable[512] = {
@@ -595,19 +583,6 @@ global_variable const struct NativeAudioReverbPreset s_reverbPresets[] = {
 };
 
 #undef NATIVE_AUDIO_REV
-
-internal int NativeAudio_Clamp16(int value)
-{
-	if (value > 32767)
-	{
-		return 32767;
-	}
-	if (value < -32768)
-	{
-		return -32768;
-	}
-	return value;
-}
 
 internal int NativeAudio_VolumeScale(int volume)
 {
@@ -1363,32 +1338,6 @@ internal int NativeAudio_PcmPush(struct NativeAudioPcmBuffer *pcm, s16 sample)
 
 	pcm->samples[pcm->count++] = sample;
 	return 1;
-}
-
-internal int NativeAudio_DecodeAdpcmNibble(u8 soundParameter, int nibble, int *old, int *older)
-{
-	int shift = soundParameter & 0xf;
-	int weight = (soundParameter >> 4) & 0xf;
-
-	if (weight > 4)
-	{
-		weight = 4;
-	}
-
-	if (nibble > 7)
-	{
-		nibble -= 16;
-	}
-
-	int sample = nibble * 0x1000;
-	sample >>= shift;
-	sample += (*old * s_posTable[weight]) >> 6;
-	sample += (*older * s_negTable[weight]) >> 6;
-	sample = NativeAudio_Clamp16(sample);
-
-	*older = *old;
-	*old = sample;
-	return sample;
 }
 
 internal u32 NativeAudio_WrapSpuAddr(u32 addr)
