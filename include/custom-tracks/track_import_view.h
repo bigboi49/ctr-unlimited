@@ -9,7 +9,6 @@ enum TrackImportReviewRow
 	TRACK_REVIEW_INCLUDE,
 	TRACK_REVIEW_TITLE,
 	TRACK_REVIEW_AUTHOR,
-	TRACK_REVIEW_MUSIC_SOURCE,
 	TRACK_REVIEW_MUSIC_TRACK,
 	TRACK_REVIEW_RELIC_TIMES,
 	TRACK_REVIEW_TRACKROM_LOD,
@@ -28,8 +27,7 @@ struct NativeTrackMetadata;
 struct TrackImportReviewView
 {
 	const char *title, *author, *editingValue, *message;
-	const char *musicSource, *musicTrack;
-	int musicIndex;
+	const char *musicTrack;
 	int index, count, row, editing;
 	/* First visible row of the list, kept by the screen that owns the selection. */
 	int scrollOffset;

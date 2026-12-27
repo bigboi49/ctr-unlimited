@@ -198,8 +198,8 @@ static void CustomTracks_DrawImportReviewRow(const void *context, int row, int y
 {
 	(void)selected;
 	const struct TrackImportReviewView *view = context;
-	static const int labels[] = {LNG_EXPANDED_TRACKS_TRACK, LNG_EXPANDED_TRACKS_IMPORT, LNG_EXPANDED_TRACKS_NAME, LNG_EXPANDED_TRACKS_AUTHOR, LNG_EXPANDED_TRACKS_MUSIC_SOURCE, LNG_EXPANDED_TRACKS_MUSIC_TRACK, LNG_EXPANDED_TRACKS_RELIC_TIMES, LNG_EXPANDED_TRACKS_TRACKROM_LOD, LNG_EXPANDED_TRACKS_PREVIEW_IMAGE, LNG_EXPANDED_TRACKS_MINIMAP, LNG_EXPANDED_TRACKS_BACK};
-	static const int installedLabels[] = {LNG_EXPANDED_TRACKS_TRACK, LNG_EXPANDED_TRACKS_ACTIVE, LNG_EXPANDED_TRACKS_NAME, LNG_EXPANDED_TRACKS_AUTHOR, LNG_EXPANDED_TRACKS_MUSIC_SOURCE, LNG_EXPANDED_TRACKS_MUSIC_TRACK, LNG_EXPANDED_TRACKS_RELIC_TIMES, LNG_EXPANDED_TRACKS_TRACKROM_LOD, LNG_EXPANDED_TRACKS_PREVIEW_IMAGE, LNG_EXPANDED_TRACKS_MINIMAP, LNG_EXPANDED_TRACKS_DELETE, LNG_EXPANDED_TRACKS_BACK};
+	static const int labels[] = {LNG_EXPANDED_TRACKS_TRACK, LNG_EXPANDED_TRACKS_IMPORT, LNG_EXPANDED_TRACKS_NAME, LNG_EXPANDED_TRACKS_AUTHOR, LNG_EXPANDED_TRACKS_MUSIC_TRACK, LNG_EXPANDED_TRACKS_RELIC_TIMES, LNG_EXPANDED_TRACKS_TRACKROM_LOD, LNG_EXPANDED_TRACKS_PREVIEW_IMAGE, LNG_EXPANDED_TRACKS_MINIMAP, LNG_EXPANDED_TRACKS_BACK};
+	static const int installedLabels[] = {LNG_EXPANDED_TRACKS_TRACK, LNG_EXPANDED_TRACKS_ACTIVE, LNG_EXPANDED_TRACKS_NAME, LNG_EXPANDED_TRACKS_AUTHOR, LNG_EXPANDED_TRACKS_MUSIC_TRACK, LNG_EXPANDED_TRACKS_RELIC_TIMES, LNG_EXPANDED_TRACKS_TRACKROM_LOD, LNG_EXPANDED_TRACKS_PREVIEW_IMAGE, LNG_EXPANDED_TRACKS_MINIMAP, LNG_EXPANDED_TRACKS_DELETE, LNG_EXPANDED_TRACKS_BACK};
 	const char *label = LANG_GetString(view->installed ? installedLabels[row] : labels[row]);
 	if ((row == TRACK_REVIEW_RELIC_TIMES && !view->relicAvailable) ||
 	    (view->installed && !s_customContentEditingEnabled && row >= TRACK_REVIEW_TITLE && row <= TRACK_DETAIL_DELETE))
@@ -225,22 +225,10 @@ static void CustomTracks_DrawImportReviewRow(const void *context, int row, int y
 		}
 		CustomTracks_FormatText(value, sizeof(value), text != NULL ? text : "", FULLSCREEN_MENU_CONTENT_W / 2);
 	}
-	else if (row == TRACK_REVIEW_MUSIC_SOURCE || row == TRACK_REVIEW_MUSIC_TRACK)
+	else if (row == TRACK_REVIEW_MUSIC_TRACK)
 	{
-		if (*s_jukeTrackName)
-		{
-			const char *text = row == TRACK_REVIEW_MUSIC_SOURCE ? LANG_GetString(LNG_EXPANDED_JB_BOX) : s_jukeTrackName;
-			CustomTracks_FormatText(value, sizeof(value), text, FULLSCREEN_MENU_CONTENT_W / 2);
-		}
-		else if (row == TRACK_REVIEW_MUSIC_TRACK && view->musicIndex > 0)
-		{
-			snprintf(value, sizeof(value), "%d", view->musicIndex);
-		}
-		else
-		{
-			const char *text = row == TRACK_REVIEW_MUSIC_SOURCE ? view->musicSource : view->musicTrack;
-			CustomTracks_FormatText(value, sizeof(value), text != NULL ? text : "", FULLSCREEN_MENU_CONTENT_W / 2);
-		}
+		const char *text = *s_jukeTrackName ? s_jukeTrackName : view->musicTrack;
+		CustomTracks_FormatText(value, sizeof(value), text ? text : "", FULLSCREEN_MENU_CONTENT_W / 2);
 	}
 	else if (row == TRACK_REVIEW_INCLUDE)
 	{
@@ -418,27 +406,16 @@ static void CustomTracks_Detail(struct RectMenu *menu, struct GamepadBuffer *pad
 		{
 			s_relicPage = 1; s_relicRow = 0; s_relicMessage = NULL;
 		}
-		else if (confirm && s_customContentEditingEnabled &&
-		         (menu->rowSelected == TRACK_REVIEW_MUSIC_SOURCE || menu->rowSelected == TRACK_REVIEW_MUSIC_TRACK))
+		else if (confirm && s_customContentEditingEnabled && menu->rowSelected == TRACK_REVIEW_MUSIC_TRACK)
 		{
 			Juke_Open(true, track, false);
 			if (Juke_InEditor()) { Juke_Draw(); return; }
 		}
-		else if (!*s_jukeTrackName && s_customContentEditingEnabled && (menu->rowSelected == TRACK_REVIEW_MUSIC_SOURCE || menu->rowSelected == TRACK_REVIEW_MUSIC_TRACK) &&
+		else if (!*s_jukeTrackName && s_customContentEditingEnabled && menu->rowSelected == TRACK_REVIEW_MUSIC_TRACK &&
 		         choiceDirection != 0)
 		{
 			int custom, choice = CustomTracks_MusicChoice(track, &custom);
-			if (menu->rowSelected == TRACK_REVIEW_MUSIC_SOURCE)
-			{
-				if (track->musicPath == NULL) { goto draw; }
-				custom = !custom;
-				choice = custom ? 0 : CRASH_COVE;
-			}
-			else
-			{
-				if (custom) { goto draw; }
-				choice = FullScreenMenu_CycleChoice(choice, NATIVE_TRACK_RETAIL_MUSIC_COUNT, choiceDirection);
-			}
+			choice = TrackEdit_StepMusic(choice, &custom, track->musicPath != NULL, choiceDirection);
 			int ok = NativeTrackLibrary_SetMusic(track, custom ? -1 : choice, custom);
 			if (!ok) { s_customTracksMessage = LANG_GetString(LNG_EXPANDED_TRACKS_MUSIC_FAILED); OtherFX_Play(2, 1); }
 			else if (!NativeTrackLibrary_Reload(NULL, track)) { s_customTracksMessage = LANG_GetString(LNG_EXPANDED_TRACKS_REFRESH_DETAILS_FAILED); }
@@ -464,7 +441,7 @@ draw:
 		.row = menu->rowSelected, .included = NativeTrackLibrary_IsEnabled(track), .installed = 1,
 	    .editing = s_customTracksEditing, .editingValue = s_customTracksEditing ? NativeTextEdit_Value() : NULL,
 	    .relicAvailable = NativeTrackLibrary_AllowsDetectedMode(track, NATIVE_TRACK_DETECTED_RELIC),
-		.message = s_customTracksMessage, .musicSource = LANG_GetString(custom ? LNG_EXPANDED_TRACKS_CUSTOM : LNG_EXPANDED_TRACKS_RETAIL),
+		.message = s_customTracksMessage,
 		.trackRomLodOverride = track->trackRomLodOverride, .trackRomLodEnabled = NativeTrackLibrary_TrackRomLod(track),
 		.previewTrack = s_trackPreviewPage.open ? track : NULL,
 		.minimapPage = s_trackMinimapPage.open,

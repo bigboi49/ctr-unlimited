@@ -261,9 +261,7 @@ int MM_TrackImport_GetReview(struct TrackImportReviewView *view)
 	    .count = (int)NativeTrackRegistry_Count(s_trackReviewRegistry), .row = s_trackReviewRow,
 	    .scrollOffset = s_trackReviewScroll.offset,
 	    .editing = s_trackReviewEditing,
-	    .musicSource = LANG_GetString(custom ? LNG_EXPANDED_TRACKS_CUSTOM : LNG_EXPANDED_TRACKS_RETAIL),
-	    .musicTrack = custom ? NULL : sdata->lngStrings[data.metaDataLEV[choice].name_LNG],
-	    .musicIndex = custom ? choice + 1 : 0,
+	    .musicTrack = custom ? MM_TrackImport_CustomMusic(choice)->title : sdata->lngStrings[data.metaDataLEV[choice].name_LNG],
 	    .trackRomLodOverride = track->trackRomLodOverride, .trackRomLodEnabled = NativeTrackLibrary_TrackRomLod(track),
 	    .included = NativeContentImport_ReviewIncluded(track->identity),
 	    .relicAvailable = NativeTrackLibrary_AllowsDetectedMode(track, NATIVE_TRACK_DETECTED_RELIC),
@@ -329,7 +327,7 @@ static void MM_TrackImport_ReviewUpdate(u32 buttons)
 	int confirm = !back && FullScreenMenu_Confirm(buttons);
 	int count = (int)NativeTrackRegistry_Count(s_trackReviewRegistry);
 	const int direction = FullScreenMenu_ChoiceDirection(buttons);
-	if (confirm && (s_trackReviewRow == TRACK_REVIEW_MUSIC_SOURCE || s_trackReviewRow == TRACK_REVIEW_MUSIC_TRACK))
+	if (confirm && s_trackReviewRow == TRACK_REVIEW_MUSIC_TRACK)
 	{
 		s_jukeReviewIndex = -1;
 		Juke_Open(true, track, true);
@@ -354,23 +352,12 @@ static void MM_TrackImport_ReviewUpdate(u32 buttons)
 			if (!confirm) { OtherFX_Play(0, 1); }
 		}
 	}
-	if (!back && !s_jukeReviewPlaying && (s_trackReviewRow == TRACK_REVIEW_MUSIC_SOURCE || s_trackReviewRow == TRACK_REVIEW_MUSIC_TRACK) &&
+	if (!back && !s_jukeReviewPlaying && s_trackReviewRow == TRACK_REVIEW_MUSIC_TRACK &&
 	    direction != 0)
 	{
 		int custom;
 		int choice = MM_TrackImport_MusicChoice(track, &custom);
-		int customCount = MM_TrackImport_CustomMusicCount();
-		if (s_trackReviewRow == TRACK_REVIEW_MUSIC_SOURCE)
-		{
-			if (customCount == 0) { return; }
-			custom = !custom;
-			choice = custom ? 0 : CRASH_COVE;
-		}
-		else
-		{
-			int choices = custom ? customCount : NATIVE_TRACK_RETAIL_MUSIC_COUNT;
-			choice = FullScreenMenu_CycleChoice(choice, choices, direction);
-		}
+		choice = TrackEdit_StepMusic(choice, &custom, MM_TrackImport_CustomMusicCount(), direction);
 		const struct NativeTrackMetadata *music = custom ? MM_TrackImport_CustomMusic(choice) : NULL;
 		int saved = custom ? NativeContentImport_ReviewSetMusic(track->identity, music->identity) :
 		    NativeTrackLibrary_SetMusic(track, choice, 0) && NativeContentImport_ReviewSetMusic(track->identity, NULL);
