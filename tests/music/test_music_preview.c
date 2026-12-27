@@ -8,6 +8,20 @@ struct sData sdata_static;
 struct Data data;
 static int s_freed, s_started, s_loading, s_bound;
 static bool s_cacheFull;
+static int s_rekeyed;
+static u32 s_stoppedAddress, s_stoppedSize;
+
+void NativeAudio_StopSampleRange(u32 address, u32 size)
+{
+	s_stoppedAddress = address;
+	s_stoppedSize = size;
+}
+
+void howl_UnPauseChannel(struct ChannelStats *stats)
+{
+	(void)stats;
+	s_rekeyed++;
+}
 
 static u16 Bank_UploadMusic(const unsigned char *bytes, size_t size)
 {
@@ -174,6 +188,39 @@ int main(void)
 	FinishLoad();
 	CTR_TEST_CHECK(!MusicPreview_Busy() && !s_activeMusic && !s_levelSequence && s_started == starts + 4,
 	               "reset from a playing preview starts the original menu song");
+	MusicPreview_Shutdown();
+	CTR_TEST_SECTION("live soundfont changes");
+	u8 original[32] = {[4] = 1, [9] = 90}, replacement[32] = {[4] = 1, [9] = 120};
+	u8 newSamples[32] = {0};
+	seq.songId = 42;
+	seq.song = original;
+	seq.loops[0].resume = original + 21;
+	struct MusicSequence bank = {.songId = 42, .song = replacement, .samples = newSamples, .sampleBytes = sizeof(newSamples)};
+	struct MusicPlayback change = {.sequence = &bank};
+	MusicPreview_Play(&first);
+	MusicPreview_Update();
+	FinishLoad();
+	starts = s_started;
+	struct ChannelStats voice = {.type = HOWL_CHANNEL_TYPE_OTHER_FX};
+	struct ChannelStats note = {.type = HOWL_CHANNEL_TYPE_MUSIC};
+	note.link.links.next = &voice;
+	sdata->channelTaken.first = (struct Item *)&note;
+	sdata->songPool[0].id = CSEQ_SONG_LEVEL;
+	sdata->songSeq[0].currNote = original + 24;
+	sdata->songSeq[0].NoteLength = 17;
+	s_cacheFull = true;
+	CTR_TEST_CHECK(!MusicPreview_Play(&change) && original[9] == 90 && !s_rekeyed && !s_stoppedSize,
+	               "failed bank change preserves current playback");
+	s_cacheFull = false;
+	CTR_TEST_CHECK(MusicPreview_Play(&change), "accept new soundfont");
+	MusicPreview_Update();
+	CTR_TEST_CHECK(!s_loading && starts == s_started && seq.song == original && original[9] == 120 &&
+	               seq.samples == newSamples && seq.loops[0].resume == original + 21 &&
+	               sdata->songSeq[0].currNote == original + 24 && sdata->songSeq[0].NoteLength == 17,
+	               "replace instruments without restarting or moving the cursor");
+	CTR_TEST_CHECK(s_rekeyed == 1 && s_stoppedAddress == CTR_SPU_BYTES_AT(100) && s_stoppedSize == sizeof(sample),
+	               "stop old sample tails and resume only the music channel");
+	sdata->channelTaken.first = NULL;
 	MusicPreview_Shutdown();
 	return CtrTest_Summary();
 }

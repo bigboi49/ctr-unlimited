@@ -1885,7 +1885,24 @@ static void TestJukeBrowser(void)
 	CTR_TEST_CHECK(s_juke.selection.bank == 11 && s_juke.preferredBank == 11, "cycle soundfonts directly");
 	Juke_Update(BTN_CROSS);
 	CTR_TEST_CHECK(s_juke.page == JB_BANKS && s_juke.count == 2, "shared banks appear once");
+	int bankPlays = s_libraryPreviews;
+	s_juke.lists[JB_BANKS].row = Juke_FirstSong() - 1;
+	Juke_Update(0);
+	Juke_Update(BTN_DOWN);
+	CTR_TEST_CHECK(!s_juke.pending && s_libraryPreviews == bankPlays, "skip the original bank during rapid browsing");
+	Juke_Update(BTN_DOWN);
+	s_juke.previewAt = 0;
+	Juke_Update(0);
+	Juke_Update(0);
+	CTR_TEST_CHECK(s_preparedBank == 12 && s_juke.selection.bank == 11 && s_juke.preferredBank == 11 &&
+	               s_libraryPreviews == bankPlays + 1, "audition the highlighted bank once without committing");
+	s_juke.lists[JB_BANKS].row = Juke_FirstSong() - 1;
+	Juke_Update(0);
+	s_juke.previewAt = 0;
+	Juke_Update(0);
+	CTR_TEST_CHECK(!s_preparedBank && s_preparedSong == 2, "audition original soundfont");
 	Juke_Update(BTN_TRIANGLE);
+	CTR_TEST_CHECK(s_preparedBank == 11 && !s_juke.pending, "cancel restores the selected soundfont");
 	Juke_Update(BTN_SQUARE);
 	CTR_TEST_CHECK(s_juke.page == JB_MAP, "quick access to mapping");
 	Juke_Update(BTN_TRIANGLE);
@@ -2026,7 +2043,13 @@ static void TestJukePool(void)
 	Juke_Update(BTN_LEFT);
 	CTR_TEST_CHECK(s_juke.page == JB_BANKS && Juke_Browser()->source == JB_EXTRA, "soundfonts use independent filters");
 	s_juke.lists[JB_BANKS].row = Juke_FirstSong();
+	Juke_Update(0);
+	s_juke.previewAt = 0;
+	Juke_Update(0);
+	CTR_TEST_CHECK(s_preparedBank == 12 && !s_juke.selection.bank, "audition before editing an assignment");
+	plays = s_libraryPreviews;
 	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(plays == s_libraryPreviews, "confirm keeps the preview playing");
 	CTR_TEST_CHECK(s_juke.selection.bank == 12 && s_juke.selection.song == 1, "preview the other game's soundfont");
 	s_juke.lists[JB_DETAIL].row = JB_MAPPING;
 	Juke_Update(BTN_CROSS);

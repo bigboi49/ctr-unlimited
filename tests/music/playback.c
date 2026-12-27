@@ -56,6 +56,15 @@ static void TestMusicStreams(void)
 
 static void TestMusicBanks(void)
 {
+	CTR_TEST_SECTION("retired music samples");
+	s_audio.voices[0].active = s_audio.voices[1].active = s_audio.voices[2].active = 1;
+	s_audio.voices[0].attr.addr = 80;
+	s_audio.voices[1].attr.addr = 96;
+	s_audio.voices[2].attr.addr = 112;
+	NativeAudio_StopSampleRange(96, 16);
+	CTR_TEST_CHECK(s_audio.voices[0].active && !s_audio.voices[1].active && s_audio.voices[2].active,
+	               "only notes reading the old sample bank are silenced");
+	s_audio.voices[0].active = s_audio.voices[2].active = 0;
 	CTR_TEST_SECTION("owned soundfont selections");
 	char dir[900], a[1024], b[1024];
 	CtrTestScratch_Open(dir, sizeof(dir), "test-music-banks", "a.sca");

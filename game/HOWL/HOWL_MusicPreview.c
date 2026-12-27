@@ -48,9 +48,49 @@ void MusicPreview_Shutdown(void)
 	s_musicPreviewCurrentPath[0] = s_musicPreviewWantedPath[0] = 0;
 }
 
+static bool MusicPreview_ReplaceBank(struct MusicSequence *next)
+{
+	struct MusicSequence *active = s_levelSequence;
+	size_t bytes = active->song[4] * sizeof(struct SampleInstrument) + active->song[5] * sizeof(struct SampleDrums);
+
+	// Keep the event buffer alive: channel cursors and loop points refer into it.
+	Smart_EnterCriticalSection();
+	u16 base = Bank_UploadMusic(next->samples, next->sampleBytes);
+	if (base)
+	{
+		NativeAudio_StopSampleRange(CTR_SPU_BYTES_AT((u32)s_levelSamples), (u32)active->sampleBytes);
+		s_levelSamples = base;
+		memcpy(active->song + 8, next->song + 8, bytes);
+		unsigned char *old = active->samples;
+		active->samples = next->samples;
+		active->sampleBytes = next->sampleBytes;
+		next->samples = old;
+
+		for (struct ChannelStats *ch = (struct ChannelStats *)sdata->channelTaken.first; ch; ch = ch->link.links.next)
+		{
+			if (ch->type == HOWL_CHANNEL_TYPE_MUSIC && MusicBinding_Uses(&sdata->songSeq[ch->soundID]))
+			{
+				howl_UnPauseChannel(ch);
+			}
+		}
+	}
+	Smart_ExitCriticalSection();
+	return base != 0;
+}
+
 bool MusicPreview_Play(struct MusicPlayback *playback)
 {
 	if (!playback || (!playback->sequence && !playback->recording) || !sdata->boolAudioEnabled) { return false; }
+	struct MusicSequence *next = playback->sequence;
+	if (s_musicPreviewCurrent == MUSIC_PREVIEW_LIBRARY && s_musicPreviewWanted == MUSIC_PREVIEW_LIBRARY &&
+	    !s_musicPreviewLoading && s_levelSequence && next && next->songId && next->songId == s_levelSequence->songId &&
+	    next->song[4] == s_levelSequence->song[4] && next->song[5] == s_levelSequence->song[5])
+	{
+		if (!MusicPreview_ReplaceBank(next)) { return false; }
+		MusicPreview_ClearPending();
+		MusicPlayback_Free(playback);
+		return true;
+	}
 	MusicPreview_ClearPending();
 	s_previewPending = playback;
 	s_musicPreviewWanted = MUSIC_PREVIEW_LIBRARY;

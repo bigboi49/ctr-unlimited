@@ -308,6 +308,7 @@ static bool PrepareSequence(struct MusicSequence *seq, const struct MusicSource 
 	if (!count || offsets + 2u * count > song->size) { return false; }
 	size_t header = ((offsets + 2u * count + 3) & ~(size_t)3) + NativeBytes_ReadLE16(p + offsets);
 	if (header + 6 > song->size || !NativeBytes_ReadLE16(p + header + 2) || !NativeBytes_ReadLE16(p + header + 4)) { return false; }
+	seq->songId = selection->song;
 	seq->header = header;
 	unsigned channels = p[header + 1];
 	size_t notes = (header + 6 + channels * 2 + 3) & ~(size_t)3;

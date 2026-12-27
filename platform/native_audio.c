@@ -3277,6 +3277,21 @@ u32 NativeAudio_SpuSetTransferStartAddr(u32 addr)
 	return result;
 }
 
+/* Key-off leaves release tails reading SPU RAM while a bank is replaced. */
+void NativeAudio_StopSampleRange(u32 address, u32 size)
+{
+	NativeAudio_LockOutput();
+	for (int i = 0; i < NATIVE_AUDIO_SPU_VOICE_COUNT; i++)
+	{
+		struct NativeAudioVoice *voice = &s_audio.voices[i];
+		if (voice->active && voice->attr.addr - address < size)
+		{
+			NativeAudio_AdsrForceOff(voice);
+		}
+	}
+	NativeAudio_UnlockOutput();
+}
+
 u32 NativeAudio_SpuWrite(const u8 *addr, u32 size)
 {
 	NativeAudio_LockOutput();
