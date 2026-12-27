@@ -116,7 +116,7 @@ void UpdateChannelVol_Music(struct SongSeq *seq, struct ChannelAttr *attr, s32 i
 	product *= vol;
 	finalVolume = product >> 15;
 	CTR_PSX_OBSERVE_VALUE(finalVolume);
-	Channel_SetVolume(output, finalVolume, seq->LR);
+	Channel_SetVolume(output, MusicBinding_Volume(seq, finalVolume), seq->LR);
 }
 
 void UpdateChannelVol_EngineFX_All(void)

@@ -62,6 +62,7 @@ static bool MusicPreview_ReplaceBank(struct MusicSequence *next)
 		s_levelSamples = base;
 		memcpy(active->song + 8, next->song + 8, bytes);
 		unsigned char *old = active->samples;
+		active->trim = next->trim;
 		active->samples = next->samples;
 		active->sampleBytes = next->sampleBytes;
 		next->samples = old;

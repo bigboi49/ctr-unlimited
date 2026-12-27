@@ -5,6 +5,13 @@
 static void TestMusicStreams(void)
 {
 	CTR_TEST_SECTION("catalog streams and mixer commands");
+	struct MusicPower silent = {0};
+	CTR_TEST_CHECK(MusicPower_Trim(&silent) == MUSIC_GAIN_UNITY, "silence stays at unity");
+	Sint16 quiet[] = {100, -100};
+	MusicPower_Add(&silent, quiet, 2);
+	CTR_TEST_CHECK(MusicPower_Trim(&silent) == MUSIC_GAIN_MAX, "quiet recordings get a bounded boost");
+	struct MusicPower peaks = {.energy = 32768u * 32768u, .count = 1000, .peak = 32768};
+	CTR_TEST_CHECK(MusicPower_Trim(&peaks) == MUSIC_GAIN_UNITY, "full-scale peaks prevent boosts");
 	const struct { enum MusicFormat format; const char *path; } files[] = {
 		{MUSIC_WAV, MUSIC_FIXTURES "/tone.wav"},
 		{MUSIC_MP3, MUSIC_FIXTURES "/tone.mp3"},
@@ -74,7 +81,7 @@ static void TestMusicBanks(void)
 	SDL_CreateDirectory(dir);
 	snprintf(a, sizeof(a), "%sa.sca", dir);
 	snprintf(b, sizeof(b), "%sb.sca", dir);
-	unsigned char samples[32] = {1, 1, [16] = 2, [17] = 1}, sizes[] = {2,0,2,0};
+	unsigned char samples[32] = {1, 1, 0x11, [16] = 2, [17] = 1}, sizes[] = {2,0,2,0};
 	struct ConvertedSong song = {.samples = samples, .sizes = sizes, .sampleBytes = 32, .waves = 2};
 	const unsigned char notes[] = {0,1,120,0,60,0,0,0, 0,0, 0,9,0, 0,5,60,90, 60,1,60, 60,3};
 	for (int i = 1; i <= 2; i++)
@@ -133,12 +140,14 @@ static void TestMusicBanks(void)
 	if (!SonySeq_SaveSca(b, &song)) { CtrTest_Bail("loud SCA"); }
 	struct MusicSelection loud = {.song = 2};
 	struct MusicPlayback *normalized = MusicPlayback_Prepare(&catalog, &loud);
-	CTR_TEST_CHECK(normalized && normalized->sequence->song[9] == 31 && normalized->sequence->song[21] == 16,
+	CTR_TEST_CHECK(normalized && normalized->sequence->trim == MUSIC_GAIN_MIN &&
+	               normalized->sequence->song[9] == 204 && normalized->sequence->song[21] == 102,
 	               "one attenuation for the entire soundfont");
 	MusicPlayback_Free(normalized);
 	loud.bank = 3;
 	normalized = MusicPlayback_Prepare(&catalog, &loud);
-	CTR_TEST_CHECK(normalized && normalized->sequence->song[9] == 90, "quiet replacement bank stays unchanged");
+	CTR_TEST_CHECK(normalized && normalized->sequence->song[9] == 90 && normalized->sequence->trim == MUSIC_GAIN_MAX,
+	               "quiet replacement bank receives a bounded boost");
 	MusicPlayback_Free(normalized);
 	SDL_RemovePath(a);
 	SDL_RemovePath(b);

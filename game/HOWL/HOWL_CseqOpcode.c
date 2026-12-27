@@ -117,7 +117,8 @@ void howl_InitChannelAttr_Music(struct SongSeq *seq, struct ChannelAttr *attr, i
 		sampleVol = CTR_MipsMulLo(sampleVol, shortSample->volume);
 	}
 
-	Channel_SetVolume(attr, CTR_MipsSrl(CTR_MipsMulLo(sampleVol, channelVol), 15), seq->LR);
+	int volume = CTR_MipsSrl(CTR_MipsMulLo(sampleVol, channelVol), 15);
+	Channel_SetVolume(attr, MusicBinding_Volume(seq, volume), seq->LR);
 
 	attr->pitch = pitch;
 	attr->reverb = seq->reverb;
@@ -145,7 +146,8 @@ void cseq_opcode_from06and07(struct SongSeq *seq)
 
 		// NOTE(aalhendi): Retail samples the current song volume for each matching channel.
 		sampleVol = CTR_MipsMulLo(CTR_MipsMulLo(sdata->vol_Music, GAME_SONG_POOL[seq->songPoolIndex].vol_Curr), seq->vol_Curr);
-		Channel_SetVolume(&GAME_CHANNEL_ATTR_NEW[curr->channelID], CTR_MipsSra(CTR_MipsMulLo(sampleVol, curr->vol), 18), seq->LR);
+		int volume = CTR_MipsSra(CTR_MipsMulLo(sampleVol, curr->vol), 18);
+		Channel_SetVolume(&GAME_CHANNEL_ATTR_NEW[curr->channelID], MusicBinding_Volume(seq, volume), seq->LR);
 
 		// update volume
 		GAME_CHANNEL_UPDATE_FLAGS[curr->channelID] |= HOWL_CHANNEL_UPDATE_VOLUME;

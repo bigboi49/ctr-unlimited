@@ -1,5 +1,13 @@
 #pragma once
 #include <platform/music/music_playback.h>
+enum
+{
+	MUSIC_GAIN_UNITY = 256,
+	MUSIC_GAIN_MIN = MUSIC_GAIN_UNITY / 4,
+	MUSIC_GAIN_MAX = MUSIC_GAIN_UNITY * 255 / 190,
+	MUSIC_PCM_RMS = 3000
+};
+
 struct MusicRecording;
 void MusicRecording_Attach(struct MusicRecording *recording, int volume);
 
@@ -17,6 +25,7 @@ struct MusicSequence
 	uint64_t songId, bankId;
 	unsigned char *song, *samples;
 	size_t sampleBytes, header;
+	int trim;
 	uint8_t hubMask;
 	uint8_t tones[2];
 	struct MusicLoop loops[MUSIC_CHANNELS];

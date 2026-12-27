@@ -17,6 +17,12 @@ static inline bool MusicBinding_Uses(const struct SongSeq *seq)
 	return s_levelSequence && sdata->songPool[seq->songPoolIndex].id == CSEQ_SONG_LEVEL;
 }
 
+static inline int MusicBinding_Volume(const struct SongSeq *seq, int volume)
+{
+	if (!MusicBinding_Uses(seq)) { return volume; }
+	return volume * s_levelSequence->trim / MUSIC_GAIN_UNITY;
+}
+
 static inline struct SampleInstrument *MusicBinding_Instruments(const struct SongSeq *seq)
 {
 	return MusicBinding_Uses(seq) ? (struct SampleInstrument *)(s_levelSequence->song + 8) : sdata->ptrCseqLongSamples;

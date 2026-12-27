@@ -1,6 +1,7 @@
 /* Included by native_audio.c. Music and dialogue have independent XA
  * decoder histories, so voice cues never replace the backing track. */
 #include <platform/music/xa/native_music_xa.h>
+#include <platform/music/music_gain.h>
 #include <platform/music/xa/native_track_xa.h>
 
 static NativeMusicXaResolver s_musicResolver;
@@ -12,23 +13,22 @@ void NativeMusicXa_SetResolver(NativeMusicXaResolver resolver)
 
 /* Match the level of sequenced music before applying the user's volume.
  * Measure the normal mix once outside the audio lock. Keep the same trim
- * for the last lap and never amplify a quiet recording. */
+ * for the last lap. */
 static int NativeMusicXa_Trim(const u8 *src, u32 count)
 {
-	enum { TARGET_RMS = 3000, PROBE_SECONDS = 10,
+	enum { PROBE_SECONDS = 10,
 	       PROBE_SECTORS = PROBE_SECONDS * XA_SAMPLE_RATE_37800 * 2 / XA_SECTOR_MAX_SAMPLES };
 	struct NativeAudioXaDecodeState decoder = {0};
 	s16 samples[XA_SECTOR_MAX_SAMPLES];
-	u64 energy = 0;
+	struct MusicPower power = {0};
 	count = SDL_min(count, PROBE_SECTORS);
 	for (u32 i = 0; i < count; i++)
 	{
 		struct NativeAudioPcmBuffer out = {.samples = samples, .capacity = XA_SECTOR_MAX_SAMPLES};
 		if (!NativeAudio_DecodeXASectorStereo(src + i * TRACK_XA_SECTOR, 0, &decoder, &out)) { return 0; }
-		for (int j = 0; j < out.count; j++) { energy += samples[j] * samples[j]; }
+		MusicPower_Add(&power, samples, out.count);
 	}
-	double rms = SDL_sqrt((double)energy / (count * XA_SECTOR_MAX_SAMPLES));
-	return rms > TARGET_RMS ? (int)(MUSIC_XA_UNITY * TARGET_RMS / rms + 0.5) : MUSIC_XA_UNITY;
+	return MusicPower_Trim(&power);
 }
 
 static bool NativeMusicXa_Valid(const u8 *data, size_t size)
@@ -73,10 +73,9 @@ struct MusicRecording *MusicRecording_Open(enum MusicFormat format, const struct
 	if (!source || !source->path) { return NULL; }
 	struct MusicRecording *r = calloc(1, sizeof(*r));
 	if (!r) { return NULL; }
-	r->trim = MUSIC_XA_UNITY;
 	if (format != MUSIC_XA)
 	{
-		r->stream = MusicStream_Open(format, source->path, NATIVE_AUDIO_SAMPLE_RATE);
+		r->stream = MusicStream_Open(format, source->path, NATIVE_AUDIO_SAMPLE_RATE, &r->trim);
 		if (!r->stream) { MusicRecording_Close(r); return NULL; }
 		return r;
 	}
@@ -169,7 +168,7 @@ static bool NativeMusicXa_PrepareRestore(const struct NativeMusicXaState *state)
 	if (!memchr(state->identity, 0, sizeof(state->identity)) || state->fast > 1 || state->paused > 1 ||
 	    state->active > 1 || state->phase >= XA_SECTOR_MAX_SAMPLES / 2 * NATIVE_AUDIO_SAMPLE_RATE + XA_SAMPLE_RATE_37800 ||
 	    (unsigned)state->volume > 255 || (unsigned)state->master > 255 || (unsigned)state->fadeStep > 255 ||
-	    (unsigned)state->trim > MUSIC_XA_UNITY) { return false; }
+	    (unsigned)state->trim > MUSIC_GAIN_MAX) { return false; }
 	if (!state->identity[0]) { return !state->active; }
 	for (int i = 0; i < 2; i++)
 	{
@@ -262,8 +261,8 @@ internal void NativeMusicXa_Mix(int *left, int *right, int fade)
 		frame = music->phase / NATIVE_AUDIO_SAMPLE_RATE;
 		music->phase += XA_SAMPLE_RATE_37800;
 	}
-	int gain = music->volume * music->master * music->trim / (2 * MUSIC_XA_UNITY);
+	int gain = music->volume * music->master / 2;
 	gain = gain * fade / NATIVE_AUDIO_SPU_FADE_FRAMES;
-	*left += NativeAudio_ApplyVolume(music->samples[frame * 2], gain, s_audio.masterVolumeLeft);
-	*right += NativeAudio_ApplyVolume(music->samples[frame * 2 + 1], gain, s_audio.masterVolumeRight);
+	*left += NativeAudio_ApplyVolume(music->samples[frame * 2] * music->trim / MUSIC_GAIN_UNITY, gain, s_audio.masterVolumeLeft);
+	*right += NativeAudio_ApplyVolume(music->samples[frame * 2 + 1] * music->trim / MUSIC_GAIN_UNITY, gain, s_audio.masterVolumeRight);
 }

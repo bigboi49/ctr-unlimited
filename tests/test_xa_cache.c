@@ -276,8 +276,8 @@ static void TestTrackXa(const char *path, const char *last)
 	testSizes[1] = finalSize;
 	if (!NativeMusicXa_Load("fixture", 255)) { CtrTest_Bail("invalid stereo track fixture"); }
 	int trim = s_musicXa.trim;
-	CTR_TEST_CHECK(trim > 0 && trim <= MUSIC_XA_UNITY && (path || trim == MUSIC_XA_UNITY),
-	               "track gain never boosts quiet recordings");
+	CTR_TEST_CHECK(trim >= MUSIC_GAIN_MIN && trim <= MUSIC_GAIN_MAX,
+	               "recording gain stays within bounds");
 	s_audio.masterVolumeLeft = s_audio.masterVolumeRight = 0x3fff;
 	NativeMusicXa_Control(MUSIC_XA_START, 0);
 	for (int fast = 0; fast < 2; fast++)
@@ -287,7 +287,7 @@ static void TestTrackXa(const char *path, const char *last)
 		CTR_TEST_CHECK(s_musicXa.active && s_musicXa.fast == fast && s_musicXa.sector, "lap stream advances and loops");
 		if (path)
 		{
-			printf("fast=%d sectors=%u peak=%d trim=%d/%d\n", fast, (unsigned)s_musicCount[fast], peak, trim, MUSIC_XA_UNITY);
+			printf("fast=%d sectors=%u peak=%d trim=%d/%d\n", fast, (unsigned)s_musicCount[fast], peak, trim, MUSIC_GAIN_UNITY);
 			CTR_TEST_CHECK(peak > 0, "supplied track has audible samples");
 		}
 		NativeMusicXa_Control(MUSIC_XA_PAUSE, 0);

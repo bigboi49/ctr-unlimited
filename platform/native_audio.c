@@ -346,7 +346,7 @@ struct NativeAudioXAState
 
 CTR_STATIC_ASSERT(NATIVE_AUDIO_SPU_FADE_FRAMES <= UINT16_MAX);
 
-enum { MUSIC_XA_UNITY = 256, MUSIC_XA_LEVEL_VOLUME = 190 };
+enum { MUSIC_XA_LEVEL_VOLUME = 190 };
 
 struct NativeMusicXaState
 {

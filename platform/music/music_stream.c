@@ -1,3 +1,4 @@
+#include <platform/music/music_gain.h>
 #include <platform/music/music_stream.h>
 #include "dr_mp3.h"
 #include "dr_wav.h"
@@ -49,6 +50,23 @@ static bool SeekStart(struct MusicStream *s)
 	case MUSIC_CSEQ: break;
 	}
 	return false;
+}
+
+/* Probe the native channels before starting the decoder thread. */
+static bool MeasureStream(struct MusicStream *s, int rate, int *trim)
+{
+	enum { PROBE_SECONDS = 2 };
+	struct MusicPower power = {0};
+	Sint16 pcm[BLOCK_FRAMES * STEREO];
+	for (int left = rate * PROBE_SECONDS; left > 0;)
+	{
+		int frames = Decode(s, pcm);
+		if (frames <= 0) { break; }
+		MusicPower_Add(&power, pcm, frames * s->channels);
+		left -= frames;
+	}
+	*trim = MusicPower_Trim(&power);
+	return power.count && SeekStart(s);
 }
 
 static bool Fill(struct MusicStream *s, struct MusicBlock *block)
@@ -135,7 +153,7 @@ static bool OpenCodec(struct MusicStream *s, const char *path, SDL_AudioSpec *sp
 	return true;
 }
 
-struct MusicStream *MusicStream_Open(enum MusicFormat format, const char *path, int rate)
+struct MusicStream *MusicStream_Open(enum MusicFormat format, const char *path, int rate, int *trim)
 {
 	if (!path) { return NULL; }
 	struct MusicStream *s = SDL_calloc(1, sizeof(*s));
@@ -150,7 +168,7 @@ struct MusicStream *MusicStream_Open(enum MusicFormat format, const char *path, 
 		s->converter = SDL_CreateAudioStream(&from, &to);
 	}
 	s->space = SDL_CreateSemaphore(0);
-	if (s->converter && s->space && Fill(s, &s->blocks[0]))
+	if (s->converter && s->space && MeasureStream(s, from.freq, trim) && Fill(s, &s->blocks[0]))
 	{
 		SDL_SetAtomicInt(&s->write, 1);
 		s->worker = SDL_CreateThread(Produce, "music decoder", s);

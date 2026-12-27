@@ -1,4 +1,5 @@
 #include <limits.h>
+#include <platform/music/music_gain.h>
 #include <platform/native_adpcm.h>
 #include <platform/music/music_sequence.h>
 #include <platform/music/music_stream.h>
@@ -119,7 +120,7 @@ static struct MusicTone Suggest(const unsigned char *src, struct MusicTone from,
 struct MusicLevels
 {
 	uint64_t weights[MUSIC_TONES];
-	unsigned notes;
+	unsigned notes, ticks;
 };
 
 static double WavePower(struct MusicWave wave)
@@ -149,7 +150,7 @@ static double WavePower(struct MusicWave wave)
 static void NormalizeSequence(struct MusicSequence *seq, const struct MusicLevels *levels, const struct MusicWave *waves)
 {
 	enum { TARGET_NOTE_RMS = 2500 };
-	if (!levels->notes) { return; }
+	if (!levels->notes || !levels->ticks) { return; }
 	double energy = 0;
 	for (size_t i = 0; i < seq->count; i++)
 	{
@@ -158,14 +159,15 @@ static void NormalizeSequence(struct MusicSequence *seq, const struct MusicLevel
 		double gain = volume / (255.0 * 255 * 255);
 		energy += WavePower(waves[i]) * levels->weights[i] * gain * gain;
 	}
-	double rms = SDL_sqrt(energy / levels->notes);
-	if (rms <= TARGET_NOTE_RMS) { return; }
-	double trim = TARGET_NOTE_RMS / rms;
-	for (size_t i = 0; i < seq->count; i++)
-	{
-		unsigned char *tone = seq->song + ToneOffset(seq->song, seq->mapping[i].pair.from);
-		tone[1] = (unsigned char)(tone[1] * trim + 0.5);
-	}
+	/* Estimate mix density relative to CTR race packs. A channel can carry
+	 * overlapping notes, so channel count alone overcorrects sparse packs. */
+	enum { RACE_CHANNELS = 11, RACE_NOTES_PER_SECOND = 22 };
+	const unsigned char *header = seq->song + seq->header;
+	double ticksPerSecond = NativeBytes_ReadLE16(header + 2) * (double)NativeBytes_ReadLE16(header + 4) / 60;
+	double rate = levels->notes * ticksPerSecond / levels->ticks;
+	double density = (header[1] / (double)RACE_CHANNELS + rate / RACE_NOTES_PER_SECOND) / 2;
+	double rms = SDL_sqrt(energy / levels->notes * SDL_clamp(density, 0.5, 2.0));
+	seq->trim = MusicGain_Trim(rms, TARGET_NOTE_RMS);
 }
 
 static bool MapTones(struct MusicSequence *seq, struct MusicPack *bank, const struct MusicSelection *choice,
@@ -253,6 +255,7 @@ static bool Channel(struct MusicLoop *loop, unsigned char *song, size_t size, si
 		if (pos >= size || tick > INT_MAX - delay) { return false; }
 		unsigned previous = tick;
 		tick += delay;
+		if (levels) { levels->ticks = SDL_max(levels->ticks, tick); }
 		unsigned op = song[pos];
 		if (op >= SDL_arraysize(widths) || pos + widths[op] > size) { return false; }
 		unsigned char arg = widths[op] > 1 ? song[pos + 1] : 0;
@@ -297,7 +300,7 @@ static bool Channel(struct MusicLoop *loop, unsigned char *song, size_t size, si
 	return false;
 }
 
-static bool PrepareSequence(struct MusicSequence *seq, const struct MusicSource *source,
+static bool PrepareSequence(struct MusicSequence *seq, const struct MusicEntry *entry, const struct MusicSource *source,
                             struct MusicPack *song, struct MusicPack *bank, const struct MusicSelection *selection)
 {
 	unsigned char *p = seq->song = SDL_malloc(song->size);
@@ -315,8 +318,9 @@ static bool PrepareSequence(struct MusicSequence *seq, const struct MusicSource 
 	size_t notes = (header + 6 + channels * 2 + 3) & ~(size_t)3;
 	if (!channels || channels > MUSIC_CHANNELS || notes >= song->size) { return false; }
 	struct MusicLevels levels = {0};
-	bool retail = source->howl && bank == song && !selection->count;
-	struct MusicLevels *probe = retail ? NULL : &levels;
+	bool reference = source->howl && song == bank && !selection->count && entry->category == MUSIC_LEVEL;
+	seq->trim = MUSIC_GAIN_UNITY;
+	struct MusicLevels *probe = reference ? NULL : &levels;
 	for (unsigned i = 0; i < channels; i++)
 	{
 		size_t pos = notes + NativeBytes_ReadLE16(p + header + 6 + 2 * i);
@@ -416,7 +420,7 @@ struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, 
 		bool own = bank == song->bankId;
 		p->sequence = SDL_calloc(1, sizeof(*p->sequence));
 		bool ok = p->sequence && source && (bank || !selection->bank) &&
-		          PrepareSequence(p->sequence, source, &original, own ? &original : &other, selection);
+		          PrepareSequence(p->sequence, song, source, &original, own ? &original : &other, selection);
 		if (ok)
 		{
 			p->sequence->bankId = bank;
