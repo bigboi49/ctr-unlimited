@@ -31,6 +31,17 @@ static void ReleasePack(struct MusicPack *p)
 	NativeAssets_FreeBytes(&p->image);
 }
 
+static bool OpenHowl(struct MusicPack *p)
+{
+	if (!p->howl.bytes.data)
+	{
+		// Standalone SCA import reviews can still reference the retail common bank.
+		if (!NativeAssets_ReadBytes("SOUNDS/KART.HWL", NATIVE_ASSET_READ_DATA_FILE, &p->image)) { return false; }
+		p->howl.bytes = (struct PatchMusicBytes){p->image.data, (size_t)p->image.size};
+	}
+	return PatchMusic_Howl(&p->howl) && PatchMusic_Bank(&p->howl, 0, &p->common);
+}
+
 static bool ReadPack(struct MusicPack *p, const struct MusicSource *source)
 {
 	if (!source || !source->path) { return false; }
@@ -45,10 +56,7 @@ static bool ReadPack(struct MusicPack *p, const struct MusicSource *source)
 		p->size = p->sca.songSize;
 		return true;
 	}
-	if (!NativeAssets_ReadBytes(source->path, NATIVE_ASSET_READ_DATA_FILE, &p->image)) { return false; }
-	p->howl.bytes = (struct PatchMusicBytes){p->image.data, (size_t)p->image.size};
-	if (!PatchMusic_Howl(&p->howl) || !PatchMusic_Bank(&p->howl, source->bank, &p->bank) ||
-	    !PatchMusic_Bank(&p->howl, 0, &p->common)) { return false; }
+	if (!OpenHowl(p) || !PatchMusic_Bank(&p->howl, source->bank, &p->bank)) { return false; }
 	p->song = PatchMusic_Song(&p->howl, source->song, &p->size);
 	return p->song && 8u + p->song[4] * 12u + p->song[5] * 8u <= p->size;
 }
@@ -69,12 +77,7 @@ static struct MusicWave Wave(struct MusicPack *p, unsigned id)
 			at += bytes;
 		}
 		/* Some track SCAs reference unchanged samples from the base common bank. */
-		if (!p->image.data)
-		{
-			if (!NativeAssets_ReadBytes("SOUNDS/KART.HWL", NATIVE_ASSET_READ_DATA_FILE, &p->image)) { return wave; }
-			p->howl.bytes = (struct PatchMusicBytes){p->image.data, (size_t)p->image.size};
-			if (!PatchMusic_Howl(&p->howl) || !PatchMusic_Bank(&p->howl, 0, &p->common)) { return wave; }
-		}
+		if (!p->common.count && !OpenHowl(p)) { return wave; }
 	}
 	else { wave.data = PatchMusic_Sample(&p->howl, &p->bank, id, &wave.size); }
 	if (!wave.data) { wave.data = PatchMusic_Sample(&p->howl, &p->common, id, &wave.size); }
@@ -359,10 +362,11 @@ const struct MusicMapping *MusicPlayback_Mapping(const struct MusicPlayback *p, 
 	return *count ? p->sequence->mapping : NULL;
 }
 
-static const struct MusicSource *OpenEntry(struct MusicPack *pack, const struct MusicEntry *entry)
+static const struct MusicSource *OpenEntry(struct MusicPack *pack, const struct MusicCatalog *catalog, const struct MusicEntry *entry)
 {
 	for (const struct MusicSource *s = entry->sources; s; s = s->next)
 	{
+		pack->howl.bytes = (struct PatchMusicBytes){catalog->howl, catalog->howlSize};
 		if (ReadPack(pack, s)) { return s; }
 		ReleasePack(pack);
 		*pack = (struct MusicPack){0};
@@ -382,14 +386,14 @@ static uint64_t OpenBank(struct MusicPack *other, const struct MusicCatalog *cat
 		for (size_t i = 0; i < catalog->bankCount; i++)
 		{
 			struct MusicBank candidate = catalog->banks[(start + i) % catalog->bankCount];
-			if (candidate.id == original || OpenEntry(other, &catalog->songs[candidate.songIndex])) { return candidate.id; }
+			if (candidate.id == original || OpenEntry(other, catalog, &catalog->songs[candidate.songIndex])) { return candidate.id; }
 		}
 		return 0;
 	}
 	for (size_t i = 0; i < catalog->count; i++)
 	{
 		const struct MusicEntry *candidate = &catalog->songs[i];
-		if (candidate->bankId == bank && OpenEntry(other, candidate)) { return bank; }
+		if (candidate->bankId == bank && OpenEntry(other, catalog, candidate)) { return bank; }
 	}
 	return 0;
 }
@@ -412,7 +416,7 @@ struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, 
 	else
 	{
 		struct MusicPack original = {0}, other = {0};
-		const struct MusicSource *source = OpenEntry(&original, song);
+		const struct MusicSource *source = OpenEntry(&original, catalog, song);
 		uint64_t bank = source ? OpenBank(&other, catalog, song->bankId, selection->bank) : 0;
 		bool own = bank == song->bankId;
 		p->sequence = SDL_calloc(1, sizeof(*p->sequence));

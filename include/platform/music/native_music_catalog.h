@@ -45,6 +45,10 @@ struct MusicCatalog
 	size_t count, capacity, rejected;
 	struct MusicBank *banks;
 	size_t bankCount;
+	/* One retail image shared by songs and banks for the lifetime of this snapshot. */
+	unsigned char *howl;
+	size_t howlSize;
+	bool howlFromDisc;
 };
 
 struct MusicSelection;

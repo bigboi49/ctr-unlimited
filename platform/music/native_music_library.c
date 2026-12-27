@@ -49,16 +49,22 @@ static bool ReadRetail(struct MusicCatalog *catalog, struct NativeDiscImage *rea
 {
 	size_t size = 0;
 	void *data = *host ? SDL_LoadFile(host, &size) : NULL;
-	if (data)
-	{
-		bool ok = append(catalog, data, size);
-		SDL_free(data);
-		return ok;
-	}
 	struct NativeAssetsByteBuffer bytes = {0};
-	if (!reader || !NativeDiscImage_ReadFileBytesFrom(reader, path, 0, &bytes.data, &bytes.size)) { return optional; }
-	bool ok = append(catalog, bytes.data, bytes.size);
-	NativeAssets_FreeBytes(&bytes);
+	if (!data)
+	{
+		if (!reader || !NativeDiscImage_ReadFileBytesFrom(reader, path, 0, &bytes.data, &bytes.size)) { return optional; }
+		data = bytes.data;
+		size = (size_t)bytes.size;
+	}
+	bool ok = append(catalog, data, size);
+	if (ok && append == MusicCatalog_AppendHowl)
+	{
+		catalog->howl = data;
+		catalog->howlSize = size;
+		catalog->howlFromDisc = bytes.data != NULL;
+	}
+	else if (bytes.data) { NativeAssets_FreeBytes(&bytes); }
+	else { SDL_free(data); }
 	return ok;
 }
 

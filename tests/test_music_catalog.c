@@ -522,7 +522,15 @@ static void TestRetailThemes(void)
 	NativeBytes_WriteLE32(race, 64);
 	NativeBytes_WriteLE16(race + 22, 12);
 	NativeBytes_WriteLE16(race + 24, 24);
-	if (!MusicCatalog_AppendHowl(&catalog, bytes, sizeof(bytes))) { CtrTest_Bail("synthetic HOWL"); }
+	char root[1024], path[1100];
+	CtrTestScratch_Open(root, sizeof(root), "music-howl", NULL);
+	SDL_snprintf(path, sizeof(path), "%s/KART.HWL", root);
+	if (!SDL_SaveFile(path, bytes, sizeof(bytes)) ||
+	    !ReadRetail(&catalog, NULL, s_howlFile, path, false, MusicCatalog_AppendHowl)) { CtrTest_Bail("synthetic HOWL"); }
+	SDL_RemovePath(path);
+	CTR_TEST_CHECK(catalog.howlSize == sizeof(bytes) && !memcmp(catalog.howl, bytes, sizeof(bytes)),
+	               "retail banks share the catalog image after the source closes");
+	SDL_RemovePath(root);
 	unsigned hubs = 0, bosses = 0, levels = 0, masks = 0;
 	for (size_t i = 0; i < catalog.count; i++)
 	{
