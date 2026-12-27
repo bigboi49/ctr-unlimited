@@ -230,7 +230,15 @@ void BOTS_SetRotation(struct Driver *driver, int spawnYaw)
 	driver->botData.botFlags |= BOT_FLAG_ESTIMATE_NAV;
 }
 
+static bool s_verdictLetters;
+b32 MainGameEnd_AllCTRLettersCollected(struct GameTracker *tracker) { (void)tracker; return s_verdictLetters; }
 #ifndef CHAOS_FIXTURE_REAL_LAP_STATS
+b32 MainGameEnd_IsCoopRace(struct GameTracker *tracker) { (void)tracker; return false; }
+b32 MainGameEnd_AdventureRaceWon(struct GameTracker *tracker) { (void)tracker; return false; }
+void PlayLevel_Celebrate(struct GameTracker *tracker, struct Driver *winner, bool team)
+{
+	(void)tracker; (void)winner; (void)team;
+}
 void PlayLevel_CrossFinishLine(struct Driver *driver, bool leadingHuman, bool coopRace)
 {
 	(void)driver; (void)leadingHuman; (void)coopRace;

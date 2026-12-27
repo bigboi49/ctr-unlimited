@@ -886,6 +886,7 @@ void PlayLevel_UpdateLapStats(void);
 void PlayLevel_EndRace(struct GameTracker *gGT, bool endedByOthersArrived);
 void PlayLevel_FinishRaceNow(struct Driver *driver, bool coopRace);
 void PlayLevel_MarkBackwardsCrossing(struct Driver *driver);
+void PlayLevel_Celebrate(struct GameTracker *gGT, struct Driver *winner, bool team);
 void PlayLevel_CrossFinishLine(struct Driver *driver, bool leadingHuman, bool coopRace);
 bool PlayLevel_CanAutoEndRace(struct GameTracker *gGT);
 void MainGameEnd_SoloRaceGetReward(int subtractTimeCrateBonus);

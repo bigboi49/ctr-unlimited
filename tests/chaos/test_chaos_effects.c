@@ -3421,6 +3421,57 @@ static void TestNitroFueled(void)
 	Chaos_Reset();
 }
 
+static void SetupVerdict(void)
+{
+	SetupRace(CHAOS_TRIGGER_EXTERNAL);
+	s_tracker.gameMode1 = ARCADE_MODE;
+	sdata->chaosSettings.effects[CHAOS_EFFECT_EARLY_VERDICT] = true;
+	sdata->chaosSettings.enabledCount++;
+	s_tracker.driversInRaceOrder[0] = s_tracker.drivers[1];
+}
+
+static void TestEarlyVerdict(void)
+{
+	CTR_TEST_SECTION("Early Verdict previews the current standings without finishing the race");
+	SetupVerdict();
+	struct Driver *leader = s_tracker.drivers[1];
+	s_musicRestores = 0;
+	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_EARLY_VERDICT, 1000), "early verdict starts");
+	CTR_TEST_CHECK(s_requestedSong == UINT64_C(0x0640a2b68cd178d5) && s_tracker.numWinners == 1 &&
+	               s_tracker.winnerIndex[0] == 1 && s_tracker.confetti.numParticles_max == PLAYLEVEL_CONFETTI_PARTICLES,
+	               "human leader gets victory music and finish-line confetti");
+	CTR_TEST_CHECK(s_voiceDriver == leader && s_wrongWayVoiceID == ADV_MASK_HINT_ID_TROPHY_AWARDED + ADV_MASK_HINT_UKA_UKA_XA_OFFSET,
+	               "the leader's Uka Uka congratulates them");
+	CTR_TEST_CHECK(!Chaos_IsEffectReady(CHAOS_EFFECT_TILT_PANIC, 0) && !Chaos_IsEffectReady(CHAOS_EFFECT_SHUFFLE_HAPPENS, 0),
+	               "the verdict owns the music until expiry");
+	CTR_TEST_CHECK(!sdata->numPlayersFinishedRace && !(leader->actionsFlagSet & ACTION_RACE_FINISHED) &&
+	               !(s_tracker.gameMode1 & END_OF_RACE), "no real finish");
+	Tick(1000);
+	CTR_TEST_CHECK(s_musicRestores == 1 && !s_tracker.numWinners, "expiry clears confetti and restores the song");
+
+	SetupVerdict();
+	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_EARLY_VERDICT, 1000), "preview the second player's win");
+	struct Driver *actual = s_tracker.drivers[0];
+	actual->lapIndex = s_tracker.numLaps;
+	PlayLevel_CrossFinishLine(actual, false, false);
+	Chaos_Reset();
+	CTR_TEST_CHECK(s_tracker.numWinners == 1 && s_tracker.winnerIndex[0] == 0, "real winner keeps their celebration");
+
+	SetupVerdict();
+	s_tracker.gameMode2 |= TOKEN_RACE;
+	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_EARLY_VERDICT, 1000) && !s_tracker.numWinners &&
+	               s_requestedSong == UINT64_C(0x0640a1b68cd17722), "missing CTR letters give defeat");
+
+	SetupVerdict();
+	struct Driver bot = {.actionsFlagSet = ACTION_BOT};
+	s_tracker.driversInRaceOrder[0] = &bot;
+	CTR_TEST_CHECK(Chaos_Activate(CHAOS_EFFECT_EARLY_VERDICT, 1000) && s_requestedSong == UINT64_C(0x0640a1b68cd17722) &&
+	               !s_tracker.numWinners && !s_wrongWayVoices, "bot leader gives defeat without a celebration");
+	Chaos_Reset();
+	CTR_TEST_CHECK(!ChaosEvent_EffectFits(CHAOS_EFFECT_EARLY_VERDICT, BATTLE_MODE, 2, 0, 8) &&
+	               !ChaosEvent_EffectFits(CHAOS_EFFECT_EARLY_VERDICT, RELIC_RACE, 1, 0, 8), "requires race standings");
+}
+
 static void TestWrongOrchestra(void)
 {
 	CTR_TEST_SECTION("Wrong Orchestra follows the playing song");
@@ -4957,6 +5008,7 @@ int main(void)
 	TestWrongKartGame();
 	TestSilentMovie();
 	TestButterfingers();
+	TestEarlyVerdict();
 	TestWrongOrchestra();
 	TestShuffleHappens();
 	TestTiltPanic();

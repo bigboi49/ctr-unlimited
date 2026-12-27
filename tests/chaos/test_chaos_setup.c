@@ -720,6 +720,7 @@ static void TestCompatibleEffectRows(void)
 					const ChaosEffectDef *def = ChaosEffect_Def((ChaosEffectId)id);
 					const bool expected = def != NULL &&
 					    (def->scope != CHAOS_SCOPE_BOTS || bots) &&
+					    (id != CHAOS_EFFECT_EARLY_VERDICT || (teleports && !(modes[mode] & (RELIC_RACE | TIME_TRIAL)))) &&
 					    ((id != CHAOS_EFFECT_YARDRAT_TRAINING && id != CHAOS_EFFECT_DEFECTIVE_TELEPORT) || teleports);
 					if (expected)
 					{
