@@ -40,7 +40,7 @@ static void CheckPreviews(const char *root, const char *library, const struct Na
 	CTR_TEST_SECTION("track previews");
 	CTR_TEST_CHECK(!NativeTrackPreview_Exists(track), "a track without a preview file has none");
 	struct NativeTrackPreviewImage shown;
-	CTR_TEST_CHECK(!NativeTrackPreview_Load(track, 170, 71, 1000, &shown), "a missing preview does not load");
+	CTR_TEST_CHECK(!NativeTrackPreview_Load(track, &shown), "a missing preview does not load");
 	char wide[900], junk[900];
 	snprintf(wide, sizeof(wide), "%s/wide.bmp", root);
 	snprintf(junk, sizeof(junk), "%s/junk.png", root);
@@ -64,14 +64,14 @@ static void CheckPreviews(const char *root, const char *library, const struct Na
 		CTR_TEST_CHECK(pixels[0] == 0 && middle[0] == 255, "a wide image is letterboxed rather than stretched");
 		SDL_DestroySurface(image);
 	}
-	CTR_TEST_CHECK(NativeTrackPreview_Load(track, 170, 71, 1000, &shown), "the preview loads into a texture");
+	CTR_TEST_CHECK(NativeTrackPreview_Load(track, &shown), "the preview loads into a texture");
 	CTR_TEST_CHECK(s_textureWidth == NATIVE_TRACK_PREVIEW_WIDTH && s_textureHeight == NATIVE_TRACK_PREVIEW_HEIGHT && s_textureCentre[0] == 255 &&
 	               s_textureCentre[1] == 0,
 	               "the texture keeps the full resolution and colour");
-	CTR_TEST_CHECK(shown.height == 71 && shown.width < 170 && shown.x == (170 - shown.width) / 2 && shown.y == 0,
-	               "the image is placed in the box with its presented proportions");
+	CTR_TEST_CHECK(shown.width == NATIVE_TRACK_PREVIEW_WIDTH && shown.height == NATIVE_TRACK_PREVIEW_HEIGHT,
+	               "a saved preview fills the canvas without adding a second border");
 	struct NativeTrackPreviewImage again;
-	CTR_TEST_CHECK(NativeTrackPreview_IsCurrent(&shown) && NativeTrackPreview_Load(track, 170, 71, 1000, &again) &&
+	CTR_TEST_CHECK(NativeTrackPreview_IsCurrent(&shown) && NativeTrackPreview_Load(track, &again) &&
 	               !NativeTrackPreview_IsCurrent(&shown),
 	               "a later load takes over the single texture");
 

@@ -354,7 +354,7 @@ void MM_TrackSelect_Video_Draw(RECT *r, struct MainMenu_LevelRow *selectMenu, s1
 		if (s_previewTrackID != row->levID || (s_previewLoaded && !NativeTrackPreview_IsCurrent(&s_previewImage)))
 		{
 			s_previewTrackID = row->levID;
-			s_previewLoaded = TrackPreviewImage_Load(track, &s_previewImage);
+			s_previewLoaded = NativeTrackPreview_Load(track, &s_previewImage);
 		}
 		if (s_previewLoaded)
 		{

@@ -17,19 +17,12 @@ enum
 	MM_TRACK_VIDEO_FRAME_SRC_OFFSET_Y = 2,
 	MM_TRACK_VIDEO_FRAME_WIDTH = 0xaa,
 	MM_TRACK_VIDEO_FRAME_HEIGHT = 0x47,
-	MM_TRACK_PREVIEW_ORIGINAL_ASPECT_FACTOR = 1000,
 	// Texture coordinates are bytes, spread over the whole texture.
 	MM_TRACK_PREVIEW_UV_MAX = 255,
 	MM_TRACK_PREVIEW_UV_SIZE = 256,
 	MM_TRACK_PREVIEW_NEUTRAL_COLOR = 0x80,
 	MM_TRACK_PREVIEW_TPAGE = 0x100,
 };
-
-static int TrackPreviewImage_Load(const struct NativeTrackMetadata *track, struct NativeTrackPreviewImage *image)
-{
-	return NativeTrackPreview_Load(track, MM_TRACK_VIDEO_FRAME_WIDTH, MM_TRACK_VIDEO_FRAME_HEIGHT, MM_TRACK_PREVIEW_ORIGINAL_ASPECT_FACTOR,
-	                               image);
-}
 
 // The caller supplies the final screen rectangle, including any letterboxing.
 static void TrackPreviewImage_DrawCustom(RECT target, const struct NativeTrackPreviewImage *image)
@@ -46,10 +39,12 @@ static void TrackPreviewImage_DrawCustom(RECT target, const struct NativeTrackPr
 	AddPrim(ot, reset);
 	memory->cursor = reset + 1;
 
-	const int left = target.x + image->x * target.w / MM_TRACK_VIDEO_FRAME_WIDTH;
-	const int right = target.x + (image->x + image->width) * target.w / MM_TRACK_VIDEO_FRAME_WIDTH;
-	const int top = target.y + image->y * target.h / MM_TRACK_VIDEO_FRAME_HEIGHT;
-	const int bottom = target.y + (image->y + image->height) * target.h / MM_TRACK_VIDEO_FRAME_HEIGHT;
+	const int width = max(1, (image->width * target.w + NATIVE_TRACK_PREVIEW_WIDTH / 2) / NATIVE_TRACK_PREVIEW_WIDTH);
+	const int height = max(1, (image->height * target.h + NATIVE_TRACK_PREVIEW_HEIGHT / 2) / NATIVE_TRACK_PREVIEW_HEIGHT);
+	const int left = target.x + (target.w - width) / 2;
+	const int top = target.y + (target.h - height) / 2;
+	const int right = left + width;
+	const int bottom = top + height;
 	POLY_FT4 *poly = memory->cursor;
 	if (g_config.renderer == RENDERER_NATIVE)
 	{
@@ -120,7 +115,7 @@ static int s_windowPreviewLoaded;
 
 void MM_TrackPreview_LoadWindow(const struct NativeTrackMetadata *track)
 {
-	s_windowPreviewLoaded = TrackPreviewImage_Load(track, &s_windowPreview);
+	s_windowPreviewLoaded = NativeTrackPreview_Load(track, &s_windowPreview);
 }
 
 void MM_TrackPreview_DrawWindow(const RECT *window)

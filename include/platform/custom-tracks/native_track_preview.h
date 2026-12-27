@@ -65,13 +65,12 @@ int NativeTrackPreview_Import(const struct NativeTrackMetadata *track, const cha
 struct NativeTrackPreviewImage
 {
 	unsigned int texture;
-	int x, y, width, height;
+	int width, height;
 	unsigned int serial;
 };
 
-/* Load the track's preview at full colour for a box measured in menu pixels. */
-int NativeTrackPreview_Load(const struct NativeTrackMetadata *track, int width, int height, int widescreenFactor,
-                            struct NativeTrackPreviewImage *shown);
+/* Fit the texture to the saved preview canvas before the menu scales it. */
+int NativeTrackPreview_Load(const struct NativeTrackMetadata *track, struct NativeTrackPreviewImage *shown);
 /* False once a later load has reused the texture. */
 bool NativeTrackPreview_IsCurrent(const struct NativeTrackPreviewImage *shown);
 
