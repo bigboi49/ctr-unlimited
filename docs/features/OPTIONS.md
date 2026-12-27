@@ -100,57 +100,33 @@ music as feedback. The `[Audio]` section stores `fx_volume`, `music_volume`, `vo
 
 ### Jukebox
 
-Open **Options → System → Audio → Jukebox**. The game reads CTR music directly
-from the NTSC-U disc. Use **Options → ROMs → Add** to select a US disc image of
-Crash Bandicoot, Crash Bandicoot 2, Crash Bandicoot – Warped or Crash Bash. Select the verified entry and confirm
-**Extract music**. Back cancels the conversion before publication. The converted
-SCA files and index live under `assets/music/` in `crash1-scus94900/`,
-`crash2-scus94154/`, `crash3-scus94244/` or `crashbash-scus94570/`.
+Open **Options → System → Audio → Jukebox**. Use **Source** to browse
+**Retail**, **Custom Tracks**, [Custom Library](CUSTOM_CONTENT.md#music) or
+[Extra ROMs](#roms). Highlight a song to preview it or confirm to toggle playback.
 
-- Use **Source** to browse **Retail**, **Custom Tracks**, **Custom Library**
-  or **Extra ROMs**. Only Extra ROMs shows the ROM selector. Retail and
-  Extra ROMs offer categories based on the songs available. Each source
-  remembers its position while the Jukebox is open.
-- Highlight a song for 200 ms to hear it. Confirm to start it immediately
-  or toggle playback. Moving through the filters keeps the current song playing.
-- On **Soundfonts**, use Left/Right to try different banks or Confirm to
-  browse the filtered bank list. Highlight a bank for 200 ms to hear it.
-  Confirm keeps it and Back restores the previous bank. Choose **Original**
-  to reset. The selected bank lasts until you close the Jukebox.
-- **Random** draws from all distinct soundfonts on each new playback,
-  including race restarts. Returning from a preview keeps the previous draw.
-  Random soundfonts use automatic instrument mapping.
-- Press Square with a fixed or original bank to adjust **Instruments**.
-  Confirm **Randomize** to shuffle all destinations, keeping drums and
-  melodic voices separate when possible. Square on that row resets them all.
-  Saving an assignment keeps the resulting mapping until you change it.
-- **Instruments** lists melodic voices (M) and drums (D). A question mark
-  indicates an automatic approximation. Left/Right changes the destination
-  and previews the result. Square resets that row. A plus marks an override.
-- Add songs through [Custom Content > Import > Music File](CUSTOM_CONTENT.md#music).
-  XA, WAV, MP3 and Ogg are recordings and have no editable instrument bank.
+- **Soundfonts** changes the instruments while the song plays. Use Left/Right
+  to try banks or confirm to browse them. Back cancels the preview. **Original**
+  restores the song's bank. **Random** picks a bank each time playback starts.
+  Recordings such as XA, WAV, MP3 and Ogg have no soundfont.
+- With a fixed bank, press Square for **Instruments**. Use Left/Right to
+  replace an instrument or **Randomize** to shuffle the mapping. Square resets
+  one row, or all rows on **Randomize**. A question mark marks an approximate
+  match and a plus marks a manual override.
 
-Open **Audio → Music assignments** and use Left/Right on **Category** to
-browse menus, levels, hubs, bosses and custom tracks. **Level** groups race
-tracks and battle arenas, each with its own assignment. Each destination
-shows **Original**, a song title or the number of entries in its pool.
-Highlight a destination for 200 ms to hear its music. A pool previews its
-first available song without affecting the next random draw. The same delay
-applies when browsing assigned entries and new candidates.
+### Music assignments
 
-Select a destination and choose **Add song**. Review the song, choose a
-soundfont if applicable and select **Confirm**. A single entry always plays.
-Adding more entries creates a random pool. Each row shows the soundfont or
-recording format. Select an entry to adjust its instruments or choose
-**Change song** to replace it. Square removes one entry. **Restore original**
-clears the list. Choose **Save** to apply changes or Back to discard them.
-Imported files remain available in either case.
+Jukebox previews are temporary. To save a choice, open **Audio → Music assignments**,
+select a category and destination, then **Add song**. Choose a song and optional
+soundfont, **Confirm**, then **Save**. **Level** includes race tracks and arenas.
 
-Each entry or race restart draws from that destination's pool, avoiding an
-immediate repeat where possible. Missing entries are retained and skipped.
-An empty or unavailable pool uses the original music. To reset all assignments,
-close the game and move
-`music.ini` out of the game directory. Volume settings are independent.
+Add more songs to create a pool. The game draws a song on entry and on race restarts,
+avoiding an immediate repeat where possible. Previewing a pool plays its first
+available song without affecting the draw. Missing songs are skipped. If none
+are available, the original music plays.
+
+Select an entry to edit it or press Square to remove it. **Restore original**
+clears the pool. Back discards unsaved changes. To reset all assignments,
+close the game and move `music.ini` out of the game directory.
 
 ## Controls
 

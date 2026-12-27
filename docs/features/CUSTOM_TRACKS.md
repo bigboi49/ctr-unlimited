@@ -61,11 +61,9 @@ Without an assignment, Left/Right previews and selects from retail music
 and audio included in the current import. **Preview image** opens the track's
 [preview image page](#preview-images), and **Minimap** its [minimap page](#minimaps).
 
-When reviewing or editing a track, choose **Import File** in the song list
-to [import music](CUSTOM_CONTENT.md#music). The last included song opens
-in the picker. Choose a soundfont if applicable, then **Confirm** and save
-the assignment. Cancelling the track
-edit keeps imported songs in the library.
+**Music track** opens [Music assignments](OPTIONS.md#music-assignments).
+Choose **Import File** in the song list to [add music](CUSTOM_CONTENT.md#music).
+Imported songs stay in the library even if you cancel the track edit.
 
 Included tracks without a preview get one [generated automatically](#preview-images) while
 you review. You can keep editing meanwhile; if you confirm before generation has
@@ -89,8 +87,7 @@ and may increase geometry and rendering cost.
 ## Manage and play tracks
 
 Open **Options > Custom Content > Manage > Tracks** and select a track to open
-its details. Open **Music track** to assign a song or pool. Without an assignment,
-Left/Right switches between the track's own audio (if available) and retail music.
+its details. **Music track** works as in [import review](#review-the-import).
 You can also change **Active**, edit the name, author and relic times,
 change its [preview image](#preview-images) and [minimap](#minimaps),
 or delete the track after confirmation. Disabling a track does not delete its

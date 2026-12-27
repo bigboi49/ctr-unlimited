@@ -1,8 +1,7 @@
 # Custom Content
 
-Crash Team Racing Expanded can add custom tracks and custom characters alongside
-the retail ones. This page covers what the two share: the **Custom Content** menu and Xdelta patch
-import. For everything specific to each kind of content, see:
+Use **Custom Content** to import and manage tracks, characters, adventures and
+[music](#music). These guides cover tracks and characters in detail.
 
 - [Custom Tracks](CUSTOM_TRACKS.md): folder import, track review, supported modes,
   manual installation, records and troubleshooting.
@@ -24,24 +23,14 @@ Open **Options > Custom Content**:
 
 ## Music
 
-Open **Custom Content > Import > Music File** and select one or more SCA,
-raw XA, WAV, MP3 or Ogg Vorbis files. In **Review Import**, use Left/Right
-on **Music** to browse the songs. Each song plays automatically when selected.
-Set **Import** to Yes or No, edit **Name** and **Author**, and check the format.
-Identical songs appear once. Already installed songs are marked and excluded
-from a standalone import.
+Choose **Import > Music File** and select SCA, raw XA, WAV, MP3 or Ogg Vorbis
+files. In **Review Import**, use Left/Right to preview songs, choose which to
+include and edit **Name** and **Author**. **Confirm Import** copies them to
+`assets/music/`, skipping duplicates and leaving existing files untouched.
 
-**Confirm Import** copies all included songs to `assets/music/`. Back
-discards the entire pending selection. Existing files are never overwritten.
-
-In **Manage > Music**, opening a song starts playback. Edit its name and
-author, then choose **Save** to keep both fields or Back to discard edits.
-Metadata is stored next to the audio file in `<filename>.music.ini`.
-Changing the title preserves the filename and assignments. **Delete Song**
-warns when the song or its soundfont is in use. Press Confirm to delete
-or Back to cancel.
-Deleting the library copy also removes its metadata and leaves assignments
-intact.
+Use **Manage > Music** to preview, rename or delete songs. **Delete Song**
+warns if the song or soundfont is in use. Deleting it also removes its
+`<filename>.music.ini` metadata but keeps [assignments](OPTIONS.md#music-assignments).
 
 ## Import from an Xdelta patch
 

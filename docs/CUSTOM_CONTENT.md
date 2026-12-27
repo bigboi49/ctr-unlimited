@@ -11,47 +11,19 @@ and custom characters share; each library is described in its own reference:
 
 ## Music catalog
 
-The catalog reads music from mounted NTSC-U and PAL-EU CTR images.
-An extracted `SOUNDS/KART.HWL` overrides the base image. Each pack contributes
-its main sequence. Shared themes retain all source contexts, while mask cues,
-effects and speech stay out of the music list. Installed tracks contribute
-their SCA or normal/final XA pair under the [track library rules](CUSTOM_TRACK_LIBRARY.md).
+CTR music comes from the NTSC-U disc or an extracted `SOUNDS/KART.HWL`.
+The catalog also reads [custom track audio](CUSTOM_TRACK_LIBRARY.md#import-and-runtime)
+and [standalone files](features/CUSTOM_CONTENT.md#music) in `assets/music/`.
+Standalone SCA files are limited to 1 MiB and raw XA to 8192 sectors of 2336 bytes.
 
-Music import supports the single-track MODE2/2352 US releases of Crash Bandicoot
-(SCUS-94900), Crash Bandicoot 2 (SCUS-94154), Warped (SCUS-94244) and Crash Bash (SCUS-94570).
-`platform/native_rom_catalog.c` verifies the boot ID and raw disc CRC32.
-The `crash1`, `crash2` and `crash3` directories under `platform/rom/` define the archive lists.
-Crash 1 uses the NSD index to locate uncompressed pages in each NSF.
-The shared reader in `platform/rom/nsf/` assembles the VAB banks
-and sends each distinct section and bank to the Sony SEQ converter.
-Crash Bash uses the index in SCUS_945.70 to read music packs from CRASHBSH.DAT.
-The reader in `platform/rom/crashbash/` reassembles each VAB and passes its standalone
-SEQs to the same converter. The repeated jingle is imported once.
+For [extra ROMs](features/OPTIONS.md#roms), `platform/native_rom_catalog.c` checks
+the boot ID and CRC32. The NSF and Crash Bash readers in `platform/rom/` share
+the Sony SEQ converter. Each game gets a subdirectory under `assets/music/`
+with self-contained SCA files and an optional `sources.ini` mapping source
+entries to filenames and loop points. Rescans need only the exported files.
 
-After validation the importer publishes the files under `assets/music/` in
-`crash1-scus94900/`, `crash2-scus94154/`, `crash3-scus94244/` or `crashbash-scus94570/`.
-Each SCA is self-contained and can be copied to a custom track as `track.sca`.
-The optional `sources.ini` maps each archive, entry and one-based section
-to its SCA filename and loop ticks. The shared invincibility theme appears once per trilogy game.
-The catalog indexes instruments and samples independently of the song data,
-so tracks using the same soundfont share a bank ID. Rescans need only the
-exported files. The original disc is required again only for a new extraction.
-
-Standalone SCA, raw stereo XA, WAV, MP3 and Ogg Vorbis files can also be
-imported or placed directly in `assets/music/`. Scanning reads the immediate
-directory and the recognized disc export folder. Importing music does not
-change any track assignments.
-Repeated imports of identical content reuse the installed entry. A name
-collision with different content fails without overwriting the existing file.
-Move a standalone file out of the directory and rescan to remove that source.
-
-`NativeMusicLibrary_Load` builds an owned snapshot on demand. Reload it after
-changing mounted images or replacing the track registry. `NativeContentImport_StartMusic`
-uses the content worker and its poll and cancel operations. Take the completed
-job with `NativeContentImport_TakeMusic`, inspect `MusicImport_Review`, then
-call either `MusicImport_Commit` or `MusicImport_Discard`. Commit updates the
-snapshot after publication. Save content IDs across refreshes, never array
-indices or borrowed strings.
+Songs and soundfonts have separate content IDs. Keep these IDs across catalog
+refreshes instead of array indices or borrowed strings.
 
 ## Menu
 

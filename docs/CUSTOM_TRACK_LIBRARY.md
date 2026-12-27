@@ -220,17 +220,11 @@ custom code instead of a generic empty result.
 The main-menu track details screen can update metadata and music, toggle the
 disabled marker, or delete the track directory. In the pause menu only the
 enabled state can be changed. Records and ghosts are stored separately from the
-track directory. Review and detail screens preview the selected music. The local
-or retail choice and metadata are persisted in `track.ini`.
+track directory. The local or retail music choice is stored in `track.ini`.
 
-Confirm either music row to open the [assignment editor](features/OPTIONS.md#jukebox).
-The editor can import a file or select any catalog song. Assignments in
-`music.ini` use the track identity and take priority over the local choice.
-During import, saving a draft defers the assignment until the included track
-is installed. Saving **Original** restores the track's local or retail choice.
-Standalone SCA files have a 1 MiB limit. Raw XA files use 2336-byte sectors
-and a maximum of 8192 sectors. A standalone recording loops as a single song.
-Keep both local XA files for separate normal and final lap audio.
+[Music assignments](features/OPTIONS.md#music-assignments) in `music.ini` override
+that choice by track ID. Import saves assignments only for installed tracks.
+**Restore original** returns to the choice in `track.ini`.
 
 The game queues custom LEV and VRM files through the normal level-loading
 callbacks. Split-screen uses the imported 1P assets. Custom music is loaded
