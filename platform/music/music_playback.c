@@ -419,7 +419,7 @@ struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, 
 		if (ok)
 		{
 			p->sequence->bankId = bank;
-			p->sequence->hubLayers = source->howl && song->category == MUSIC_HUB;
+			p->sequence->hubMask = source->hubMask;
 		}
 		ReleasePack(&other);
 		ReleasePack(&original);

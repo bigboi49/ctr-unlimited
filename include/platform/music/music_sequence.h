@@ -17,7 +17,7 @@ struct MusicSequence
 	uint64_t songId, bankId;
 	unsigned char *song, *samples;
 	size_t sampleBytes, header;
-	bool hubLayers;
+	uint8_t hubMask;
 	uint8_t tones[2];
 	struct MusicLoop loops[MUSIC_CHANNELS];
 	struct MusicMapping mapping[MUSIC_TONES];

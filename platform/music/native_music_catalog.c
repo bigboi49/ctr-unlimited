@@ -148,7 +148,14 @@ bool MusicCatalog_AppendHowl(struct MusicCatalog *catalog, const struct MusicHow
 		{
 			source.name = (char *)(i == HUB ? hubs[k] : i == BOSS ? bosses[k] : names[i]);
 			source.bank = bank + (i == BOSS ? (unsigned)k : 0);
-			if (!MusicCatalog_Add(catalog, MUSIC_CSEQ, category, id, hash, &source)) { return false; }
+			uint64_t songId = id;
+			if (i == HUB)
+			{
+				source.hubMask = (uint8_t)(1u << k);
+				// The merged entry previously displayed the last hub (Citadel City).
+				if (k + 1 != contexts) { songId = MusicHash(id, &source.hubMask, sizeof(source.hubMask)); }
+			}
+			if (!MusicCatalog_Add(catalog, MUSIC_CSEQ, category, songId, hash, &source)) { return false; }
 		}
 	}
 	return true;

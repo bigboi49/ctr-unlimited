@@ -186,7 +186,8 @@ void MusicPreview_Update(void)
 				Music_ApplyAssignment(!s_menuAssignmentChanged);
 				s_menuAssignmentChanged = false;
 			}
-			Music_Adjust(CSEQ_SONG_LEVEL, 0, NULL, 0);
+			int hubMask = MusicBinding_HubMask(s_musicPreviewCurrent);
+			Music_Adjust(CSEQ_SONG_LEVEL, 0, hubMask ? &sdata->advHubSongSet : NULL, hubMask);
 			if (s_musicPreviewCurrent == MUSIC_PREVIEW_MENU)
 			{
 				s_musicPreviewActive = 0;

@@ -64,7 +64,11 @@ void SongPool_Start(struct Song *song, u16 songID, s32 deltaBPM, b32 boolLoopAtE
 	song->id = songID;
 
 	csh = GetCseqSongHeader(songID);
-	if (songID == CSEQ_SONG_LEVEL && s_levelSequence && !s_levelSequence->hubLayers) { songSet = NULL; }
+	if (songID == CSEQ_SONG_LEVEL && s_levelSequence)
+	{
+		songSetActiveBits = s_levelSequence->hubMask;
+		songSet = songSetActiveBits ? &sdata->advHubSongSet : NULL;
+	}
 	numSeqs = csh->numSeqs;
 
 	// advHub

@@ -7,6 +7,11 @@
 static struct MusicSequence *s_levelSequence;
 static u16 s_levelSamples;
 
+static inline int MusicBinding_HubMask(int level)
+{
+	return level >= GEM_STONE_VALLEY && level <= CITADEL_CITY ? 1 << (level - GEM_STONE_VALLEY) : 0;
+}
+
 static inline bool MusicBinding_Uses(const struct SongSeq *seq)
 {
 	return s_levelSequence && sdata->songPool[seq->songPoolIndex].id == CSEQ_SONG_LEVEL;

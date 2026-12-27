@@ -1,4 +1,5 @@
 #include <common.h>
+#include "MusicBinding.h"
 #include <platform/music/music_assignments.h>
 
 void Audio_SetState(u32 state)
@@ -7,7 +8,7 @@ void Audio_SetState(u32 state)
 	u8 XA_index;
 
 	struct GameTracker *gGT = sdata->gGT;
-	u16 level;
+	int hubMask;
 
 	XA_type = CDSYS_XA_TYPE_MUSIC;
 
@@ -36,13 +37,10 @@ void Audio_SetState(u32 state)
 
 		CseqMusic_StopAll();
 
-		level = gGT->levelID;
-
-		// Level ID on Adventure Arena
-		if (level - 0x19U < 5)
+		hubMask = MusicBinding_HubMask(gGT->levelID);
+		if (hubMask)
 		{
-			// convert levelID to a bitshifted flag
-			Music_Adjust(0, 0, &sdata->advHubSongSet, 1 << (level - 0x19U));
+			Music_Adjust(CSEQ_SONG_LEVEL, 0, &sdata->advHubSongSet, hubMask);
 		}
 		break;
 	case AUDIO_RACE_INTRO:
@@ -132,15 +130,14 @@ void Audio_SetState_Safe(int state)
 
 void Audio_AdvHub_SwapSong(int levelID)
 {
-	if ((sdata->audioState == AUDIO_ADV_HUB) &&
-	    // If you're on a map in the Adventure Arena
-	    (levelID - GEM_STONE_VALLEY < 5))
+	int hubMask = MusicBinding_HubMask(levelID);
+	if (sdata->audioState == AUDIO_ADV_HUB && hubMask)
 	{
 		if (Music_OnHubChange())
 		{
-			Music_Adjust(CSEQ_SONG_LEVEL, 0, &sdata->advHubSongSet, 1 << (levelID - GEM_STONE_VALLEY));
+			Music_Adjust(CSEQ_SONG_LEVEL, 0, &sdata->advHubSongSet, hubMask);
 		}
-		else { CseqMusic_AdvHubSwap(0, &sdata->advHubSongSet, 1 << (levelID - GEM_STONE_VALLEY)); }
+		else { CseqMusic_AdvHubSwap(0, &sdata->advHubSongSet, hubMask); }
 	}
 }
 

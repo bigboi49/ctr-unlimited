@@ -90,6 +90,29 @@ int main(void)
 	MusicBinding_Loop(&seq, &loop);
 	CTR_TEST_CHECK(seq.currNote == loop.resume && seq.NoteLength == 9 && seq.instrumentID == 2 &&
 	               seq.LR == 80 && seq.vol_Curr == 70 && seq.distort == 128, "loop restores controls and partial delay");
+	CTR_TEST_SECTION("selected adventure mix overrides the playback location");
+	u8 layers[] = {1, 2, 3};
+	sdata->advHubSongSet = (struct SongSet){.numSeqs = 3, .ptrSongSetBits = layers};
+	memset(privateSong.bytes, 0, sizeof(privateSong.bytes));
+	prepared.header = 0;
+	struct CseqSongHeader *hub = (void *)privateSong.bytes;
+	hub->numSeqs = 3;
+	hub->bpm = 120;
+	hub->tpqn = 60;
+	prepared.hubMask = 2;
+	SongPool_Start(song, CSEQ_SONG_LEVEL, 0, true, NULL, 0);
+	CTR_TEST_CHECK(song->numSequences == 3 && !song->CseqSequences[0]->vol_Curr &&
+	               song->CseqSequences[1]->vol_Curr && song->CseqSequences[2]->vol_Curr,
+	               "preview enables only the selected hub and shared layers");
+	SongPool_StopAllCseq(song);
+	SongPool_Start(song, CSEQ_SONG_LEVEL, 0, true, &sdata->advHubSongSet, 1);
+	CTR_TEST_CHECK(song->songSetActiveBits == 2 && !song->CseqSequences[0]->vol_New &&
+	               song->CseqSequences[1]->vol_New, "an assignment can play another hub's mix");
+	SongPool_StopAllCseq(song);
+	prepared.hubMask = 0;
+	SongPool_Start(song, CSEQ_SONG_LEVEL, 0, true, &sdata->advHubSongSet, 1);
+	CTR_TEST_CHECK(song->CseqSequences[1]->vol_Curr, "ordinary assignments ignore the destination hub mask");
+	SongPool_StopAllCseq(song);
 	s_levelSequence = NULL;
 	CTR_TEST_CHECK(GetCseqSongHeader(0) == header, "detach restores resident level sequence");
 	return CtrTest_Summary();

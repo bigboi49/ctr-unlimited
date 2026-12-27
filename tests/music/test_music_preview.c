@@ -8,6 +8,7 @@ struct sData sdata_static;
 struct Data data;
 static int s_freed, s_started, s_loading, s_bound;
 static bool s_cacheFull;
+static int s_hubMask;
 static int s_rekeyed;
 static u32 s_stoppedAddress, s_stoppedSize;
 
@@ -70,7 +71,8 @@ void CseqMusic_StopAll(void) {}
 bool NativeAudio_SyncMusic(void (*tick)(void)) { (void)tick; return true; }
 void Music_Adjust(u32 song, int tempo, struct SongSet *set, u32 bits)
 {
-	(void)song; (void)tempo; (void)set; (void)bits;
+	(void)song; (void)tempo;
+	s_hubMask = set == &sdata->advHubSongSet ? (int)bits : 0;
 	s_started++;
 }
 
@@ -221,6 +223,14 @@ int main(void)
 	CTR_TEST_CHECK(s_rekeyed == 1 && s_stoppedAddress == CTR_SPU_BYTES_AT(100) && s_stoppedSize == sizeof(sample),
 	               "stop old sample tails and resume only the music channel");
 	sdata->channelTaken.first = NULL;
+	MusicPreview_Shutdown();
+	for (int level = GEM_STONE_VALLEY; level <= CITADEL_CITY; level++)
+	{
+		MusicPreview_Request(level, NULL);
+		MusicPreview_Update();
+		FinishLoad();
+		CTR_TEST_CHECK(s_hubMask == 1 << (level - GEM_STONE_VALLEY), "original hub preview selects its retail mix");
+	}
 	MusicPreview_Shutdown();
 	return CtrTest_Summary();
 }

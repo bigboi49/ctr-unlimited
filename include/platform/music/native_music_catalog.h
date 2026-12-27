@@ -18,6 +18,7 @@ struct MusicSource
 	unsigned loopStart, loopEnd;
 	enum MusicOrigin origin;
 	bool howl;
+	uint8_t hubMask; /* One retail hub mix, zero for ordinary songs. */
 	const char *game; /* Static game label for disc sources, NULL for custom files. */
 	struct MusicSource *next;
 };

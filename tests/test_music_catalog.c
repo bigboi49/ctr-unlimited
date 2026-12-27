@@ -322,8 +322,46 @@ static void TestFileChecks(void)
 	CtrTestScratch_Remove("music-files", "sample.ogg");
 }
 
+static void TestHubMixes(void)
+{
+	CTR_TEST_SECTION("retail adventure music");
+	enum { BANKS = 38, SONGS = 33, HUB = 26, SECTOR = 2048 };
+	// Share a single bank and give the adventure pack its own event data.
+	unsigned char bytes[5 * SECTOR] = {0};
+	memcpy(bytes, "HOWL", 4);
+	NativeBytes_WriteLE32(bytes + 16, 1);
+	NativeBytes_WriteLE32(bytes + 28, BANKS);
+	NativeBytes_WriteLE32(bytes + 32, SONGS);
+	NativeBytes_WriteLE16(bytes + 42, 2);
+	NativeBytes_WriteLE16(bytes + SECTOR, 1);
+	for (int i = 0; i < BANKS; i++) { NativeBytes_WriteLE16(bytes + 44 + 2 * i, 1); }
+	for (int i = 0; i < SONGS; i++) { NativeBytes_WriteLE16(bytes + 44 + 2 * (BANKS + i), i == HUB ? 4 : 3); }
+	for (int i = 3; i <= 4; i++)
+	{
+		unsigned char *pack = bytes + i * SECTOR;
+		NativeBytes_WriteLE32(pack, 32);
+		pack[4] = pack[6] = 1;
+		pack[24] = (unsigned char)i;
+	}
+	struct MusicCatalog catalog = {0};
+	struct MusicHowl image = {bytes, sizeof(bytes)};
+	if (!MusicCatalog_AppendHowl(&catalog, &image)) { CtrTest_Bail("synthetic HOWL"); }
+	unsigned hubs = 0;
+	for (size_t i = 0; i < catalog.count; i++)
+	{
+		struct MusicEntry *song = &catalog.songs[i];
+		if (song->category != MUSIC_HUB) { continue; }
+		CTR_TEST_CHECK(!song->sources->next && song->sources->hubMask == (1u << hubs),
+		               "one distinct mix per hub in level order");
+		hubs++;
+	}
+	CTR_TEST_CHECK(hubs == 5 && catalog.bankCount == 1, "five selectable hub themes share the same soundfont");
+	MusicCatalog_Clear(&catalog);
+}
+
 int main(void)
 {
+	TestHubMixes();
 	TestSequence();
 	TestImport();
 	TestFileChecks();
