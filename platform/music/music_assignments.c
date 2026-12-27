@@ -18,6 +18,7 @@ struct Assignment
 	char *key;
 	struct MusicSelection *items;
 	size_t count, last;
+	uint64_t lastBank;
 	struct Assignment *next;
 };
 
@@ -80,6 +81,7 @@ static bool AddCorrection(struct Assignment *r, struct MusicCorrection c)
 {
 	if (!r->count || c.from.index == UINT8_MAX || c.to.index == UINT8_MAX) { return false; }
 	struct MusicSelection *item = &r->items[r->count - 1];
+	if (item->bank == MUSIC_BANK_RANDOM) { return false; }
 	for (size_t i = 0; i < item->count; i++)
 	{
 		struct MusicTone from = item->corrections[i].from;
@@ -271,6 +273,7 @@ bool MusicAssignments_Available(const struct MusicCatalog *catalog, const struct
 		if (catalog->songs[i].id != item->song) { continue; }
 		if (!item->bank) { return !item->count || catalog->songs[i].format == MUSIC_CSEQ; }
 		if (catalog->songs[i].format != MUSIC_CSEQ) { return false; }
+		if (item->bank == MUSIC_BANK_RANDOM) { return !item->count && catalog->bankCount != 0; }
 		for (size_t j = 0; j < catalog->bankCount; j++)
 		{
 			if (catalog->banks[j].id == item->bank) { return true; }
@@ -282,15 +285,18 @@ bool MusicAssignments_Available(const struct MusicCatalog *catalog, const struct
 
 static bool TryItem(struct Assignment *r, size_t index, MusicAdmit admit)
 {
-	const struct MusicSelection *item = &r->items[index];
-	if (!MusicAssignments_Available(&s_catalog, item)) { return false; }
-	struct MusicPlayback *p = MusicPlayback_Prepare(&s_catalog, item);
+	struct MusicSelection item = r->items[index];
+	if (index == r->last && item.bank == MUSIC_BANK_RANDOM) { item.bank = r->lastBank; }
+	if (!MusicAssignments_Available(&s_catalog, &item)) { return false; }
+	struct MusicPlayback *p = MusicPlayback_Prepare(&s_catalog, &item);
+	uint64_t bank = p && p->sequence ? p->sequence->bankId : 0;
 	if (!p || !admit(p))
 	{
 		MusicPlayback_Free(p);
 		return false;
 	}
 	r->last = index;
+	r->lastBank = bank;
 	return true;
 }
 

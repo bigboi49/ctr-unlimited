@@ -56,7 +56,7 @@ static void Juke_DrawRow(const void *context, int row, int y, bool selected, u32
 		}
 		else if (row < Juke_FirstSong())
 		{
-			label = LANG_GetString(s_juke.page == JB_BANKS ? LNG_EXPANDED_JB_ORIGINAL : LNG_EXPANDED_JB_IMPORT);
+			label = s_juke.page == JB_BANKS ? Juke_BankLabel(Juke_BankChoice(row)) : LANG_GetString(LNG_EXPANDED_JB_IMPORT);
 			enabled = s_juke.scan == MUSIC_READY;
 		}
 		else { Juke_Name(text, s_juke.visible[row - Juke_FirstSong()].source->name); }
@@ -80,7 +80,8 @@ static void Juke_DrawRow(const void *context, int row, int y, bool selected, u32
 	}
 	case JB_MAP:
 	{
-		struct MusicMapping m = s_juke.mappings[row];
+		if (!row) { label = LANG_GetString(LNG_EXPANDED_ADVENTURE_RANDOMIZE); break; }
+		struct MusicMapping m = s_juke.mappings[row - 1];
 		snprintf(text, sizeof(text), "%c%u", m.pair.from.drum ? 'D' : 'M', m.pair.from.index);
 		snprintf(value, sizeof(value), "%c%u %s", m.pair.to.drum ? 'D' : 'M', m.pair.to.index, m.manual ? "+" : m.uncertain ? "?" : "");
 		break;
@@ -130,7 +131,7 @@ static void Juke_Draw(void)
 		{
 			prompt = s_juke.credit;
 			above = s_juke.songName;
-			if (!s_juke.editing && s_juke.page == JB_SONGS && s_juke.selection.bank && s_juke.toneCount)
+			if (!s_juke.editing && s_juke.page == JB_SONGS && s_juke.toneCount)
 			{
 				snprintf(action, sizeof(action), "%.75s  [ - %.38s", s_juke.credit, LANG_GetString(LNG_EXPANDED_JB_MAP));
 				prompt = action;

@@ -359,6 +359,30 @@ static const struct MusicSource *OpenEntry(struct MusicPack *pack, const struct 
 	return NULL;
 }
 
+static uint64_t OpenBank(struct MusicPack *other, const struct MusicCatalog *catalog,
+                         uint64_t original, uint64_t bank)
+{
+	if (!bank || bank == original) { return original; }
+	if (bank == MUSIC_BANK_RANDOM)
+	{
+		// Choose among unique banks. Skip unavailable sources without reloading the song.
+		Uint64 seed = SDL_GetPerformanceCounter();
+		size_t start = (size_t)SDL_rand_r(&seed, (Sint32)catalog->bankCount);
+		for (size_t i = 0; i < catalog->bankCount; i++)
+		{
+			struct MusicBank candidate = catalog->banks[(start + i) % catalog->bankCount];
+			if (candidate.id == original || OpenEntry(other, &catalog->songs[candidate.songIndex])) { return candidate.id; }
+		}
+		return 0;
+	}
+	for (size_t i = 0; i < catalog->count; i++)
+	{
+		const struct MusicEntry *candidate = &catalog->songs[i];
+		if (candidate->bankId == bank && OpenEntry(other, candidate)) { return bank; }
+	}
+	return 0;
+}
+
 struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, const struct MusicSelection *selection)
 {
 	if (!catalog || !selection || (selection->count && !selection->corrections)) { return NULL; }
@@ -368,6 +392,8 @@ struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, 
 		if (catalog->songs[i].id == selection->song) { song = &catalog->songs[i]; break; }
 	}
 	if (!song) { return NULL; }
+	bool randomBank = selection->bank == MUSIC_BANK_RANDOM;
+	if (randomBank && (song->format != MUSIC_CSEQ || selection->count || !catalog->bankCount)) { return NULL; }
 	struct MusicPlayback *p = SDL_calloc(1, sizeof(*p));
 	if (!p) { return NULL; }
 	if (song->format != MUSIC_CSEQ)
@@ -385,16 +411,16 @@ struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, 
 	{
 		struct MusicPack original = {0}, other = {0};
 		const struct MusicSource *source = OpenEntry(&original, song);
-		bool own = !selection->bank || selection->bank == song->bankId;
-		for (size_t i = 0; source && !own && i < catalog->count; i++)
-		{
-			const struct MusicEntry *candidate = &catalog->songs[i];
-			if (candidate->bankId == selection->bank && OpenEntry(&other, candidate)) { break; }
-		}
+		uint64_t bank = source ? OpenBank(&other, catalog, song->bankId, selection->bank) : 0;
+		bool own = bank == song->bankId;
 		p->sequence = SDL_calloc(1, sizeof(*p->sequence));
-		bool ok = p->sequence && source && (own || other.song) &&
+		bool ok = p->sequence && source && (bank || !selection->bank) &&
 		          PrepareSequence(p->sequence, source, &original, own ? &original : &other, selection);
-		if (ok) { p->sequence->hubLayers = source->howl && song->category == MUSIC_HUB; }
+		if (ok)
+		{
+			p->sequence->bankId = bank;
+			p->sequence->hubLayers = source->howl && song->category == MUSIC_HUB;
+		}
 		ReleasePack(&other);
 		ReleasePack(&original);
 		if (ok) { return p; }

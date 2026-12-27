@@ -16,6 +16,9 @@ struct MusicCorrection
 	struct MusicTone from, to;
 };
 
+/* Reserved bank ID in music.ini. A random bank uses automatic mapping. */
+#define MUSIC_BANK_RANDOM UINT64_MAX
+
 struct MusicSelection
 {
 	uint64_t song, bank; /* Zero bank uses the song's own soundfont. */

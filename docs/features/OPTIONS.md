@@ -138,9 +138,16 @@ SCA files and index live in `assets/music/crash2-scus94154/`.
 - Highlight a song for 200 ms to hear it. Confirm to start it immediately
   or toggle playback. Moving through the filters keeps the current song playing.
 - On **Soundfonts**, use Left/Right to try different banks or Confirm to
-  browse the filtered bank list. Choose **Original** to reset. The selected
-  bank lasts until you close the Jukebox. Recordings temporarily bypass it.
-- Press Square with an alternate bank active to adjust **Instruments**.
+  browse the filtered bank list. Highlight a bank for 200 ms to hear it.
+  Confirm keeps it and Back restores the previous bank. Choose **Original**
+  to reset. The selected bank lasts until you close the Jukebox.
+- **Random** draws from all distinct soundfonts on each new playback,
+  including race restarts. Returning from a preview keeps the previous draw.
+  Random soundfonts use automatic instrument mapping.
+- Press Square with a fixed or original bank to adjust **Instruments**.
+  Confirm **Randomize** to shuffle all destinations, keeping drums and
+  melodic voices separate when possible. Square on that row resets them all.
+  Saving an assignment keeps the resulting mapping until you change it.
 - **Instruments** lists melodic voices (M) and drums (D). A question mark
   indicates an automatic approximation. Left/Right changes the destination
   and previews the result. Square resets that row. A plus marks an override.

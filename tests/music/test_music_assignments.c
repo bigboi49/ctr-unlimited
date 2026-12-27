@@ -15,7 +15,8 @@ static struct MusicEntry s_songs[] = {
 	{.id = 3, .format = MUSIC_CSEQ, .bankId = 8}
 };
 static struct MusicBank s_banks[] = {{7, 0}, {8, 2}};
-static struct MusicPlayback s_playback;
+static struct MusicSequence s_sequence;
+static struct MusicPlayback s_playback = {.sequence = &s_sequence};
 
 const char *NativeAssets_GetBaseDir(void) { return s_base; }
 bool NativeConfig_CanSave(void) { return true; }
@@ -40,6 +41,7 @@ struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, 
 	s_attempts++;
 	s_song = item->song;
 	s_bank = item->bank;
+	s_sequence.bankId = s_bank == MUSIC_BANK_RANDOM ? 8 : s_bank;
 	return item->song == 3 ? NULL : &s_playback;
 }
 
@@ -122,6 +124,18 @@ int main(void)
 	CTR_TEST_CHECK(!Play(level, false) && Play(boss, false), "reset only removes one rule");
 	unsigned before = s_attempts;
 	CTR_TEST_CHECK(MusicAssignments_Save(level, &original) && !Play(level, false) && before == s_attempts, "empty pool uses original");
+	MusicAssignments_Shutdown();
+	CTR_TEST_SECTION("runtime soundfont selection");
+	struct MusicSelection randomItem = {.song = first, .bank = MUSIC_BANK_RANDOM};
+	struct MusicRule randomRule = {&randomItem, 1};
+	CTR_TEST_CHECK(MusicAssignments_Save(level, &randomRule), "store the random choice");
+	MusicAssignments_Shutdown();
+	CTR_TEST_CHECK(Play(level, false) && s_bank == MUSIC_BANK_RANDOM, "draw a bank on entry after reload");
+	CTR_TEST_CHECK(Play(level, true) && s_bank == 8, "return from preview keeps the admitted bank");
+	CTR_TEST_CHECK(Play(level, false) && s_bank == MUSIC_BANK_RANDOM, "restart draws again");
+	randomItem.count = 1;
+	randomItem.corrections = &correction;
+	CTR_TEST_CHECK(!MusicAssignments_Save(level, &randomRule), "fixed overrides require a stable bank");
 	MusicAssignments_Shutdown();
 	char path[1024];
 	SDL_snprintf(path, sizeof(path), "%smusic.ini", s_base);

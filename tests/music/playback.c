@@ -18,6 +18,8 @@ static void TestMusicStreams(void)
 		struct MusicCatalog catalog = {.songs = &entry, .count = 1};
 		struct MusicSelection selection = {.song = 1, .bank = 2};
 		CTR_TEST_CHECK(!MusicPlayback_Prepare(&catalog, &selection), "recordings reject soundfonts");
+		selection.bank = MUSIC_BANK_RANDOM;
+		CTR_TEST_CHECK(!MusicPlayback_Prepare(&catalog, &selection), "recordings reject random banks");
 		selection.bank = 0;
 		struct MusicPlayback *p = MusicPlayback_Prepare(&catalog, &selection);
 		if (!p || !p->recording) { CtrTest_Bail(files[i].path); }
@@ -98,6 +100,16 @@ static void TestMusicBanks(void)
 	struct MusicSource first = {.path = a, .loopStart = 20, .loopEnd = 100}, second = {.path = b};
 	struct MusicEntry entries[] = {{.id = 1, .bankId = 3, .sources = &first}, {.id = 2, .bankId = 4, .sources = &second}};
 	struct MusicCatalog catalog = {.songs = entries, .count = 2};
+	struct MusicBank banks[] = {{3, 0}, {4, 1}};
+	catalog.banks = banks;
+	struct MusicSelection randomBank = {.song = 2, .bank = MUSIC_BANK_RANDOM};
+	CTR_TEST_CHECK(!MusicPlayback_Prepare(&catalog, &randomBank), "random requires available banks");
+	catalog.bankCount = 1;
+	struct MusicPlayback *draw = MusicPlayback_Prepare(&catalog, &randomBank);
+	CTR_TEST_CHECK(draw && draw->sequence->bankId == 3 && draw->sequence->sampleBytes == 16 &&
+	               randomBank.bank == MUSIC_BANK_RANDOM, "resolve an alternate bank without changing the saved rule");
+	MusicPlayback_Free(draw);
+	catalog.bankCount = 2;
 	struct MusicSelection selection = {.song = 2, .bank = 3};
 	struct MusicPlayback *p = MusicPlayback_Prepare(&catalog, &selection);
 	size_t count;

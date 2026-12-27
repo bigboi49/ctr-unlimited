@@ -1889,14 +1889,22 @@ static void TestJukeBrowser(void)
 	s_juke.lists[JB_BANKS].row = Juke_FirstSong() - 1;
 	Juke_Update(0);
 	Juke_Update(BTN_DOWN);
-	CTR_TEST_CHECK(!s_juke.pending && s_libraryPreviews == bankPlays, "skip the original bank during rapid browsing");
+	CTR_TEST_CHECK(!s_juke.pending && s_libraryPreviews == bankPlays, "skip the random bank during rapid browsing");
 	Juke_Update(BTN_DOWN);
 	s_juke.previewAt = 0;
 	Juke_Update(0);
 	Juke_Update(0);
 	CTR_TEST_CHECK(s_preparedBank == 12 && s_juke.selection.bank == 11 && s_juke.preferredBank == 11 &&
 	               s_libraryPreviews == bankPlays + 1, "audition the highlighted bank once without committing");
-	s_juke.lists[JB_BANKS].row = Juke_FirstSong() - 1;
+	s_juke.lists[JB_BANKS].row = Juke_Browser()->headers + JB_BANK_RANDOM;
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.selection.bank == MUSIC_BANK_RANDOM && !s_juke.toneCount && s_preparedBank == MUSIC_BANK_RANDOM,
+	               "random soundfont has no fixed instrument overrides");
+	Juke_Update(BTN_RIGHT);
+	Juke_Update(BTN_RIGHT);
+	CTR_TEST_CHECK(s_juke.selection.bank == 11, "cycle from random through original to the first bank");
+	Juke_Update(BTN_CROSS);
+	s_juke.lists[JB_BANKS].row = Juke_Browser()->headers + JB_BANK_ORIGINAL;
 	Juke_Update(0);
 	s_juke.previewAt = 0;
 	Juke_Update(0);
@@ -2053,6 +2061,12 @@ static void TestJukePool(void)
 	CTR_TEST_CHECK(s_juke.selection.bank == 12 && s_juke.selection.song == 1, "preview the other game's soundfont");
 	s_juke.lists[JB_DETAIL].row = JB_MAPPING;
 	Juke_Update(BTN_CROSS);
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.selection.count == 1 && s_testMapping.manual && !s_testMapping.pair.to.drum &&
+	               s_testMapping.pair.to.index < 2, "randomize and audition a fixed mapping");
+	Juke_Update(BTN_SQUARE);
+	CTR_TEST_CHECK(!s_juke.selection.count, "reset all randomized instruments");
+	Juke_Update(BTN_DOWN);
 	Juke_Update(BTN_RIGHT);
 	CTR_TEST_CHECK(s_juke.selection.count == 1 && s_juke.corrections[0].to.index == 1, "change instrument");
 	Juke_Update(BTN_SQUARE);

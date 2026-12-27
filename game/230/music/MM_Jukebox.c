@@ -13,6 +13,7 @@ enum JukeSource { JB_RETAIL, JB_TRACKS, JB_LIBRARY, JB_EXTRA, JB_SOURCES };
 enum JukeFilter { JB_ORIGIN, JB_ROM, JB_CATEGORY, JB_FONT, JB_FIELDS };
 enum { JB_SONG, JB_SOURCE, JB_BANK, JB_MAPPING, JB_CHANGE, JB_USE };
 enum { JB_PREVIEW_MS = 200 };
+enum { JB_BANK_ORIGINAL, JB_BANK_RANDOM, JB_BANK_CHOICES };
 
 struct JukePosition
 {
@@ -202,7 +203,7 @@ static bool Juke_Play(struct MusicSelection selection)
 	if (!p) { return false; }
 	size_t count = 0;
 	const struct MusicMapping *map = MusicPlayback_Mapping(p, &count);
-	s_juke.toneCount = count;
+	s_juke.toneCount = selection.bank == MUSIC_BANK_RANDOM ? 0 : count;
 	if (count) { memcpy(s_juke.mappings, map, count * sizeof(*map)); }
 	s_juke.instruments = MusicPlayback_Tones(p, false);
 	s_juke.drums = MusicPlayback_Tones(p, true);
@@ -228,6 +229,7 @@ static const char *const s_jukeFormats[] = {"CSEQ", "XA", "WAV", "MP3", "OGG"};
 static const char *Juke_BankLabel(uint64_t id)
 {
 	if (!id) { return LANG_GetString(LNG_EXPANDED_JB_ORIGINAL); }
+	if (id == MUSIC_BANK_RANDOM) { return LANG_GetString(LNG_EXPANDED_RANDOM); }
 	for (size_t i = 0; i < s_juke.catalog.bankCount; i++)
 	{
 		struct MusicBank bank = s_juke.catalog.banks[i];
@@ -342,7 +344,7 @@ static int Juke_Rows(void)
 	case JB_EDIT: return 3 + (int)s_juke.draft.count;
 	case JB_SONGS: case JB_BANKS: return Juke_FirstSong() + (int)s_juke.count;
 	case JB_DETAIL: return JB_USE + 1;
-	case JB_MAP: return (int)s_juke.toneCount;
+	case JB_MAP: return 1 + (int)s_juke.toneCount;
 	case JB_CLOSED: case JB_PAGES: break;
 	}
 	return 0;
@@ -433,13 +435,14 @@ static void Juke_BankInput(bool confirm, int dir)
 	if (!dir) { return; }
 	const struct MusicCatalog *c = &s_juke.catalog;
 	uint64_t current = s_juke.editing ? s_juke.selection.bank : s_juke.preferredBank;
-	int index = 0;
+	int randomIndex = (int)c->bankCount + 1;
+	int index = current == MUSIC_BANK_RANDOM ? randomIndex : 0;
 	for (size_t i = 0; i < c->bankCount; i++)
 	{
 		if (c->banks[i].id == current) { index = (int)i + 1; break; }
 	}
-	index = FullScreenMenu_CycleChoice(index, (int)c->bankCount + 1, dir);
-	Juke_UseBank(index ? c->banks[index - 1].id : 0);
+	index = FullScreenMenu_CycleChoice(index, randomIndex + 1, dir);
+	Juke_UseBank(index == randomIndex ? MUSIC_BANK_RANDOM : index ? c->banks[index - 1].id : 0);
 }
 
 static void Juke_FilterInput(enum JukeFilter field, bool confirm, u32 buttons)
@@ -480,7 +483,7 @@ static void Juke_Library(int row, bool confirm, u32 buttons)
 	int first = Juke_FirstSong();
 	bool banks = s_juke.page == JB_BANKS;
 	if (row < b->headers || (!banks && row < first)) { s_juke.pending = 0; }
-	if (!banks && !s_juke.editing && (buttons & BTN_SQUARE) && s_juke.selection.bank && s_juke.toneCount && s_juke.prepared)
+	if (!banks && !s_juke.editing && (buttons & BTN_SQUARE) && s_juke.toneCount && s_juke.prepared)
 	{
 		s_juke.pending = 0;
 		s_juke.page = JB_MAP;
@@ -493,7 +496,7 @@ static void Juke_Library(int row, bool confirm, u32 buttons)
 	}
 	if (banks)
 	{
-		uint64_t bank = row < first ? 0 : s_juke.catalog.songs[s_juke.visible[row - first].song].bankId;
+		uint64_t bank = row < first ? Juke_BankChoice(row) : s_juke.catalog.songs[s_juke.visible[row - first].song].bankId;
 		if (confirm)
 		{
 			Juke_UseBank(bank);
@@ -577,20 +580,34 @@ static void Juke_Editor(int row, bool confirm, u32 buttons)
 	}
 }
 
-static void Juke_Map(int row, int dir, u32 buttons)
+static void Juke_Map(int row, int dir, u32 buttons, bool confirm)
 {
-	if (!dir && !(buttons & BTN_SQUARE)) { return; }
-	struct MusicMapping m = s_juke.mappings[row];
-	unsigned n = s_juke.instruments;
-	int to = m.pair.to.index + (m.pair.to.drum ? n : 0);
-	to = FullScreenMenu_CycleChoice(to, n + s_juke.drums, dir);
-	m.pair.to = (struct MusicTone){(unsigned)to >= n, (uint8_t)((unsigned)to >= n ? to - n : (unsigned)to)};
-	m.manual = !(buttons & BTN_SQUARE);
+	bool reset = (buttons & BTN_SQUARE) != 0;
+	if (!reset && !(row ? dir : confirm)) { return; }
+	Uint64 seed = !row && !reset ? SDL_GetPerformanceCounter() : 0;
 	s_juke.selection.count = 0;
 	for (size_t i = 0; i < s_juke.toneCount; i++)
 	{
-		struct MusicMapping use = i == (size_t)row ? m : s_juke.mappings[i];
-		if (use.manual) { s_juke.corrections[s_juke.selection.count++] = use.pair; }
+		struct MusicMapping m = s_juke.mappings[i];
+		if (!row || row == (int)i + 1)
+		{
+			if (reset) { continue; }
+			if (!row)
+			{
+				bool drum = !s_juke.instruments || (m.pair.from.drum && s_juke.drums);
+				unsigned count = drum ? s_juke.drums : s_juke.instruments;
+				m.pair.to = (struct MusicTone){drum, (uint8_t)SDL_rand_r(&seed, (Sint32)count)};
+			}
+			else
+			{
+				unsigned n = s_juke.instruments;
+				int to = m.pair.to.index + (m.pair.to.drum ? n : 0);
+				to = FullScreenMenu_CycleChoice(to, n + s_juke.drums, dir);
+				m.pair.to = (struct MusicTone){(unsigned)to >= n, (uint8_t)((unsigned)to >= n ? to - n : (unsigned)to)};
+			}
+			m.manual = true;
+		}
+		if (m.manual) { s_juke.corrections[s_juke.selection.count++] = m.pair; }
 	}
 	if (!Juke_Play(s_juke.selection)) { s_juke.message = LNG_EXPANDED_JB_FAILED; }
 }
@@ -626,7 +643,7 @@ static void Juke_Input(u32 buttons)
 	case JB_TARGETS: Juke_TargetInput(row, confirm, buttons); break;
 	case JB_EDIT: Juke_Editor(row, confirm, buttons); break;
 	case JB_SONGS: case JB_BANKS: Juke_Library(row, confirm, buttons); break;
-	case JB_MAP: Juke_Map(row, FullScreenMenu_ChoiceDirection(buttons), buttons); break;
+	case JB_MAP: Juke_Map(row, FullScreenMenu_ChoiceDirection(buttons), buttons, confirm); break;
 	case JB_DETAIL:
 		if (row == JB_BANK) { Juke_BankInput(confirm, FullScreenMenu_ChoiceDirection(buttons)); }
 		else if (confirm)

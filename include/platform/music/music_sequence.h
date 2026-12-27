@@ -14,7 +14,7 @@ struct MusicLoop
 
 struct MusicSequence
 {
-	uint64_t songId;
+	uint64_t songId, bankId;
 	unsigned char *song, *samples;
 	size_t sampleBytes, header;
 	bool hubLayers;

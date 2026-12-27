@@ -42,9 +42,14 @@ static void Juke_Roms(void)
 	}
 }
 
+static uint64_t Juke_BankChoice(int row)
+{
+	return row - Juke_Browser()->headers == JB_BANK_RANDOM ? MUSIC_BANK_RANDOM : 0;
+}
+
 static int Juke_FirstSong(void)
 {
-	return Juke_Browser()->headers + (s_juke.custom || s_juke.page == JB_BANKS);
+	return Juke_Browser()->headers + (s_juke.page == JB_BANKS ? JB_BANK_CHOICES : s_juke.custom);
 }
 
 static const struct MusicSource *Juke_Matches(const struct MusicEntry *song, const struct JukeBrowser *browser)
