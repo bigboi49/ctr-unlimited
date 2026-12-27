@@ -1858,7 +1858,7 @@ static void TestJukeBrowser(void)
 	struct MusicBank banks[] = {{11, 0}, {12, 1}};
 	for (size_t i = 0; i < len(songs); i++)
 	{
-		songs[i] = (struct MusicEntry){i + 1, i ? 12 : 11, MUSIC_CSEQ, MUSIC_RACE, &retail};
+		songs[i] = (struct MusicEntry){i + 1, i ? 12 : 11, MUSIC_CSEQ, MUSIC_LEVEL, &retail};
 	}
 	songs[len(songs) - 1] = (struct MusicEntry){99, 0, MUSIC_MP3, MUSIC_CUSTOM, &file};
 	Juke_Open(false, NULL, false);
@@ -2017,7 +2017,7 @@ static void TestJukePool(void)
 	struct MusicSource a = {.name = "A~@[^* VERY LONG SONG NAME WITH LOTS OF TEXT TO FILL THE AVAILABLE SPACE ON THE SCREEN",
 	                        .game = "CTR", .origin = MUSIC_DISC};
 	struct MusicSource b = {.name = "Second", .game = "Crash 2", .origin = MUSIC_DISC};
-	struct MusicEntry songs[] = {{1, 11, MUSIC_CSEQ, MUSIC_RACE, &a}, {2, 12, MUSIC_CSEQ, MUSIC_LEVEL, &b}};
+	struct MusicEntry songs[] = {{1, 11, MUSIC_CSEQ, MUSIC_LEVEL, &a}, {2, 12, MUSIC_CSEQ, MUSIC_LEVEL, &b}};
 	struct MusicBank banks[] = {{11, 0}, {12, 1}};
 	s_juke.catalog = (struct MusicCatalog){.songs = songs, .count = 2, .banks = banks, .bankCount = 2};
 	Juke_Roms();
@@ -2026,7 +2026,7 @@ static void TestJukePool(void)
 	Juke_Update(BTN_CROSS);
 	CTR_TEST_CHECK(s_juke.page == JB_SONGS && s_juke.count == 1 && Juke_FirstSong() == 2, "picker omits bank row");
 	Juke_Update(BTN_DOWN | BTN_CIRCLE);
-	CTR_TEST_CHECK(Juke_Browser()->positions[JB_RETAIL].category == MUSIC_RACE + 1 &&
+	CTR_TEST_CHECK(Juke_Browser()->positions[JB_RETAIL].category == MUSIC_LEVEL + 1 &&
 	               s_juke.visible[0].source == &a, "confirm filters by available retail category");
 	Juke_Update(BTN_LEFT);
 	Juke_Update(BTN_UP | BTN_LEFT);
@@ -2205,11 +2205,10 @@ static void TestAudio(enum ConfigMenuContext context, int gameMode)
 	s_delayScan = false;
 	Juke_Update(BTN_RIGHT);
 	char name[JB_NAME];
-	CTR_TEST_CHECK(s_juke.group == JB_RACES && Juke_Target(1, name).level == DINGO_CANYON &&
-	               Juke_Target(Juke_TargetCount(), name).level == TURBO_TRACK, "race boundaries");
-	Juke_Update(BTN_RIGHT);
-	CTR_TEST_CHECK(Juke_Target(1, name).level == NITRO_COURT && Juke_Target(Juke_TargetCount(), name).level == LAB_BASEMENT,
-	               "arena boundaries");
+	CTR_TEST_CHECK(s_juke.group == JB_LEVELS && Juke_Target(1, name).level == DINGO_CANYON &&
+	               Juke_Target(TURBO_TRACK + 1, name).level == TURBO_TRACK &&
+	               Juke_Target(NITRO_COURT + 1, name).level == NITRO_COURT &&
+	               Juke_Target(Juke_TargetCount(), name).level == LAB_BASEMENT, "level covers all tracks and arenas");
 	Juke_Update(BTN_RIGHT);
 	CTR_TEST_CHECK(Juke_Target(1, name).level == GEM_STONE_VALLEY && Juke_Target(Juke_TargetCount(), name).level == CITADEL_CITY,
 	               "hub boundaries");

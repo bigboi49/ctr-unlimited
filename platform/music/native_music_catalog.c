@@ -105,7 +105,7 @@ bool MusicCatalog_AppendHowl(struct MusicCatalog *catalog, const struct MusicHow
 		"The North Bowl", "Rocky Road", "Lab Basement", "Boss Race", "Adventure", "Main Menu",
 		"Naughty Dog", "Intro Cutscene", "Oxide Ending", "Oxide True Ending", "Credits"
 	};
-	enum { FIRST_ARENA = 18, BOSS = 25, HUB = 26, MENU = 27, HUB_BANK = 31 };
+	enum { BOSS = 25, HUB = 26, MENU = 27, HUB_BANK = 31 };
 	struct PatchHowl h = {.bytes = {(unsigned char *)image->bytes, image->size}};
 	struct PatchBank common;
 	if (!PatchMusic_Howl(&h) || h.songs != SDL_arraysize(names) || !PatchMusic_Bank(&h, 0, &common)) { return false; }
@@ -136,7 +136,7 @@ bool MusicCatalog_AppendHowl(struct MusicCatalog *catalog, const struct MusicHow
 			hash = MusicHash(hash, wave, bytes);
 			tone += stride;
 		}
-		enum MusicCategory category = i < FIRST_ARENA ? MUSIC_RACE : i < BOSS ? MUSIC_ARENA : i == BOSS ? MUSIC_BOSS :
+		enum MusicCategory category = i < BOSS ? MUSIC_LEVEL : i == BOSS ? MUSIC_BOSS :
 		                              i == HUB ? MUSIC_HUB : i == MENU ? MUSIC_MENU : MUSIC_SCENE;
 		uint64_t id = MusicHash(hash, tone, length - (size_t)(tone - song));
 		struct MusicSource source = {.path = "SOUNDS/KART.HWL", .song = i, .bank = bank,

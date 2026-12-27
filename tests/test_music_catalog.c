@@ -346,10 +346,17 @@ static void TestRetailThemes(void)
 	struct MusicCatalog catalog = {0};
 	struct MusicHowl image = {bytes, sizeof(bytes)};
 	if (!MusicCatalog_AppendHowl(&catalog, &image)) { CtrTest_Bail("synthetic HOWL"); }
-	unsigned hubs = 0, bosses = 0;
+	unsigned hubs = 0, bosses = 0, levels = 0;
 	for (size_t i = 0; i < catalog.count; i++)
 	{
 		struct MusicEntry *song = &catalog.songs[i];
+		if (song->category == MUSIC_LEVEL)
+		{
+			for (const struct MusicSource *source = song->sources; source; source = source->next)
+			{
+				if (source->song < BOSS) { levels++; }
+			}
+		}
 		if (song->category == MUSIC_BOSS)
 		{
 			bosses++;
@@ -360,6 +367,7 @@ static void TestRetailThemes(void)
 		               "one distinct mix per hub in level order");
 		hubs++;
 	}
+	CTR_TEST_CHECK(levels == BOSS, "all 18 race tracks and 7 battle arenas share the level category");
 	CTR_TEST_CHECK(bosses == 1, "one catalog entry for all boss races");
 	CTR_TEST_CHECK(hubs == 5 && catalog.bankCount == 1, "five selectable hub themes share the same soundfont");
 	MusicCatalog_Clear(&catalog);

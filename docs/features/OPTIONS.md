@@ -155,7 +155,8 @@ SCA files and index live in `assets/music/crash2-scus94154/`.
   XA, WAV, MP3 and Ogg are recordings and have no editable instrument bank.
 
 Open **Audio → Music assignments** and use Left/Right on **Category** to
-browse menus, tracks, arenas, hubs, bosses and custom tracks. Each destination
+browse menus, levels, hubs, bosses and custom tracks. **Level** groups race
+tracks and battle arenas, each with its own assignment. Each destination
 shows **Original**, a song title or the number of entries in its pool.
 Highlight a destination for 200 ms to hear its music. A pool previews its
 first available song without affecting the next random draw. The same delay
