@@ -131,7 +131,13 @@ static const char *MM_CharacterSort_Option(enum CharacterPickerPage page, int ro
 		if (row) { return UI_EngineStats_ClassName(row - 1); }
 		break;
 	case CHAR_PICK_AUTHOR:
-		if (row) { return s_sortAuthors[row]; }
+		if (row)
+		{
+			// Only package metadata needs conversion. Catalog labels already contain font glyphs.
+			static char author[NATIVE_CHARACTER_TEXT_BYTES];
+			ContentText_Copy(author, sizeof(author), s_sortAuthors[row]);
+			return author;
+		}
 		break;
 	case CHAR_PICK_FAVORITE: return LANG_GetString(row ? LNG_EXPANDED_TRACKS_YES : LNG_EXPANDED_TRACKS_NO);
 	case CHAR_PICK_CLOSED:

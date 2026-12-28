@@ -315,6 +315,12 @@ static const char *PickerValue(const void *context, int index)
 	return index == 0 ? "A VERY LONG CUSTOM CHARACTER AUTHOR NAME" : NULL;
 }
 
+static const char *EncodedPickerText(const void *context, int index)
+{
+	(void)context; (void)index;
+	return "\x03" "N";
+}
+
 static void TestPickerGeometry(void)
 {
 	const int scales[] = {FP_ONE, FP(0.625), FP(0.5)};
@@ -357,6 +363,10 @@ static void TestPickerGeometry(void)
 		ChoicePicker_DrawList(&layout, "TITLE", 1, 0, PickerValue, NULL, &s_tracker, s_buffer.otMem.uiOT);
 		CTR_TEST_CHECK(s_pickerLabelFirst == 'V', "long author also scrolls in the full-width list");
 		s_tracker.timer = 0;
+		layout.value = EncodedPickerText;
+		ChoicePicker_DrawList(&layout, "TITLE", 1, 0, EncodedPickerText, NULL, &s_tracker, s_buffer.otMem.uiOT);
+		CTR_TEST_CHECK(s_pickerLabelFirst == 3 && s_pickerValueFirst == 3,
+		               "picker labels and values preserve encoded accent glyphs");
 	}
 }
 

@@ -26,6 +26,7 @@ enum
 	CHOICE_PICKER_CENTER_Y = 0x7e,
 };
 
+// Callbacks return display-ready DecalFont text, possibly in a reused buffer.
 typedef const char *(*ChoicePickerLabel)(const void *context, int index);
 typedef bool (*ChoicePickerApply)(const void *context, int selected);
 
@@ -104,7 +105,7 @@ static void ChoicePicker_DrawList(const struct ChoicePickerLayout *layout, const
 	{
 		char text[CHOICE_PICKER_LABEL_BYTES];
 		const int y = row.y + (row.h - textHeight) / 2;
-		ContentText_Copy(text, sizeof(text), label(context, i));
+		snprintf(text, sizeof(text), "%s", label(context, i));
 		const char *value = layout->value ? layout->value(context, i) : NULL;
 		const int available = (value ? labelWidth : width) * FP_ONE / scale;
 		if (layout->scrollLabels) { ContentText_Scroll(text, available, FONT_SMALL, gGT->timer); }
@@ -112,7 +113,7 @@ static void ChoicePicker_DrawList(const struct ChoicePickerLayout *layout, const
 		if (value)
 		{
 			char rightText[CHOICE_PICKER_LABEL_BYTES];
-			ContentText_Copy(rightText, sizeof(rightText), value);
+			snprintf(rightText, sizeof(rightText), "%s", value);
 			ContentText_Scroll(rightText, valueWidth * FP_ONE / scale, FONT_SMALL, gGT->timer);
 			DecalFont_DrawLineScaledOT(rightText, rowRight - CHOICE_PICKER_MARGIN, y, FONT_SMALL, JUSTIFY_RIGHT | WHITE, scale, ot);
 		}
