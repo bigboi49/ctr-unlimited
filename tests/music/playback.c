@@ -229,6 +229,10 @@ static void TestMusicBanks(void)
 	CTR_TEST_CHECK(p && p->gainDb == 3 && p->sequence->ticks == 120 && p->sequence->range.start == 20 &&
 	               p->sequence->loops[0].resume == p->sequence->loops[0].end && p->sequence->loops[0].delay == 40,
 	               "SCA custom range starts mid-delay and excludes the event at its end");
+	struct MusicLoop partial[MUSIC_CHANNELS];
+	CTR_TEST_CHECK(p && MusicSequence_Cursors(p->sequence, (struct MusicLoopPoints){30, 60}, partial) &&
+	               partial[0].delay == 30 && p->sequence->loops[0].delay == 40,
+	               "a partial first pass preserves the full repeat delay");
 	struct MusicSource draft = second;
 	draft.loop.start = 30;
 	draft.next = &alias;

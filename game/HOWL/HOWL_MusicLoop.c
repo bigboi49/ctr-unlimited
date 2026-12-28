@@ -54,9 +54,10 @@ void MusicPreview_LoopSeek(uint64_t position, struct MusicLoopPoints range)
 	uint64_t end = range.end ? range.end : seq->ticks;
 
 	// The first partial pass and subsequent repeats can have different cursors.
-	struct MusicLoop first[MUSIC_CHANNELS], repeat[MUSIC_CHANNELS] = {0};
+	struct MusicLoop partial[MUSIC_CHANNELS], repeat[MUSIC_CHANNELS] = {0};
+	struct MusicLoop *first = range.end && position == range.start ? repeat : partial;
 	if (!MusicSequence_Cursors(seq, (struct MusicLoopPoints){position, end}, first)) { return; }
-	if (range.end && !MusicSequence_Cursors(seq, range, repeat)) { return; }
+	if (range.end && first != repeat && !MusicSequence_Cursors(seq, range, repeat)) { return; }
 	Smart_EnterCriticalSection();
 	struct Song *song = MusicLoop_ActiveSong();
 	if (song)
