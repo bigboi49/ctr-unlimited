@@ -22,12 +22,10 @@ static bool MM_CharacterSort_Apply(int index, struct CharacterFilter filter)
 	return true;
 }
 
-static void MM_CharacterSort_Favorite(int entry)
+static bool MM_CharacterSort_Favorite(int entry)
 {
-	if (entry < 0 || entry >= CHARACTER_SELECT_RETAIL_SLOT_COUNT + s_characterSelectCustomCount) { return; }
 	struct CharacterSortItem *item = s_expandedFamilies[entry].item;
-	if (!item) { return; }
-	if (!NativeCharacterFavorites_Set(entry, item->identity, !item->favorite)) { return; }
+	if (!NativeCharacterFavorites_Set(entry, item->identity, !item->favorite)) { return false; }
 	item->favorite = !item->favorite;
 	for (int i = 0; i < GAME_TRACKER->numPlyrNextGame; i++)
 	{
@@ -41,6 +39,7 @@ static void MM_CharacterSort_Favorite(int entry)
 		}
 		player->picker.empty = false;
 	}
+	return true;
 }
 
 static int MM_CharacterSort_Count(const struct CharacterPicker *picker)
@@ -59,9 +58,9 @@ static void MM_CharacterSort_Input(int index)
 	{
 		if (taps & BTN_SQUARE_one)
 		{
-			MM_CharacterSort_Favorite(player->entries[player->cursor]);
+			bool saved = MM_CharacterSort_Favorite(player->entries[player->cursor]);
 			MM_GAME_BUTTON_TAPS[index] = 0;
-			OtherFX_Play(1, 1);
+			OtherFX_Play(saved ? 1 : 2, 1);
 			return;
 		}
 		if (player->skinsOpen || !(taps & (BTN_L2 | BTN_R2))) { return; }

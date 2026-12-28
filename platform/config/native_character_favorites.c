@@ -1,6 +1,7 @@
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <string.h>
 #include <platform/config/native_character_favorites.h>
 #include <platform/custom-characters/native_character_library.h>
@@ -11,7 +12,7 @@
 // One tagged family identity per line. Keep absent packages on disk.
 typedef char FavoriteKey[NATIVE_CHARACTER_TEXT_BYTES + sizeof("custom:")];
 static FavoriteKey *s_keys;
-static size_t s_count;
+static size_t s_count, s_capacity;
 static char s_path[NATIVE_CHARACTER_PATH_BYTES];
 static bool s_loaded;
 
@@ -20,7 +21,19 @@ static int Favorites_Compare(const void *a, const void *b)
     return strcmp(a, b);
 }
 
-static bool Favorites_Load(void)
+static bool Favorites_ReserveOne(void)
+{
+    if (s_count < s_capacity) { return true; }
+    if (s_capacity > SIZE_MAX / sizeof(*s_keys) / 2) { return false; }
+    size_t capacity = s_capacity ? 2 * s_capacity : 1;
+    FavoriteKey *keys = realloc(s_keys, capacity * sizeof(*keys));
+    if (!keys) { return false; }
+    s_keys = keys;
+    s_capacity = capacity;
+    return true;
+}
+
+bool NativeCharacterFavorites_Prepare(void)
 {
     if (s_loaded) { return true; }
     s_count = 0;
@@ -39,9 +52,7 @@ static bool Favorites_Load(void)
         line[strcspn(line, "\r\n")] = 0;
         if (!line[0]) { continue; }
         if (strlen(line) >= sizeof(FavoriteKey)) { valid = false; break; }
-        FavoriteKey *keys = realloc(s_keys, (s_count + 1) * sizeof(*keys));
-        if (!keys) { valid = false; break; }
-        s_keys = keys;
+        if (!Favorites_ReserveOne()) { valid = false; break; }
         strcpy(s_keys[s_count++], line);
     }
     s_loaded = valid && !ferror(file);
@@ -79,7 +90,7 @@ static bool Favorites_Find(int entry, const char *identity, FavoriteKey key, siz
 bool NativeCharacterFavorites_Has(int entry, const char *identity)
 {
     FavoriteKey key;
-    return Favorites_Load() && Favorites_Find(entry, identity, key, NULL);
+    return s_loaded && Favorites_Find(entry, identity, key, NULL);
 }
 
 static bool Favorites_Write(FILE *file, const void *context)
@@ -94,15 +105,13 @@ static bool Favorites_Write(FILE *file, const void *context)
 
 bool NativeCharacterFavorites_Set(int entry, const char *identity, bool favorite)
 {
-    if (!Favorites_Load() || (identity && strpbrk(identity, "\r\n"))) { return false; }
+    if (!NativeCharacterFavorites_Prepare() || (identity && strpbrk(identity, "\r\n"))) { return false; }
     FavoriteKey key;
     size_t index;
     if (Favorites_Find(entry, identity, key, &index) == favorite) { return true; }
     if (favorite)
     {
-        FavoriteKey *keys = realloc(s_keys, (s_count + 1) * sizeof(*keys));
-        if (!keys) { return false; }
-        s_keys = keys;
+        if (!Favorites_ReserveOne()) { return false; }
         memmove(s_keys + index + 1, s_keys + index, (s_count - index) * sizeof(*s_keys));
         strcpy(s_keys[index], key);
         s_count++;

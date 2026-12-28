@@ -174,6 +174,7 @@ static void MM_CharactersExpanded_Prepare(void)
 		MM_CharactersExpanded_Release();
 		return;
 	}
+	NativeCharacterFavorites_Prepare();
 	for (int id = 0; id < CHARACTER_SELECT_RETAIL_SLOT_COUNT; id++)
 	{
 		if (MM_Characters_IsCharacterUnlocked((s16)id)) { MM_CharactersExpanded_AddEntry(id); }
