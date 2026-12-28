@@ -2130,6 +2130,20 @@ static void TestJukePool(void)
 	s_juke.lists[JB_DETAIL].row = JB_USE;
 	Juke_Update(BTN_CROSS);
 	CTR_TEST_CHECK(s_juke.draft.count == 2 && s_juke.draft.items[1].song == 2, "replacement preserves pool length");
+	CTR_TEST_CHECK(!strcmp(s_juke.summaries[2].origin, "Crash 2"), "pool shows the replacement song's origin");
+	for (int i = 2; i < 8; i++)
+	{
+		Juke_SetItem(&s_juke.draft, i, (struct MusicSelection){.song = 2});
+	}
+	s_juke.lists[JB_EDIT].row = Juke_Rows() - 1;
+	Juke_Update(0);
+	CTR_TEST_CHECK(s_juke.lists[JB_EDIT].scroll.offset == 4 && s_juke.summaries[8].row == 8,
+	               "four double-height songs fit alongside Add, Reset and Save");
+	s_juke.lists[JB_EDIT].row = 2;
+	Juke_Update(0);
+	CTR_TEST_CHECK(s_juke.lists[JB_EDIT].scroll.offset == 1 && s_juke.lists[JB_EDIT].scroll.visibleRows == 6,
+	               "scrolling back shows five songs below Add");
+	s_juke.draft.count = 2;
 	Juke_Update(BTN_SQUARE);
 	CTR_TEST_CHECK(s_juke.draft.count == 1 && s_jukeSaves == saves, "removal returns to a fixed song without saving");
 	s_juke.lists[JB_EDIT].row = Juke_Rows() - 1;

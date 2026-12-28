@@ -79,7 +79,7 @@ static struct
 	struct JukeSummary
 	{
 		int row;
-		char name[JB_NAME], value[JB_NAME];
+		char name[JB_NAME], value[JB_NAME], origin[JB_NAME];
 	} summaries[FULLSCREEN_MENU_MAX_VISIBLE_ROWS];
 	char songName[JB_NAME], bankName[JB_NAME];
 	const char *format;
@@ -341,8 +341,19 @@ static void Juke_PreparePage(void)
 {
 	struct JukeList *list = &s_juke.lists[s_juke.page];
 	int rows = Juke_Rows();
+	int pinned = Juke_PinnedRows();
+	if (s_juke.page == JB_EDIT)
+	{
+		list->scroll.visibleRows = pinned + (FULLSCREEN_MENU_MAX_VISIBLE_ROWS - pinned) / 2;
+	}
 	FullScreenMenu_FollowScroll(&list->scroll, &list->row, rows);
-	list->scroll.offset = SDL_min(list->scroll.offset, SDL_max(0, list->row - Juke_PinnedRows()));
+	list->scroll.offset = SDL_min(list->scroll.offset, SDL_max(0, list->row - pinned));
+	if (s_juke.page == JB_EDIT && list->scroll.offset + list->scroll.visibleRows >= rows - 1)
+	{
+		// Reset and Save together take one song's space.
+		list->scroll.visibleRows++;
+		list->scroll.offset = SDL_max(0, rows - list->scroll.visibleRows);
+	}
 	if (s_juke.page == JB_TARGETS || s_juke.page == JB_EDIT) { Juke_PrepareSummaries(list, rows); }
 }
 

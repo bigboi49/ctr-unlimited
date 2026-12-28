@@ -25,6 +25,11 @@ static void Juke_DrawRow(const void *context, int row, int y, bool selected, u32
 			const struct JukeSummary *summary = &s_juke.summaries[row % len(s_juke.summaries)];
 			label = summary->name;
 			right = summary->value;
+			if (s_juke.page == JB_EDIT && *summary->origin)
+			{
+				DecalFont_DrawLineOT((char *)summary->origin, FULLSCREEN_MENU_LABEL_X + FULLSCREEN_MENU_ROW_PADDING,
+				                     y + FULLSCREEN_MENU_ROW_SPACING, FONT_SMALL, WHITE, ot);
+			}
 		}
 		break;
 	case JB_SONGS: case JB_BANKS:
@@ -145,9 +150,10 @@ static void Juke_Draw(void)
 	int pinned = Juke_PinnedRows();
 	if (pinned)
 	{
-		int layout = FullScreenMenu_ScrollRows(&list->scroll, rows);
+		int doubleRows = s_juke.page == JB_EDIT ? (int)s_juke.draft.count : 0;
+		int layout = FullScreenMenu_VisibleRows(rows + doubleRows);
 		FullScreenMenu_DrawTitle(title, layout, 0, ot);
-		FullScreenMenu_DrawPinnedRows(pinned, &list->scroll, rows, list->row, Juke_DrawRow, NULL, g, ot);
+		FullScreenMenu_DrawPinnedRows(pinned, doubleRows, &list->scroll, rows, list->row, Juke_DrawRow, NULL, g, ot);
 		FullScreenMenu_DrawFrame(layout);
 	}
 	else { FullScreenMenu_DrawScreen(title, 0, &list->scroll, rows, list->row, Juke_DrawRow, NULL, g, ot); }

@@ -136,6 +136,7 @@ static void Juke_Summary(int row, struct JukeSummary *summary)
 		const struct MusicEntry *song = Juke_AssignedName(summary->name, item);
 		const char *value = !song ? "" : song->bankId ? Juke_BankLabel(item->bank) : s_jukeFormats[song->format];
 		Juke_Name(summary->value, value);
+		Juke_Name(summary->origin, song ? Juke_Origin(song->sources) : "");
 	}
 	ContentText_Trim(summary->name, FULLSCREEN_MENU_CONTENT_W / 2 - 3 * FULLSCREEN_MENU_ROW_PADDING, FONT_SMALL);
 }

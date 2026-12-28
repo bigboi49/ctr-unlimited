@@ -82,9 +82,9 @@ static void FullScreenMenu_DrawFrame(int numRows)
 	RECTMENU_DrawFullRect(&frame, &bounds);
 }
 
-static void FullScreenMenu_DrawRowHighlight(struct GameTracker *gGT, uint32_t *ot, int y)
+static void FullScreenMenu_DrawRowHighlight(struct GameTracker *gGT, uint32_t *ot, int y, int lines)
 {
-	RECT sel = {FULLSCREEN_MENU_CONTENT_X, y - 2, FULLSCREEN_MENU_CONTENT_W, 0x0C};
+	RECT sel = {FULLSCREEN_MENU_CONTENT_X, y - 2, FULLSCREEN_MENU_CONTENT_W, lines * FULLSCREEN_MENU_ROW_SPACING - 2};
 	CTR_Box_DrawClearBox(&sel, &sdata->menuRowHighlight_Normal, TRANS_50_DECAL, ot, &gGT->backBuffer->primMem);
 }
 
@@ -805,29 +805,33 @@ static void FullScreenMenu_DrawScrollbar(int firstVisible, int visibleCount, int
 	FullScreenMenu_DrawScrollbarInRect(&bounds, firstVisible, visibleCount, totalCount, ot);
 }
 
-static void FullScreenMenu_DrawPinnedRows(int pinned, const struct FullScreenMenu_Scroll *scroll, int numRows, int selected,
+static void FullScreenMenu_DrawPinnedRows(int pinned, int doubleRows, const struct FullScreenMenu_Scroll *scroll, int numRows, int selected,
                                          FullScreenMenu_DrawRow drawRow, const void *context,
                                          struct GameTracker *gGT, uint32_t *ot)
 {
 	const int visibleEnd = FullScreenMenu_VisibleEnd(scroll, numRows);
-	const int layoutRows = FullScreenMenu_ScrollRows(scroll, numRows);
+	const int items = FullScreenMenu_ScrollRows(scroll, numRows);
+	const int layoutRows = doubleRows ? FullScreenMenu_VisibleRows(numRows + doubleRows) : items;
 
 	// Submitted before the highlight so it is emitted after it, on top.
-	FullScreenMenu_DrawScrollbar(scroll->offset, layoutRows - pinned, numRows - pinned, layoutRows, pinned, ot);
+	FullScreenMenu_DrawScrollbar(scroll->offset, items - pinned, numRows - pinned, layoutRows, pinned, ot);
 
 	FullScreenMenu_BeginRowDraw(selected);
 
-	for (int line = 0; line < visibleEnd - scroll->offset; line++)
+	int line = 0;
+	for (int item = 0; item < visibleEnd - scroll->offset; item++)
 	{
-		const int i = line < pinned ? line : line + scroll->offset;
+		const int i = item < pinned ? item : item + scroll->offset;
+		const int lines = i >= pinned && i < pinned + doubleRows ? 2 : 1;
 		const int y = FullScreenMenu_RowY(line, layoutRows);
 
 		FullScreenMenu_CallDrawRow(drawRow, context, i, y, i == selected, ot);
 
 		if (i == selected)
 		{
-			FullScreenMenu_DrawRowHighlight(gGT, ot, y);
+			FullScreenMenu_DrawRowHighlight(gGT, ot, y, lines);
 		}
+		line += lines;
 	}
 }
 
@@ -835,7 +839,7 @@ static void FullScreenMenu_DrawRows(const struct FullScreenMenu_Scroll *scroll, 
                                    FullScreenMenu_DrawRow drawRow, const void *context,
                                    struct GameTracker *gGT, uint32_t *ot)
 {
-	FullScreenMenu_DrawPinnedRows(0, scroll, numRows, selected, drawRow, context, gGT, ot);
+	FullScreenMenu_DrawPinnedRows(0, 0, scroll, numRows, selected, drawRow, context, gGT, ot);
 }
 
 static void FullScreenMenu_DrawScreen(const char *title, int nudgeY, const struct FullScreenMenu_Scroll *scroll,
