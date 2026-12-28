@@ -346,6 +346,14 @@ int OtherFX_Play(u32 id, int flags) { s_sound = (int)id; (void)flags; return 0; 
 
 // The shared model editor is stubbed above; skip its real implementation.
 #define CTR_MM_CHARACTER_MODELS_C
+static void Juke_DropReview(void) {}
+static bool Juke_ReviewSave(void) { return true; }
+static bool Juke_StartInstall(void) { return NativeContentImport_ReviewCommitStart(); }
+static bool Juke_InEditor(void) { return false; }
+static bool Juke_PreviewTrack(const char *id, bool review) { (void)id; (void)review; return false; }
+static int s_jukeReviewOpens;
+static void Juke_Open(bool edit, const struct NativeTrackMetadata *track, bool review)
+{ if (edit && track && review) { s_jukeReviewOpens++; } }
 #include <game/230/custom-content/MM_ContentImport.c>
 
 static char s_savedColor[CUSTOM_CHARACTER_MAP_COLOR_BYTES];
@@ -768,14 +776,14 @@ int main(void)
 	s_contentImportMessage = LNG_RESULT_SKIPPED;
 	CTR_TEST_CHECK(strcmp(MM_ContentImport_Message(), "2 SKIPPED; 3 IMPORTED") == 0, "translations can reorder import counts");
 	s_contentImportState = CONTENT_IMPORT_CLOSED;
-	CTR_TEST_SECTION("review rows beyond the page");
+	CTR_TEST_SECTION("review row navigation");
 	struct FullScreenMenu_Scroll scroll = {0};
 	short row = TRACK_REVIEW_TRACK;
 	FullScreenMenu_NavTapped(BTN_UP, &scroll, &row, TRACK_REVIEW_ROWS);
-	CTR_TEST_CHECK(row == TRACK_REVIEW_BACK && scroll.offset == TRACK_REVIEW_ROWS - FULLSCREEN_MENU_MAX_VISIBLE_ROWS,
-	               "the last review row scrolls into view instead of staying hidden");
+	CTR_TEST_CHECK(row == TRACK_REVIEW_BACK && scroll.offset == 0,
+	               "the last review row fits on the same page");
 	FullScreenMenu_NavTapped(BTN_UP, &scroll, &row, TRACK_REVIEW_ROWS);
-	CTR_TEST_CHECK(row == TRACK_REVIEW_MINIMAP && scroll.offset == TRACK_REVIEW_ROWS - FULLSCREEN_MENU_MAX_VISIBLE_ROWS,
+	CTR_TEST_CHECK(row == TRACK_REVIEW_MINIMAP && scroll.offset == 0,
 	               "moving back inside the page keeps the window where it is");
 	CTR_TEST_SECTION("import log");
 	s_logLines = 3;
@@ -807,14 +815,12 @@ int main(void)
 	PressReviewRow(CONTENT_REVIEW_TRACKS);
 	MM_ContentImport_Update(0);
 	MM_TrackImport_GetReview(&view);
-	CTR_TEST_CHECK(strcmp(view.musicSource, "Retail") == 0, "imports without custom audio default to retail");
 	CTR_TEST_CHECK(s_previewRetail == CRASH_COVE && s_previewIdentity[0] == '\0', "opening the track review previews the selected retail music");
 	CTR_TEST_CHECK(strcmp(view.musicTrack, "localized crash") == 0, "retail music uses the localized level metadata");
-	s_trackReviewRow = TRACK_REVIEW_MUSIC_SOURCE;
-	MM_ContentImport_Update(BTN_RIGHT);
-	MM_TrackImport_GetReview(&view);
-	CTR_TEST_CHECK(strcmp(view.musicSource, "Retail") == 0, "custom source cannot be selected without custom audio");
 	s_trackReviewRow = TRACK_REVIEW_MUSIC_TRACK;
+	MM_ContentImport_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_jukeReviewOpens == 1 && s_musicRetail == -1 && s_previewRetail == CRASH_COVE,
+	               "open library in review without advancing the retail selection");
 	MM_ContentImport_Update(BTN_LEFT);
 	CTR_TEST_CHECK(s_musicRetail == CRASH_COVE - 1, "retail music scrolls backwards");
 	CTR_TEST_CHECK(s_previewRetail == CRASH_COVE - 1, "changing the retail selection updates the preview");
@@ -982,7 +988,7 @@ int main(void)
 	s_trackReviewRegistry = originalReview;
 	s_trackReviewRow = TRACK_REVIEW_TRACK;
 	MM_TrackImport_GetReview(&view);
-	CTR_TEST_CHECK(strcmp(view.musicSource, "Custom") == 0 && view.musicIndex == 1 && view.musicTrack == NULL,
+	CTR_TEST_CHECK(!strcmp(view.musicTrack, "Track"),
 	               "an imported custom song is selected by default");
  	CTR_TEST_CHECK(view.included && MM_TrackImport_IncludedCount() == 2, "all imported tracks are selected initially");
 	s_trackReviewRow = TRACK_REVIEW_INCLUDE;
@@ -1011,23 +1017,27 @@ int main(void)
 	s_trackReviewRow = TRACK_REVIEW_MUSIC_TRACK;
 	MM_ContentImport_Update(BTN_RIGHT);
 	MM_TrackImport_GetReview(&view);
-	CTR_TEST_CHECK(view.musicIndex == 2 && strcmp(s_musicIdentity, "local:other") == 0,
+	CTR_TEST_CHECK(!strcmp(view.musicTrack, "Other") && strcmp(s_musicIdentity, "local:other") == 0,
 	               "custom music can select another track in the current import");
 	CTR_TEST_CHECK(strcmp(s_previewIdentity, "local:other") == 0, "the selected staged music is previewed");
 	MM_ContentImport_Update(BTN_RIGHT);
+	CTR_TEST_CHECK(s_musicRetail == DINGO_CANYON && !*s_musicIdentity, "after staged audio the same row cycles to retail");
+	MM_ContentImport_Update(BTN_LEFT);
+	CTR_TEST_CHECK(!strcmp(s_musicIdentity, "local:other"), "cycle back from retail to the last staged song");
+	MM_ContentImport_Update(BTN_LEFT);
 	MM_TrackImport_GetReview(&view);
-	CTR_TEST_CHECK(view.musicIndex == 1 && strcmp(s_musicIdentity, "local:track") == 0,
-	               "custom choices wrap within this import and exclude installed tracks");
+	CTR_TEST_CHECK(!strcmp(view.musicTrack, "Track") && strcmp(s_musicIdentity, "local:track") == 0,
+	               "custom choices exclude installed tracks");
 	/* A candidate without its own SCA can still use another candidate's audio. */
 	NativeTrackRegistry_Destroy(s_trackReviewRegistry);
 	s_musicAvailable = 2;
 	s_trackReviewRegistry = NativeTrackLibrary_Scan("C:/staged", NULL);
 	s_musicIdentity[0] = '\0';
-	s_musicRetail = -1;
-	s_trackReviewRow = TRACK_REVIEW_MUSIC_SOURCE;
+	s_musicRetail = LAB_BASEMENT;
+	s_trackReviewRow = TRACK_REVIEW_MUSIC_TRACK;
 	MM_ContentImport_Update(BTN_RIGHT);
 	MM_TrackImport_GetReview(&view);
-	CTR_TEST_CHECK(strcmp(view.musicSource, "Custom") == 0 && strcmp(s_musicIdentity, "local:other") == 0 &&
+	CTR_TEST_CHECK(!strcmp(view.musicTrack, "Other") && strcmp(s_musicIdentity, "local:other") == 0 &&
 	               strcmp(s_previewIdentity, "local:other") == 0,
 	               "a track without local audio can select and preview another candidate's SCA");
 	MM_ContentImport_Update(BTN_TRIANGLE);

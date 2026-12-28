@@ -1,0 +1,55 @@
+# Catalog IDs are lowercase, 16-digit hexadecimal values.
+[songs]
+"e7bf6a7654a0b4ba" = { name = "Warp Room", category = "hub" }
+"38f68e6d3577ee24" = { name = "Tiny Tiger", category = "boss" }
+"dc9847f0a926bbda" = { name = "Ripper Roo", category = "boss" }
+"1b59249583889dae" = { name = "Dr. Neo Cortex", category = "boss" }
+"70a6231df45229da" = { name = "Komodo Bros.", category = "boss" }
+"c5a37cc1007f023b" = { name = "N. Gin", category = "boss" }
+"7f580ec8d7b1134a" = { name = "Sewer", category = "level" }
+"83af206fe9d355b7" = { name = "Invincibility", category = "invincibility" }
+"c5fba759d369615a" = { name = "Sewer - Bonus", category = "bonus" }
+"8a43b52a77818f7e" = { name = "Sewer - Death Route", category = "death_route" }
+"9a79f6414198baf7" = { name = "Jungle", category = "level" }
+"548aada0466b4d10" = { name = "Jungle - Bonus", category = "bonus" }
+"474b48986321f874" = { name = "Jungle - Death Route", category = "death_route" }
+"3e92f315a45de260" = { name = "Snow", category = "level" }
+"593c1ff662743617" = { name = "Snow - Bonus", category = "bonus" }
+"c5e8ace58d7ff59c" = { name = "Snow - Death Route", category = "death_route" }
+"8b362ee02a583b91" = { name = "Ruins", category = "level" }
+"844b7351f224b65a" = { name = "Ruins - Bonus", category = "bonus" }
+"dad76069241a7308" = { name = "Ruins - Death Route", category = "death_route" }
+"d2e11811c74c7dc0" = { name = "Space Station", category = "level" }
+"a26297d75b87f600" = { name = "Space Station - Bonus", category = "bonus" }
+"950db19c41d579e9" = { name = "Space Station - Death Route", category = "death_route" }
+"2ffb564dd1ae35e2" = { name = "Jet Pack", category = "level" }
+"5b86330f3785b82c" = { name = "Beehive", category = "level" }
+"ca8b9dd5189a28da" = { name = "Beehive - Bonus", category = "bonus" }
+"d2782f488d54ad7f" = { name = "Beehive - Death Route", category = "death_route" }
+"b6cab55a12322f1e" = { name = "Boulder Chase", category = "level" }
+"418c4f904959973a" = { name = "Boulder Chase - Bonus", category = "bonus" }
+"47f565f3fb68f82f" = { name = "Boulder Chase - Death Route", category = "death_route" }
+"7809c150de31619b" = { name = "River", category = "level" }
+"8b35980814c19f50" = { name = "River - Bonus", category = "bonus" }
+"e5e42cf3229fe68e" = { name = "River - Death Route", category = "death_route" }
+"1fdd23fde4b49d27" = { name = "Polar Bear", category = "level" }
+"582778519595b3a1" = { name = "Title Screen", category = "menu" }
+
+[soundfonts]
+"fac17f79c40eea36" = { name = "Warp Room", category = "hub" }
+"135622afc2ab2d1c" = { name = "Tiny Tiger", category = "boss" }
+"04fd32751862ae96" = { name = "Ripper Roo", category = "boss" }
+"02970ea54b6b0250" = { name = "Dr. Neo Cortex", category = "boss" }
+"48ad184bfdf4c148" = { name = "Komodo Bros.", category = "boss" }
+"12da14a7b1548e83" = { name = "N. Gin", category = "boss" }
+"9a32095d5ed8d33d" = { name = "Sewer", category = "level" }
+"4e0087a2b68e74dd" = { name = "Jungle", category = "level" }
+"f6a40032bbd2be99" = { name = "Snow", category = "level" }
+"c7a04d492d0b6c4e" = { name = "Ruins", category = "level" }
+"2709b7507f481d9e" = { name = "Space Station", category = "level" }
+"f0f3f2c2863dfa9e" = { name = "Jet Pack", category = "level" }
+"e80cf5bbfdcac36f" = { name = "Beehive", category = "level" }
+"5bb0e61dfadfd183" = { name = "Boulder Chase", category = "level" }
+"a352a8ffe22a423d" = { name = "River", category = "level" }
+"584bdf47d1929266" = { name = "Polar Bear", category = "level" }
+"e20fdefa2383920e" = { name = "Title Screen", category = "menu" }

@@ -14,42 +14,21 @@ the pause menu.
 Configuration changes apply at runtime and are saved when leaving Options.
 They are persisted in `config.ini` in the asset base directory.
 
-## Upgrading from 3.12
-
-Install the new executable and its matching `resources/` folder together.
-Keep your settings in place. If any of `config.ini`, `profile.ini`, `controls.ini`
-or `camera.ini` exists, the first launch of 4.0 checks `[Meta]` in `config.ini`.
-An absent version means all pending updates apply. With no settings files,
-the game starts fresh and uses the normal disc picker.
-
-- Look for the original settings in `config.ini.bak` beside `config.ini`.
-  Existing backups are kept with numbered filenames. To retry with the old
-  settings, close the game and copy the backup over `config.ini`.
-- Renamed settings keep their values. An existing setting under the new
-  name takes priority. The old `pgxp` setting selects **Classic** for
-  `Off` or `0` and **Native** for `Geometry`, `Perspective`, `1` or `2`. New
-  settings such as frame rate and autosave follow the active profile.
-- The game moves `assets/ctr-u.bin` and `assets/ctr-e.bin` and their matching
-  CUE files directly into `assets/ROMS/`. If a destination already exists,
-  the original pair stays in place. Check both files before resolving a
-  conflict manually. Extracted files alone still require an NTSC-U image.
-
-The version marker prevents repeat moves. Releases without migration steps
-can be skipped. A newer settings version is accepted and kept on save.
-Memory card saves remain in place. Quick states and replay checkpoints from
-3.12 use an incompatible format and must be recorded again.
-
 ## ROMs
 
 Open **Options → ROMs** from the main menu or while paused. The required NTSC-U
-disc appears first, followed by the optional PAL-EU disc. Each entry shows its
+disc appears first, followed by optional supported discs. Each entry shows its
 filename or **Missing** in gray. A red filename means the disc ID matches but the
 checksum differs. Highlight the entry to see the warning.
 
-Choose **Add** at the bottom and select a [raw BIN](../../README.md#installation).
+Choose **Add** at the bottom and select a [raw disc image](../../README.md#installation) (`.bin` or `.iso`).
 Expanded copies the image into `assets/ROMS/`. A CUE in the same folder with the
 same base name is copied automatically. For example, selecting `Europe.bin` also
 imports `Europe.cue` if present. Keep the game open until the import finishes.
+
+Verified extra discs with music support automatically install songs and soundfonts.
+Startup also imports missing catalogs. Select a disc and choose **Reimport Music**
+to rebuild its catalog. Removing the disc leaves the music available.
 
 - An unknown disc is rejected. For a checksum mismatch, choose **Confirm Import**
   to proceed or **Cancel** to leave the files untouched. An installed NTSC-U with
@@ -122,6 +101,36 @@ The **Audio** section contains the original effects/music/voice volume sliders
 and mono/stereo setting. Left/Right adjusts volumes; confirm switches mono/stereo.
 Previews stop when leaving Audio. In the main menu, Music uses the menu's existing
 music as feedback. The `[Audio]` section stores `fx_volume`, `music_volume`, `voice_volume` and `stereo`.
+
+### Jukebox
+
+Open **Options → System → Audio → Jukebox**. Use **Source** to browse
+**Retail**, **Custom Tracks**, [Custom Library](CUSTOM_CONTENT.md#music) or
+[Extra ROMs](#roms). Highlight a song to preview it or confirm to toggle playback.
+
+- **Soundfonts** changes the instruments while the song plays. Use Left/Right
+  to try banks or confirm to browse them. Back cancels the preview. **Original**
+  restores the song's bank. **Random** picks a bank each time playback starts.
+  Recordings such as XA, WAV, MP3 and Ogg have no soundfont.
+- With a fixed bank, press Square for **Instruments**. Use Left/Right to
+  replace an instrument or **Randomize** to shuffle the mapping. Square resets
+  one row, or all rows on **Randomize**. A question mark marks an approximate
+  match and a plus marks a manual override.
+
+### Music assignments
+
+Jukebox previews are temporary. To save a choice, open **Audio → Music assignments**,
+select a category and destination, then **Add song**. Choose a song and optional
+soundfont, **Confirm**, then **Save**. **Level** includes race tracks and arenas.
+
+Add more songs to create a pool. The game draws a song on entry and on race restarts,
+avoiding an immediate repeat where possible. Previewing a pool plays its first
+available song without affecting the draw. Missing songs are skipped. If none
+are available, the original music plays.
+
+Select an entry to edit it or press Square to remove it. **Restore original**
+clears the pool. Back discards unsaved changes. To reset all assignments,
+close the game and move `music.ini` out of the game directory.
 
 ## Controls
 

@@ -1,4 +1,4 @@
-#include <platform/custom-tracks/native_track_xa.h>
+#include <platform/music/xa/native_track_xa.h>
 
 enum { TRACK_XA_STRIDE = 8, TRACK_XA_SUFFIX = 6, TRACK_XA_FILENAME = 13 };
 

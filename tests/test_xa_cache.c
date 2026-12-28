@@ -5,6 +5,7 @@
 
 NativeConfig g_config;
 static int s_reads, s_rawReads;
+static bool s_stereoMusic;
 static char s_path[1024];
 
 static unsigned s_libraryGeneration;
@@ -64,6 +65,14 @@ static int ReadTable(u8 **bytes, int *size)
 	x[4] = 102;
 	x[8] = 3;
 	x[16] = EXTRA_COUNT + GAME_COUNT;
+	if (s_stereoMusic)
+	{
+		x[44] = MUSIC_XA_DEFEAT + 1;
+		x[HEADER + MUSIC_XA_VICTORY * 4 + 2] = 3;
+		x[HEADER + MUSIC_XA_DEFEAT * 4] = 1;
+		x[HEADER + MUSIC_XA_DEFEAT * 4 + 2] = 3;
+		return 1;
+	}
 	x[48] = EXTRA_COUNT;
 	x[52] = GAME_COUNT;
 	x[64] = EXTRA_COUNT;
@@ -128,7 +137,7 @@ int NativeDiscImage_ReadRawSectorsFrom(struct NativeDiscImage *reader, const str
 		sector[0] = 1;
 		sector[1] = (u8)((start + i) % 2);
 		sector[2] = 4;
-		sector[3] = reader == &s_pal ? 4 : 0;
+		sector[3] = s_stereoMusic ? 1 : reader == &s_pal ? 4 : 0;
 	}
 	return 1;
 }
@@ -276,8 +285,8 @@ static void TestTrackXa(const char *path, const char *last)
 	testSizes[1] = finalSize;
 	if (!NativeMusicXa_Load("fixture", 255)) { CtrTest_Bail("invalid stereo track fixture"); }
 	int trim = s_musicXa.trim;
-	CTR_TEST_CHECK(trim > 0 && trim <= MUSIC_XA_UNITY && (path || trim == MUSIC_XA_UNITY),
-	               "track gain never boosts quiet recordings");
+	CTR_TEST_CHECK(trim >= MUSIC_GAIN_MIN && trim <= MUSIC_GAIN_MAX,
+	               "recording gain stays within bounds");
 	s_audio.masterVolumeLeft = s_audio.masterVolumeRight = 0x3fff;
 	NativeMusicXa_Control(MUSIC_XA_START, 0);
 	for (int fast = 0; fast < 2; fast++)
@@ -287,7 +296,7 @@ static void TestTrackXa(const char *path, const char *last)
 		CTR_TEST_CHECK(s_musicXa.active && s_musicXa.fast == fast && s_musicXa.sector, "lap stream advances and loops");
 		if (path)
 		{
-			printf("fast=%d sectors=%u peak=%d trim=%d/%d\n", fast, (unsigned)s_musicCount[fast], peak, trim, MUSIC_XA_UNITY);
+			printf("fast=%d sectors=%u peak=%d trim=%d/%d\n", fast, (unsigned)s_musicCount[fast], peak, trim, MUSIC_GAIN_UNITY);
 			CTR_TEST_CHECK(peak > 0, "supplied track has audible samples");
 		}
 		NativeMusicXa_Control(MUSIC_XA_PAUSE, 0);
@@ -330,11 +339,15 @@ static void TestTrackXa(const char *path, const char *last)
 	if (path) { SDL_free(bytes); SDL_free(final); }
 }
 
+#include "music/playback.c"
+
 int main(int argc, char **argv)
 {
 	bool pair = argc == 4 && !strcmp(argv[1], "--music-pair");
 	TestTrackXa(pair ? argv[2] : NULL, pair ? argv[3] : NULL);
 	TestMusicClock();
+	TestMusicStreams();
+	TestMusicBanks();
 	SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
 	g_config.voiceLanguage = NATIVE_LANGUAGE_ENGLISH;
 	CTR_TEST_CHECK(!NativeLanguageDisc_HasVoice(NATIVE_LANGUAGE_ITALIAN), "missing PAL is cached before import");
@@ -414,6 +427,16 @@ int main(int argc, char **argv)
 	bool audible = false;
 	for (size_t i = 0; i < SDL_arraysize(frames); i++) { audible |= frames[i] != 0; }
 	CTR_TEST_CHECK(audible, "a queued sampled voice reaches the stereo mix");
+	CTR_TEST_SECTION("retail XA result music");
+	s_stereoMusic = true;
+	for (unsigned i = 0; i < 2; i++)
+	{
+		struct MusicSource source = {.path = "XA/ENG.XNF", .origin = MUSIC_DISC, .song = i ? MUSIC_XA_DEFEAT : MUSIC_XA_VICTORY};
+		struct MusicRecording *recording = MusicRecording_Open(MUSIC_XA, &source);
+		CTR_TEST_CHECK(recording && recording->counts[0] == 2 - i && recording->xa[0][1] == i &&
+		               !recording->counts[1], "the music mixer receives only the selected retail channel");
+		MusicRecording_Close(recording);
+	}
 	NativeAudio_Shutdown();
 	return CtrTest_Summary();
 }

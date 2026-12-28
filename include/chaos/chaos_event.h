@@ -10,6 +10,10 @@ static inline bool ChaosEvent_EffectFits(ChaosEffectId effect, int gameMode1, in
 	{
 		return false;
 	}
+	if (effect == CHAOS_EFFECT_EARLY_VERDICT)
+	{
+		return (gameMode1 & (BATTLE_MODE | CRYSTAL_CHALLENGE | RELIC_RACE | TIME_TRIAL)) == 0;
+	}
 	if (effect == CHAOS_EFFECT_IDENTITY_CRISIS)
 	{
 		return players + bots < characters;

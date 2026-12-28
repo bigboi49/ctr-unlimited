@@ -6,6 +6,8 @@
 
 #define NATIVE_ROM_DIRECTORY "ROMS"
 
+struct SDL_AtomicInt;
+
 enum NativeRomStatus
 {
 	NATIVE_ROM_MISSING,
@@ -28,9 +30,10 @@ struct NativeRomCatalog
 	struct NativeRomFile files[NATIVE_DISC_IMAGE_COUNT];
 };
 
+bool NativeRom_IsImageName(const char *name);
 const char *NativeRom_Title(enum NativeDiscImageId id);
 const char *NativeRom_Filename(const struct NativeRomFile *file);
-enum NativeRomStatus NativeRom_Identify(const char *path, struct NativeRomFile *file);
+enum NativeRomStatus NativeRom_Identify(const char *path, struct NativeRomFile *file, struct SDL_AtomicInt *cancel);
 // Apply the same selection rule to a new import and a full directory scan.
 bool NativeRom_Consider(struct NativeRomCatalog *catalog, const struct NativeRomFile *file);
 // Reuses ID and CRC32 for unchanged files. Remove ROMS/.expanded-rom-cache to force a fresh scan.

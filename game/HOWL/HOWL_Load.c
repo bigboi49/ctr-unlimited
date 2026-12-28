@@ -1,29 +1,9 @@
 #include <common.h>
 #include <game/custom-characters/character_policy.h>
 #include <platform/native_audio.h>
-#include <platform/native_music_xa.h>
+#include <platform/music/xa/native_music_xa.h>
 
 static bool CustomMusic_ResolveXa(const char *identity, unsigned char *streams[2], size_t sizes[2]);
-
-u32 howl_InstrumentPitch(int basePitch, int pitchIndex, u32 distort)
-{
-	u32 distortIndex;
-	u32 freq;
-	u32 distortScale;
-	int noteOffset = CTR_MipsSra((s32)distort, 6) - 2;
-
-	freq = CTR_MipsSrl(CTR_MipsMulLo(GAME_NOTE_FREQUENCY[pitchIndex + noteOffset], basePitch), 12);
-
-	distortIndex = distort & 0x3f;
-
-	if (distortIndex != 0)
-	{
-		distortScale = CTR_MipsAddLo(GAME_DISTORT_CONST_MUSIC[distortIndex], 0x100000);
-		freq = CTR_MipsSrl(CTR_MipsMulLo((u16)freq, distortScale), 20);
-	}
-
-	return freq & 0xffff;
-}
 
 int howl_InitGlobals(char *filename)
 {

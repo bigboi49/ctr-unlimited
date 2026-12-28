@@ -158,7 +158,7 @@ static int XdeltaJob_Start(const char *assets, const char *patch, int review, Na
                            NativeTrackMinimapSlowTerrain isSlow)
 {
 	struct ContentImportJob *job = &s_contentImportJob;
-	if (job->thread != NULL || job->reviewReady || assets == NULL || patch == NULL || strlen(assets) >= sizeof(job->assets) ||
+	if (ContentImport_Busy(job) || assets == NULL || patch == NULL || strlen(assets) >= sizeof(job->assets) ||
 	    strlen(patch) >= sizeof(job->patch))
 	{
 		return 0;

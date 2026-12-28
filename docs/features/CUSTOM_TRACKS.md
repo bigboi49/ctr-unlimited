@@ -56,9 +56,14 @@ the game would draw its textures wrongly.
 Before importing, **Tracks** in the **Review Import** list lets you inspect each detected
 track. Use **Track** to switch between candidates and **Import** to include or
 exclude each one. You can edit its **Name** and **Author** with the keyboard
-(Enter saves, Esc cancels), and choose a **Music source** and **Music track**.
-Music is previewed as you browse. **Preview image** opens the track's
+(Enter saves, Esc cancels), and open **Music track** to assign a song or pool.
+Without an assignment, Left/Right previews and selects from retail music
+and audio included in the current import. **Preview image** opens the track's
 [preview image page](#preview-images), and **Minimap** its [minimap page](#minimaps).
+
+**Music track** opens [Music assignments](OPTIONS.md#music-assignments).
+Choose **Import File** in the song list to [add music](CUSTOM_CONTENT.md#music).
+Imported songs stay in the library even if you cancel the track edit.
 
 Included tracks without a preview get one [generated automatically](#preview-images) while
 you review. You can keep editing meanwhile; if you confirm before generation has
@@ -82,8 +87,8 @@ and may increase geometry and rendering cost.
 ## Manage and play tracks
 
 Open **Options > Custom Content > Manage > Tracks** and select a track to open
-its details. There you can change **Active**, edit its name and author, choose
-between its custom music (if available) and retail music, edit relic times, preview the selection,
+its details. **Music track** works as in [import review](#review-the-import).
+You can also change **Active**, edit the name, author and relic times,
 change its [preview image](#preview-images) and [minimap](#minimaps),
 or delete the track after confirmation. Disabling a track does not delete its
 files or records. Deleting a track removes its library directory; records and

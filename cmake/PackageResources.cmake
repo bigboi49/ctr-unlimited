@@ -1,4 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
+include("${CMAKE_CURRENT_LIST_DIR}/MusicResources.cmake")
 
 if(NOT DESTINATION)
     message(FATAL_ERROR "Set DESTINATION to the package staging directory.")
@@ -11,6 +12,9 @@ file(COPY "${SOURCE}/resources/intro/presents.png" "${SOURCE}/resources/intro/co
     DESTINATION "${DESTINATION}/resources/intro")
 file(COPY "${SOURCE}/resources/logo.png" DESTINATION "${DESTINATION}/resources")
 file(COPY "${SOURCE}/resources/credits/expanded.toml" DESTINATION "${DESTINATION}/resources/credits")
+foreach(file IN LISTS CTR_MUSIC_FILES)
+    file(COPY "${SOURCE}/${file}" DESTINATION "${DESTINATION}/resources/music")
+endforeach()
 file(COPY "${SOURCE}/LICENSE" "${SOURCE}/THIRD_PARTY_NOTICES.md"
     DESTINATION "${DESTINATION}")
 file(COPY "${SOURCE}/resources/presets/vanilla.ini" "${SOURCE}/resources/presets/expanded.ini"

@@ -1,5 +1,6 @@
 #include <common.h>
 #include <character_defaults.h>
+#include <platform/music/music_assignments.h>
 #include <game/Vehicle/VehPhysForce.h>
 #include "RB_ChaosAudio.h"
 #include "RB_ChaosControls.h"
@@ -154,6 +155,12 @@ static void Chaos_HitWithRedPotion(struct Driver *driver)
 void Chaos_ApplyOneOff(const struct ChaosActivation *chaosActivation, int player)
 {
 	const ChaosEffectId effect = chaosActivation->effect;
+	if (effect == CHAOS_EFFECT_SHUFFLE_HAPPENS || effect == CHAOS_EFFECT_WRONG_ORCHESTRA)
+	{
+		enum MusicShuffleTarget target = effect == CHAOS_EFFECT_WRONG_ORCHESTRA ? MUSIC_SHUFFLE_BANK : MUSIC_SHUFFLE_SONG;
+		Music_Shuffle(target, ChaosEffect_NextRandom(&sdata->chaosRng));
+		return;
+	}
 	if (effect == CHAOS_EFFECT_KING_CRIMSON)
 	{
 		Chaos_UpdateAudioMix();

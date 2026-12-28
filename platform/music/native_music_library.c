@@ -1,0 +1,186 @@
+#include <platform/music/music_job.h>
+#include <platform/native_assets.h>
+#include <platform/native_disc_image.h>
+#include <platform/custom-tracks/native_track_library.h>
+#include "catalog_internal.h"
+#include <platform/native_xa_table.h>
+#include <platform/music/xa/native_music_xa.h>
+
+static const char s_howlFile[] = "SOUNDS/KART.HWL";
+static char s_xnfFile[] = "XA/ENG.XNF";
+
+struct MusicInputs
+{
+	char directory[NATIVE_DISC_IMAGE_PATH_MAX], host[NATIVE_DISC_IMAGE_PATH_MAX];
+	char base[NATIVE_DISC_IMAGE_PATH_MAX], xnf[NATIVE_DISC_IMAGE_PATH_MAX];
+};
+
+static bool CaptureInputs(struct MusicInputs *inputs)
+{
+	if (!NativeAssets_BuildPath("music", inputs->directory, sizeof(inputs->directory))) { return false; }
+	const char *base = NativeDiscImage_Path(NATIVE_DISC_IMAGE_BASE);
+	if (base) { SDL_strlcpy(inputs->base, base, sizeof(inputs->base)); }
+	if (!NativeAssets_ResolvePath(s_howlFile, inputs->host, sizeof(inputs->host))) { inputs->host[0] = 0; }
+	if (!NativeAssets_ResolvePath(s_xnfFile, inputs->xnf, sizeof(inputs->xnf))) { inputs->xnf[0] = 0; }
+	return true;
+}
+
+static bool AppendRaceResults(struct MusicCatalog *catalog, const unsigned char *bytes, size_t size)
+{
+	static const unsigned char tracks[] = {MUSIC_XA_VICTORY, MUSIC_XA_DEFEAT};
+	uint64_t id = MusicHash(MUSIC_HASH_START, (const unsigned char *)s_xnfFile, sizeof(s_xnfFile) - 1);
+	for (size_t i = 0; i < SDL_arraysize(tracks); i++)
+	{
+		const unsigned char *entry = NativeXA_TrackEntry(bytes, size, NATIVE_XA_MUSIC, tracks[i]);
+		if (!entry || (int16_t)NativeBytes_ReadLE16(entry + 2) <= 0) { continue; }
+		char label[24];
+		SDL_snprintf(label, sizeof(label), "CTR XA %u", tracks[i]);
+		struct MusicSource source = {.path = s_xnfFile, .name = label, .song = tracks[i],
+		                             .origin = MUSIC_DISC, .game = "CTR"};
+		// Identify the cue by its retail index without scanning the interleaved audio.
+		if (!MusicCatalog_Add(catalog, MUSIC_XA, MUSIC_SCENE, MusicHash(id, &tracks[i], 1), 0, &source)) { return false; }
+	}
+	return true;
+}
+
+static bool ReadRetail(struct MusicCatalog *catalog, struct NativeDiscImage *reader,
+                       const char *path, const char *host, bool optional,
+                       bool (*append)(struct MusicCatalog *, const unsigned char *, size_t))
+{
+	size_t size = 0;
+	void *data = *host ? SDL_LoadFile(host, &size) : NULL;
+	struct NativeAssetsByteBuffer bytes = {0};
+	if (!data)
+	{
+		if (!reader || !NativeDiscImage_ReadFileBytesFrom(reader, path, 0, &bytes.data, &bytes.size)) { return optional; }
+		data = bytes.data;
+		size = (size_t)bytes.size;
+	}
+	bool ok = append(catalog, data, size);
+	if (ok && append == MusicCatalog_AppendHowl)
+	{
+		catalog->howl = data;
+		catalog->howlSize = size;
+		catalog->howlFromDisc = bytes.data != NULL;
+	}
+	else if (bytes.data) { NativeAssets_FreeBytes(&bytes); }
+	else { SDL_free(data); }
+	return ok;
+}
+
+static bool LoadInputs(struct MusicCatalog *catalog, const struct MusicSource *tracks,
+                       const struct MusicInputs *inputs)
+{
+	struct MusicCatalog next = {0};
+	struct NativeDiscImage *reader = *inputs->base ? NativeDiscImage_OpenReader(inputs->base) : NULL;
+	bool ok = ReadRetail(&next, reader, s_howlFile, inputs->host, !*inputs->base, MusicCatalog_AppendHowl) &&
+	          ReadRetail(&next, reader, s_xnfFile, inputs->xnf, true, AppendRaceResults);
+	if (reader) { NativeDiscImage_CloseReader(reader); }
+	if (ok && next.count) { MusicCatalog_ApplyNames(&next, "CTR", "ctr.toml"); }
+	if (!ok)
+	{
+		MusicCatalog_Clear(&next);
+		return false;
+	}
+	return MusicCatalog_Finish(catalog, &next, inputs->directory, tracks);
+}
+
+static struct
+{
+	struct MusicInputs inputs;
+	struct MusicSource *tracks;
+	struct MusicCatalog catalog, *menu;
+	unsigned library;
+	SDL_Thread *thread;
+	SDL_AtomicInt done;
+	bool cached, dirty;
+} s_scan;
+
+void MusicLibrary_Changed(const struct MusicCatalog *updated)
+{
+	// A merge already updated its destination. Never clear a pending rescan.
+	if (!updated || updated != (s_scan.menu ? s_scan.menu : &s_scan.catalog))
+	{
+		s_scan.dirty = true;
+	}
+}
+
+static int SDLCALL ScanMusicLibrary(void *unused)
+{
+	(void)unused;
+	bool ok = LoadInputs(&s_scan.catalog, s_scan.tracks, &s_scan.inputs);
+	MusicCatalog_FreeSources(s_scan.tracks);
+	s_scan.tracks = NULL;
+	SDL_SetAtomicInt(&s_scan.done, 1);
+	return ok;
+}
+
+void MusicLibrary_Shutdown(void)
+{
+	if (s_scan.thread) { SDL_WaitThread(s_scan.thread, NULL); }
+	MusicCatalog_FreeSources(s_scan.tracks);
+	MusicCatalog_Clear(&s_scan.catalog);
+	SDL_zero(s_scan);
+}
+
+static enum MusicScanResult PrepareLibrary(const struct NativeTrackRegistry *tracks, bool background)
+{
+	if (s_scan.thread)
+	{
+		if (background && !SDL_GetAtomicInt(&s_scan.done)) { return MUSIC_SCANNING; }
+		int ok = 0;
+		SDL_WaitThread(s_scan.thread, &ok);
+		s_scan.thread = NULL;
+		if (!ok) { MusicLibrary_Shutdown(); return MUSIC_SCAN_FAILED; }
+		s_scan.cached = true;
+	}
+	unsigned library = NativeTrackLibrary_Generation();
+	if (!s_scan.cached || library != s_scan.library || s_scan.dirty)
+	{
+		MusicLibrary_Shutdown();
+		s_scan.library = library;
+		if (!CaptureInputs(&s_scan.inputs) || !MusicCatalog_TrackSources(tracks, &s_scan.tracks))
+		{
+			MusicLibrary_Shutdown();
+			return MUSIC_SCAN_FAILED;
+		}
+		if (background)
+		{
+			s_scan.thread = SDL_CreateThread(ScanMusicLibrary, "music-library", NULL);
+			if (s_scan.thread) { return MUSIC_SCANNING; }
+			MusicLibrary_Shutdown();
+			return MUSIC_SCAN_FAILED;
+		}
+		s_scan.cached = ScanMusicLibrary(NULL);
+		if (!s_scan.cached) { return MUSIC_SCAN_FAILED; }
+	}
+	return MUSIC_READY;
+}
+
+struct MusicCatalog *MusicLibrary_Get(const struct NativeTrackRegistry *tracks)
+{
+	// A menu can be editing the same catalog while the menu theme resumes.
+	if (s_scan.menu) { return s_scan.menu; }
+	return PrepareLibrary(tracks, false) == MUSIC_READY ? &s_scan.catalog : NULL;
+}
+
+enum MusicScanResult MusicLibrary_Take(struct MusicCatalog *out, const struct NativeTrackRegistry *tracks)
+{
+	if (s_scan.menu) { return MUSIC_SCAN_FAILED; }
+	enum MusicScanResult state = PrepareLibrary(tracks, true);
+	if (state != MUSIC_READY) { return state; }
+	s_scan.menu = out;
+	*out = s_scan.catalog;
+	s_scan.catalog = (struct MusicCatalog){0};
+	s_scan.cached = false;
+	return MUSIC_READY;
+}
+
+void MusicLibrary_Return(struct MusicCatalog *catalog)
+{
+	if (s_scan.menu != catalog) { return; }
+	s_scan.menu = NULL;
+	s_scan.catalog = *catalog;
+	*catalog = (struct MusicCatalog){0};
+	s_scan.cached = true;
+}

@@ -107,6 +107,11 @@ struct ContentImportJob
 
 static struct ContentImportJob s_contentImportJob;
 
+static bool ContentImport_Busy(const struct ContentImportJob *job)
+{
+	return job->thread || job->reviewReady;
+}
+
 #include "xdelta/xdelta_attempts.c"
 
 size_t NativeContentImport_CharacterCount(void)

@@ -11,7 +11,6 @@
 #define NATIVE_DISC_IMAGE_RAW_SECTOR_SIZE   2352u
 #define NATIVE_DISC_IMAGE_READ_BLOCK_SECTORS 64u
 #define NATIVE_DISC_IMAGE_FORM1_DATA_OFFSET 24u
-#define NATIVE_DISC_IMAGE_FORM1_DATA_SIZE   2048u
 #define NATIVE_DISC_IMAGE_MODE2_USER_OFFSET 16u
 #define NATIVE_DISC_IMAGE_MODE2_USER_SIZE   2336u
 #define NATIVE_DISC_IMAGE_PVD_LBA           16u
@@ -347,7 +346,8 @@ const char *NativeDiscImage_Path(enum NativeDiscImageId id)
 int NativeDiscImage_ReadBoot(struct SDL_IOStream *stream, char *boot, size_t capacity)
 {
 	struct NativeDiscImage image = {.file = stream};
-	if (!stream || !boot || !capacity || !NativeDiscImage_LoadRoot(&image)) { return 0; }
+	if (!stream || !boot || !capacity || SDL_GetIOSize(stream) % NATIVE_DISC_IMAGE_RAW_SECTOR_SIZE ||
+	    !NativeDiscImage_LoadRoot(&image)) { return 0; }
 	struct NativeDiscImageFile cnf;
 	u8 flags;
 	u8 data[NATIVE_DISC_IMAGE_FORM1_DATA_SIZE + 1];
@@ -492,7 +492,11 @@ internal int NativeDiscImage_ReadDataBytes(struct NativeDiscImage *image, const 
 
 int NativeDiscImage_ReadDataSectorsOn(enum NativeDiscImageId id, const struct NativeDiscImageFile *file, u32 sector, u32 sectorCount, void *dst)
 {
-	struct NativeDiscImage *image = NativeDiscImage_Get(id);
+	return NativeDiscImage_ReadDataSectorsFrom(NativeDiscImage_Get(id), file, sector, sectorCount, dst);
+}
+
+int NativeDiscImage_ReadDataSectorsFrom(struct NativeDiscImage *image, const struct NativeDiscImageFile *file, u32 sector, u32 sectorCount, void *dst)
+{
 	u8 *out = (u8 *)dst;
 
 	if ((image == NULL) || (file == NULL) || (dst == NULL))

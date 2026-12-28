@@ -1,4 +1,4 @@
-#include <platform/custom-tracks/native_track_xa.h>
+#include <platform/music/xa/native_track_xa.h>
 #include <platform/custom-tracks/native_track_library.h>
 #include <platform/native_hash.h>
 #include <platform/native_ini.h>
@@ -26,6 +26,9 @@ struct NativeTrackLibraryScan
 };
 
 static struct NativeTrackRegistry *s_nativeTrackLibrary;
+static unsigned s_trackLibraryGeneration;
+
+unsigned NativeTrackLibrary_Generation(void) { return s_trackLibraryGeneration; }
 static const struct NativeTrackRegistry *s_nativeTrackOverride;
 
 enum
@@ -421,6 +424,7 @@ void NativeTrackLibrary_Replace(struct NativeTrackRegistry *replacement)
 		else { NativeTrackRegistry_Destroy(normalized); }
 		NativeTrackRegistry_Destroy(s_nativeTrackLibrary);
 		s_nativeTrackLibrary = replacement;
+		s_trackLibraryGeneration++;
 	}
 }
 
@@ -431,6 +435,7 @@ const struct NativeTrackRegistry *NativeTrackLibrary_Current(void)
 
 void NativeTrackLibrary_Override(const struct NativeTrackRegistry *registry)
 {
+	if (s_nativeTrackOverride != registry) { s_trackLibraryGeneration++; }
 	s_nativeTrackOverride = registry;
 }
 
@@ -491,6 +496,7 @@ int NativeTrackLibrary_Reload(struct NativeTrackRegistry *registry, const struct
 	const int ok = NativeTrackLibrary_ReadDirectory(read, directory, name) &&
 	               NativeTrackRegistry_Update(registry != NULL ? registry : s_nativeTrackLibrary, NativeTrackRegistry_Get(read, NATIVE_TRACK_CUSTOM_ID_BASE));
 	NativeTrackRegistry_Destroy(read);
+	if (ok && (!registry || registry == NativeTrackLibrary_Current())) { s_trackLibraryGeneration++; }
 	return ok;
 }
 
@@ -740,4 +746,5 @@ void NativeTrackLibrary_Shutdown(void)
 {
 	NativeTrackRegistry_Destroy(s_nativeTrackLibrary);
 	s_nativeTrackLibrary = NULL;
+	s_trackLibraryGeneration++;
 }

@@ -1,0 +1,40 @@
+#pragma once
+#include <platform/music/music_playback.h>
+
+/* Empty restores the original soundtrack. Multiple entries form a random pool. */
+struct MusicRule
+{
+	const struct MusicSelection *items;
+	size_t count;
+};
+
+struct NativeTrackRegistry;
+struct MusicTarget
+{
+	int level;
+	int boss; /* -1 outside boss events */
+	const char *track; /* custom identity overrides the transient level slot */
+};
+
+/* Returned items are borrowed until a successful edit or shutdown. */
+struct MusicRule MusicAssignments_Get(struct MusicTarget target);
+bool MusicAssignments_Save(struct MusicTarget target, const struct MusicRule *rule);
+bool MusicAssignments_Uses(uint64_t song, uint64_t bank);
+void MusicAssignments_Shutdown(void);
+void Music_OnAssignmentSaved(struct MusicTarget target);
+void Music_PreloadCatalog(void);
+/* Copies the selection for this race only. A temporary song takes priority. */
+bool Music_SetOverride(const struct MusicSelection *selection);
+bool Music_CanChangeBank(void);
+enum MusicShuffleTarget { MUSIC_SHUFFLE_SONG, MUSIC_SHUFFLE_BANK };
+void Music_Shuffle(enum MusicShuffleTarget target, uint32_t random);
+void Music_PlayTemporary(uint64_t song);
+void Music_RestoreAssignment(void);
+void Music_OnRaceRestart(void);
+bool Music_OnHubChange(void);
+
+/* Acceptance transfers ownership. A rejected playback is released here.
+ * Resume retries only the last accepted item, without drawing again. */
+typedef bool (*MusicAdmit)(struct MusicPlayback *playback);
+bool MusicAssignments_Play(struct MusicTarget target, const struct NativeTrackRegistry *tracks,
+                           bool resume, MusicAdmit admit);

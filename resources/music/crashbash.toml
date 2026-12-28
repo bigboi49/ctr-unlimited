@@ -1,0 +1,60 @@
+# Pack names based on https://github.com/CTR-tools/CTR-tools/blob/master/ctr-tools/CTRFramework/Data/bash_filelist.txt
+[songs]
+"7b3dedef8b649c02" = { name = "Loading", category = "scene" }
+"5fbf7ae50d567011" = { name = "Tilt Panic", category = "level" }
+"0054412f2daeb584" = { name = "Metal Fox", category = "level" }
+"605dce7cde564cbe" = { name = "Desert Fox", category = "level" }
+"242af57bcf2fbcff" = { name = "Jungle Fox", category = "level" }
+"ab9350bc55199306" = { name = "Dragon Drop", category = "level" }
+"7e98e9f672fabed0" = { name = "Toxic Dash", category = "level" }
+"926725344d2aa664" = { name = "Dot Dash", category = "level" }
+"bb79a0b7c1485d34" = { name = "Pogo-a-Gogo", category = "level" }
+"2482418be8c5706a" = { name = "Beach Ball", category = "level" }
+"8f4956a3818418ef" = { name = "Tournament Podium", category = "scene" }
+"ad4fde1476892fea" = { name = "Snow Bash", category = "level" }
+"6be579f268aaa473" = { name = "Papu Pummel", category = "boss" }
+"2b5f58522b534a49" = { name = "El Pogo Loco", category = "level" }
+"3c93a1c930d73471" = { name = "Mallet Mash", category = "level" }
+"2385fd5f2fea9ed9" = { name = "Jungle Bash", category = "level" }
+"57093455ce2b090e" = { name = "Warp Room", category = "hub" }
+"7626393a36a123f1" = { name = "Credits", category = "scene" }
+"dc32a13e03225006" = { name = "Polar Panic", category = "level" }
+"7a7119b30cc0dcce" = { name = "Crashball", category = "level" }
+"1b8d2bb865ae0184" = { name = "Space Bash", category = "level" }
+"f98fb3a84bd93283" = { name = "Melt Panic", category = "level" }
+"fc98e4b560cc36ba" = { name = "Pogo Painter", category = "level" }
+"04f6120e5dd51fd6" = { name = "Mask Speech", category = "scene" }
+"081afd20aa2b17a1" = { name = "Sky Balls", category = "level" }
+"5e4e7c116d932fb7" = { name = "Title Screen", category = "menu" }
+"f93b2734a550879c" = { name = "Bearminator", category = "boss" }
+"bcdf3a307d089cda" = { name = "Manic Panic", category = "level" }
+"4fd810cbc0ab11be" = { name = "Pogo Padlock", category = "level" }
+
+[soundfonts]
+"9b6cf9f1f6919cae" = { name = "Tilt Panic", category = "level" }
+"31dc24b50c240def" = { name = "Metal Fox", category = "level" }
+"a1c6ed12b0aa6cfd" = { name = "Desert Fox", category = "level" }
+"65e1c2343754f4c0" = { name = "Jungle Fox", category = "level" }
+"501fa03b95fb6184" = { name = "Dragon Drop", category = "level" }
+"e2894186e38cc407" = { name = "Toxic Dash", category = "level" }
+"b624fbcf0645d2e3" = { name = "Dot Dash", category = "level" }
+"91923e6e5edbd09c" = { name = "Pogo-a-Gogo", category = "level" }
+"8b9d66b344879dfd" = { name = "Beach Ball", category = "level" }
+"58b6be6f4b765c2e" = { name = "Tournament Podium", category = "scene" }
+"b990077e73b3dec4" = { name = "Snow Bash", category = "level" }
+"10d62991897cda38" = { name = "Papu Pummel", category = "boss" }
+"185244021250390f" = { name = "El Pogo Loco", category = "level" }
+"be10bbc4976c9ed6" = { name = "Mallet Mash", category = "level" }
+"1db76d9da37e155c" = { name = "Jungle Bash", category = "level" }
+"7a88d8b65d12577e" = { name = "Warp Room", category = "hub" }
+"869f09d2d09ace92" = { name = "Polar Panic", category = "level" }
+"64f5bec29d07aeec" = { name = "Crashball", category = "level" }
+"b277beea278f0c32" = { name = "Space Bash", category = "level" }
+"00be562461327085" = { name = "Melt Panic", category = "level" }
+"8c83ee4795dec4e6" = { name = "Pogo Painter", category = "level" }
+"78203852b6eb7afe" = { name = "Mask Speech", category = "scene" }
+"939a2b28ee4cd042" = { name = "Sky Balls", category = "level" }
+"74185fe439978eca" = { name = "Title Screen", category = "menu" }
+"5f81ce4324e6c653" = { name = "Bearminator", category = "boss" }
+"0edb0dbe2561be88" = { name = "Manic Panic", category = "level" }
+"8306a61da9beda8d" = { name = "Pogo Padlock", category = "level" }

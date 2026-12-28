@@ -76,16 +76,10 @@ const char *LANG_GetString(s32 index)
 
 void MM_Title_CameraReset(void) {}
 void MM_Title_KillThread(void) {}
-void MM_QuickRace_SetupRace(void) {}
-void GAMEPROG_NewProfile_InsideAdv(struct AdvProgress *progress)
-{
-	memset(progress, 0, sizeof(*progress));
-}
-void GAMEPROG_ResetAdvMultiplayer(struct AdvMultiplayerSettings *settings)
-{
-	settings->numPlayers = ADV_MULTIPLAYER_DEFAULT_PLAYERS;
-	settings->characterID2 = ADV_MULTIPLAYER_NO_CHARACTER;
-}
+#define MM_DESIRED_MENU_INDEX (D230.desiredMenuIndex)
+#define MM_CUP_DIFFICULTY_SPEED (D230.cupDifficulty.speed)
+#include <game/230/MM_QuickRace.c>
+
 void MainRaceTrack_RequestLoad(s16 level)
 {
 	s_testLevel = level;
@@ -674,24 +668,6 @@ static void TestFilteredActiveEffects(void)
 	CTR_TEST_CHECK_EQ(MM_menuChaosConfig.rowSelected, sdata->chaosMenu.effectsRow, "Back works from the empty list");
 }
 
-static void CheckTestRaceGrid(void)
-{
-	u32 occupied = 0;
-	const int count = RACE_FIELD_FULL_GRID_RACERS;
-	for (int i = 0; i < count; i++)
-	{
-		const u8 slot = (u8)sdata->kartSpawnOrderArray[i];
-		CTR_TEST_CHECK(slot < count && (occupied & (1u << slot)) == 0,
-		               "each test-race kart has a distinct valid starting slot");
-		if (slot < count)
-		{
-			occupied |= 1u << slot;
-		}
-	}
-	CTR_TEST_CHECK_EQ(sdata->kartSpawnOrderArray[0], count - 1,
-	                  "the test-race human starts at the back of the Adventure grid");
-}
-
 static void TestCompatibleEffectRows(void)
 {
 	CTR_TEST_SECTION("setup lists and toggles only effects compatible with the selected event and player count");
@@ -720,6 +696,7 @@ static void TestCompatibleEffectRows(void)
 					const ChaosEffectDef *def = ChaosEffect_Def((ChaosEffectId)id);
 					const bool expected = def != NULL &&
 					    (def->scope != CHAOS_SCOPE_BOTS || bots) &&
+					    (id != CHAOS_EFFECT_EARLY_VERDICT || (teleports && !(modes[mode] & (RELIC_RACE | TIME_TRIAL)))) &&
 					    ((id != CHAOS_EFFECT_YARDRAT_TRAINING && id != CHAOS_EFFECT_DEFECTIVE_TELEPORT) || teleports);
 					if (expected)
 					{
@@ -1110,13 +1087,13 @@ static void TestChaosRaceShortcut(void)
 	CTR_TEST_CHECK_EQ(s_testLevel, -1, "the shortcut is disabled by default");
 	g_config.chaosQuickRace = true;
 	s_tracker.podiumRewardID = STATIC_TROPHY;
+	sdata->advProfileIndex = 2;
 	sdata->chaosSettings.effects[CHAOS_EFFECT_FLY_ME_TO_THE_MOON] = false;
 	Frame(BTN_START, 0);
 	CTR_TEST_CHECK_EQ(s_testLevel, CRASH_COVE, "Start launches Crash Cove even when the highlighted toggle is off");
-	CTR_TEST_CHECK_EQ(s_tracker.gameMode1, ADVENTURE_MODE, "the test is an Adventure race");
-	CheckTestRaceGrid();
+	CTR_TEST_CHECK_EQ(s_tracker.gameMode1, ARCADE_MODE, "finishing the test uses Arcade quit instead of returning to a missing Adventure hub");
 	CTR_TEST_CHECK_EQ(s_tracker.podiumRewardID, NOFUNC, "a previous Adventure reward cannot select the podium overlay for the test race");
-	CTR_TEST_CHECK_EQ(sdata->advProfileIndex, -1, "the test is not attached to a save slot");
+	CTR_TEST_CHECK_EQ(sdata->advProfileIndex, 2, "the shortcut leaves the Adventure slot untouched");
 	CTR_TEST_CHECK_EQ(sdata->chaosSettings.durationSeconds, 5, "test duration is five seconds");
 	CTR_TEST_CHECK_EQ(sdata->chaosSettings.triggerIntervalSeconds, 10, "test interval is ten seconds");
 	CTR_TEST_CHECK_EQ(sdata->chaosSettings.trigger, CHAOS_TRIGGER_INTERVAL, "the test uses the interval trigger");
@@ -1132,15 +1109,11 @@ static void TestChaosRaceShortcut(void)
 	sdata->chaosMenu.page = CHAOS_PAGE_EFFECTS;
 	MM_menuChaosConfig.rowSelected = CHAOS_EFFECT_BIG_KART_ENERGY;
 	s_tracker.podiumRewardID = STATIC_RELIC;
-	memset(sdata->kartSpawnOrderArray, 0, sizeof(sdata->kartSpawnOrderArray));
+	s_tracker.gameMode1 = ADVENTURE_MODE | ADVENTURE_ARENA;
 	s_testLevel = -1;
 	Frame(BTN_START, 0);
 	CTR_TEST_CHECK_EQ(s_testLevel, CRASH_COVE, "a subsequent shortcut launch requests the test track again");
-	CheckTestRaceGrid();
-	for (int i = RACE_FIELD_FULL_GRID_RACERS; i < (int)len(sdata->kartSpawnOrderArray); i++)
-	{
-		CTR_TEST_CHECK_EQ(sdata->kartSpawnOrderArray[i], 0, "the retail shortcut does not write unused expanded-grid slots");
-	}
+	CTR_TEST_CHECK_EQ(s_tracker.gameMode1, ARCADE_MODE, "repeated tests clear Adventure and hub flags");
 	CTR_TEST_CHECK_EQ(s_tracker.podiumRewardID, NOFUNC, "every shortcut launch clears pending podium rewards");
 	CTR_TEST_CHECK_EQ(sdata->chaosSettings.enabledCount, 1, "a subsequent launch still enables exactly one effect");
 	CTR_TEST_CHECK(sdata->chaosSettings.effects[CHAOS_EFFECT_BIG_KART_ENERGY] &&

@@ -58,6 +58,7 @@ static void MM_ContentImport_ShowReview(void);
 
 static void MM_ContentImport_ReviewClose(void)
 {
+	Juke_DropReview();
 	CharacterImportReview_Close();
 	TrackImportReview_Close();
 	NativeTextEdit_Close();
@@ -152,7 +153,7 @@ static void MM_ContentImport_Commit(void)
 	{
 		s_contentImportState = CONTENT_IMPORT_PREVIEWS;
 	}
-	else if (NativeContentImport_ReviewCommitStart())
+	else if (Juke_StartInstall())
 	{
 		s_contentImportState = CONTENT_IMPORT_INSTALLING;
 	}
@@ -531,6 +532,7 @@ int MM_ContentImport_Update(u32 buttons)
 				if (replacement != NULL) { NativeTrackLibrary_Replace(replacement); }
 				if (result > 0)
 				{
+					if (!Juke_ReviewSave()) { s_contentImportMessage = LNG_EXPANDED_TRACKS_MUSIC_FAILED; }
 					CharacterImportReview_RefreshInstalled();
 					ContentImport_AddAdventure(s_contentImportMessage);
 				}

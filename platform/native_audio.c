@@ -1,5 +1,8 @@
 #include <macros.h>
+#include <platform/music/music_stream.h>
+#include <platform/music/music_sequence.h>
 #include <platform/native_audio.h>
+#include <platform/native_adpcm.h>
 #include <platform/custom-characters/native_character_library.h>
 #include <platform/graphics/native_frame_clock.h>
 #include <platform/native_assets.h>
@@ -24,10 +27,6 @@
 // As long as the fade of the loading screen, at 44.1 kHz.
 #define NATIVE_AUDIO_SPU_FADE_FRAMES         4410
 #define NATIVE_AUDIO_SPU_MEMSIZE             CTR_SPU_BYTES
-// streaming ADPCM decode like the real SPU: 16-byte blocks decoded on the fly
-// per voice, reading SPU RAM live (psx-spx "SPU ADPCM Samples/Pitch") -penta3
-#define NATIVE_AUDIO_ADPCM_BLOCK_BYTES       16
-#define NATIVE_AUDIO_ADPCM_SAMPLES_PER_BLOCK 28
 #define NATIVE_AUDIO_PITCH_SAMPLE_SHIFT      12
 #define NATIVE_AUDIO_PITCH_STEP_MAX          0x4000u
 #define NATIVE_AUDIO_PITCH_BLOCK_SPAN        ((u32)NATIVE_AUDIO_ADPCM_SAMPLES_PER_BLOCK << NATIVE_AUDIO_PITCH_SAMPLE_SHIFT)
@@ -76,13 +75,6 @@
 #define NATIVE_AUDIO_XA_RING_FRAMES          8192
 #define XA_SAMPLE_RATE_37800                 37800
 #define XA_SAMPLE_RATE_18900                 18900
-
-enum
-{
-	ADPCM_LOOP_END = 1 << 0,
-	ADPCM_REPEAT = 1 << 1,
-	ADPCM_LOOP_START = 1 << 2
-};
 
 enum NativeAudioAdsrPhase
 {
@@ -354,7 +346,7 @@ struct NativeAudioXAState
 
 CTR_STATIC_ASSERT(NATIVE_AUDIO_SPU_FADE_FRAMES <= UINT16_MAX);
 
-enum { MUSIC_XA_UNITY = 256, MUSIC_XA_LEVEL_VOLUME = 190 };
+enum { MUSIC_XA_LEVEL_VOLUME = 190 };
 
 struct NativeMusicXaState
 {
@@ -366,6 +358,7 @@ struct NativeMusicXaState
 	s16 samples[XA_SECTOR_MAX_SAMPLES];
 };
 
+static struct MusicStream *s_recording;
 static struct NativeMusicXaState s_musicXa;
 static u8 *s_musicStream[2];
 static u32 s_musicCount[2];
@@ -432,8 +425,6 @@ void NativeAudio_UnlockOutput(void)
 	}
 }
 
-global_variable const int s_posTable[5] = {0, 60, 115, 98, 122};
-global_variable const int s_negTable[5] = {0, 0, -52, -55, -60};
 // NOTE(aalhendi): PS1 SPU Gaussian interpolation coefficient table.
 // Source reference: https://psx-spx.consoledev.net/soundprocessingunitspu/
 global_variable const s16 s_gaussTable[512] = {
@@ -592,19 +583,6 @@ global_variable const struct NativeAudioReverbPreset s_reverbPresets[] = {
 };
 
 #undef NATIVE_AUDIO_REV
-
-internal int NativeAudio_Clamp16(int value)
-{
-	if (value > 32767)
-	{
-		return 32767;
-	}
-	if (value < -32768)
-	{
-		return -32768;
-	}
-	return value;
-}
 
 internal int NativeAudio_VolumeScale(int volume)
 {
@@ -1360,32 +1338,6 @@ internal int NativeAudio_PcmPush(struct NativeAudioPcmBuffer *pcm, s16 sample)
 
 	pcm->samples[pcm->count++] = sample;
 	return 1;
-}
-
-internal int NativeAudio_DecodeAdpcmNibble(u8 soundParameter, int nibble, int *old, int *older)
-{
-	int shift = soundParameter & 0xf;
-	int weight = (soundParameter >> 4) & 0xf;
-
-	if (weight > 4)
-	{
-		weight = 4;
-	}
-
-	if (nibble > 7)
-	{
-		nibble -= 16;
-	}
-
-	int sample = nibble * 0x1000;
-	sample >>= shift;
-	sample += (*old * s_posTable[weight]) >> 6;
-	sample += (*older * s_negTable[weight]) >> 6;
-	sample = NativeAudio_Clamp16(sample);
-
-	*older = *old;
-	*old = sample;
-	return sample;
 }
 
 internal u32 NativeAudio_WrapSpuAddr(u32 addr)
@@ -2243,7 +2195,7 @@ internal int NativeAudio_PrepareXAStream(struct NativeAudioXaSource *src, int ch
 	return 1;
 }
 
-#include "native_xa_cache.c"
+#include "music/xa/native_xa_cache.c"
 
 internal void NativeAudio_XaStreamStartNoLock(struct NativeAudioXaPreparedStream *prepared)
 {
@@ -2724,7 +2676,8 @@ int NativeAudio_CaptureState(void *dst, int dstSize)
 		NativeAudio_CopyVoiceToState(&snapshot->voices[i], &s_audio.voices[i]);
 	}
 	NativeAudio_CopyXAToState(&snapshot->xa, &s_audio.xa);
-	snapshot->music = s_musicXa;
+	/* Preview files have no persistent track identity. */
+	if (s_musicXa.identity[0]) { snapshot->music = s_musicXa; }
 	memcpy(snapshot->spuSampleMem, s_audio.spu.memory, sizeof(snapshot->spuSampleMem));
 
 	NativeAudio_UnlockOutput();
@@ -2814,6 +2767,8 @@ int NativeAudio_RestoreState(const void *src, int srcSize)
 		return 0;
 	}
 	NativeAudio_LockOutput();
+	struct MusicStream *previousRecording = s_recording;
+	s_recording = NULL;
 	s_musicXa = *music;
 	if (!s_musicXa.identity[0]) { NativeMusicXa_ClearStreams(); }
 
@@ -2879,6 +2834,7 @@ int NativeAudio_RestoreState(const void *src, int srcSize)
 	NativeAudio_ClearOutputQueueNoLock();
 
 	NativeAudio_UnlockOutput();
+	MusicStream_Close(previousRecording);
 	NativeAudio_XaPreparedStreamClose(&xaPrepared);
 
 	return 1;
@@ -2926,7 +2882,7 @@ b32 NativeAudio_IsSpuSilent(void)
 	return silent;
 }
 
-#include "native_music_xa.c"
+#include "music/xa/native_music_xa.c"
 
 internal void NativeAudio_MixFrame(s16 *outLeft, s16 *outRight)
 {
@@ -3319,6 +3275,21 @@ u32 NativeAudio_SpuSetTransferStartAddr(u32 addr)
 	NativeAudio_UnlockOutput();
 
 	return result;
+}
+
+/* Key-off leaves release tails reading SPU RAM while a bank is replaced. */
+void NativeAudio_StopSampleRange(u32 address, u32 size)
+{
+	NativeAudio_LockOutput();
+	for (int i = 0; i < NATIVE_AUDIO_SPU_VOICE_COUNT; i++)
+	{
+		struct NativeAudioVoice *voice = &s_audio.voices[i];
+		if (voice->active && voice->attr.addr - address < size)
+		{
+			NativeAudio_AdsrForceOff(voice);
+		}
+	}
+	NativeAudio_UnlockOutput();
 }
 
 u32 NativeAudio_SpuWrite(const u8 *addr, u32 size)

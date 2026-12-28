@@ -25,6 +25,14 @@ static enum ExpandedLngString TrackEdit_SaveText(struct NativeTrackRegistry *reg
 	return TrackEdit_Reload(registry, track);
 }
 
+static int TrackEdit_StepMusic(int choice, int *custom, int customCount, int direction)
+{
+	int index = *custom ? NATIVE_TRACK_RETAIL_MUSIC_COUNT + choice : choice;
+	index = FullScreenMenu_CycleChoice(index, NATIVE_TRACK_RETAIL_MUSIC_COUNT + customCount, direction);
+	*custom = index >= NATIVE_TRACK_RETAIL_MUSIC_COUNT;
+	return *custom ? index - NATIVE_TRACK_RETAIL_MUSIC_COUNT : index;
+}
+
 static enum ExpandedLngString TrackEdit_StepLod(struct NativeTrackRegistry *registry, const struct NativeTrackMetadata *track, int direction)
 {
 	const int mode = FullScreenMenu_CycleChoice(track->trackRomLodOverride, NATIVE_TRACK_ROM_LOD_COUNT, direction);

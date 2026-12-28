@@ -9,6 +9,22 @@ and custom characters share; each library is described in its own reference:
 - [Custom characters](CUSTOM_CHARACTERS_IMPLEMENTATION.md): character packages,
   Xdelta character detection, selection, resource loading and audio.
 
+## Music catalog
+
+CTR music comes from the NTSC-U disc or an extracted `SOUNDS/KART.HWL`.
+The catalog also reads [custom track audio](CUSTOM_TRACK_LIBRARY.md#import-and-runtime)
+and [standalone files](features/CUSTOM_CONTENT.md#music) in `assets/music/`.
+Standalone SCA files are limited to 1 MiB and raw XA to 8192 sectors of 2336 bytes.
+
+For [extra ROMs](features/OPTIONS.md#roms), `platform/native_rom_catalog.c` checks
+the boot ID and CRC32. The NSF and Crash Bash readers in `platform/rom/` share
+the Sony SEQ converter. Each game gets a subdirectory under `assets/music/`
+with self-contained SCA files and an optional `sources.ini` mapping source
+entries to filenames and loop points. Rescans need only the exported files.
+
+Songs and soundfonts have separate content IDs. Keep these IDs across catalog
+refreshes instead of array indices or borrowed strings.
+
 ## Menu
 
 `game/230/custom-content/MM_CustomContent.c` is the **Custom Content** root: it owns

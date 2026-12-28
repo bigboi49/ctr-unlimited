@@ -159,6 +159,12 @@ static void TestStartup_Console(void)
 	snprintf(us, sizeof(us), "%srenamed.BIN", s_root);
 	snprintf(pal, sizeof(pal), "%seurope.bin", s_root);
 	snprintf(unknown, sizeof(unknown), "%sother.bin", s_root);
+	TestDisc_Create(s_root, "crash2.bin", 18, 'C', "BOOT=cdrom:/SCUS_941.54;1");
+	snprintf(path, sizeof(path), "%scrash2.bin", s_root);
+	s_choices[0] = path;
+	CTR_TEST_CHECK(!TestStartup_Run("\n") && s_dialogs == 1 && !NativeDiscImage_Path(NATIVE_DISC_IMAGE_BASE),
+	               "a Crash 2 disc alone cannot boot CTR");
+	SDL_RemovePath(path);
 	s_choices[0] = us;
 	CTR_TEST_CHECK(!TestStartup_Run("\n") && strstr(s_output, "checksum mismatch") && !NativeDiscImage_Path(NATIVE_DISC_IMAGE_BASE),
 	               "EOF at import confirmation does not mount a disc");

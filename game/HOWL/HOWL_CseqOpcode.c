@@ -1,4 +1,5 @@
 #include <common.h>
+#include "MusicBinding.h"
 #include <platform/native_spu_memory.h>
 
 void cseq_opcode01_noteoff(struct SongSeq *seq)
@@ -68,6 +69,18 @@ void cseq_opcode04_empty(struct SongSeq *seq)
 	// left empty by ND
 }
 
+static u32 VoicePitch(const struct SampleInstrument *tone, int key, u8 wheel)
+{
+	if ((tone->bendDown & tone->bendUp & CSEQ_BEND_TAG) != 0)
+	{
+		int range = (wheel < 128 ? tone->bendDown : tone->bendUp) & ~CSEQ_BEND_TAG;
+		int bend = ((int)wheel - 128) * range / 2;
+		key += bend / 64;
+		wheel = 128 + bend % 64;
+	}
+	return howl_InstrumentPitch(tone->basePitch, key, wheel);
+}
+
 void howl_InitChannelAttr_Music(struct SongSeq *seq, struct ChannelAttr *attr, int index, int channelVol)
 {
 	int pitch;
@@ -79,11 +92,11 @@ void howl_InitChannelAttr_Music(struct SongSeq *seq, struct ChannelAttr *attr, i
 	// instrument
 	if ((seq->flags & 4) == 0)
 	{
-		struct SampleInstrument *longSample = &sdata->ptrCseqLongSamples[seq->instrumentID];
+		struct SampleInstrument *longSample = &MusicBinding_Instruments(seq)[seq->instrumentID];
 
-		pitch = howl_InstrumentPitch(longSample->basePitch, index, seq->distort);
+		pitch = VoicePitch(longSample, index, seq->distort);
 
-		attr->spuStartAddr = (void *)CTR_SPU_BYTES_AT((u32)sdata->howl_spuAddrs[longSample->spuIndex].spuAddr);
+		attr->spuStartAddr = MusicBinding_Address(seq, (u16)longSample->spuIndex);
 
 		// audio ADSR
 		attr->ad = longSample->ad;
@@ -95,7 +108,7 @@ void howl_InitChannelAttr_Music(struct SongSeq *seq, struct ChannelAttr *attr, i
 	// drums
 	else
 	{
-		struct SampleDrums *shortSample = &sdata->ptrCseqShortSamples[index];
+		struct SampleDrums *shortSample = &MusicBinding_Drums(seq)[index];
 
 		if (seq->distort == HOWL_SFX_DISTORTION_NONE)
 		{
@@ -107,7 +120,7 @@ void howl_InitChannelAttr_Music(struct SongSeq *seq, struct ChannelAttr *attr, i
 			pitch = CTR_MipsSrl(CTR_MipsMulLo((u16)shortSample->pitch, data.distortConst_OtherFX[seq->distort]), 16);
 		}
 
-		attr->spuStartAddr = (void *)CTR_SPU_BYTES_AT((u32)sdata->howl_spuAddrs[shortSample->spuIndex].spuAddr);
+		attr->spuStartAddr = MusicBinding_Address(seq, (u16)shortSample->spuIndex);
 
 		// audio ADSR
 		attr->ad = 0x80ff;
@@ -116,7 +129,8 @@ void howl_InitChannelAttr_Music(struct SongSeq *seq, struct ChannelAttr *attr, i
 		sampleVol = CTR_MipsMulLo(sampleVol, shortSample->volume);
 	}
 
-	Channel_SetVolume(attr, CTR_MipsSrl(CTR_MipsMulLo(sampleVol, channelVol), 15), seq->LR);
+	int volume = CTR_MipsSrl(CTR_MipsMulLo(sampleVol, channelVol), 15);
+	Channel_SetVolume(attr, MusicBinding_Volume(seq, volume), seq->LR);
 
 	attr->pitch = pitch;
 	attr->reverb = seq->reverb;
@@ -144,7 +158,8 @@ void cseq_opcode_from06and07(struct SongSeq *seq)
 
 		// NOTE(aalhendi): Retail samples the current song volume for each matching channel.
 		sampleVol = CTR_MipsMulLo(CTR_MipsMulLo(sdata->vol_Music, GAME_SONG_POOL[seq->songPoolIndex].vol_Curr), seq->vol_Curr);
-		Channel_SetVolume(&GAME_CHANNEL_ATTR_NEW[curr->channelID], CTR_MipsSra(CTR_MipsMulLo(sampleVol, curr->vol), 18), seq->LR);
+		int volume = CTR_MipsSra(CTR_MipsMulLo(sampleVol, curr->vol), 18);
+		Channel_SetVolume(&GAME_CHANNEL_ATTR_NEW[curr->channelID], MusicBinding_Volume(seq, volume), seq->LR);
 
 		// update volume
 		GAME_CHANNEL_UPDATE_FLAGS[curr->channelID] |= HOWL_CHANNEL_UPDATE_VOLUME;
@@ -184,7 +199,7 @@ void cseq_opcode05_noteon(struct SongSeq *seq)
 
 	stats->flags |= 0xe;
 
-	stats->unk2 = 0;
+	stats->instrumentID = seq->instrumentID;
 
 	// dang, what?
 	stats->unk1 = seq->unk;
@@ -272,7 +287,7 @@ void cseq_opcode0a(struct SongSeq *seq)
 		// drums
 		if ((seq->flags & 4) != 0)
 		{
-			struct SampleDrums *shortSample = &sdata->ptrCseqShortSamples[curr->drumIndex_pitchIndex];
+			struct SampleDrums *shortSample = &MusicBinding_Drums(seq)[curr->drumIndex_pitchIndex];
 
 			if (seq->distort != HOWL_SFX_DISTORTION_NONE)
 			{
@@ -289,8 +304,8 @@ void cseq_opcode0a(struct SongSeq *seq)
 		// instrument
 		else
 		{
-			struct SampleInstrument *longSample = &sdata->ptrCseqLongSamples[seq->instrumentID];
-			GAME_CHANNEL_ATTR_NEW[curr->channelID].pitch = howl_InstrumentPitch(longSample->basePitch, curr->drumIndex_pitchIndex, seq->distort);
+			struct SampleInstrument *longSample = &MusicBinding_Instruments(seq)[curr->instrumentID];
+			GAME_CHANNEL_ATTR_NEW[curr->channelID].pitch = VoicePitch(longSample, curr->drumIndex_pitchIndex, seq->distort);
 		}
 
 		// update pitch

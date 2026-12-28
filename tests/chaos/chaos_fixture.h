@@ -5,6 +5,7 @@
 // Include the real modules in unity order so both suites exercise the same paths.
 #include <shared/ctr_test.h>
 #include <common.h>
+#include <platform/music/music_assignments.h>
 #include <game/DotLights.h>
 #include <game/Vehicle/VehPickState.h>
 #include <game/Vehicle/VehPhysForce.h>
@@ -229,7 +230,15 @@ void BOTS_SetRotation(struct Driver *driver, int spawnYaw)
 	driver->botData.botFlags |= BOT_FLAG_ESTIMATE_NAV;
 }
 
+static bool s_verdictLetters;
+b32 MainGameEnd_AllCTRLettersCollected(struct GameTracker *tracker) { (void)tracker; return s_verdictLetters; }
 #ifndef CHAOS_FIXTURE_REAL_LAP_STATS
+b32 MainGameEnd_IsCoopRace(struct GameTracker *tracker) { (void)tracker; return false; }
+b32 MainGameEnd_AdventureRaceWon(struct GameTracker *tracker) { (void)tracker; return false; }
+void PlayLevel_Celebrate(struct GameTracker *tracker, struct Driver *winner, bool team)
+{
+	(void)tracker; (void)winner; (void)team;
+}
 void PlayLevel_CrossFinishLine(struct Driver *driver, bool leadingHuman, bool coopRace)
 {
 	(void)driver; (void)leadingHuman; (void)coopRace;
@@ -456,6 +465,20 @@ int CDSYS_XAGetTrackLength(int category, int voice)
 void Bank_ResetAllocator(void) {}
 void Audio_SetDefaults(void) {}
 void Music_SetDefaults(void) {}
+static int s_musicRequests, s_musicRestores;
+static uint64_t s_requestedSong;
+static bool s_canChangeBank;
+static int s_bankChanges, s_shuffles;
+bool Music_CanChangeBank(void) { return s_canChangeBank; }
+void Music_Shuffle(enum MusicShuffleTarget target, uint32_t random)
+{
+	(void)random;
+	if (target == MUSIC_SHUFFLE_BANK) { s_bankChanges++; }
+	else { s_shuffles++; }
+}
+void Music_PreloadCatalog(void) {}
+void Music_PlayTemporary(uint64_t song) { s_requestedSong = song; s_musicRequests++; }
+void Music_RestoreAssignment(void) { s_musicRestores++; }
 unsigned int SpuSetReverbVoice(int enabled, unsigned int voices)
 {
 	(void)enabled; (void)voices;

@@ -1,5 +1,6 @@
 #include <common.h>
 #include <platform.h>
+#include <platform/music/music_assignments.h>
 #include <platform/custom-tracks/native_track_library.h>
 
 #if defined(CTR_INTERNAL)
@@ -150,6 +151,7 @@ u32 CTR_Main(void)
 		case 2:
 			Chaos_Reset();
 			Audio_SetState_Safe(1);
+			Music_OnRaceRestart();
 			MEMPACK_PopState();
 
 			// ignore threads, because we PopState,

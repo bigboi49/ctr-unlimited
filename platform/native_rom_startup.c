@@ -98,14 +98,14 @@ static enum NativeRomImportResult RomStartup_Import(const char *assets, FILE *in
 static bool RomStartup_SelectBase(const char *assets, FILE *input, FILE *output)
 {
 	fprintf(output, NATIVE_LOG_PREFIX "Required NTSC-U image missing in %s/" NATIVE_ROM_DIRECTORY ".\n", assets);
-	while (RomStartup_Enter(input, output, "Press ENTER to select the NTSC-U BIN file."))
+	while (RomStartup_Enter(input, output, "Press ENTER to select the NTSC-U disc image (.bin or .iso)."))
 	{
 		enum NativeFolderDialogResult dialog = NativeFileDialog_SelectStartupRom();
 		if (dialog != NATIVE_FOLDER_DIALOG_SELECTED)
 		{
 			if (dialog == NATIVE_FOLDER_DIALOG_ERROR)
 			{
-				fprintf(output, NATIVE_LOG_PREFIX "Cannot select a BIN file: %s\n", SDL_GetError());
+				fprintf(output, NATIVE_LOG_PREFIX "Cannot select a disc image: %s\n", SDL_GetError());
 			}
 			return false;
 		}
@@ -118,7 +118,7 @@ static bool RomStartup_SelectBase(const char *assets, FILE *input, FILE *output)
 		}
 		else if (result == ROM_IMPORT_COLLISION)
 		{
-			fprintf(output, NATIVE_LOG_PREFIX "A different BIN or CUE already has this name. No file was replaced.\n");
+			fprintf(output, NATIVE_LOG_PREFIX "A different disc image or CUE already has this name. No file was replaced.\n");
 		}
 		else { fprintf(output, NATIVE_LOG_PREFIX "Cannot import the image. Check permissions and available space.\n"); }
 	}

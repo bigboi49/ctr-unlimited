@@ -36,6 +36,7 @@ int NativeTrackLibrary_Reload(struct NativeTrackRegistry *registry, const struct
    manifest write failures are logged and retried on the next publication. */
 void NativeTrackLibrary_Replace(struct NativeTrackRegistry *replacement);
 const struct NativeTrackRegistry *NativeTrackLibrary_Current(void);
+unsigned NativeTrackLibrary_Generation(void);
 /* Make Current() answer with a borrowed registry, such as a review candidate
  * about to be loaded as a level. NULL returns to the installed library. */
 void NativeTrackLibrary_Override(const struct NativeTrackRegistry *registry);

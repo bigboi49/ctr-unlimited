@@ -1,5 +1,5 @@
-#include <platform/native_music_xa.h>
-#include <platform/custom-tracks/native_track_xa.h>
+#include <platform/music/xa/native_music_xa.h>
+#include <platform/music/xa/native_track_xa.h>
 /* Saphi SCA bank loading, adapted from ctr-native-ap HOWL_CustomMusic.c. */
 #include <platform/custom-tracks/native_track_file.h>
 #include <platform/native_log.h>
@@ -7,9 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { CUSTOM_SCA_SECTOR = 2048, CUSTOM_SCA_LIMIT = 1024 * 1024,
-       CUSTOM_SCA_MAX_SAMPLES = 1023, CUSTOM_SCA_MAX_SONG = 65536,
-       CUSTOM_SCA_SECTOR_BASE = 0x10000000, CUSTOM_SCA_MAX_PLAYERS = 4 };
+#include <platform/music/sca/native_sca.h>
+
+enum { CUSTOM_SCA_SECTOR_BASE = 0x10000000, CUSTOM_SCA_MAX_PLAYERS = 4 };
 
 static unsigned char *s_musicBytes;
 static const unsigned char *s_scaBank, *s_scaSong, *s_scaSizes;
@@ -23,16 +23,6 @@ static union
 	struct CseqHeader header;
 	unsigned char bytes[CUSTOM_SCA_MAX_SONG];
 } s_scaSongBuffer;
-
-static unsigned int CustomSca_U16(const unsigned char *p)
-{
-	return p[0] | ((unsigned int)p[1] << 8);
-}
-
-static u32 CustomSca_U32(const unsigned char *p)
-{
-	return CustomSca_U16(p) | ((u32)CustomSca_U16(p + 2) << 16);
-}
 
 static void CustomSca_Reset(void)
 {
@@ -49,78 +39,6 @@ static void CustomSca_Reset(void)
 	s_scaSizes = NULL;
 	s_scaServing = 0;
 	s_scaLoaded = 0;
-}
-
-static int CustomSca_Parse(size_t size, unsigned int slots, unsigned int *countOut, unsigned int *unitsOut)
-{
-	const unsigned char *bank = NULL, *song = NULL, *sizes = NULL;
-	size_t bankSize = 0, songSize = 0, sizesSize = 0, pos = 4;
-	if (size < 4 || memcmp(s_musicBytes, "SCA\1", 4) != 0)
-	{
-		return 0;
-	}
-	while (pos < size)
-	{
-		if (size - pos < 8)
-		{
-			return 0;
-		}
-		const unsigned char *tag = s_musicBytes + pos;
-		size_t chunk = CustomSca_U32(tag + 4);
-		if (chunk > size - pos - 8)
-		{
-			return 0;
-		}
-		const unsigned char **target = NULL;
-		size_t *targetSize = NULL;
-		if (memcmp(tag, "BANK", 4) == 0) { target = &bank; targetSize = &bankSize; }
-		else if (memcmp(tag, "CSEQ", 4) == 0) { target = &song; targetSize = &songSize; }
-		else if (memcmp(tag, "SIZE", 4) == 0) { target = &sizes; targetSize = &sizesSize; }
-		if (target != NULL)
-		{
-			if (*target != NULL) { return 0; }
-			*target = tag + 8;
-			*targetSize = chunk;
-		}
-		pos += 8 + chunk;
-		if (pos < size)
-		{
-			pos = (pos + 3) & ~(size_t)3;
-			if (pos > size) { return 0; }
-		}
-	}
-	if (bank == NULL || song == NULL || sizes == NULL || bankSize <= CUSTOM_SCA_SECTOR || songSize < 8)
-	{
-		return 0;
-	}
-	unsigned int count = CustomSca_U16(bank), units = 0;
-	if (count == 0 || count > CUSTOM_SCA_MAX_SAMPLES || sizesSize != count * 2u)
-	{
-		return 0;
-	}
-	for (unsigned int i = 0; i < count; i++)
-	{
-		unsigned int id = CustomSca_U16(bank + 2 + i * 2), n = CustomSca_U16(sizes + i * 2);
-		if (id >= slots || n == 0 || (n & 1) != 0) { return 0; }
-		for (unsigned int j = 0; j < i; j++)
-		{
-			if (CustomSca_U16(bank + 2 + j * 2) == id) { return 0; }
-		}
-		units += n;
-	}
-	if ((size_t)units * 8 > bankSize - CUSTOM_SCA_SECTOR) { return 0; }
-	size_t realSongSize = CustomSca_U32(song);
-	size_t tables = 8 + 12u * song[4] + 8u * song[5] + 2u * CustomSca_U16(song + 6);
-	if (realSongSize < 8 || realSongSize > songSize || realSongSize > CUSTOM_SCA_MAX_SONG ||
-	    CustomSca_U16(song + 6) == 0 || tables >= realSongSize) { return 0; }
-	s_scaBank = bank;
-	s_scaBankSize = bankSize;
-	s_scaSong = song;
-	s_scaSongSize = realSongSize;
-	s_scaSizes = sizes;
-	*countOut = count;
-	*unitsOut = units;
-	return 1;
 }
 
 static unsigned char *CustomMusic_Read(const struct NativeTrackRegistry *registry, int level,
@@ -158,13 +76,19 @@ static int CustomSca_LoadBankFrom(struct Bank *bank, const struct NativeTrackReg
 	size_t size = 0;
 	s_musicBytes = CustomMusic_Read(registry, level, NATIVE_TRACK_FILE_MUSIC, CUSTOM_SCA_LIMIT, &size);
 	if (!s_musicBytes) { return 0; }
-	unsigned int count, units;
-	if (!CustomSca_Parse(size, sdata->ptrHowlHeader->numSpuAddrs, &count, &units))
+	struct NativeSca sca;
+	if (!NativeSca_Parse(s_musicBytes, size, sdata->ptrHowlHeader->numSpuAddrs, &sca))
 	{
 		Platform_LogWarn("[CUSTOM MUSIC] Invalid SCA; using default audio\n");
 		CustomSca_Reset();
 		return 0;
 	}
+	s_scaBank = sca.bank;
+	s_scaSong = sca.song;
+	s_scaSizes = sca.sizes;
+	s_scaBankSize = sca.bankSize;
+	s_scaSongSize = sca.songSize;
+	unsigned count = sca.count, units = sca.units;
 	unsigned long long total = (unsigned int)sdata->audioAllocPtr * 2u + units;
 	unsigned int laterCount = 0;
 	int bankIDs[1 + CUSTOM_SCA_MAX_PLAYERS];
@@ -177,8 +101,8 @@ static int CustomSca_LoadBankFrom(struct Bank *bank, const struct NativeTrackReg
 	}
 	for (unsigned int i = 0; i < count; i++)
 	{
-		unsigned int id = CustomSca_U16(s_scaBank + 2 + i * 2);
-		if (sdata->howl_spuAddrs[id].spuAddr != 0 && sdata->howl_spuAddrs[id].spuSize != CustomSca_U16(s_scaSizes + i * 2))
+		unsigned int id = NativeBytes_ReadLE16(s_scaBank + 2 + i * 2);
+		if (sdata->howl_spuAddrs[id].spuAddr != 0 && sdata->howl_spuAddrs[id].spuSize != NativeBytes_ReadLE16(s_scaSizes + i * 2))
 		{
 			CustomSca_Reset(); return 0;
 		}
@@ -198,7 +122,7 @@ static int CustomSca_LoadBankFrom(struct Bank *bank, const struct NativeTrackReg
 			if (slot < 0 || slot >= sdata->ptrHowlHeader->numSpuAddrs) { CustomSca_Reset(); return 0; }
 			for (unsigned int i = 0; i < count; i++)
 			{
-				if ((int)CustomSca_U16(s_scaBank + 2 + i * 2) == slot && CustomSca_U16(s_scaSizes + i * 2) != sdata->howl_spuAddrs[slot].spuSize)
+				if ((int)NativeBytes_ReadLE16(s_scaBank + 2 + i * 2) == slot && NativeBytes_ReadLE16(s_scaSizes + i * 2) != sdata->howl_spuAddrs[slot].spuSize)
 				{
 					CustomSca_Reset(); return 0;
 				}
@@ -209,10 +133,10 @@ static int CustomSca_LoadBankFrom(struct Bank *bank, const struct NativeTrackReg
 	if (total * 8 >= CTR_SPU_CEILING) { CustomSca_Reset(); return 0; }
 	for (unsigned int i = 0; i < count; i++)
 	{
-		unsigned int id = CustomSca_U16(s_scaBank + 2 + i * 2);
+		unsigned int id = NativeBytes_ReadLE16(s_scaBank + 2 + i * 2);
 		s_scaIDs[s_scaCount] = (u16)id;
 		s_scaOldSizes[s_scaCount++] = sdata->howl_spuAddrs[id].spuSize;
-		sdata->howl_spuAddrs[id].spuSize = (u16)CustomSca_U16(s_scaSizes + i * 2);
+		sdata->howl_spuAddrs[id].spuSize = (u16)NativeBytes_ReadLE16(s_scaSizes + i * 2);
 	}
 	if (Bank_Load(data.levBank_FX[CRASH_COVE], bank) == 0) { CustomSca_Reset(); return 0; }
 	sdata->bankSectorOffset = CUSTOM_SCA_SECTOR_BASE;

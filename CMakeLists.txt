@@ -37,6 +37,8 @@ function(ctr_native_add_label_warning_if_supported target warning flag_check)
     endif()
 endfunction()
 
+check_c_compiler_flag("-Wenum-conversion" CTR_HAS_ENUM_CONVERSION)
+
 # The warning set every first-party target is held to, so a test and the code it
 # covers report the same diagnostics.
 function(ctr_native_apply_common_options target)
@@ -54,7 +56,7 @@ function(ctr_native_apply_common_options target)
     else()
         target_compile_options(${target} PRIVATE
             -msse2
-            -Wenum-conversion
+            $<$<BOOL:${CTR_HAS_ENUM_CONVERSION}>:-Wenum-conversion>
             -Wenum-compare
             -Wswitch-enum
             -Wformat
@@ -101,10 +103,23 @@ add_library(tomlc17 STATIC externals/tomlc17/tomlc17.c)
 set_target_properties(tomlc17 PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 target_include_directories(tomlc17 PUBLIC "${CMAKE_SOURCE_DIR}/externals/tomlc17")
 
-add_library(ctr_native_io STATIC platform/native_ini.c platform/native_external_file.c)
+add_library(ctr_music_codecs STATIC externals/music/decoders.c)
+target_include_directories(ctr_music_codecs SYSTEM PUBLIC "${CMAKE_SOURCE_DIR}/externals/music")
+set_target_properties(ctr_music_codecs PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+if(NOT WIN32)
+    target_link_libraries(ctr_music_codecs PUBLIC m)
+endif()
+
+add_library(ctr_native_io STATIC platform/native_ini.c platform/native_external_file.c
+    platform/rom/nsf/nsf_disc.c platform/rom/rom_music.c platform/rom/crashbash/crashbash.c
+    platform/rom/crash1/crash1.c platform/rom/crash2/crash2.c platform/rom/crash3/crash3.c
+    platform/music/seq/sony_seq.c platform/music/sca/sca_writer.c
+    platform/music/native_music_catalog.c platform/music/music_lookup.c platform/music/music_names.c
+    platform/music/music_playback.c platform/music/music_stream.c
+    platform/music/music_files.c platform/music/music_import.c)
 set_target_properties(ctr_native_io PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 target_include_directories(ctr_native_io PUBLIC "${CMAKE_SOURCE_DIR}/include")
-target_link_libraries(ctr_native_io PUBLIC SDL3::SDL3)
+target_link_libraries(ctr_native_io PUBLIC SDL3::SDL3 PRIVATE ctr_music_codecs tomlc17)
 ctr_native_apply_common_options(ctr_native_io)
 if(CRASH_TEAM_RACING_EXPANDED_MSVC_FRONTEND)
     target_compile_definitions(ctr_native_io PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -125,6 +140,7 @@ endif()
 # Crash Team Racing Expanded
 add_executable(crash_team_racing_expanded
     main.c
+    platform/music/music_job.c platform/music/native_music_library.c platform/music/music_assignments.c
     game/HOWL/howl_unity.c
     game/UI/ui_unity.c
     game/Vehicle/vehicle_unity.c
@@ -153,6 +169,10 @@ configure_file(resources/intro/presents.png resources/intro/presents.png COPYONL
 configure_file(resources/intro/copyright.png resources/intro/copyright.png COPYONLY)
 configure_file(resources/logo.png resources/logo.png COPYONLY)
 configure_file(resources/credits/expanded.toml resources/credits/expanded.toml COPYONLY)
+include(cmake/MusicResources.cmake)
+foreach(file IN LISTS CTR_MUSIC_FILES)
+    configure_file("${file}" "${file}" COPYONLY)
+endforeach()
 file(GLOB_RECURSE CTR_SHIPPED_TEXT_CATALOGS CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/resources/text/*/expanded.toml"
     "${CMAKE_SOURCE_DIR}/resources/text/*/retail.toml"

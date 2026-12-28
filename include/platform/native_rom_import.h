@@ -29,6 +29,8 @@ enum NativeRomImportResult
 // Only successful completion replaces the caller's catalog snapshot.
 bool NativeRomImport_Begin(const char *assetsDir, const char *source, enum NativeRomImportScope scope);
 enum NativeRomImportResult NativeRomImport_Poll(struct NativeRomCatalog *catalog);
+// Valid after an added or already present result, until the next import.
+enum NativeDiscImageId NativeRomImport_InstalledId(void);
 void NativeRomImport_Confirm(void);
 void NativeRomImport_Cancel(void);
 void NativeRomImport_Shutdown(void);

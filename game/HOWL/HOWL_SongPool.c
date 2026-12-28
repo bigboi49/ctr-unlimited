@@ -1,8 +1,13 @@
 #include <common.h>
+#include "MusicBinding.h"
 
 // NOTE(aalhendi): Retail reads the song offset unsigned before adding it to the data base.
 static inline struct CseqSongHeader *GetCseqSongHeader(u16 songID)
 {
+	if (s_levelSequence && songID == CSEQ_SONG_LEVEL)
+	{
+		return (struct CseqSongHeader *)(s_levelSequence->song + s_levelSequence->header);
+	}
 	return (struct CseqSongHeader *)&sdata->ptrCseqSongData[(u16)sdata->ptrCseqSongStartOffset[songID]];
 }
 
@@ -59,6 +64,11 @@ void SongPool_Start(struct Song *song, u16 songID, s32 deltaBPM, b32 boolLoopAtE
 	song->id = songID;
 
 	csh = GetCseqSongHeader(songID);
+	if (songID == CSEQ_SONG_LEVEL && s_levelSequence)
+	{
+		songSetActiveBits = s_levelSequence->hubMask;
+		songSet = songSetActiveBits ? &sdata->advHubSongSet : NULL;
+	}
 	numSeqs = csh->numSeqs;
 
 	// advHub
@@ -180,6 +190,10 @@ void SongPool_Start(struct Song *song, u16 songID, s32 deltaBPM, b32 boolLoopAtE
 		seqCurr->firstNote = (u8 *)NOTEHEADER_GETNOTES(cnhCurr);
 
 		seqCurr->currNote = howl_GetNextNote(seqCurr->firstNote, &seqCurr->NoteLength);
+		if (MusicBinding_Uses(seqCurr) && seqCurr->currNote == s_levelSequence->loops[i].end)
+		{
+			seqCurr->NoteLength = s_levelSequence->loops[i].lastDelay;
+		}
 
 		song->CseqSequences[song->numSequences++] = seqCurr;
 	}

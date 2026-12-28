@@ -1,0 +1,58 @@
+# Catalog IDs are lowercase, 16-digit hexadecimal values.
+[songs]
+"eeacb050116532ce" = { name = "Cortex Power", category = "level" }
+"5010cabf41fb8032" = { name = "Invincibility", category = "invincibility" }
+"fa4aec3703a487bd" = { name = "Generator Room", category = "level" }
+"1dbc1ca9b9856c21" = { name = "Machinery", category = "level" }
+"42c5e7bed7dff120" = { name = "Toxic Waste", category = "level" }
+"5677e7c5719a6f2f" = { name = "Pinstripe", category = "boss" }
+"1f8f54e2bc18cbb4" = { name = "N. Sanity Beach", category = "level" }
+"87dbc4effe73b01d" = { name = "N. Sanity Beach - Alt", category = "level" }
+"ef19a0736d79405a" = { name = "Papu Papu", category = "boss" }
+"5979414e23e198d1" = { name = "Jungle", category = "level" }
+"91b41190fd404cbe" = { name = "Boulders", category = "level" }
+"02c08b584a66bd55" = { name = "River", category = "level" }
+"302a1dca6c0cc017" = { name = "Hog Wild", category = "level" }
+"1b9b2338f071bae1" = { name = "The Great Gate", category = "level" }
+"8cac8f0ffe514ce7" = { name = "Bridge", category = "level" }
+"bd0b08008bc3e76d" = { name = "Ripper Roo", category = "boss" }
+"4a3a3783122bb92f" = { name = "Main Menu", category = "menu" }
+"d6672750551158e9" = { name = "Nitrus Brio", category = "boss" }
+"f7cbecb897622e5a" = { name = "Temple Ruins", category = "level" }
+"c72a9ab366ec6a7a" = { name = "Dr. Neo Cortex", category = "boss" }
+"00741c2ed42531df" = { name = "The Lost City", category = "level" }
+"404f0c333c1f7350" = { name = "Koala Kong", category = "boss" }
+"5acd3f7efc3563a0" = { name = "Slippery Climb", category = "level" }
+"3d92f594932939f1" = { name = "Tawna", category = "bonus" }
+"bd2d80c511681c98" = { name = "Lights Out", category = "level" }
+"dd5d7935a13c003d" = { name = "The Lab", category = "level" }
+"dc465c3871b82727" = { name = "The Great Hall", category = "level" }
+"eed25a9ea42758fa" = { name = "Intro", category = "scene" }
+
+[soundfonts]
+"29fe86b56cfa28ec" = { name = "Cortex Power", category = "level" }
+"1754d7dcc2c91544" = { name = "Generator Room", category = "level" }
+"4117410a35311ce5" = { name = "Machinery", category = "level" }
+"d1b62740f58c5d99" = { name = "Toxic Waste", category = "level" }
+"8ba22a6e01d1e581" = { name = "Pinstripe", category = "boss" }
+"174469bf7084ae31" = { name = "N. Sanity Beach", category = "level" }
+"a97b6f9ee40d3ec3" = { name = "Papu Papu", category = "boss" }
+"379332095423fda7" = { name = "Jungle", category = "level" }
+"ba19cd6707e2668f" = { name = "Boulders", category = "level" }
+"79c70846c0ddd06f" = { name = "River", category = "level" }
+"c620fd95f3f506f6" = { name = "Hog Wild", category = "level" }
+"df9b18ad90abd61a" = { name = "The Great Gate", category = "level" }
+"94a3d4a437d753ff" = { name = "Bridge", category = "level" }
+"5b2dcd0fe9b47023" = { name = "Ripper Roo", category = "boss" }
+"7c76be34a9cbf7a1" = { name = "Main Menu", category = "menu" }
+"a051db7238e548bb" = { name = "Nitrus Brio", category = "boss" }
+"23360e1b8d971e21" = { name = "Temple Ruins", category = "level" }
+"0436a734557370b4" = { name = "Dr. Neo Cortex", category = "boss" }
+"6c744573233582f9" = { name = "The Lost City", category = "level" }
+"25bb2ceedaf1f542" = { name = "Koala Kong", category = "boss" }
+"59ab53d8874e632b" = { name = "Slippery Climb", category = "level" }
+"b4d3e0632d463119" = { name = "Tawna", category = "bonus" }
+"cfd5c72b4d6ad114" = { name = "Lights Out", category = "level" }
+"457d2b3a18fc8b80" = { name = "The Lab", category = "level" }
+"beae1a21e3ebcbe7" = { name = "The Great Hall", category = "level" }
+"d0056f55e4dceb9c" = { name = "Intro", category = "scene" }

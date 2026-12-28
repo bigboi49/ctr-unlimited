@@ -476,10 +476,9 @@ enum NativeInstallationRank
 	ASSETS_EMPTY = 1, ASSETS_EMPTY_LIBRARY, ASSETS_EXTRACTED, ASSETS_LEGACY_DISC, ASSETS_LIBRARY
 };
 
-static SDL_EnumerationResult SDLCALL NativeAssets_FindBin(void *context, const char *dir, const char *name)
+static SDL_EnumerationResult SDLCALL NativeAssets_FindDiscImage(void *context, const char *dir, const char *name)
 {
-	const char *extension = strrchr(name, '.');
-	if (!extension || SDL_strcasecmp(extension, ".bin")) { return SDL_ENUM_CONTINUE; }
+	if (!NativeRom_IsImageName(name)) { return SDL_ENUM_CONTINUE; }
 	char path[NATIVE_ASSETS_PATH_MAX];
 	SDL_PathInfo info;
 	if (!NativePath_Join(path, sizeof(path), NativeStr8_FromCString(dir), NativeStr8_FromCString(name)) ||
@@ -497,7 +496,7 @@ static enum NativeInstallationRank NativeAssets_InstallationRank(const char *ass
 	if (library)
 	{
 		bool found = false;
-		SDL_EnumerateDirectory(path, NativeAssets_FindBin, &found);
+		SDL_EnumerateDirectory(path, NativeAssets_FindDiscImage, &found);
 		if (found) { return ASSETS_LIBRARY; }
 	}
 	if (NativeAssets_FindHostChildCaseInsensitive(root, NATIVE_STR8_LIT("ctr-u.bin"), path, sizeof(path)) &&

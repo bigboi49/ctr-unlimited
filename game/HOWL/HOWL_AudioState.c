@@ -1,4 +1,7 @@
 #include <common.h>
+#include "MusicBinding.h"
+#include <platform/music/music_assignments.h>
+#include <platform/music/xa/native_music_xa.h>
 
 void Audio_SetState(u32 state)
 {
@@ -6,7 +9,7 @@ void Audio_SetState(u32 state)
 	u8 XA_index;
 
 	struct GameTracker *gGT = sdata->gGT;
-	u16 level;
+	int hubMask;
 
 	XA_type = CDSYS_XA_TYPE_MUSIC;
 
@@ -35,13 +38,10 @@ void Audio_SetState(u32 state)
 
 		CseqMusic_StopAll();
 
-		level = gGT->levelID;
-
-		// Level ID on Adventure Arena
-		if (level - 0x19U < 5)
+		hubMask = MusicBinding_HubMask(gGT->levelID);
+		if (hubMask)
 		{
-			// convert levelID to a bitshifted flag
-			Music_Adjust(0, 0, &sdata->advHubSongSet, 1 << (level - 0x19U));
+			Music_Adjust(CSEQ_SONG_LEVEL, 0, &sdata->advHubSongSet, hubMask);
 		}
 		break;
 	case AUDIO_RACE_INTRO:
@@ -131,11 +131,14 @@ void Audio_SetState_Safe(int state)
 
 void Audio_AdvHub_SwapSong(int levelID)
 {
-	if ((sdata->audioState == AUDIO_ADV_HUB) &&
-	    // If you're on a map in the Adventure Arena
-	    (levelID - GEM_STONE_VALLEY < 5))
+	int hubMask = MusicBinding_HubMask(levelID);
+	if (sdata->audioState == AUDIO_ADV_HUB && hubMask)
 	{
-		CseqMusic_AdvHubSwap(0, &sdata->advHubSongSet, (1 << (levelID - GEM_STONE_VALLEY)));
+		if (Music_OnHubChange())
+		{
+			Music_Adjust(CSEQ_SONG_LEVEL, 0, &sdata->advHubSongSet, hubMask);
+		}
+		else { CseqMusic_AdvHubSwap(0, &sdata->advHubSongSet, hubMask); }
 	}
 }
 
@@ -508,8 +511,7 @@ void Audio_Update1(void)
 				// If you did not just beat N Tropy in Time Trial
 				if ((gGT->gameModeEnd & NTROPY_JUST_BEAT) == 0)
 				{
-					// defeat music
-					uVar1 = 5;
+					uVar1 = MUSIC_XA_DEFEAT;
 
 					// Co-op races grade both racers; other races start with the
 					// retail "human in front won" test, then apply event rules.
@@ -531,8 +533,7 @@ void Audio_Update1(void)
 					{
 						OtherFX_Play(0x5f, 0);
 
-						// victory (fanfare) music
-						uVar1 = 4;
+						uVar1 = MUSIC_XA_VICTORY;
 					}
 				}
 

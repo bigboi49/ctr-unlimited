@@ -456,6 +456,8 @@ static void TestAwardVoice(void)
 	}
 	Reset(BOSS_CUTSCENES_UNSKIPPABLE, ROO_START, CS_WAIT_INPUT);
 	s_tracker.podiumRewardID = NOFUNC;
+	struct Driver winner = {0};
+	s_tracker.drivers[0] = &winner;
 	s_award.count = 1;
 	CS_Podium_PlayAwardVoice(STATIC_TOKEN);
 	CTR_TEST_CHECK_EQ(s_voice, ADV_MASK_HINT_ID_CTR_TOKEN_AWARDED, "Aku Aku announces a token without a podium");

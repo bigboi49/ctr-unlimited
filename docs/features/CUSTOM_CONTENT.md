@@ -1,8 +1,7 @@
 # Custom Content
 
-Crash Team Racing Expanded can add custom tracks and custom characters alongside
-the retail ones. This page covers what the two share: the **Custom Content** menu and Xdelta patch
-import. For everything specific to each kind of content, see:
+Use **Custom Content** to import and manage tracks, characters, adventures and
+[music](#music). These guides cover tracks and characters in detail.
 
 - [Custom Tracks](CUSTOM_TRACKS.md): folder import, track review, supported modes,
   manual installation, records and troubleshooting.
@@ -16,10 +15,22 @@ Open **Options > Custom Content**:
 - **Import** adds content from a local **Folder**, holding one track or one
   character, from an **Xdelta patch**, which can hold both, or from an
   **Adventure TOML**, a [shared Adventure](CUSTOM_ADVENTURES.md#share).
+- **Import > Music File** and **Manage > Music** let you [add and manage songs](#music).
 - **Manage > Tracks** and **Manage > Characters** list the installed content,
   where you can turn it on or off, edit it or delete it.
 - **Refresh** rescans the track and character libraries. Use it, or restart the
   game, after adding or changing content folders by hand.
+
+## Music
+
+Choose **Import > Music File** and select SCA, raw XA, WAV, MP3 or Ogg Vorbis
+files. In **Review Import**, use Left/Right to preview songs, choose which to
+include and edit **Name** and **Author**. **Confirm Import** copies them to
+`assets/music/`, skipping duplicates and leaving existing files untouched.
+
+Use **Manage > Music** to preview, rename or delete songs. **Delete Song**
+warns if the song or soundfont is in use. Deleting it also removes its
+`<filename>.music.ini` metadata but keeps [assignments](OPTIONS.md#music-assignments).
 
 ## Import from an Xdelta patch
 

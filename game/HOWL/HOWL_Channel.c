@@ -1,4 +1,4 @@
-#include <platform/native_music_xa.h>
+#include <platform/music/xa/native_music_xa.h>
 #include <common.h>
 #include <platform/native_audio.h>
 
@@ -382,6 +382,7 @@ void Channel_ParseSongToChannels(const bool *frozen)
 		for (seqEntry = &song->CseqSequences[0]; seqEntry < &song->CseqSequences[song->numSequences]; seqEntry++)
 		{
 			seq = seqEntry[0];
+			const struct MusicLoop *loop = MusicBinding_Uses(seq) ? &s_levelSequence->loops[seqEntry - song->CseqSequences] : NULL;
 
 			volCurr = seq->vol_Curr;
 			volNew = seq->vol_New;
@@ -431,7 +432,7 @@ void Channel_ParseSongToChannels(const bool *frozen)
 					seq->NoteTimeElapsed -= seq->NoteLength;
 
 					// currNote->opcode
-					opcode = (u8)seq->currNote[0];
+					opcode = loop && seq->currNote == loop->end ? 3 : (u8)seq->currNote[0];
 
 					if (opcode < 0xb)
 					{
@@ -450,6 +451,11 @@ void Channel_ParseSongToChannels(const bool *frozen)
 						{
 							seq->flags &= ~(8);
 
+							if (loop && loop->resume)
+							{
+								MusicBinding_Loop(seq, loop);
+								continue;
+							}
 							seq->currNote = seq->firstNote;
 						}
 
@@ -460,6 +466,7 @@ void Channel_ParseSongToChannels(const bool *frozen)
 						}
 
 						seq->currNote = howl_GetNextNote(seq->currNote, &seq->NoteLength);
+						if (loop && seq->currNote == loop->end) { seq->NoteLength = loop->lastDelay; }
 					}
 				}
 			}

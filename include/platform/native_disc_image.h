@@ -6,6 +6,7 @@
 #include <stddef.h>
 
 #define NATIVE_DISC_IMAGE_PATH_MAX 1024
+#define NATIVE_DISC_IMAGE_FORM1_DATA_SIZE 2048u
 
 struct NativeDiscImageFile
 {
@@ -17,6 +18,10 @@ enum NativeDiscImageId
 {
 	NATIVE_DISC_IMAGE_BASE,
 	NATIVE_DISC_IMAGE_EUROPE,
+	NATIVE_DISC_IMAGE_CRASH1_US,
+	NATIVE_DISC_IMAGE_CRASH2_US,
+	NATIVE_DISC_IMAGE_CRASH3_US,
+	NATIVE_DISC_IMAGE_CRASHBASH_US,
 	NATIVE_DISC_IMAGE_COUNT,
 };
 
@@ -44,6 +49,7 @@ struct NativeDiscImage *NativeDiscImage_Get(enum NativeDiscImageId id);
 struct NativeDiscImage *NativeDiscImage_OpenReader(const char *path);
 void NativeDiscImage_CloseReader(struct NativeDiscImage *image);
 int NativeDiscImage_FindFileFrom(struct NativeDiscImage *image, const char *path, struct NativeDiscImageFile *fileOut);
+int NativeDiscImage_ReadDataSectorsFrom(struct NativeDiscImage *image, const struct NativeDiscImageFile *file, u32 sector, u32 sectorCount, void *dst);
 int NativeDiscImage_ReadRawSectorsFrom(struct NativeDiscImage *image, const struct NativeDiscImageFile *file, u32 sector, u32 sectorCount, void *dst);
 int NativeDiscImage_ReadFileBytesFrom(struct NativeDiscImage *image, const char *path, int rawSectors, u8 **dataOut, int *sizeOut);
 

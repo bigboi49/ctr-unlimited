@@ -1,4 +1,5 @@
 #include "VehCommon.h"
+#include "VehTalkMask.h"
 
 #define VEH_TALK_MASK_HEAD (sdata->s_head)
 
@@ -19,7 +20,6 @@ enum
 
 	TALK_MASK_INIT_MODEL = STATIC_AKUAKU,
 	TALK_MASK_INIT_OBJECT_SIZE = 6,
-	TALK_MASK_XA_TYPE = CDSYS_XA_TYPE_EXTRA,
 };
 
 CTR_STATIC_ASSERT((s32)TALK_MASK_INIT_MODEL == (s32)STATIC_AKUAKU);
@@ -198,26 +198,8 @@ struct Instance *VehTalkMask_Init(void)
 
 void VehTalkMask_PlayXA(struct Instance *i, s32 id)
 {
-	struct Driver *d;
-	register s32 originalID CTR_PSX_REGISTER("$17");
-	register s32 xaID CTR_PSX_REGISTER("$16");
-
 	(void)i;
-	originalID = id;
-	d = GAME_TRACKER->drivers[0];
-	xaID = originalID;
-
-	if (d != 0)
-	{
-		s16 boolGoodGuy = (s16)VehPickupItem_MaskBoolGoodGuy(d);
-
-		if (boolGoodGuy == 0)
-		{
-			xaID = CTR_MipsAddLo(originalID, ADV_MASK_HINT_UKA_UKA_XA_OFFSET);
-		}
-	}
-
-	CDSYS_XAPlay(TALK_MASK_XA_TYPE, (s16)xaID);
+	VehTalkMask_PlayLine(GAME_TRACKER->drivers[0], id);
 }
 
 b32 VehTalkMask_boolNoXA(void)

@@ -1,4 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
+include("${CMAKE_CURRENT_LIST_DIR}/MusicResources.cmake")
 
 # Native jobs exercise the extracted game. The release job checks both archives
 # against the downloaded binaries without needing either platform's runtime.
@@ -10,6 +11,7 @@ set(name "crash-team-racing-expanded-v-${version_slug}-${PLATFORM}-x86")
 set(game "crash_team_racing_expanded")
 set(files LICENSE THIRD_PARTY_NOTICES.md resources/intro/presents.png resources/intro/copyright.png
     resources/logo.png resources/credits/expanded.toml
+    ${CTR_MUSIC_FILES}
     resources/presets/vanilla.ini resources/presets/expanded.ini)
 file(GLOB catalogs LIST_DIRECTORIES FALSE RELATIVE "${CMAKE_SOURCE_DIR}"
     "resources/text/*/expanded.toml" "resources/text/*/retail.toml" "resources/text/*/language.toml")

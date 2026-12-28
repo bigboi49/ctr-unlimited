@@ -1,0 +1,7 @@
+/* https://github.com/mackron/dr_libs and https://github.com/nothings/stb
+ * Original licenses and version information in each source. */
+#define DR_MP3_IMPLEMENTATION
+#include "dr_mp3.h"
+#define DR_WAV_IMPLEMENTATION
+#include "dr_wav.h"
+#include "stb_vorbis.c"

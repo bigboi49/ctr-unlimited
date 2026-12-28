@@ -8,6 +8,7 @@ static struct
 	SDL_AtomicInt cancel;
 	SDL_AtomicInt result;
 	enum NativeRomImportScope scope;
+	enum NativeDiscImageId id;
 	char source[NATIVE_DISC_IMAGE_PATH_MAX];
 	char directory[NATIVE_DISC_IMAGE_PATH_MAX];
 	struct NativeRomCatalog next;
@@ -129,9 +130,10 @@ static enum NativeRomImportResult RomImport_Install(struct RomCache *cache, stru
 static enum NativeRomImportResult RomImport_Run(void)
 {
 	struct NativeRomFile file;
-	enum NativeRomStatus status = NativeRom_CheckSource(s_romImport.source, &file, &s_romImport.cancel);
+	enum NativeRomStatus status = NativeRom_Identify(s_romImport.source, &file, &s_romImport.cancel);
 	if (status == NATIVE_ROM_IO_ERROR) { return ROM_IMPORT_IO_ERROR; }
 	if (status == NATIVE_ROM_UNKNOWN) { return ROM_IMPORT_UNKNOWN; }
+	s_romImport.id = file.id;
 	if (s_romImport.scope == ROM_IMPORT_BASE_ONLY && file.id != NATIVE_DISC_IMAGE_BASE) { return ROM_IMPORT_WRONG_REGION; }
 	if (status == NATIVE_ROM_MISMATCH)
 	{
@@ -192,6 +194,11 @@ enum NativeRomImportResult NativeRomImport_Poll(struct NativeRomCatalog *catalog
 	RomImport_Join();
 	if (result == ROM_IMPORT_ADDED || result == ROM_IMPORT_ALREADY_PRESENT) { *catalog = s_romImport.next; }
 	return result;
+}
+
+enum NativeDiscImageId NativeRomImport_InstalledId(void)
+{
+	return s_romImport.id;
 }
 
 void NativeRomImport_Confirm(void)

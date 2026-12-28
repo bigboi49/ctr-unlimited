@@ -1,10 +1,12 @@
 #include <common.h>
 #include <character_defaults.h>
 #include <game/Vehicle/VehPickupItem.h>
+#include <game/Vehicle/VehTalkMask.h>
 #include <chaos/chaos_gate.h>
 #include <chaos/chaos_event.h>
 #include <game/custom-characters/character_skins.h>
 #include <platform/native_audio.h>
+#include <platform/music/music_assignments.h>
 #include "RB_ChaosAudio.h"
 #include "RB_ChaosVacuum.h"
 #include "RB_ChaosGhost.h"
@@ -15,6 +17,11 @@
 #include "RB_ChaosRestart.h"
 #include "RB_ChaosRuntime.h"
 #include "RB_ChaosScheduler.h"
+
+// Retail XA cues in resources/music/ctr.toml.
+static const uint64_t s_victorySong = UINT64_C(0x0640a2b68cd178d5);
+static const uint64_t s_defeatSong = UINT64_C(0x0640a1b68cd17722);
+static const uint64_t s_tiltPanicSong = UINT64_C(0x5fbf7ae50d567011); // Crash Bash
 
 enum
 {
@@ -120,8 +127,17 @@ static bool Chaos_IsRunningFor(ChaosEffectId effect, int player)
 	return false;
 }
 
+static bool Chaos_HasActivation(ChaosEffectId effect);
+
 bool Chaos_IsEffectReady(ChaosEffectId effect, int player)
 {
+	if (effect == CHAOS_EFFECT_WRONG_ORCHESTRA && !Music_CanChangeBank()) { return false; }
+	if (effect == CHAOS_EFFECT_EARLY_VERDICT && sdata->numPlayersFinishedRace) { return false; }
+	if (effect == CHAOS_EFFECT_TILT_PANIC || effect == CHAOS_EFFECT_EARLY_VERDICT || effect == CHAOS_EFFECT_SHUFFLE_HAPPENS)
+	{
+		if (Chaos_HasActivation(CHAOS_EFFECT_EARLY_VERDICT)) { return false; }
+		if (effect != CHAOS_EFFECT_TILT_PANIC && Chaos_HasActivation(CHAOS_EFFECT_TILT_PANIC)) { return false; }
+	}
 	return ChaosEffect_Def(effect) != NULL && *Chaos_EffectCooldown(effect, player) <= 0 &&
 	       !Chaos_IsRunningFor(effect, player) && Chaos_CanLaunchEffect(effect);
 }
@@ -225,12 +241,54 @@ bool Chaos_IsTimeStopped(void)
 
 static void Chaos_RemoveActivation(int player, int index, s32 elapsedSinceEndMS);
 
+static bool Chaos_HasActivation(ChaosEffectId effect)
+{
+	for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
+	{
+		const struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
+		for (int i = 0; i < pool->numActive; i++)
+		{
+			if (pool->active[i].effect == effect)
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+static void Chaos_EarlyVerdict(struct GameTracker *gGT)
+{
+	struct Driver *winner = gGT->driversInRaceOrder[0];
+	bool team = MainGameEnd_IsCoopRace(gGT);
+	if (!winner || (winner->actionsFlagSet & ACTION_BOT) || (team && !MainGameEnd_AdventureRaceWon(gGT)) ||
+	    ((gGT->gameMode2 & TOKEN_RACE) && !MainGameEnd_AllCTRLettersCollected(gGT)))
+	{
+		Music_PlayTemporary(s_defeatSong);
+		return;
+	}
+	Music_PlayTemporary(s_victorySong);
+	PlayLevel_Celebrate(gGT, winner, team);
+	VehTalkMask_PlayLine(winner, ADV_MASK_HINT_ID_TROPHY_AWARDED);
+}
+
+static void Chaos_EndMusic(ChaosEffectId effect)
+{
+	if (effect == CHAOS_EFFECT_EARLY_VERDICT && !sdata->numPlayersFinishedRace)
+	{
+		sdata->gGT->numWinners = 0;
+	}
+	Music_RestoreAssignment();
+}
+
 void Chaos_Reset(void)
 {
 	NativeAudio_SetPausedVoices(0, false);
 	NativeAudio_SetMutedVoices(0, false);
 	if (sdata->chaosRuntime.raceInitialized)
 	{
+		if (Chaos_HasActivation(CHAOS_EFFECT_EARLY_VERDICT)) { Chaos_EndMusic(CHAOS_EFFECT_EARLY_VERDICT); }
+		else if (Chaos_HasActivation(CHAOS_EFFECT_TILT_PANIC)) { Chaos_EndMusic(CHAOS_EFFECT_TILT_PANIC); }
 		for (int i = 0; i < (int)len(sdata->gGT->drivers); i++)
 		{
 			struct Driver *driver = sdata->gGT->drivers[i];
@@ -297,6 +355,11 @@ void Chaos_BeginRace(struct GameTracker *gGT)
 		return;
 	}
 	sdata->chaosRuntime.raceInitialized = true;
+	if (sdata->chaosSettings.effects[CHAOS_EFFECT_TILT_PANIC] || sdata->chaosSettings.effects[CHAOS_EFFECT_SHUFFLE_HAPPENS] ||
+	    sdata->chaosSettings.effects[CHAOS_EFFECT_WRONG_ORCHESTRA] || sdata->chaosSettings.effects[CHAOS_EFFECT_EARLY_VERDICT])
+	{
+		Music_PreloadCatalog();
+	}
 	for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
 	{
 		sdata->chaosRuntime.players[player].intervalRemainingMS = Chaos_NextTriggerGap();
@@ -307,6 +370,11 @@ static void Chaos_OnEffectDeactivated(const struct ChaosActivation *activation, 
 {
 	const ChaosEffectId effect = activation->effect;
 	Chaos_StartCooldowns(effect, player, elapsedSinceEndMS);
+	if ((effect == CHAOS_EFFECT_TILT_PANIC || effect == CHAOS_EFFECT_EARLY_VERDICT) && !Chaos_HasActivation(effect))
+	{
+		Chaos_EndMusic(effect);
+		Chaos_MarkExternalEffectsDirty();
+	}
 	// A cooling effect stays unavailable; without a cooldown it is ready right away.
 	if (*Chaos_EffectCooldown(effect, player) == 0)
 	{
@@ -483,6 +551,15 @@ bool Chaos_ActivateForPlayer(ChaosEffectId effect, s32 durationMS, int player)
 	}
 	else
 	{
+		// Personal activations share one soundtrack.
+		if (effect == CHAOS_EFFECT_TILT_PANIC && !Chaos_HasActivation(effect))
+		{
+			Music_PlayTemporary(s_tiltPanicSong);
+		}
+		else if (effect == CHAOS_EFFECT_EARLY_VERDICT)
+		{
+			Chaos_EarlyVerdict(sdata->gGT);
+		}
 		pool->active[pool->numActive++] = activation;
 	}
 	Chaos_ApplyOneOff(&activation, player);
@@ -513,22 +590,7 @@ bool Chaos_Activate(ChaosEffectId effect, s32 durationMS)
 
 bool Chaos_IsActive(ChaosEffectId effect)
 {
-	if (ChaosEffect_Def(effect) == NULL || !Chaos_IsRunning(sdata->gGT))
-	{
-		return false;
-	}
-	for (int player = 0; player < Chaos_PlayerPoolCount(); player++)
-	{
-		const struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
-		for (int i = 0; i < pool->numActive; i++)
-		{
-			if (pool->active[i].effect == effect)
-			{
-				return true;
-			}
-		}
-	}
-	return false;
+	return ChaosEffect_Def(effect) && Chaos_IsRunning(sdata->gGT) && Chaos_HasActivation(effect);
 }
 
 bool Chaos_UsesTimePalette(void)

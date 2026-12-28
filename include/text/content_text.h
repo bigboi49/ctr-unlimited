@@ -18,7 +18,7 @@ static inline void ContentText_Copy(char *destination, size_t capacity, const ch
 		{
 			continue;
 		}
-		if (c < 0x20 || c >= 0x7f || c == '@' || c == '[' || c == '^' || c == '*')
+		if (c < 0x20 || c >= 0x7f || c == '~' || c == '@' || c == '[' || c == '^' || c == '*')
 		{
 			c = '?';
 		}

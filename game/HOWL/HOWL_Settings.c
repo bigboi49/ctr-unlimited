@@ -1,5 +1,6 @@
-#include <platform/native_music_xa.h>
+#include <platform/music/xa/native_music_xa.h>
 #include <common.h>
+#include "MusicBinding.h"
 #include <platform/native_audio.h>
 
 #define HOWL_AUDIO_ENABLED   sdata->boolAudioEnabled
@@ -78,7 +79,7 @@ void UpdateChannelVol_Music(struct SongSeq *seq, struct ChannelAttr *attr, s32 i
 		product = master * level;
 		level = seq->vol_Curr;
 		product *= level;
-		sample = sdata->ptrCseqShortSamples;
+		sample = MusicBinding_Drums(seq);
 		sample += index;
 		CTR_PSX_DEPEND_VALUE(sample, product);
 		sampleVol = sample->volume;
@@ -101,7 +102,7 @@ void UpdateChannelVol_Music(struct SongSeq *seq, struct ChannelAttr *attr, s32 i
 		CTR_PSX_KEEP_VALUE_RELAXED(instrument);
 		offset = instrument * ((s32)sizeof(struct SampleInstrument) / (s32)sizeof(u32));
 		CTR_PSX_KEEP_VALUE_RELAXED(offset);
-		sample = sdata->ptrCseqLongSamples;
+		sample = MusicBinding_Instruments(seq);
 		offset *= (s32)sizeof(u32);
 		sample = (struct SampleInstrument *)((u8 *)sample + offset);
 		CTR_PSX_DEPEND_VALUE(sample, product);
@@ -115,7 +116,7 @@ void UpdateChannelVol_Music(struct SongSeq *seq, struct ChannelAttr *attr, s32 i
 	product *= vol;
 	finalVolume = product >> 15;
 	CTR_PSX_OBSERVE_VALUE(finalVolume);
-	Channel_SetVolume(output, finalVolume, seq->LR);
+	Channel_SetVolume(output, MusicBinding_Volume(seq, finalVolume), seq->LR);
 }
 
 void UpdateChannelVol_EngineFX_All(void)

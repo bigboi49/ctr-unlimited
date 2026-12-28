@@ -13,8 +13,8 @@ int main(void)
 {
 	CTR_TEST_SECTION("Track metadata text");
 	char text[32];
-	ContentText_Copy(text, sizeof(text), "A\xc3\xa9 @[^*\nZ");
-	CTR_TEST_CHECK(strcmp(text, "A? ?????Z") == 0, "unsupported glyphs are replaced and UTF-8 continuation bytes skipped");
+	ContentText_Copy(text, sizeof(text), "A\xc3\xa9 ~@[^*\nZ");
+	CTR_TEST_CHECK(strcmp(text, "A? ??????Z") == 0, "unsupported glyphs are replaced and UTF-8 continuation bytes skipped");
 	ContentText_Trim(text, 4, FONT_SMALL);
 	CTR_TEST_CHECK(strcmp(text, "A? ?") == 0, "text is truncated to the available font width");
 	char shortText[4];

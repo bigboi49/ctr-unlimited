@@ -134,7 +134,7 @@ int OtherFX_Play_LowLevel(u32 soundID, u8 boolAntiSpam, u32 flags)
 	{
 		channel->flags |= HOWL_CHANNEL_GAIN_DOUBLE;
 	}
-	channel->unk2 = 0;
+	channel->instrumentID = 0;
 	channel->echo = echo;
 	channel->vol = volume;
 	channel->distort = distortion;

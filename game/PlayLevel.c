@@ -16,7 +16,6 @@ enum PlayLevelConstants
 	PLAYLEVEL_FINAL_LAP_SOUND = 0x66,
 	PLAYLEVEL_CONFETTI_PARTICLES = 250,
 	PLAYLEVEL_SINGLE_WINNER_COUNT = 1,
-	PLAYLEVEL_FIRST_WINNER_INDEX = 0,
 	PLAYLEVEL_WINNER_FADE_CURRENT = 0x1fff,
 	PLAYLEVEL_WINNER_FADE_DESIRED = 0x1000,
 	PLAYLEVEL_WINNER_FADE_STEP = 0xff78,
@@ -80,26 +79,22 @@ static bool PlayLevel_ShouldEndWhenOthersArrived(struct GameTracker *gGT)
 	return sdata->numPlayersFinishedRace >= (totalRacerCount - 1);
 }
 
-// Confetti celebrates the result of the round, so it only belongs to racers that
-// actually won it. Retail gives it to whoever crosses the line first, which in
-// Adventure co-op happens before the pair knows the outcome, so the co-op pair is
-// celebrated from the race-end block instead.
-static void PlayLevel_CelebrateWinner(struct GameTracker *gGT, struct Driver *winner, int winnerIndex, int winnerCount)
+void PlayLevel_Celebrate(struct GameTracker *gGT, struct Driver *winner, bool team)
 {
-	u8 driverID = winner->driverID;
-
-	// amount of confetti particles
 	gGT->confetti.numParticles_max = PLAYLEVEL_CONFETTI_PARTICLES;
 	gGT->confetti.vanishRate = PLAYLEVEL_CONFETTI_PARTICLES;
-
-	// how many racers are being celebrated, and the slot this driver ID lands in
-	gGT->numWinners = winnerCount;
-	gGT->winnerIndex[winnerIndex] = driverID;
-
-	// edit window variables for confetti
-	gGT->pushBuffer[driverID].fadeFromBlack_currentValue = PLAYLEVEL_WINNER_FADE_CURRENT;
-	gGT->pushBuffer[driverID].fadeFromBlack_desiredResult = PLAYLEVEL_WINNER_FADE_DESIRED;
-	gGT->pushBuffer[driverID].fade_step = PLAYLEVEL_WINNER_FADE_STEP;
+	gGT->numWinners = team ? gGT->numPlyrCurrGame : PLAYLEVEL_SINGLE_WINNER_COUNT;
+	for (u32 i = 0; i < gGT->numWinners; i++)
+	{
+		struct Driver *driver = team ? gGT->drivers[i] : winner;
+		if (!driver) { continue; }
+		u8 driverID = driver->driverID;
+		gGT->winnerIndex[i] = driverID;
+		struct PushBuffer *view = &gGT->pushBuffer[driverID];
+		view->fadeFromBlack_currentValue = PLAYLEVEL_WINNER_FADE_CURRENT;
+		view->fadeFromBlack_desiredResult = PLAYLEVEL_WINNER_FADE_DESIRED;
+		view->fade_step = PLAYLEVEL_WINNER_FADE_STEP;
+	}
 }
 
 // The next forward crossing only clears the mark instead of completing a lap.
@@ -154,13 +149,15 @@ void PlayLevel_CrossFinishLine(struct Driver *driver, bool leadingHuman, bool co
 	if ((tracker->gameMode1 & END_OF_RACE) == 0)
 	{
 		driver->driverRank = sdata->numPlayersFinishedRace++;
+		// The first real arrival supersedes any provisional celebration.
+		if (driver->driverRank == PLAYLEVEL_FIRST_PLACE_RANK) { tracker->numWinners = 0; }
 	}
 	driver->heldItemID = HELD_ITEM_NONE;
 	if ((driver->actionsFlagSet & ACTION_BOT) == 0)
 	{
 		if (!coopRace && driver->driverRank == PLAYLEVEL_FIRST_PLACE_RANK)
 		{
-			PlayLevel_CelebrateWinner(tracker, driver, PLAYLEVEL_FIRST_WINNER_INDEX, PLAYLEVEL_SINGLE_WINNER_COUNT);
+			PlayLevel_Celebrate(tracker, driver, false);
 		}
 		driver->noItemTimer = 0;
 		BOTS_Driver_Convert(driver);
@@ -171,7 +168,6 @@ void PlayLevel_CrossFinishLine(struct Driver *driver, bool leadingHuman, bool co
 void PlayLevel_EndRace(struct GameTracker *gGT, bool endedByOthersArrived)
 {
 	const int driverCapacity = len(gGT->drivers);
-	const int humanPlayerCount = gGT->numPlyrCurrGame;
 	const b32 coopRace = MainGameEnd_IsCoopRace(gGT);
 
 	// End race for all drivers
@@ -222,15 +218,7 @@ void PlayLevel_EndRace(struct GameTracker *gGT, bool endedByOthersArrived)
 	// this frame, where it is known whether the pair took the top two places.
 	if (coopRace && MainGameEnd_AdventureRaceWon(gGT))
 	{
-		for (int playerIndex = 0; playerIndex < humanPlayerCount; playerIndex++)
-		{
-			struct Driver *driver = gGT->drivers[playerIndex];
-
-			if (driver != NULL)
-			{
-				PlayLevel_CelebrateWinner(gGT, driver, playerIndex, humanPlayerCount);
-			}
-		}
+		PlayLevel_Celebrate(gGT, gGT->drivers[0], true);
 	}
 
 	MainGameEnd_Initialize();

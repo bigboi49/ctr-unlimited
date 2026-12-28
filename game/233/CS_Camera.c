@@ -1,6 +1,7 @@
 #include <common.h>
 #include <game/Autosave.h>
 #include <game/Podium.h>
+#include <game/Vehicle/VehTalkMask.h>
 #include <game/adventure-rules/AdventureSession.h>
 
 enum CutsceneCameraConstants
@@ -356,16 +357,11 @@ void CS_Podium_PlayAwardVoice(int model)
 		break;
 	}
 
-	if (!(s16)VehPickupItem_MaskBoolGoodGuy(GAME_TRACKER->drivers[0]))
-	{
-		hintID += ADV_MASK_HINT_UKA_UKA_XA_OFFSET;
-	}
-
 	if (CS_XA_STATE != XA_IDLE)
 	{
 		CDSYS_XAPauseForce();
 	}
-	CDSYS_XAPlay(1, hintID);
+	VehTalkMask_PlayLine(GAME_TRACKER->drivers[0], hintID);
 }
 
 void CS_Camera_ThTick_Podium(struct Thread *th)

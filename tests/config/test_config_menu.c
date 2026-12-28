@@ -1,3 +1,4 @@
+#include <platform/music/native_music_catalog.h>
 #include <shared/ctr_test.h>
 #include <common.h>
 #include <platform/custom-tracks/native_track_minimap.h>
@@ -10,14 +11,14 @@ struct sData sdata_static;
 struct Data data;
 struct OverlayDATA_232 D232;
 static int s_promptDraws, s_cursorDraws;
-static const char *s_lastPrompt;
+static char s_lastPrompt[512];
 static bool s_missingGray, s_mismatchRed, s_restartRequired;
 static int s_drawOrder, s_promptOrder, s_promptBoxOrder, s_frameOrder, s_promptY;
 static RECT s_promptRect;
 s32 DecalFont_DrawMultiLine(char *text, s16 x, s16 y, s16 width, s16 font, s16 flags)
 {
 	(void)text; (void)x; (void)width; (void)font; (void)flags;
-	s_lastPrompt = text;
+	SDL_strlcpy(s_lastPrompt, text, sizeof(s_lastPrompt));
 	s_promptY = y;
 	s_promptOrder = ++s_drawOrder;
 	s_promptDraws++;
@@ -108,8 +109,11 @@ ConfigLoadResult NativeProfile_Select(ConfigProfile profile, bool apply)
 	return s_profileSelectResult;
 }
 
+static int s_musicStatus;
 const char *LANG_GetString(s32 index)
 {
+	if (index == LNG_LOADING || index == LNG_EXPANDED_CONTENT_READING_FILES || index == LNG_EXPANDED_ROM_WORKING ||
+	    index == LNG_EXPANDED_CONTENT_INSTALLING || index == LNG_EXPANDED_TRACKS_DELETE_PROMPT) { s_musicStatus = index; }
 	if (s_recordProfileLabels && index == LNG_EXPANDED_CONFIG_VANILLA) { s_profileVanillaLabels++; }
 	if (s_recordProfileLabels && index == LNG_CANCEL) { s_profileCancelLabels++; }
 	switch (index)
@@ -144,6 +148,8 @@ static struct NativeTrackMetadata s_trackFixture = {.identity = "test:track", .t
 static enum NativeTextEditResult s_editResult;
 static const char *s_editValue;
 static char s_savedTitle[256], s_savedAuthor[256];
+static int s_libraryPreviews;
+static uint64_t s_preparedSong, s_preparedBank;
 static int s_savedMusic = -1, s_musicPreviewRequests, s_musicPreviewRestores;
 static int s_previewRetail;
 static const struct NativeTrackMetadata *s_previewTrack;
@@ -160,6 +166,105 @@ static struct RectMenu *s_chaosCaller;
 // Count menu persistence calls without touching any real configuration file.
 static void ConfigMenuTest_Save(void);
 #define NativeConfig_Save ConfigMenuTest_Save
+#include <game/230/music/MM_Jukebox.c>
+
+int NativeContentImport_ReviewIncluded(const char *id) { (void)id; return 1; }
+int NativeContentImport_ReviewCommitStart(void) { return 1; }
+static bool s_delayScan, s_musicFixture, s_previewBusy;
+static int s_musicCommits, s_musicNext, s_musicDeletes, s_musicRenames;
+static struct MusicSource s_fileSources[] = {
+	{.name = "sample.wav", .path = "sample.wav", .origin = MUSIC_FILE},
+	{.name = "disc", .origin = MUSIC_DISC}, {.name = "track", .origin = MUSIC_TRACK}
+};
+static struct MusicEntry s_fileSongs[] = {
+	{.id = 41, .format = MUSIC_WAV, .sources = &s_fileSources[0]},
+	{.id = 42, .sources = &s_fileSources[1]}, {.id = 43, .sources = &s_fileSources[2]}
+};
+static struct MusicCatalog s_reviewFixture = {.songs = s_fileSongs, .count = 1};
+enum MusicScanResult MusicLibrary_Take(struct MusicCatalog *out, const struct NativeTrackRegistry *tracks)
+{
+	if (s_musicFixture) { *out = (struct MusicCatalog){.songs = s_fileSongs, .count = len(s_fileSongs)}; }
+	(void)tracks;
+	return s_delayScan ? MUSIC_SCANNING : MUSIC_READY;
+}
+void MusicLibrary_Return(struct MusicCatalog *catalog) { *catalog = (struct MusicCatalog){0}; }
+void MusicJob_Shutdown(void) {}
+int NativeFileDialog_Next(void) { if (!s_musicNext) { return 0; } s_musicNext--; return 1; }
+int MusicPreview_Busy(void) { return s_previewBusy; }
+bool MusicAssignments_Uses(uint64_t song, uint64_t bank) { (void)song; (void)bank; return true; }
+bool MusicFile_Save(struct MusicSource *source, const char *title, const char *author)
+{
+	(void)source;
+	s_musicRenames++;
+	return !strcmp(title, "Renamed song") && !strcmp(author, "Composer");
+}
+bool MusicFile_Delete(const struct MusicSource *source) { s_musicDeletes++; return source == &s_fileSources[0]; }
+struct MusicImport *MusicJob_TakeReview(void) { return NULL; }
+void MusicImport_Discard(struct MusicImport *job) { (void)job; }
+bool MusicFile_Import(struct MusicImport *job, struct MusicCatalog *c, const char *name, const char *author)
+{
+	(void)job;
+	*c = s_reviewFixture;
+	s_musicCommits++;
+	return *name && (s_musicCommits != 1 || !strcmp(author, "Artist"));
+}
+enum MusicJobResult MusicJob_PollReview(bool cancel, const struct MusicCatalog *catalog, const struct MusicCatalog **review)
+{
+	static struct MusicEntry first = {.id = 40, .format = MUSIC_WAV, .sources = &s_fileSources[0]};
+	static struct MusicCatalog other = {.songs = &first, .count = 1};
+	(void)catalog;
+	*review = s_musicNext ? &other : &s_reviewFixture;
+	return cancel ? MUSIC_CANCELLED : MUSIC_REVIEW;
+}
+bool MusicJob_SupportsDisc(enum NativeDiscImageId id)
+{
+	return id == NATIVE_DISC_IMAGE_CRASH1_US || id == NATIVE_DISC_IMAGE_CRASH2_US ||
+	       id == NATIVE_DISC_IMAGE_CRASH3_US || id == NATIVE_DISC_IMAGE_CRASHBASH_US;
+}
+bool MusicJob_Start(const char *path) { (void)path; return true; }
+enum MusicJobResult MusicJob_Poll(bool cancel, struct MusicCatalog *c)
+{ (void)c; return cancel ? MUSIC_CANCELLED : MUSIC_IMPORTED; }
+int NativeFileDialog_OpenMusic(void) { return 1; }
+struct MusicCatalog *MusicLibrary_Get(const struct NativeTrackRegistry *r)
+{
+	static struct MusicCatalog catalog;
+	(void)r;
+	return &catalog;
+}
+void MusicCatalog_Clear(struct MusicCatalog *c) { *c = (struct MusicCatalog){0}; }
+static struct MusicRule s_menuRule;
+struct MusicRule MusicAssignments_Get(struct MusicTarget t)
+{
+	return t.level == MAIN_MENU_LEVEL && t.boss < 0 && !t.track ? s_menuRule : (struct MusicRule){0};
+}
+static int s_jukeSaves, s_jukeRefreshes;
+void Music_OnAssignmentSaved(struct MusicTarget target)
+{
+	if (target.level == MAIN_MENU_LEVEL) { s_jukeRefreshes++; }
+}
+static struct MusicPlayback s_testPlay;
+static struct MusicMapping s_testMapping;
+bool MusicAssignments_Save(struct MusicTarget t, const struct MusicRule *r)
+{
+	(void)t;
+	s_jukeSaves++;
+	return r->count == 1 && r->items[0].song == 1 && r->items[0].bank == 12 &&
+	       r->items[0].count == 1 && r->items[0].corrections[0].to.index == 1;
+}
+struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *c, const struct MusicSelection *item)
+{
+	(void)c;
+	s_preparedSong = item->song;
+	s_preparedBank = item->bank;
+	s_testMapping = (struct MusicMapping){.uncertain = true};
+	if (item->count) { s_testMapping.manual = true; s_testMapping.pair = item->corrections[0]; }
+	return &s_testPlay;
+}
+const struct MusicMapping *MusicPlayback_Mapping(const struct MusicPlayback *p, size_t *n)
+{ (void)p; *n = 1; return &s_testMapping; }
+unsigned MusicPlayback_Tones(const struct MusicPlayback *p, bool drum) { (void)p; (void)drum; return 2; }
+bool MusicPreview_Play(struct MusicPlayback *p) { (void)p; s_libraryPreviews++; return true; }
+void MusicPlayback_Free(struct MusicPlayback *p) { (void)p; }
 #include <game/230/custom-content/MM_CustomContent.c>
 
 int NativeFileDialog_OpenImage(void) { return 0; }
@@ -175,13 +280,25 @@ static enum NativeRomImportResult s_importResult;
 static struct NativeRomFile s_romFiles[NATIVE_DISC_IMAGE_COUNT];
 enum NativeFolderDialogResult NativeFolderDialog_Result(void) { return s_dialogResult; }
 int NativeFileDialog_OpenRom(void) { return 1; }
-const char *NativeRom_Title(enum NativeDiscImageId id) { return id ? "PAL" : "BASE"; }
+const char *NativeRom_Title(enum NativeDiscImageId id)
+{
+	if (id == NATIVE_DISC_IMAGE_BASE) { return "BASE"; }
+	return id == NATIVE_DISC_IMAGE_EUROPE ? "PAL" : "Crash 2";
+}
 const char *NativeRom_Filename(const struct NativeRomFile *file) { return file->path; }
 const struct NativeRomFile *NativeRomLibrary_Get(enum NativeDiscImageId id) { return &s_romFiles[id]; }
+static enum NativeDiscImageId s_installedId = NATIVE_DISC_IMAGE_EUROPE;
+static enum MusicDiscImport s_importMode;
+enum NativeDiscImageId NativeRomImport_InstalledId(void) { return s_installedId; }
+enum MusicJobResult MusicJob_ImportDisc(const struct NativeRomFile *rom, enum MusicDiscImport mode)
+{
+	s_importMode = mode;
+	return rom == &s_romFiles[NATIVE_DISC_IMAGE_CRASH2_US] ? MUSIC_WORKING : MUSIC_CANCELLED;
+}
 bool NativeRomLibrary_RestartRequired(void) { return s_restartRequired; }
 enum NativeRomImportResult NativeRomLibrary_Poll(void)
 {
-	if (s_importResult == ROM_IMPORT_ADDED) { s_europeTextAvailable = true; }
+	if (s_importResult == ROM_IMPORT_ADDED && s_installedId == NATIVE_DISC_IMAGE_EUROPE) { s_europeTextAvailable = true; }
 	return s_importResult;
 }
 bool NativeRomImport_Begin(const char *assets, const char *path, enum NativeRomImportScope scope)
@@ -892,7 +1009,7 @@ static void TestRomMenu(void)
 	strcpy(s_romFiles[NATIVE_DISC_IMAGE_BASE].path, "Base.bin");
 	s_restartRequired = true;
 	s_missingGray = false;
-	s_lastPrompt = NULL;
+	s_lastPrompt[0] = 0;
 	CheckRomLanguages(1);
 	int text = g_config.textLanguage;
 	int voice = g_config.voiceLanguage;
@@ -900,15 +1017,47 @@ static void TestRomMenu(void)
 	sdata->ptrActiveMenu = sdata->ptrDesiredMenu;
 	SelectNavigation(CONFIG_SECTION_ROMS);
 	CTR_TEST_CHECK(s_romMenu.page == ROM_LIST && s_romMenu.row == NATIVE_DISC_IMAGE_BASE, "base comes first");
-	CTR_TEST_CHECK(s_missingGray && s_lastPrompt == LANG_GetString(LNG_EXPANDED_ROM_RESTART),
+	CTR_TEST_CHECK(s_missingGray && !strcmp(s_lastPrompt, LANG_GetString(LNG_EXPANDED_ROM_RESTART)),
 	               "missing PAL is gray and the selected replacement base shows the restart notice");
 	s_romFiles[NATIVE_DISC_IMAGE_BASE].status = NATIVE_ROM_MISMATCH;
 	int prompts = s_promptDraws;
 	RomMenuTest_Tick(0);
-	CTR_TEST_CHECK(s_promptDraws == prompts + 2 && s_lastPrompt == LANG_GetString(LNG_EXPANDED_ROM_RESTART),
+	CTR_TEST_CHECK(s_promptDraws == prompts + 2 && !strcmp(s_lastPrompt, LANG_GetString(LNG_EXPANDED_ROM_RESTART)),
 	               "a pending modified base shows both warnings");
 	s_romFiles[NATIVE_DISC_IMAGE_BASE].status = NATIVE_ROM_VERIFIED;
 	s_restartRequired = false;
+	s_romFiles[NATIVE_DISC_IMAGE_EUROPE].status = NATIVE_ROM_VERIFIED;
+	s_romMenu.row = NATIVE_DISC_IMAGE_EUROPE;
+	RomMenuTest_Tick(BTN_CROSS);
+	CTR_TEST_CHECK(s_romMenu.page == ROM_LIST && !s_romMenu.message && !RomMenu_CanExtractMusic(NATIVE_DISC_IMAGE_EUROPE),
+	               "PAL remains available for localization only");
+	s_romFiles[NATIVE_DISC_IMAGE_EUROPE].status = NATIVE_ROM_MISSING;
+	s_romFiles[NATIVE_DISC_IMAGE_CRASH1_US].status = NATIVE_ROM_MISMATCH;
+	CTR_TEST_CHECK(!RomMenu_CanExtractMusic(NATIVE_DISC_IMAGE_CRASH1_US), "reject unverified Crash 1");
+	s_romFiles[NATIVE_DISC_IMAGE_CRASH1_US].status = NATIVE_ROM_VERIFIED;
+	CTR_TEST_CHECK(RomMenu_CanExtractMusic(NATIVE_DISC_IMAGE_CRASH1_US), "verified Crash 1 allows music extraction");
+	s_romFiles[NATIVE_DISC_IMAGE_CRASH3_US].status = NATIVE_ROM_VERIFIED;
+	CTR_TEST_CHECK(RomMenu_CanExtractMusic(NATIVE_DISC_IMAGE_CRASH3_US), "verified Warped allows music extraction");
+	s_romFiles[NATIVE_DISC_IMAGE_CRASHBASH_US].status = NATIVE_ROM_VERIFIED;
+	CTR_TEST_CHECK(RomMenu_CanExtractMusic(NATIVE_DISC_IMAGE_CRASHBASH_US), "verified Crash Bash allows music extraction");
+	s_romFiles[NATIVE_DISC_IMAGE_CRASH2_US].status = NATIVE_ROM_VERIFIED;
+	s_romMenu.row = NATIVE_DISC_IMAGE_CRASH2_US;
+	RomMenuTest_Tick(BTN_CROSS);
+	CTR_TEST_CHECK(s_romMenu.page == ROM_MUSIC && s_importMode == MUSIC_REIMPORT, "manual extraction rebuilds the catalog");
+	RomMenuTest_Tick(BTN_TRIANGLE);
+	CTR_TEST_CHECK(s_romMenu.page == ROM_LIST && s_romMenu.row == NATIVE_DISC_IMAGE_CRASH2_US &&
+	               !s_romMenu.message, "cancel extraction without leaving the ROM list");
+	RomMenuTest_Tick(BTN_CROSS);
+	RomMenuTest_Tick(0);
+	CTR_TEST_CHECK(s_romMenu.message == LNG_EXPANDED_JB_DONE, "finished extraction returns to the same disc");
+	s_installedId = NATIVE_DISC_IMAGE_CRASH2_US;
+	s_importResult = ROM_IMPORT_ADDED;
+	s_romMenu.page = ROM_WORKING;
+	RomMenuTest_Tick(0);
+	CTR_TEST_CHECK(s_romMenu.page == ROM_MUSIC && s_importMode == MUSIC_ON_INSTALL, "disc installation starts music import");
+	RomMenuTest_Tick(0);
+	s_installedId = NATIVE_DISC_IMAGE_EUROPE;
+	s_romMenu.row = NATIVE_DISC_IMAGE_BASE;
 	RomMenuTest_Tick(BTN_UP | BTN_CROSS);
 	CTR_TEST_CHECK(s_romMenu.page == ROM_PICKER, "Add opens from main options");
 	RomMenuTest_Tick(0);
@@ -918,7 +1067,7 @@ static void TestRomMenu(void)
 	RomMenuTest_Tick(0);
 	s_importResult = ROM_IMPORT_UNKNOWN;
 	RomMenuTest_Tick(0);
-	CTR_TEST_CHECK(s_lastPrompt == LANG_GetString(LNG_EXPANDED_ROM_UNKNOWN), "unknown BIN shows an error");
+	CTR_TEST_CHECK(!strcmp(s_lastPrompt, LANG_GetString(LNG_EXPANDED_ROM_UNKNOWN)), "unknown BIN shows an error");
 	RomMenuTest_Tick(BTN_CROSS);
 	RomMenuTest_Tick(0);
 	s_importResult = ROM_IMPORT_CONFIRM_MISMATCH;
@@ -939,7 +1088,7 @@ static void TestRomMenu(void)
 	s_restartRequired = true;
 	s_importResult = ROM_IMPORT_RESTART_REQUIRED;
 	RomMenuTest_Tick(0);
-	CTR_TEST_CHECK(s_lastPrompt == LANG_GetString(LNG_EXPANDED_ROM_RESTART), "new preferred base announces restart on Add");
+	CTR_TEST_CHECK(!strcmp(s_lastPrompt, LANG_GetString(LNG_EXPANDED_ROM_RESTART)), "new preferred base announces restart on Add");
 	RomMenuTest_Tick(BTN_CROSS);
 	RomMenuTest_Tick(0);
 	s_importResult = ROM_IMPORT_CONFIRM_MISMATCH;
@@ -952,22 +1101,127 @@ static void TestRomMenu(void)
 	CTR_TEST_CHECK(s_romMenu.message == LNG_EXPANDED_ROM_ADDED && !strcmp(s_romMenu.names[NATIVE_DISC_IMAGE_EUROPE], "pal?01.bin"),
 	               "confirmed import refreshes the filename without interpreting font commands");
 	CTR_TEST_CHECK(g_config.textLanguage == text && g_config.voiceLanguage == voice, "adding PAL preserves language choices");
-	CTR_TEST_CHECK(s_lastPrompt == LANG_GetString(LNG_EXPANDED_ROM_ADDED), "pending restart does not mask PAL success");
+	CTR_TEST_CHECK(!strcmp(s_lastPrompt, LANG_GetString(LNG_EXPANDED_ROM_ADDED)), "pending restart does not mask PAL success");
 	RomMenuTest_Tick(BTN_CROSS);
 	RomMenuTest_Tick(0);
 	s_importResult = ROM_IMPORT_ALREADY_PRESENT;
 	RomMenuTest_Tick(0);
-	CTR_TEST_CHECK(s_lastPrompt == LANG_GetString(LNG_EXPANDED_ROM_EXISTS), "pending restart does not mask duplicates");
-	s_lastPrompt = NULL;
+	CTR_TEST_CHECK(!strcmp(s_lastPrompt, LANG_GetString(LNG_EXPANDED_ROM_EXISTS)), "pending restart does not mask duplicates");
+	s_lastPrompt[0] = 0;
 	s_mismatchRed = false;
-	RomMenuTest_Tick(BTN_UP);
-	CTR_TEST_CHECK(s_mismatchRed && s_lastPrompt == LANG_GetString(LNG_EXPANDED_ROM_MISMATCH),
+	for (int row = ROM_ADD_ROW; row > NATIVE_DISC_IMAGE_EUROPE; row--)
+	{
+		RomMenuTest_Tick(BTN_UP);
+		CTR_TEST_CHECK(s_romMenu.row == row - 1, "each registered ROM has a selectable row");
+	}
+	CTR_TEST_CHECK(s_mismatchRed && !strcmp(s_lastPrompt, LANG_GetString(LNG_EXPANDED_ROM_MISMATCH)),
 	               "selected modified image has a red filename and a checksum explanation");
 	RomMenuTest_Tick(BTN_UP);
-	CTR_TEST_CHECK(s_lastPrompt == LANG_GetString(LNG_EXPANDED_ROM_RESTART), "restart notice stays on the base row");
+	CTR_TEST_CHECK(!strcmp(s_lastPrompt, LANG_GetString(LNG_EXPANDED_ROM_RESTART)), "restart notice stays on the base row");
 	s_restartRequired = false;
 	RomMenuTest_Tick(BTN_TRIANGLE);
 	CheckRomLanguages(2);
+	s_dialogResult = NATIVE_FOLDER_DIALOG_CANCELLED;
+}
+
+static void MusicMenu_Tick(u32 buttons)
+{
+	SetInput(buttons, 0);
+	UpdateMenu();
+}
+
+static void TestMusicFiles(void)
+{
+	struct RectMenu *menu = sdata->ptrActiveMenu;
+	menu->rowSelected = CUSTOM_CONTENT_IMPORT_MUSIC_ROW;
+	s_dialogResult = NATIVE_FOLDER_DIALOG_SELECTED;
+	s_musicNext = 1;
+	MusicMenu_Tick(BTN_CROSS);
+	MusicMenu_Tick(0);
+	CTR_TEST_CHECK(s_musicStatus == LNG_LOADING, "generic loading message while selecting music");
+	MusicMenu_Tick(0);
+	CTR_TEST_CHECK(s_musicStatus == LNG_EXPANDED_CONTENT_READING_FILES, "read music files before review");
+	MusicMenu_Tick(0);
+	MusicMenu_Tick(0);
+	MusicMenu_Tick(BTN_TRIANGLE);
+	MusicMenu_Tick(0);
+	CTR_TEST_CHECK(!MusicFiles_Active() && !s_musicCommits, "back cancels the entire music review");
+	int plays = s_libraryPreviews;
+	s_musicNext = 1;
+	MusicMenu_Tick(BTN_CROSS);
+	for (int i = 0; i < 4; i++) { MusicMenu_Tick(0); }
+	CTR_TEST_CHECK(s_musicFiles.page == FILES_REVIEW && s_musicFiles.count == 2 && !s_musicCommits, "stage entire selection");
+	CTR_TEST_CHECK(s_libraryPreviews == plays + 1 && s_preparedSong == 40, "preview first candidate on entry");
+	MusicMenu_Tick(BTN_DOWN);
+	MusicMenu_Tick(BTN_DOWN);
+	MusicMenu_Tick(BTN_DOWN | BTN_CROSS);
+	s_editResult = NATIVE_TEXT_EDIT_ACCEPTED;
+	s_editValue = "Artist";
+	MusicMenu_Tick(0);
+	MusicMenu_Tick(BTN_UP);
+	MusicMenu_Tick(BTN_UP);
+	MusicMenu_Tick(BTN_UP | BTN_RIGHT);
+	MusicMenu_Tick(BTN_DOWN | BTN_RIGHT);
+	CTR_TEST_CHECK(s_musicFiles.index == 1 && !MusicFiles_Edit()->included, "exclude second file");
+	CTR_TEST_CHECK(s_libraryPreviews == plays + 2 && s_preparedSong == 41, "only changing the song restarts preview");
+	MusicMenu_Tick(BTN_UP | BTN_LEFT);
+	CTR_TEST_CHECK(!strcmp(MusicFiles_Edit()->author, "Artist") && !s_musicCommits, "retain author across candidates");
+	CTR_TEST_CHECK(s_libraryPreviews == plays + 3 && s_preparedSong == 40, "preview previous candidate");
+	s_previewBusy = true;
+	MusicMenu_Tick(BTN_UP | BTN_CROSS);
+	CTR_TEST_CHECK(s_musicStatus == LNG_EXPANDED_CONTENT_INSTALLING, "confirmation uses shared installation message");
+	MusicMenu_Tick(0);
+	CTR_TEST_CHECK(s_musicFiles.page == FILES_RELEASE && !s_musicCommits, "wait for preview to release the file");
+	s_previewBusy = false;
+	MusicMenu_Tick(0);
+	MusicMenu_Tick(0);
+	CTR_TEST_CHECK(s_musicFiles.page == FILES_RESULT && s_musicCommits == 1, "publish only included songs");
+	MusicMenu_Tick(BTN_CROSS);
+	CTR_TEST_CHECK(!MusicFiles_Active() && s_musicCommits == 1 && menu->rowSelected == CUSTOM_CONTENT_IMPORT_MUSIC_ROW,
+	               "skip the second file and return to Import");
+	MusicMenu_Tick(BTN_TRIANGLE);
+	menu->rowSelected = 0;
+	MusicMenu_Tick(BTN_CROSS);
+	menu->rowSelected = CUSTOM_CONTENT_MANAGE_MUSIC;
+	s_musicFixture = true;
+	MusicMenu_Tick(BTN_CROSS);
+	MusicMenu_Tick(0);
+	CTR_TEST_CHECK(s_musicFiles.page == FILES_LIST && s_musicFiles.count == 1, "only standalone music files are manageable");
+	plays = s_libraryPreviews;
+	MusicMenu_Tick(BTN_CROSS);
+	CTR_TEST_CHECK(s_libraryPreviews == plays + 1 && s_preparedSong == 41, "preview installed song on opening details");
+	MusicMenu_Tick(BTN_CROSS);
+	s_editResult = NATIVE_TEXT_EDIT_ACCEPTED;
+	s_editValue = "Renamed song";
+	MusicMenu_Tick(0);
+	MusicMenu_Tick(BTN_DOWN | BTN_CROSS);
+	s_editResult = NATIVE_TEXT_EDIT_ACCEPTED;
+	s_editValue = "Composer";
+	MusicMenu_Tick(0);
+	CTR_TEST_CHECK(!s_musicRenames, "edits remain pending until Save");
+	MusicMenu_Tick(BTN_UP);
+	MusicMenu_Tick(BTN_UP | BTN_CROSS);
+	MusicMenu_Tick(0);
+	MusicMenu_Tick(0);
+	CTR_TEST_CHECK(s_musicRenames == 1 && s_musicFiles.page == FILES_LIST, "save name and author together");
+	MusicMenu_Tick(BTN_CROSS);
+	MusicMenu_Tick(BTN_UP);
+	MusicMenu_Tick(BTN_UP | BTN_CROSS);
+	CTR_TEST_CHECK(s_musicFiles.page == FILES_DELETE && s_musicFiles.used && s_musicStatus == LNG_EXPANDED_TRACKS_DELETE_PROMPT,
+	               "warn about assignments with the shared delete confirmation");
+	MusicMenu_Tick(BTN_TRIANGLE);
+	CTR_TEST_CHECK(!s_musicDeletes && s_musicFiles.page == FILES_DETAIL && s_libraryPreviews == plays + 2,
+	               "back keeps the song and its preview");
+	MusicMenu_Tick(BTN_CROSS);
+	MusicMenu_Tick(BTN_CROSS);
+	MusicMenu_Tick(0);
+	s_musicFixture = false;
+	MusicMenu_Tick(0);
+	CTR_TEST_CHECK(s_musicDeletes == 1 && !s_musicFiles.count, "confirmed deletion refreshes the list");
+	MusicMenu_Tick(BTN_TRIANGLE);
+	MusicMenu_Tick(BTN_TRIANGLE);
+	menu->rowSelected = 1;
+	MusicMenu_Tick(BTN_CROSS);
 	s_dialogResult = NATIVE_FOLDER_DIALOG_CANCELLED;
 }
 
@@ -1082,6 +1336,14 @@ static void TestTrackImportMenu(void)
 	CTR_TEST_CHECK(s_savedMusic >= 0 && s_musicPreviewRequests == 2 && s_previewRetail == s_savedMusic && s_previewTrack == NULL,
 	               "changing retail music saves and previews the choice");
 	CTR_TEST_CHECK(s_frameOrder > previousFrame, "the details menu is drawn when music changes");
+	SetInput(BTN_CROSS, 0);
+	UpdateMenu();
+	CTR_TEST_CHECK(Juke_InEditor() && s_juke.target.track == s_trackFixture.identity && !s_juke.review,
+	               "confirm the music row to assign any catalog song by stable identity");
+	SetInput(BTN_TRIANGLE, 0);
+	UpdateMenu();
+	CTR_TEST_CHECK(!Juke_InEditor() && s_customContentPage == CUSTOM_TRACKS_DETAIL && s_musicPreviewRequests == 3,
+	               "cancel restores the track preview without closing details");
 	sdata->ptrActiveMenu->rowSelected = TRACK_DETAIL_DELETE;
 	SetInput(BTN_CROSS, 0);
 	UpdateMenu();
@@ -1098,7 +1360,7 @@ static void TestTrackImportMenu(void)
 	CTR_TEST_CHECK(s_musicPreviewRestores == 1, "leaving track details restores menu music");
 	SetInput(BTN_CROSS, 0);
 	UpdateMenu();
-	CTR_TEST_CHECK(s_musicPreviewRequests == 3 && s_previewRetail == s_savedMusic && s_previewTrack == NULL,
+	CTR_TEST_CHECK(s_musicPreviewRequests == 4 && s_previewRetail == s_savedMusic && s_previewTrack == NULL,
 	               "reopening track details previews the saved retail music");
 	sdata->ptrActiveMenu->rowSelected = TRACK_DETAIL_DELETE;
 	SetInput(BTN_CROSS, 0);
@@ -1192,6 +1454,7 @@ static void TestTrackImportMenu(void)
 	SetInput(BTN_CROSS, 0);
 	UpdateMenu();
 	CTR_TEST_CHECK(s_trackImportOpened == 4 && s_importSource == CONTENT_IMPORT_ADVENTURE_FILE, "Adventure TOML opens the adventure importer");
+	TestMusicFiles();
 	SetInput(BTN_TRIANGLE, 0);
 	UpdateMenu();
 	CTR_TEST_CHECK(s_customContentPage == CUSTOM_CONTENT_ROOT && sdata->ptrActiveMenu->rowSelected == 1,
@@ -1617,6 +1880,267 @@ static void TestDeveloperGate(void)
 	CtrTest_Bail("the developer gate must exist");
 }
 
+static void TestJukeBrowser(void)
+{
+	struct MusicSource retail = {.name = "Retail", .game = "CTR", .origin = MUSIC_DISC};
+	struct MusicSource file = {.name = "File", .author = "Composer", .origin = MUSIC_FILE};
+	struct MusicEntry songs[FULLSCREEN_MENU_MAX_VISIBLE_ROWS + 3];
+	struct MusicBank banks[] = {{11, 0, NULL, MUSIC_LEVEL}, {12, 1, NULL, MUSIC_LEVEL}};
+	for (size_t i = 0; i < len(songs); i++)
+	{
+		songs[i] = (struct MusicEntry){i + 1, i ? 12 : 11, MUSIC_CSEQ, MUSIC_LEVEL, &retail, i != 0};
+	}
+	songs[1].category = MUSIC_INVINCIBILITY;
+	songs[len(songs) - 1] = (struct MusicEntry){99, 0, MUSIC_MP3, MUSIC_CUSTOM, &file, 0};
+	Juke_Open(false, NULL, false);
+	s_juke.catalog = (struct MusicCatalog){.songs = songs, .count = len(songs), .banks = banks, .bankCount = len(banks)};
+	Juke_Filter(JB_SONGS);
+	int plays = s_libraryPreviews;
+	s_juke.lists[JB_SONGS].row = Juke_FirstSong() - 1;
+	Juke_Update(BTN_RIGHT);
+	CTR_TEST_CHECK(s_juke.preferredBank == 11 && *s_juke.bankName && s_libraryPreviews == plays,
+	               "select a soundfont before choosing a song");
+	Juke_Update(BTN_LEFT);
+	struct JukeList *list = &s_juke.lists[JB_SONGS];
+	list->row = Juke_FirstSong();
+	Juke_Update(0);
+	Juke_Update(BTN_DOWN);
+	CTR_TEST_CHECK(s_libraryPreviews == plays && s_juke.pending == 2, "rapid browsing postpones playback");
+	s_juke.previewAt = 0;
+	Juke_Update(0);
+	Juke_Update(0);
+	CTR_TEST_CHECK(s_libraryPreviews == plays + 1 && s_preparedSong == 2 && s_juke.page == JB_SONGS,
+	               "settled song plays once without opening details");
+	list->row = Juke_FirstSong() - 1;
+	Juke_Update(BTN_RIGHT);
+	CTR_TEST_CHECK(s_juke.selection.bank == 11 && s_juke.preferredBank == 11, "cycle soundfonts directly");
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.page == JB_BANKS && s_juke.count == 2, "shared banks appear once");
+	CTR_TEST_CHECK(Juke_Browser()->categoryCount == 2 && Juke_Browser()->categories[1] == MUSIC_LEVEL + 1 &&
+	               s_juke.browsers[0].categoryCount == 3, "mask songs do not add a category to shared level banks");
+	int bankPlays = s_libraryPreviews;
+	s_juke.lists[JB_BANKS].row = Juke_FirstSong() - 1;
+	Juke_Update(0);
+	Juke_Update(BTN_DOWN);
+	CTR_TEST_CHECK(!s_juke.pending && s_libraryPreviews == bankPlays, "skip the random bank during rapid browsing");
+	Juke_Update(BTN_DOWN);
+	s_juke.previewAt = 0;
+	Juke_Update(0);
+	Juke_Update(0);
+	CTR_TEST_CHECK(s_preparedBank == 12 && s_juke.selection.bank == 11 && s_juke.preferredBank == 11 &&
+	               s_libraryPreviews == bankPlays + 1, "audition the highlighted bank once without committing");
+	s_juke.lists[JB_BANKS].row = Juke_Browser()->headers + JB_BANK_RANDOM;
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.selection.bank == MUSIC_BANK_RANDOM && !s_juke.toneCount && s_preparedBank == MUSIC_BANK_RANDOM,
+	               "random soundfont has no fixed instrument overrides");
+	Juke_Update(BTN_RIGHT);
+	Juke_Update(BTN_RIGHT);
+	CTR_TEST_CHECK(s_juke.selection.bank == 11, "cycle from random through original to the first bank");
+	Juke_Update(BTN_CROSS);
+	s_juke.lists[JB_BANKS].row = Juke_Browser()->headers + JB_BANK_ORIGINAL;
+	Juke_Update(0);
+	s_juke.previewAt = 0;
+	Juke_Update(0);
+	CTR_TEST_CHECK(!s_preparedBank && s_preparedSong == 2, "audition original soundfont");
+	Juke_Update(BTN_TRIANGLE);
+	CTR_TEST_CHECK(s_preparedBank == 11 && !s_juke.pending, "cancel restores the selected soundfont");
+	Juke_Update(BTN_SQUARE);
+	CTR_TEST_CHECK(s_juke.page == JB_MAP, "quick access to mapping");
+	Juke_Update(BTN_TRIANGLE);
+	list->row = Juke_Rows() - 1;
+	Juke_Update(0);
+	CTR_TEST_CHECK(list->scroll.offset > 0, "scroll a long music list");
+	int last = list->row;
+	Juke_Update(BTN_DOWN);
+	Juke_Update(BTN_RIGHT);
+	Juke_Update(BTN_RIGHT);
+	CTR_TEST_CHECK(Juke_Browser()->source == JB_LIBRARY && Juke_FirstSong() == 2 && s_juke.count == 1, "library shows only files");
+	list->row = Juke_FirstSong();
+	Juke_Update(0);
+	s_juke.previewAt = 0;
+	Juke_Update(0);
+	CTR_TEST_CHECK(!s_juke.selection.bank && s_juke.preferredBank == 11 && strstr(s_juke.credit, "Composer"),
+	               "recordings suspend the bank and show author credit");
+	list->row = 0;
+	Juke_Update(BTN_LEFT);
+	Juke_Update(BTN_LEFT);
+	Juke_Update(BTN_DOWN);
+	Juke_Update(BTN_DOWN);
+	Juke_Update(BTN_DOWN);
+	CTR_TEST_CHECK(list->row == last && list->scroll.offset > 0, "restore last song for this source");
+	s_juke.previewAt = 0;
+	Juke_Update(0);
+	CTR_TEST_CHECK(s_juke.selection.bank == 11, "resume preferred bank on a sequence");
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(!s_juke.preview, "confirm stops playback");
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.preview, "confirm restarts playback");
+	s_juke.catalog = (struct MusicCatalog){0};
+	Juke_Close();
+}
+
+static void TestAssignmentSummaries(void)
+{
+	struct MusicSelection entries[] = {{.song = 41}, {.song = 42, .bank = 12}};
+	s_musicFixture = true;
+	for (size_t count = 0; count <= len(entries); count++)
+	{
+		s_menuRule = (struct MusicRule){entries, count};
+		Juke_Open(true, NULL, false);
+		const char *summary = s_juke.summaries[1].value;
+		if (!count)
+		{
+			CTR_TEST_CHECK(!strcmp(summary, LANG_GetString(LNG_EXPANDED_CONFIG_ORIGINAL)), "original menu summary");
+			int requests = s_musicPreviewRequests;
+			Juke_Update(BTN_RIGHT);
+			Juke_Update(BTN_DOWN);
+			Juke_Update(BTN_DOWN);
+			CTR_TEST_CHECK(s_musicPreviewRequests == requests, "rapid navigation skips original songs");
+			s_juke.previewAt = 0;
+			Juke_Update(0);
+			Juke_Update(0);
+			CTR_TEST_CHECK(s_musicPreviewRequests == requests + 1 && s_previewRetail == DRAGON_MINES,
+			               "preview the original song of the settled destination once");
+		}
+		else if (count == 1) { CTR_TEST_CHECK(!strcmp(summary, "sample.wav"), "single song summary"); }
+		else
+		{
+			CTR_TEST_CHECK(strstr(summary, "(2)") != NULL, "pool size summary");
+			int plays = s_libraryPreviews;
+			uint64_t start = SDL_GetTicks();
+			Juke_Update(BTN_DOWN);
+			CTR_TEST_CHECK(s_libraryPreviews == plays && s_juke.previewAt >= start + 200 && s_juke.previewAt <= SDL_GetTicks() + 200,
+			               "assignment preview uses the 200 ms delay");
+			s_juke.previewAt = 0;
+			Juke_Update(0);
+			Juke_Update(0);
+			CTR_TEST_CHECK(s_libraryPreviews == plays + 1 && s_preparedSong == 41, "preview the first pool song once");
+			Juke_Update(BTN_CROSS);
+			CTR_TEST_CHECK(s_juke.draft.count == 2, "load existing pool in editor");
+			Juke_Update(BTN_DOWN);
+			Juke_Update(BTN_DOWN);
+			s_juke.previewAt = 0;
+			Juke_Update(0);
+			Juke_Update(0);
+			CTR_TEST_CHECK(s_libraryPreviews == plays + 2 && s_preparedSong == 42 && s_preparedBank == 12,
+			               "preview assigned song with its bank after scrolling");
+			Juke_Update(BTN_CROSS);
+			CTR_TEST_CHECK(s_juke.page == JB_DETAIL && s_libraryPreviews == plays + 2, "details keep the assigned preview playing");
+			Juke_Update(BTN_TRIANGLE);
+			Juke_Update(BTN_UP);
+			Juke_Update(BTN_UP);
+			s_juke.previewAt = 0;
+			Juke_Update(0);
+			CTR_TEST_CHECK(s_libraryPreviews == plays + 2, "Add Song cancels a pending preview");
+			s_juke.lists[JB_EDIT].row = Juke_Rows() - 2;
+			Juke_Update(BTN_CROSS);
+			int refreshes = s_jukeRefreshes;
+			CTR_TEST_CHECK(!Juke_Save() && s_jukeRefreshes == refreshes, "failed save does not restart playback");
+			Juke_Update(BTN_TRIANGLE);
+			CTR_TEST_CHECK(strstr(s_juke.summaries[1].value, "(2)") != NULL, "discarding reset preserves saved pool");
+		}
+		Juke_Close();
+	}
+	s_menuRule = (struct MusicRule){0};
+	s_musicFixture = false;
+}
+
+static void TestJukePool(void)
+{
+	struct MusicSource a = {.name = "A~@[^* VERY LONG SONG NAME WITH LOTS OF TEXT TO FILL THE AVAILABLE SPACE ON THE SCREEN",
+	                        .game = "CTR", .origin = MUSIC_DISC};
+	struct MusicSource b = {.name = "Second", .game = "Crash 2", .origin = MUSIC_DISC};
+	struct MusicEntry songs[] = {{1, 11, MUSIC_CSEQ, MUSIC_LEVEL, &a, 0}, {2, 12, MUSIC_CSEQ, MUSIC_LEVEL, &b, 1}};
+	struct MusicBank banks[] = {{11, 0, NULL, MUSIC_LEVEL}, {12, 1, NULL, MUSIC_LEVEL}};
+	s_juke.catalog = (struct MusicCatalog){.songs = songs, .count = 2, .banks = banks, .bankCount = 2};
+	Juke_Roms();
+	int saves = s_jukeSaves;
+	int refreshes = s_jukeRefreshes;
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.page == JB_SONGS && s_juke.count == 1 && Juke_FirstSong() == 2, "picker omits bank row");
+	Juke_Update(BTN_DOWN | BTN_CIRCLE);
+	CTR_TEST_CHECK(Juke_Browser()->positions[JB_RETAIL].category == MUSIC_LEVEL + 1 &&
+	               s_juke.visible[0].source == &a, "confirm filters by available retail category");
+	Juke_Update(BTN_LEFT);
+	Juke_Update(BTN_UP | BTN_LEFT);
+	CTR_TEST_CHECK(Juke_Browser()->source == JB_EXTRA && Juke_FirstSong() == 3 && s_juke.visible[0].source == &b &&
+	               Juke_Browser()->categories[1] == MUSIC_LEVEL + 1, "extra ROM has its own categories and selector");
+	Juke_Update(BTN_RIGHT);
+	int plays = s_libraryPreviews;
+	Juke_Update(BTN_DOWN);
+	Juke_Update(BTN_DOWN);
+	CTR_TEST_CHECK(s_libraryPreviews == plays, "wait on a new assignment candidate");
+	s_juke.previewAt = 0;
+	Juke_Update(0);
+	CTR_TEST_CHECK(s_libraryPreviews == plays + 1 && s_preparedSong == 1 && !s_juke.draft.count,
+	               "candidate preview does not edit the draft");
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_libraryPreviews == plays + 1, "opening details keeps candidate playing");
+	CTR_TEST_CHECK(s_juke.selection.song == 1 && !strpbrk(s_juke.songName, "~@[^*") &&
+	               DecalFont_GetLineWidth(s_juke.songName, FONT_SMALL) <= FULLSCREEN_MENU_CONTENT_W,
+	               "clip long song titles and neutralize font commands");
+	CTR_TEST_CHECK(s_juke.page == JB_DETAIL && !s_juke.draft.count, "confirm opens summary before modifying draft");
+	Juke_Update(BTN_CROSS);
+	Juke_Update(BTN_LEFT);
+	CTR_TEST_CHECK(s_juke.page == JB_BANKS && Juke_Browser()->source == JB_EXTRA, "soundfonts use independent filters");
+	s_juke.lists[JB_BANKS].row = Juke_FirstSong();
+	Juke_Update(0);
+	s_juke.previewAt = 0;
+	Juke_Update(0);
+	CTR_TEST_CHECK(s_preparedBank == 12 && !s_juke.selection.bank, "audition before editing an assignment");
+	plays = s_libraryPreviews;
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(plays == s_libraryPreviews, "confirm keeps the preview playing");
+	CTR_TEST_CHECK(s_juke.selection.bank == 12 && s_juke.selection.song == 1, "preview the other game's soundfont");
+	s_juke.lists[JB_DETAIL].row = JB_MAPPING;
+	Juke_Update(BTN_CROSS);
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.selection.count == 1 && s_testMapping.manual && !s_testMapping.pair.to.drum &&
+	               s_testMapping.pair.to.index < 2, "randomize and audition a fixed mapping");
+	Juke_Update(BTN_SQUARE);
+	CTR_TEST_CHECK(!s_juke.selection.count, "reset all randomized instruments");
+	Juke_Update(BTN_DOWN);
+	Juke_Update(BTN_RIGHT);
+	CTR_TEST_CHECK(s_juke.selection.count == 1 && s_juke.corrections[0].to.index == 1, "change instrument");
+	Juke_Update(BTN_SQUARE);
+	CTR_TEST_CHECK(!s_juke.selection.count, "restore automatic mapping");
+	Juke_Update(BTN_RIGHT);
+	Juke_Update(BTN_TRIANGLE);
+	Juke_Update(BTN_DOWN);
+	Juke_Update(BTN_DOWN | BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.page == JB_EDIT && s_juke.draft.count == 1 && s_jukeSaves == saves, "use adds a private draft");
+	CTR_TEST_CHECK(!strcmp(s_juke.summaries[1].value, "Second"), "draft displays alternate bank");
+	s_juke.corrections[0].to.index = 0;
+	CTR_TEST_CHECK(s_juke.draft.items[0].corrections[0].to.index == 1, "draft owns the mapping");
+	Juke_Update(BTN_CROSS);
+	s_juke.lists[JB_SONGS].row = Juke_FirstSong();
+	Juke_Update(BTN_CROSS);
+	s_juke.lists[JB_DETAIL].row = JB_USE;
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.draft.count == 2, "adding a second entry creates a pool");
+	s_juke.lists[JB_EDIT].row = 2;
+	Juke_Update(BTN_CROSS);
+	s_juke.lists[JB_DETAIL].row = JB_CHANGE;
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.page == JB_SONGS && s_juke.item == 1, "change song replaces the selected pool entry");
+	s_juke.lists[JB_SONGS].row = 0;
+	Juke_Update(BTN_LEFT);
+	s_juke.lists[JB_SONGS].row = Juke_FirstSong();
+	Juke_Update(BTN_CROSS);
+	s_juke.lists[JB_DETAIL].row = JB_USE;
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.draft.count == 2 && s_juke.draft.items[1].song == 2, "replacement preserves pool length");
+	Juke_Update(BTN_SQUARE);
+	CTR_TEST_CHECK(s_juke.draft.count == 1 && s_jukeSaves == saves, "removal returns to a fixed song without saving");
+	s_juke.lists[JB_EDIT].row = Juke_Rows() - 1;
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.page == JB_TARGETS && s_jukeSaves == saves + 1, "save owns an independent mapping");
+	CTR_TEST_CHECK(s_jukeRefreshes == refreshes + 1, "saving the active menu notifies playback immediately");
+	s_juke.catalog = (struct MusicCatalog){0};
+	s_juke.lists[JB_BANKS] = (struct JukeList){0};
+	s_juke.lists[JB_SONGS] = (struct JukeList){0};
+}
+
 static void TestAudio(enum ConfigMenuContext context, int gameMode)
 {
 	s_tracker.gameMode1 = gameMode;
@@ -1691,6 +2215,87 @@ static void TestAudio(enum ConfigMenuContext context, int gameMode)
 	SetInput(BTN_CIRCLE, 0);
 	UpdateMenu();
 	CTR_TEST_CHECK(s_stereo, "Circle selects stereo again");
+	s_delayScan = true;
+	SetInput(BTN_DOWN | BTN_CROSS, 0);
+	UpdateMenu();
+	CTR_TEST_CHECK(s_juke.scan == MUSIC_SCANNING, "open jukebox before background scan completes");
+	CTR_TEST_CHECK(s_juke.page == JB_SONGS && !s_juke.count && !s_previewPlaying, "open an empty jukebox from Audio");
+	SetInput(BTN_RIGHT, 0);
+	UpdateMenu();
+	CTR_TEST_CHECK(Juke_Browser()->source == JB_TRACKS && Juke_FirstSong() == 2, "tracks hide ROM and category");
+	SetInput(BTN_TRIANGLE, 0);
+	UpdateMenu();
+	CTR_TEST_CHECK(!Juke_InEditor() && s_currentSection >= 0 && sdata->ptrActiveMenu->rowSelected == AUDIO_CONFIG_JUKEBOX,
+	               "back leaves the jukebox and preserves Audio focus");
+	SetInput(BTN_CROSS, 0);
+	UpdateMenu();
+	CTR_TEST_CHECK(Juke_Browser()->source == JB_RETAIL && !s_juke.preferredBank, "new session starts on retail with original bank");
+	SetInput(BTN_TRIANGLE, 0);
+	UpdateMenu();
+	SetInput(BTN_DOWN | BTN_CROSS, 0);
+	UpdateMenu();
+	CTR_TEST_CHECK(s_juke.page == JB_TARGETS && s_juke.scan == MUSIC_SCANNING, "open destinations during scan");
+	s_delayScan = false;
+	Juke_Update(BTN_RIGHT);
+	char name[JB_NAME];
+	CTR_TEST_CHECK(s_juke.group == JB_LEVELS && Juke_Target(1, name).level == DINGO_CANYON &&
+	               Juke_Target(TURBO_TRACK + 1, name).level == TURBO_TRACK &&
+	               Juke_Target(NITRO_COURT + 1, name).level == NITRO_COURT &&
+	               Juke_Target(Juke_TargetCount(), name).level == LAB_BASEMENT, "level covers all tracks and arenas");
+	Juke_Update(BTN_RIGHT);
+	CTR_TEST_CHECK(Juke_Target(1, name).level == GEM_STONE_VALLEY && Juke_Target(Juke_TargetCount(), name).level == CITADEL_CITY,
+	               "hub boundaries");
+	Juke_Update(BTN_RIGHT);
+	CTR_TEST_CHECK(Juke_Target(1, name).boss == 0 && Juke_TargetCount() == (int)len(data.lng_challenge), "boss identities");
+	Juke_Update(BTN_RIGHT);
+	CTR_TEST_CHECK(s_juke.group == JB_CUSTOM_TRACKS && Juke_TargetCount() == s_trackFixtureCount, "custom track category");
+	Juke_Update(BTN_RIGHT);
+	SetInput(BTN_DOWN | BTN_CROSS, 0);
+	UpdateMenu();
+	CTR_TEST_CHECK(s_juke.page == JB_EDIT && s_juke.target.level == MAIN_MENU_LEVEL && !s_juke.draft.count, "edit main menu");
+	TestJukePool();
+	SetInput(BTN_TRIANGLE, 0);
+	UpdateMenu();
+	Juke_Open(true, &s_trackFixture, true);
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.page == JB_SONGS && Juke_FirstSong() == Juke_Browser()->headers + 1, "track picker offers file import");
+	s_juke.lists[JB_SONGS].row = Juke_FirstSong() - 1;
+	s_dialogResult = NATIVE_FOLDER_DIALOG_SELECTED;
+	Juke_Update(BTN_CROSS);
+	Juke_Update(0);
+	Juke_Update(0);
+	Juke_Update(0);
+	CTR_TEST_CHECK(s_musicFiles.page == FILES_REVIEW, "track picker shares music review");
+	Juke_Update(BTN_UP | BTN_CROSS);
+	Juke_Update(0);
+	CTR_TEST_CHECK(s_juke.page == JB_DETAIL && s_juke.selection.song == 41 && !s_juke.draft.count,
+	               "import returns to song details before assigning");
+	s_juke.lists[JB_DETAIL].row = JB_USE;
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.draft.count == 1 && !strcmp(s_juke.summaries[1].value, "WAV"), "show format for recordings");
+	s_juke.lists[JB_EDIT].row = Juke_Rows() - 2;
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(!s_juke.draft.count && s_juke.page == JB_EDIT, "restore original clears only the draft");
+	Juke_Update(BTN_TRIANGLE);
+	s_dialogResult = NATIVE_FOLDER_DIALOG_CANCELLED;
+	int savedRules = s_jukeSaves;
+	for (int install = 0; install < 2; install++)
+	{
+		Juke_Open(true, &s_trackFixture, true);
+		struct MusicCorrection correction = {.to = {.index = 1}};
+		struct MusicSelection item = {.song = 1, .bank = 12, .corrections = &correction, .count = 1};
+		CTR_TEST_CHECK(Juke_SetItem(&s_juke.draft, 0, item) && Juke_Save() && s_jukeSaves == savedRules,
+		               "saving a track under review defers publication");
+		Juke_Close();
+		if (install)
+		{
+			CTR_TEST_CHECK(Juke_StartInstall() && Juke_ReviewSave() && s_jukeSaves == savedRules + 1,
+			               "a successful install publishes the included track rule once");
+		}
+		Juke_DropReview();
+		CTR_TEST_CHECK(!s_pendingRules, "discard or finish releases the review draft");
+	}
+	sdata->ptrActiveMenu->rowSelected = AUDIO_CONFIG_ROW_MODE;
 
 	SetInput(BTN_UP, 0);
 	UpdateMenu();
@@ -2041,8 +2646,6 @@ static void TestSharedCharacterVoiceMenu(void)
 int main(void)
 {
 	// Other unity-build menus use these shared helpers; this suite tests Config only.
-	(void)FullScreenMenu_RowAdjust;
-	(void)FullScreenMenu_DrawRowValue;
 	sdata->gGT = &s_tracker;
 	s_initialConfig = g_config;
 	sdata->gGamepads = &sdata->gamepadSystem;
@@ -2108,6 +2711,8 @@ int main(void)
 	CTR_TEST_SECTION("Disabling Developer Hacks while paused");
 	TestDeveloperGate();
 	CTR_TEST_SECTION("Audio from the main menu");
+	TestJukeBrowser();
+	TestAssignmentSummaries();
 	TestAudio(CONFIG_MENU_MAIN, MAIN_MENU);
 	CTR_TEST_SECTION("Audio while paused");
 	TestAudio(CONFIG_MENU_PAUSE, ARCADE_MODE | PAUSE_1);

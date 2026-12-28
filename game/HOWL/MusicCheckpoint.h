@@ -1,0 +1,13 @@
+#pragma once
+#include <platform/music/music_sequence.h>
+
+struct MusicCheckpoint
+{
+	uint64_t song, bank, previousSong, previousBank;
+	uint32_t songBase, songBytes, corrections;
+	bool temporary;
+	struct MusicCorrection mapping[MUSIC_TONES];
+};
+
+void MusicCheckpoint_Capture(struct MusicCheckpoint *state);
+void MusicCheckpoint_Restore(const struct MusicCheckpoint *state);

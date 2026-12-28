@@ -1,3 +1,4 @@
+#include <platform/music/native_music_catalog.h>
 #include <common.h>
 
 #include "HOWL_OtherFX.c"
@@ -9,6 +10,7 @@
 #include "HOWL_CseqMusic.c"
 #include "HOWL_Bank.c"
 #include "HOWL_Sample.c"
+#include "HOWL_InstrumentPitch.c"
 #include "HOWL_Load.c"
 #include "HOWL_CseqOpcode.c"
 #include "HOWL_SongPool.c"
