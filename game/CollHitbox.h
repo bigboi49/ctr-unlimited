@@ -3,6 +3,19 @@
 #include <common.h>
 #include <string.h>
 
+static inline s32 Coll_DistanceSquared(s32 x, s32 y, s32 z)
+{
+	// Retail caps each square at 0x0fffffff. Check before multiplying so
+	// distant objects cannot wrap into range on large tracks.
+	enum { MAX_AXIS_DELTA = 16383 };
+	if (x < -MAX_AXIS_DELTA || x > MAX_AXIS_DELTA || y < -MAX_AXIS_DELTA || y > MAX_AXIS_DELTA ||
+	    z < -MAX_AXIS_DELTA || z > MAX_AXIS_DELTA)
+	{
+		return INT32_MAX;
+	}
+	return x * x + y * y + z * z;
+}
+
 static inline u8 Coll_BspHitboxClass(const struct BSP *bsp)
 {
 	// NOTE(aalhendi): Retail reads the hitbox kind with lbu +0x1, not BSP.id.
