@@ -468,6 +468,8 @@ static void TestScroll(void)
 
 int main(void)
 {
+	static u32 scrollbarGradient[4];
+	data.ptrColor[ORANGE] = scrollbarGradient;
 	(void)FullScreenMenu_RowAdjust;
 	(void)FullScreenMenu_DrawRowValue;
 	(void)FullScreenMenu_DrawScreen;
