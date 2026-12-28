@@ -194,10 +194,15 @@ static void TestMusicBanks(void)
 	catalog.bankCount = 2;
 	struct MusicSelection selection = {.song = 2, .bank = 3};
 	second.loop = (struct MusicLoopPoints){20, 60};
+	second.gainDb = 3;
+	struct MusicSource alias = {.path = b, .origin = MUSIC_TRACK, .next = &second};
+	entries[1].sources = &alias;
 	struct MusicPlayback *p = MusicPlayback_Prepare(&catalog, &selection);
-	CTR_TEST_CHECK(p && p->sequence->ticks == 120 && p->sequence->range.start == 20 &&
+	CTR_TEST_CHECK(p && p->gainDb == 3 && p->sequence->ticks == 120 && p->sequence->range.start == 20 &&
 	               p->sequence->loops[0].resume == p->sequence->loops[0].end && p->sequence->loops[0].delay == 40,
 	               "SCA custom range starts mid-delay and excludes the event at its end");
+	entries[1].sources = &second;
+	second.gainDb = 0;
 	second.loop = (struct MusicLoopPoints){0};
 	size_t count;
 	const struct MusicMapping *map = MusicPlayback_Mapping(p, &count);

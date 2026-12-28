@@ -345,7 +345,8 @@ bool MusicSequence_Cursors(const struct MusicSequence *seq, struct MusicLoopPoin
 }
 
 static bool PrepareSequence(struct MusicSequence *seq, const struct MusicEntry *entry, const struct MusicSource *source,
-                            struct MusicPack *song, struct MusicPack *bank, const struct MusicSelection *selection)
+                            struct MusicPack *song, struct MusicPack *bank, const struct MusicSelection *selection,
+                            struct MusicLoopPoints range)
 {
 	unsigned char *p = seq->song = SDL_malloc(song->size);
 	if (!p) { return false; }
@@ -372,7 +373,7 @@ static bool PrepareSequence(struct MusicSequence *seq, const struct MusicEntry *
 		if (!Channel(&seq->loops[i], p, song->size, pos, embedded, false, probe)) { return false; }
 	}
 	seq->ticks = levels.ticks;
-	seq->range = MusicLoop_Validate(source->loop, seq->ticks);
+	seq->range = MusicLoop_Validate(range, seq->ticks);
 	if (seq->range.end && !MusicSequence_Cursors(seq, seq->range, seq->loops)) { return false; }
 	return MapTones(seq, bank, selection, bank == song, probe);
 }
@@ -443,15 +444,18 @@ static struct MusicPlayback *PrepareEntry(const struct MusicCatalog *catalog, co
 	struct MusicPlayback *p = SDL_calloc(1, sizeof(*p));
 	if (!p) { return NULL; }
 	p->songId = song->id;
+	struct MusicLoopPoints range = {0};
 	for (const struct MusicSource *s = song->sources; s; s = s->next)
 	{
-		if (s->origin == MUSIC_FILE) { p->gainDb = s->gainDb; break; }
+		if (s->origin == MUSIC_FILE) { p->gainDb = s->gainDb; range = s->loop; break; }
 	}
 	if (song->format != MUSIC_CSEQ)
 	{
 		for (const struct MusicSource *s = song->sources; s && !p->recording; s = s->next)
 		{
-			p->recording = MusicRecording_Open(song->format, s);
+			struct MusicSource source = *s;
+			source.loop = range;
+			p->recording = MusicRecording_Open(song->format, &source);
 		}
 		if (p->recording) { return p; }
 	}
@@ -463,7 +467,7 @@ static struct MusicPlayback *PrepareEntry(const struct MusicCatalog *catalog, co
 		bool own = bank == song->bankId;
 		p->sequence = SDL_calloc(1, sizeof(*p->sequence));
 		bool ok = p->sequence && source && (bank || !selection->bank) &&
-		          PrepareSequence(p->sequence, song, source, &original, own ? &original : &other, selection);
+		          PrepareSequence(p->sequence, song, source, &original, own ? &original : &other, selection, range);
 		if (ok)
 		{
 			p->sequence->bankId = bank;
