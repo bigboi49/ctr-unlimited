@@ -47,21 +47,26 @@ static inline int CharacterPicker_Count(enum CharacterPickerPage page, int engin
 	return 0;
 }
 
-static inline void CharacterPicker_Open(struct CharacterPicker *picker, enum CharacterPickerPage page,
-                                        const struct CharacterFilter *filter)
+static inline int CharacterPicker_Current(enum CharacterPickerPage page, const struct CharacterFilter *filter)
 {
-	*picker = (struct CharacterPicker){.page = page};
 	switch (page)
 	{
-	case CHAR_PICK_ORDER: picker->selected = filter->order; break;
-	case CHAR_PICK_SOURCE: picker->selected = filter->source; break;
-	case CHAR_PICK_ENGINE: picker->selected = filter->engine; break;
-	case CHAR_PICK_AUTHOR: picker->selected = filter->author; break;
-	case CHAR_PICK_FAVORITE: picker->selected = filter->favorites; break;
+	case CHAR_PICK_ORDER: return filter->order;
+	case CHAR_PICK_SOURCE: return filter->source;
+	case CHAR_PICK_ENGINE: return filter->engine;
+	case CHAR_PICK_AUTHOR: return filter->author;
+	case CHAR_PICK_FAVORITE: return filter->favorites;
 	case CHAR_PICK_CLOSED:
 	case CHAR_PICK_FILTERS:
 	case CHAR_PICK_RESET: break;
 	}
+	return 0;
+}
+
+static inline void CharacterPicker_Open(struct CharacterPicker *picker, enum CharacterPickerPage page,
+                                        const struct CharacterFilter *filter)
+{
+	*picker = (struct CharacterPicker){.page = page, .selected = CharacterPicker_Current(page, filter)};
 }
 
 static inline void CharacterPicker_Back(struct CharacterPicker *picker)

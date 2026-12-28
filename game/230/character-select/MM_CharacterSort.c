@@ -1,5 +1,6 @@
 // Included by MM_CharactersExpanded.c. Both grids use the same per-player pickers.
 #include "../menu-helpers/MM_ChoicePicker.c"
+#include <game/RectMenuFrame.h>
 
 static void MM_CharacterSort_ActivateLists(void)
 {
@@ -133,9 +134,9 @@ static const char *MM_CharacterSort_Title(enum CharacterPickerPage page)
 	return LANG_GetString(titles[page]);
 }
 
-static const char *MM_CharacterSort_Label(const struct CharacterPicker *picker, int row)
+static const char *MM_CharacterSort_Option(enum CharacterPickerPage page, int row)
 {
-	switch (picker->page)
+	switch (page)
 	{
 	case CHAR_PICK_ORDER: return LANG_GetString(g_characterSortValues[row].lngKey);
 	case CHAR_PICK_FILTERS: return MM_CharacterSort_Title(CHAR_PICK_SOURCE + row);
@@ -156,6 +157,20 @@ static const char *MM_CharacterSort_Label(const struct CharacterPicker *picker, 
 	return LANG_GetString(LNG_EXPANDED_SORT_ALL);
 }
 
+static const char *MM_CharacterSort_Label(const void *context, int row)
+{
+	const struct MM_CharactersExpandedPlayer *player = context;
+	return MM_CharacterSort_Option(player->picker.page, row);
+}
+
+static const char *MM_CharacterSort_FilterValue(const void *context, int row)
+{
+	const struct MM_CharactersExpandedPlayer *player = context;
+	enum CharacterPickerPage page = CHAR_PICK_SOURCE + row;
+	if (page == CHAR_PICK_RESET) { return NULL; }
+	return MM_CharacterSort_Option(page, CharacterPicker_Current(page, &player->filter));
+}
+
 static void MM_CharacterSort_DrawFavorite(int entry, RECT cell)
 {
 	const struct CharacterSortItem *item = s_expandedFamilies ? s_expandedFamilies[entry].item : NULL;
@@ -166,46 +181,24 @@ static void MM_CharacterSort_DrawFavorite(int entry, RECT cell)
 }
 
 
-// Fit the picker into the preview area. Even four simultaneous menus leave
-// every grid visible. Only visible authors are measured and drawn.
 static void MM_CharacterSort_Draw(int index)
 {
 	const struct CharacterPicker *picker = &s_expandedPlayers[index].picker;
-	const int count = MM_CharacterSort_Count(picker);
-	const int visible = count < CHARACTER_SORT_COUNT ? count : CHARACTER_SORT_COUNT;
-	int first = picker->selected - visible / 2;
-	if (first < 0) { first = 0; }
-	if (first > count - visible) { first = count - visible; }
-
 	const SVec2 pos = MM_ACTIVE_CHARACTER_SELECT_WINDOW_POS[index];
 	const bool compact = GAME_TRACKER->numPlyrNextGame >= 3;
-	const int step = compact ? 8 : 10;
-	const int scale = compact ? FP(0.5) : FP(0.625);
-	const int width = compact ? 152 : 192;
-	const int height = (visible + 1) * step + 6;
-	RECT box = {pos.x + (MM_CHARACTER_SELECT_WINDOW_WIDTH - width) / 2,
-	            pos.y + (MM_CHARACTER_SELECT_WINDOW_HEIGHT - height) / 2, width, height};
-	u32 *ot = GAME_TRACKER->pushBuffer_UI.ptrOT;
-	int y = box.y + 3;
-	const char *title = MM_CharacterSort_Title(picker->page);
-	char header[NATIVE_CHARACTER_TEXT_BYTES];
-	snprintf(header, sizeof(header), "%s%s", title, picker->empty ? " (0)" : "");
-	DecalFont_DrawLineScaledOT(header, box.x + width / 2, y, FONT_SMALL, JUSTIFY_CENTER | ORANGE, scale, ot);
-	y += step;
-	RECT scroll = {box.x + width - 8, y, 4, visible * step};
-	FullScreenMenu_DrawScrollbarInRect(&scroll, first, visible, count, ot);
-	for (int row = first; row < first + visible; row++, y += step)
-	{
-		char label[NATIVE_CHARACTER_TEXT_BYTES];
-		ContentText_Fit(label, sizeof(label), MM_CharacterSort_Label(picker, row), (width - 24) * FP_ONE / scale, FONT_SMALL);
-		DecalFont_DrawLineScaledOT(label, box.x + 8, y, FONT_SMALL, ORANGE, scale, ot);
-		if (row == picker->selected)
-		{
-			RECT selection = {box.x + 4, y - 1, width - (visible < count ? 14 : 8), step};
-			CTR_Box_DrawClearBox(&selection, &sdata->menuRowHighlight_Normal, TRANS_50_DECAL, ot, &GAME_TRACKER->backBuffer->primMem);
-		}
-	}
-	RECTMENU_DrawInnerRect(&box, 4, ot);
+	const struct ChoicePickerLayout layout = {
+		.centerX = pos.x + MM_CHARACTER_SELECT_WINDOW_WIDTH / 2,
+		.centerY = pos.y + MM_CHARACTER_SELECT_WINDOW_HEIGHT / 2,
+		.width = MM_CHARACTER_SELECT_WINDOW_WIDTH - 2 * RECTMENU_FRAME_SIDE,
+		.scale = compact ? FP(0.5) : FP(0.625),
+		.visibleRows = CHARACTER_SORT_COUNT,
+		.scrollLabels = picker->page == CHAR_PICK_AUTHOR,
+		.value = picker->page == CHAR_PICK_FILTERS ? MM_CharacterSort_FilterValue : NULL,
+	};
+	char title[NATIVE_CHARACTER_TEXT_BYTES];
+	snprintf(title, sizeof(title), "%s%s", MM_CharacterSort_Title(picker->page), picker->empty ? " (0)" : "");
+	ChoicePicker_DrawList(&layout, title, MM_CharacterSort_Count(picker), picker->selected,
+	                      MM_CharacterSort_Label, &s_expandedPlayers[index], GAME_TRACKER, GAME_TRACKER->pushBuffer_UI.ptrOT);
 }
 
 static void MM_CharacterSort_Hints(void)

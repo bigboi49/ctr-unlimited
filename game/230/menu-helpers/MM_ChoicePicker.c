@@ -3,6 +3,9 @@
 #ifndef CTR_NATIVE_MM_CHOICE_PICKER_C
 #define CTR_NATIVE_MM_CHOICE_PICKER_C
 
+#include <text/content_text.h>
+#include "MM_FullScreenMenu.c"
+
 enum ChoicePickerResult
 {
 	CHOICE_PICKER_NONE,
@@ -12,10 +15,13 @@ enum ChoicePickerResult
 
 enum
 {
-	CHOICE_PICKER_ROW_SPACING = 14,
-	CHOICE_PICKER_TITLE_HEIGHT = 14,
-	CHOICE_PICKER_PADDING_X = 12,
-	CHOICE_PICKER_PADDING_Y = 8,
+	CHOICE_PICKER_ROW_INSET = 1,
+	CHOICE_PICKER_TITLE_GAP = 2,
+	CHOICE_PICKER_MARGIN = 4,
+	CHOICE_PICKER_PADDING_X = 2 * CHOICE_PICKER_MARGIN,
+	CHOICE_PICKER_PADDING_Y = 4,
+	CHOICE_PICKER_BORDERLESS = 2,
+	CHOICE_PICKER_LABEL_BYTES = 256,
 	CHOICE_PICKER_MAX_WIDTH = 0x1a0,
 	CHOICE_PICKER_CENTER_Y = 0x7e,
 };
@@ -59,6 +65,66 @@ static enum ChoicePickerResult ChoicePicker_UpdateAndApply(bool *open, int *sele
 	return result;
 }
 
+struct ChoicePickerLayout
+{
+	int centerX, centerY;
+	int width, scale;
+	int visibleRows;
+	bool scrollLabels;
+	ChoicePickerLabel value;
+};
+
+static void ChoicePicker_DrawList(const struct ChoicePickerLayout *layout, const char *title, int count, int selected,
+                                  ChoicePickerLabel label, const void *context, struct GameTracker *gGT, u32 *ot)
+{
+	const struct FullScreenMenu_Scroll scroll = {
+		.visibleRows = layout->visibleRows, .offset = selected - layout->visibleRows / 2,
+	};
+	const int first = FullScreenMenu_ScrollOffsetFor(&scroll, selected, count);
+	const int visible = FullScreenMenu_ScrollRows(&scroll, count);
+	const int scale = layout->scale;
+	const int textHeight = FP_MULT(data.font_charPixHeight[FONT_SMALL], scale);
+	const int rowHeight = textHeight + 2 * CHOICE_PICKER_ROW_INSET;
+	const int height = 2 * CHOICE_PICKER_PADDING_Y + (visible + 1) * rowHeight + CHOICE_PICKER_TITLE_GAP;
+	RECT box = {layout->centerX - layout->width / 2, layout->centerY - height / 2, layout->width, height};
+	const int titleY = box.y + CHOICE_PICKER_PADDING_Y + CHOICE_PICKER_ROW_INSET;
+	DecalFont_DrawLineScaledOT((char *)title, layout->centerX, titleY, FONT_SMALL, JUSTIFY_CENTER | ORANGE, scale, ot);
+
+	const int rowsY = titleY + rowHeight + CHOICE_PICKER_TITLE_GAP - CHOICE_PICKER_ROW_INSET;
+	const int right = box.x + box.w - CHOICE_PICKER_MARGIN;
+	RECT track = {right - FULLSCREEN_MENU_SCROLLBAR_WIDTH, rowsY, FULLSCREEN_MENU_SCROLLBAR_WIDTH, visible * rowHeight};
+	FullScreenMenu_DrawScrollbarInRect(&track, first, visible, count, ot);
+	const int rowRight = visible < count ? track.x - CHOICE_PICKER_MARGIN : right;
+	RECT row = {box.x + CHOICE_PICKER_MARGIN, rowsY, rowRight - box.x - CHOICE_PICKER_MARGIN, rowHeight};
+	const int width = row.w - 2 * CHOICE_PICKER_MARGIN;
+	const int columns = width - CHOICE_PICKER_MARGIN;
+	const int valueWidth = columns / 3;
+	const int labelWidth = columns - valueWidth;
+	for (int i = first; i < first + visible; i++, row.y += rowHeight)
+	{
+		char text[CHOICE_PICKER_LABEL_BYTES];
+		const int y = row.y + (row.h - textHeight) / 2;
+		ContentText_Copy(text, sizeof(text), label(context, i));
+		const char *value = layout->value ? layout->value(context, i) : NULL;
+		const int available = (value ? labelWidth : width) * FP_ONE / scale;
+		if (layout->scrollLabels) { ContentText_Scroll(text, available, FONT_SMALL, gGT->timer); }
+		else { ContentText_Trim(text, available, FONT_SMALL); }
+		if (value)
+		{
+			char rightText[CHOICE_PICKER_LABEL_BYTES];
+			ContentText_Copy(rightText, sizeof(rightText), value);
+			ContentText_Scroll(rightText, valueWidth * FP_ONE / scale, FONT_SMALL, gGT->timer);
+			DecalFont_DrawLineScaledOT(rightText, rowRight - CHOICE_PICKER_MARGIN, y, FONT_SMALL, JUSTIFY_RIGHT | WHITE, scale, ot);
+		}
+		DecalFont_DrawLineScaledOT(text, row.x + CHOICE_PICKER_MARGIN, y, FONT_SMALL, ORANGE, scale, ot);
+		if (i == selected) { FullScreenMenu_DrawHighlightRect(gGT, ot, &row); }
+	}
+
+	// The second half-blend sits behind the frame and leaves a quarter of the scene visible.
+	RECTMENU_DrawInnerRect(&box, FULLSCREEN_MENU_DRAW_STYLE_FLAT, ot);
+	RECTMENU_DrawInnerRect(&box, FULLSCREEN_MENU_DRAW_STYLE_FLAT | CHOICE_PICKER_BORDERLESS, ot);
+}
+
 static void ChoicePicker_Draw(const char *title, int count, int selected, ChoicePickerLabel label, const void *context,
                               struct GameTracker *gGT, u32 *ot)
 {
@@ -76,25 +142,11 @@ static void ChoicePicker_Draw(const char *title, int count, int selected, Choice
 	{
 		contentWidth = maxContent;
 	}
-	const int width = contentWidth + 2 * CHOICE_PICKER_PADDING_X;
-	const int height = 2 * CHOICE_PICKER_PADDING_Y + CHOICE_PICKER_TITLE_HEIGHT + count * CHOICE_PICKER_ROW_SPACING;
-	const int x = (0x200 - width) / 2;
-	const int y = CHOICE_PICKER_CENTER_Y - height / 2;
-	const int titleY = y + CHOICE_PICKER_PADDING_Y;
-	DecalFont_DrawLineOT((char *)title, x + width / 2, titleY, FONT_SMALL, JUSTIFY_CENTER | ORANGE, ot);
-	for (int i = 0; i < count; i++)
-	{
-		int rowY = titleY + CHOICE_PICKER_TITLE_HEIGHT + i * CHOICE_PICKER_ROW_SPACING;
-		DecalFont_DrawLineOT((char *)label(context, i), x + CHOICE_PICKER_PADDING_X, rowY, FONT_SMALL, ORANGE, ot);
-		if (i == selected)
-		{
-			RECT selection = {x + 4, rowY - 2, width - 8, 12};
-			CTR_Box_DrawClearBox(&selection, &sdata->menuRowHighlight_Normal, TRANS_50_DECAL, ot, &gGT->backBuffer->primMem);
-		}
-	}
-	// The ordering table prepends primitives: the background is submitted last.
-	RECT popup = {x, y, width, height};
-	RECTMENU_DrawInnerRect(&popup, 4, ot);
+	const struct ChoicePickerLayout layout = {
+		.centerX = FULLSCREEN_MENU_TITLE_X, .centerY = CHOICE_PICKER_CENTER_Y,
+		.width = contentWidth + 2 * CHOICE_PICKER_PADDING_X, .scale = FP_ONE, .visibleRows = count,
+	};
+	ChoicePicker_DrawList(&layout, title, count, selected, label, context, gGT, ot);
 }
 
 #endif
