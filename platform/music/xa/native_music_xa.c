@@ -131,8 +131,9 @@ struct MusicRecording *MusicRecording_Open(enum MusicFormat format, const struct
 	return r;
 }
 
-void MusicRecording_Attach(struct MusicRecording *r, int volume)
+int MusicRecording_Attach(struct MusicRecording *r, int volume)
 {
+	int trim = r->trim;
 	NativeAudio_LockOutput();
 	struct MusicStream *old = s_recording;
 	NativeMusicXa_ClearStreams();
@@ -143,6 +144,7 @@ void MusicRecording_Attach(struct MusicRecording *r, int volume)
 	NativeAudio_UnlockOutput();
 	MusicStream_Close(old);
 	free(r);
+	return trim;
 }
 
 static bool NativeMusicXa_Open(const char *identity, int volume, const struct NativeMusicXaState *restore)
@@ -249,6 +251,7 @@ bool NativeMusicXa_Control(enum NativeMusicXaCommand command, int value)
 			break;
 		case MUSIC_XA_VOLUME: music->volume = value & 255; break;
 		case MUSIC_XA_MASTER: music->master = value & 255; break;
+		case MUSIC_XA_TRIM: music->trim = value; break;
 		}
 	}
 	NativeAudio_UnlockOutput();

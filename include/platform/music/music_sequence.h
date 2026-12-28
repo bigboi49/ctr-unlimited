@@ -9,7 +9,7 @@ enum
 };
 
 struct MusicRecording;
-void MusicRecording_Attach(struct MusicRecording *recording, int volume);
+int MusicRecording_Attach(struct MusicRecording *recording, int volume);
 
 enum { MUSIC_CHANNELS = 24, MUSIC_TONES = UINT8_MAX * 2 };
 
@@ -46,6 +46,7 @@ struct MusicSequence
 struct MusicPlayback
 {
 	uint64_t songId;
+	int gainDb, baseTrim;
 	uint16_t finalLapItem; /* One-based pool entry, zero for automatic. */
 	struct MusicSequence *sequence;
 	struct MusicRecording *recording;

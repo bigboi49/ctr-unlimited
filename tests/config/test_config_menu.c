@@ -192,21 +192,21 @@ void MusicJob_Shutdown(void) {}
 int NativeFileDialog_Next(void) { if (!s_musicNext) { return 0; } s_musicNext--; return 1; }
 int MusicPreview_Busy(void) { return s_previewBusy; }
 bool MusicAssignments_Uses(uint64_t song, uint64_t bank) { (void)song; (void)bank; return true; }
-bool MusicFile_Save(struct MusicSource *source, const char *title, const char *author)
+bool MusicFile_Save(struct MusicSource *source, const char *title, const char *author, int gainDb)
 {
 	(void)source;
 	s_musicRenames++;
-	return !strcmp(title, "Renamed song") && !strcmp(author, "Composer");
+	return gainDb == -1 && !strcmp(title, "Renamed song") && !strcmp(author, "Composer");
 }
 bool MusicFile_Delete(const struct MusicSource *source) { s_musicDeletes++; return source == &s_fileSources[0]; }
 struct MusicImport *MusicJob_TakeReview(void) { return NULL; }
 void MusicImport_Discard(struct MusicImport *job) { (void)job; }
-bool MusicFile_Import(struct MusicImport *job, struct MusicCatalog *c, const char *name, const char *author)
+bool MusicFile_Import(struct MusicImport *job, struct MusicCatalog *c, const char *name, const char *author, int gainDb)
 {
 	(void)job;
 	*c = s_reviewFixture;
 	s_musicCommits++;
-	return *name && (s_musicCommits != 1 || !strcmp(author, "Artist"));
+	return *name && (s_musicCommits != 1 || (gainDb == 1 && !strcmp(author, "Artist")));
 }
 enum MusicJobResult MusicJob_PollReview(bool cancel, const struct MusicCatalog *catalog, const struct MusicCatalog **review)
 {
@@ -263,7 +263,9 @@ struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *c, const 
 const struct MusicMapping *MusicPlayback_Mapping(const struct MusicPlayback *p, size_t *n)
 { (void)p; *n = 1; return &s_testMapping; }
 unsigned MusicPlayback_Tones(const struct MusicPlayback *p, bool drum) { (void)p; (void)drum; return 2; }
-bool MusicPreview_Play(struct MusicPlayback *p) { (void)p; s_libraryPreviews++; return true; }
+static int s_previewGain;
+void MusicPreview_SetGain(int gainDb) { s_previewGain = gainDb; }
+bool MusicPreview_Play(struct MusicPlayback *p) { s_previewGain = p->gainDb; s_libraryPreviews++; return true; }
 void MusicPlayback_Free(struct MusicPlayback *p) { (void)p; }
 #include <game/230/custom-content/MM_CustomContent.c>
 
@@ -1158,6 +1160,9 @@ static void TestMusicFiles(void)
 	s_editResult = NATIVE_TEXT_EDIT_ACCEPTED;
 	s_editValue = "Artist";
 	MusicMenu_Tick(0);
+	MusicMenu_Tick(BTN_DOWN | BTN_RIGHT);
+	CTR_TEST_CHECK(s_previewGain == 1 && s_libraryPreviews == plays + 1, "live gain in review without restarting");
+	MusicMenu_Tick(BTN_UP);
 	MusicMenu_Tick(BTN_UP);
 	MusicMenu_Tick(BTN_UP);
 	MusicMenu_Tick(BTN_UP | BTN_RIGHT);
@@ -1166,7 +1171,7 @@ static void TestMusicFiles(void)
 	CTR_TEST_CHECK(s_libraryPreviews == plays + 2 && s_preparedSong == 41, "only changing the song restarts preview");
 	MusicMenu_Tick(BTN_UP | BTN_LEFT);
 	CTR_TEST_CHECK(!strcmp(MusicFiles_Edit()->author, "Artist") && !s_musicCommits, "retain author across candidates");
-	CTR_TEST_CHECK(s_libraryPreviews == plays + 3 && s_preparedSong == 40, "preview previous candidate");
+	CTR_TEST_CHECK(s_libraryPreviews == plays + 3 && s_preparedSong == 40 && s_previewGain == 1, "restore previous candidate gain");
 	s_previewBusy = true;
 	MusicMenu_Tick(BTN_UP | BTN_CROSS);
 	CTR_TEST_CHECK(s_musicStatus == LNG_EXPANDED_CONTENT_INSTALLING, "confirmation uses shared installation message");
@@ -1198,6 +1203,12 @@ static void TestMusicFiles(void)
 	s_editResult = NATIVE_TEXT_EDIT_ACCEPTED;
 	s_editValue = "Composer";
 	MusicMenu_Tick(0);
+	MusicMenu_Tick(BTN_DOWN | BTN_LEFT);
+	CTR_TEST_CHECK(s_previewGain == -1 && s_libraryPreviews == plays + 1, "adjust installed music in place");
+	MusicMenu_Tick(BTN_SQUARE);
+	CTR_TEST_CHECK(s_previewGain == 0, "reset gain to unity");
+	MusicMenu_Tick(BTN_LEFT);
+	MusicMenu_Tick(BTN_UP);
 	CTR_TEST_CHECK(!s_musicRenames, "edits remain pending until Save");
 	MusicMenu_Tick(BTN_UP);
 	MusicMenu_Tick(BTN_UP | BTN_CROSS);

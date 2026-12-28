@@ -138,13 +138,14 @@ bool MusicImport_Duplicate(const struct MusicCatalog *catalog, const struct Musi
 	return true;
 }
 
-bool MusicFile_Import(struct MusicImport *job, struct MusicCatalog *catalog, const char *name, const char *author)
+bool MusicFile_Import(struct MusicImport *job, struct MusicCatalog *catalog, const char *name, const char *author, int gainDb)
 {
 	if (!job || job->folder || !name || !author) { MusicImport_Discard(job); return false; }
 	struct MusicSource *source = job->review.songs[0].sources;
 	SDL_free(source->name);
 	source->name = SDL_strdup(name);
 	source->author = SDL_strdup(author);
+	source->gainDb = gainDb;
 	if (!source->name || !source->author) { MusicImport_Discard(job); return false; }
 	return MusicImport_Commit(job, catalog);
 }
@@ -204,7 +205,7 @@ bool MusicImport_Commit(struct MusicImport *job, struct MusicCatalog *catalog)
 		ok = NativeExternalFile_PublishNew(job->temporary, job->destination);
 		job->temporary = NULL;
 		struct MusicSource *source = job->review.songs[0].sources;
-		if (ok && source->author && !MusicFile_Write(job->destination, source->name, source->author, false))
+		if (ok && source->author && !MusicFile_Write(job->destination, source->name, source->author, source->gainDb, false))
 		{
 			SDL_RemovePath(job->destination);
 			ok = false;

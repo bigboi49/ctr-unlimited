@@ -10,6 +10,8 @@ enum MusicFormat { MUSIC_CSEQ, MUSIC_XA, MUSIC_WAV, MUSIC_MP3, MUSIC_OGG };
 enum MusicOrigin { MUSIC_FILE, MUSIC_TRACK, MUSIC_DISC };
 enum MusicCategory { MUSIC_LEVEL, MUSIC_HUB, MUSIC_BOSS, MUSIC_MENU, MUSIC_SCENE, MUSIC_CUSTOM, MUSIC_BONUS, MUSIC_DEATH_ROUTE, MUSIC_INVINCIBILITY };
 
+enum { MUSIC_GAIN_DB_LIMIT = 12 };
+
 struct MusicSource
 {
 	char *name, *path, *companion, *author;
@@ -17,6 +19,7 @@ struct MusicSource
 	unsigned section;
 	unsigned loopStart, loopEnd;
 	enum MusicOrigin origin;
+	int gainDb;
 	bool howl;
 	uint8_t hubMask; /* One retail hub mix, zero for ordinary songs. */
 	const char *game; /* Static game label for disc sources, NULL for custom files. */

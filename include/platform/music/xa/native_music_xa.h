@@ -9,7 +9,7 @@ enum { MUSIC_XA_VICTORY = 4, MUSIC_XA_DEFEAT = 5 };
 enum NativeMusicXaCommand
 {
 	MUSIC_XA_START, MUSIC_XA_STOP, MUSIC_XA_PAUSE, MUSIC_XA_RESUME, MUSIC_XA_FADE_OUT,
-	MUSIC_XA_TEMPO, MUSIC_XA_VOLUME, MUSIC_XA_MASTER
+	MUSIC_XA_TEMPO, MUSIC_XA_VOLUME, MUSIC_XA_MASTER, MUSIC_XA_TRIM
 };
 
 typedef bool (*NativeMusicXaResolver)(const char *identity, unsigned char *streams[2], size_t sizes[2]);

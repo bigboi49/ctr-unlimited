@@ -20,7 +20,7 @@ static void TestMusicStreams(void)
 	s_audio.masterVolumeLeft = s_audio.masterVolumeRight = 0x3fff;
 	for (size_t i = 0; i < SDL_arraysize(files); i++)
 	{
-		struct MusicSource source = {.path = (char *)files[i].path};
+		struct MusicSource source = {.path = (char *)files[i].path, .gainDb = -3};
 		struct MusicEntry entry = {.id = 1, .format = files[i].format, .sources = &source};
 		struct MusicCatalog catalog = {.songs = &entry, .count = 1};
 		struct MusicSelection selection = {.song = 1, .bank = 2};
@@ -30,10 +30,15 @@ static void TestMusicStreams(void)
 		selection.bank = 0;
 		struct MusicPlayback *p = MusicPlayback_Prepare(&catalog, &selection);
 		if (!p || !p->recording) { CtrTest_Bail(files[i].path); }
+		CTR_TEST_CHECK(p->gainDb == -3, "prepared recordings retain custom gain");
 		MusicRecording_Attach(p->recording, 255);
 		p->recording = NULL;
 		MusicPlayback_Free(p);
 		CTR_TEST_CHECK(NativeMusicXa_Control(MUSIC_XA_START, 0) && TestXaPeak(512) > 0, "prebuffered audio reaches mixer");
+		int trim = s_musicXa.trim;
+		NativeMusicXa_Control(MUSIC_XA_TRIM, trim / 2);
+		CTR_TEST_CHECK(s_musicXa.trim == trim / 2 && s_musicXa.active, "change trim on a playing stream");
+		NativeMusicXa_Control(MUSIC_XA_TRIM, trim);
 		NativeMusicXa_Control(MUSIC_XA_PAUSE, 0);
 		CTR_TEST_CHECK(TestXaPeak(1024) == 0, "pause silences music");
 		NativeMusicXa_Control(MUSIC_XA_RESUME, 0);

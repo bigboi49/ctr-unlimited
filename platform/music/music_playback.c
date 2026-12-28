@@ -425,6 +425,10 @@ static struct MusicPlayback *PrepareEntry(const struct MusicCatalog *catalog, co
 	struct MusicPlayback *p = SDL_calloc(1, sizeof(*p));
 	if (!p) { return NULL; }
 	p->songId = song->id;
+	for (const struct MusicSource *s = song->sources; s; s = s->next)
+	{
+		if (s->origin == MUSIC_FILE) { p->gainDb = s->gainDb; break; }
+	}
 	if (song->format != MUSIC_CSEQ)
 	{
 		for (const struct MusicSource *s = song->sources; s && !p->recording; s = s->next)

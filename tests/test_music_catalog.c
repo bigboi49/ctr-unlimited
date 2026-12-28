@@ -222,13 +222,14 @@ static void TestImport(void)
 	char metadata[1400];
 	SDL_snprintf(metadata, sizeof(metadata), "%s.music.ini", installed);
 	CTR_TEST_CHECK(SDL_SaveFile(metadata, "reserved", 8) && TestReview(path, &catalog, &review) == MUSIC_REVIEW &&
-	               !MusicFile_Import(MusicJob_TakeReview(), &catalog, "Song", "Artist") &&
+	               !MusicFile_Import(MusicJob_TakeReview(), &catalog, "Song", "Artist", 0) &&
 	               !catalog.count && !SDL_GetPathInfo(installed, NULL) && SDL_GetPathInfo(metadata, NULL),
 	               "metadata collision leaves the library and existing file untouched");
 	SDL_RemovePath(metadata);
 	if (!MusicLibrary_Get(NULL) || MusicLibrary_Take(&catalog, NULL) != MUSIC_READY) { CtrTest_Bail("open catalog"); }
 	CTR_TEST_CHECK(!SDL_GetPathInfo(installed, NULL) && TestReview(path, &catalog, &review) == MUSIC_REVIEW &&
-	               MusicFile_Import(MusicJob_TakeReview(), &catalog, "Song", "Artist") && catalog.count == 1 && !strcmp(catalog.songs[0].sources->path, installed),
+	               MusicFile_Import(MusicJob_TakeReview(), &catalog, "Song", "Artist", 3) && catalog.count == 1 &&
+	               catalog.songs[0].sources->gainDb == 3 && !strcmp(catalog.songs[0].sources->path, installed),
 	               "cancel discards staging and confirming the next import publishes its final path");
 	MusicLibrary_Return(&catalog);
 	if (MusicLibrary_Take(&catalog, NULL) != MUSIC_READY || catalog.count != 1)
@@ -251,7 +252,7 @@ static void TestImport(void)
 	char extra[1200];
 	SDL_snprintf(extra, sizeof(extra), "%s/extra.xa", root);
 	if (!SDL_SaveFile(extra, sector, sizeof(sector)) ||
-	    !MusicFile_Save(catalog.songs[0].sources, "Edited", "Artist") ||
+	    !MusicFile_Save(catalog.songs[0].sources, "Edited", "Artist", -6) ||
 	    !MusicJob_Start(extra) || TestPoll(false, &catalog) != MUSIC_IMPORTED || catalog.count != 2)
 	{
 		CtrTest_Bail("import after a metadata change");
@@ -265,8 +266,10 @@ static void TestImport(void)
 		CtrTest_Bail("reload after merge");
 	}
 	struct MusicSource *edited = MusicCatalog_Song(refreshed, id)->sources;
-	CTR_TEST_CHECK(!strcmp(edited->name, "Edited"), "merged snapshot retains the earlier edit");
-	CTR_TEST_CHECK(MusicFile_Save(edited, "Song", "Artist") &&
+	CTR_TEST_CHECK(!strcmp(edited->name, "Edited") && edited->gainDb == -6, "merged snapshot retains the earlier edit");
+	CTR_TEST_CHECK(!MusicFile_Save(edited, "Song", "Artist", MUSIC_GAIN_DB_LIMIT + 1) && edited->gainDb == -6,
+	               "reject out-of-range gain without changing the catalog");
+	CTR_TEST_CHECK(MusicFile_Save(edited, "Song", "Artist", 4) &&
 	               MusicFile_Delete(MusicCatalog_Song(refreshed, extraId)->sources), "restore single-song fixture");
 	MusicLibrary_Return(&catalog);
 	SDL_RemovePath(extra);
@@ -299,7 +302,7 @@ static void TestImport(void)
 	const struct MusicCatalog *shared = MusicLibrary_Get(NULL);
 	CTR_TEST_CHECK(shared && shared->count == 1 && MusicLibrary_Get(NULL)->songs == shared->songs,
 	               "runtime joins the pending scan without the removed track");
-	CTR_TEST_CHECK(MusicFile_Save(shared->songs[0].sources, "Song", "Artist"), "edit installed metadata");
+	CTR_TEST_CHECK(shared->songs[0].sources->gainDb == 4 && MusicFile_Save(shared->songs[0].sources, "Song", "Artist", 0), "edit installed metadata");
 	CTR_TEST_CHECK(MusicLibrary_Take(&menu, NULL) == MUSIC_READY, "metadata edits reuse the shared snapshot");
 	MusicLibrary_Return(&menu);
 	MusicLibrary_Shutdown();
@@ -315,11 +318,11 @@ static void TestImport(void)
 	MusicCatalog_FreeSources(sources);
 	inputs.base[0] = 0;
 	SDL_RemovePath(path);
-	CTR_TEST_CHECK(!MusicFile_Delete(catalog.songs[1].sources) && !MusicFile_Save(catalog.songs[0].sources, "", "Artist"),
+	CTR_TEST_CHECK(!MusicFile_Delete(catalog.songs[1].sources) && !MusicFile_Save(catalog.songs[0].sources, "", "Artist", 0),
 	               "protect track resources and reject blank titles");
 	CTR_TEST_CHECK(!strcmp(catalog.songs[0].sources->name, "Song") && !strcmp(catalog.songs[0].sources->author, "Artist"),
 	               "imported metadata survives refresh");
-	CTR_TEST_CHECK(MusicFile_Save(catalog.songs[0].sources, "New / Title", "New artist") &&
+	CTR_TEST_CHECK(MusicFile_Save(catalog.songs[0].sources, "New / Title", "New artist", 0) &&
 	               LoadInputs(&catalog, NULL, &inputs) && catalog.count == 1 && catalog.songs[0].id == id &&
 	               !strcmp(catalog.songs[0].sources->name, "New / Title") && !strcmp(catalog.songs[0].sources->author, "New artist") &&
 	               SDL_GetPathInfo(installed, NULL), "metadata edits preserve path and content identity");

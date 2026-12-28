@@ -80,7 +80,8 @@ struct MusicPlayback *MusicAssignments_Prepare(struct MusicTarget target, const 
 }
 
 void MusicPlayback_Free(struct MusicPlayback *p) { s_freed += p != NULL; }
-void MusicRecording_Attach(struct MusicRecording *r, int volume) { (void)volume; s_bound += r != NULL; }
+int MusicRecording_Attach(struct MusicRecording *r, int volume) { (void)volume; s_bound += r != NULL; return MUSIC_GAIN_UNITY; }
+void UpdateChannelVol_Music_All(void) {}
 void Smart_EnterCriticalSection(void) {}
 void Smart_ExitCriticalSection(void) {}
 void Music_LoadBanks(void) { s_loading = 1; }
@@ -89,7 +90,12 @@ void Music_Stop(void) {}
 void CseqMusic_StopAll(void) {}
 static int s_stops;
 void CseqMusic_Stop(u16 id) { (void)id; s_stops++; }
-bool NativeMusicXa_Control(enum NativeMusicXaCommand command, int value) { (void)value; return command == MUSIC_XA_START; }
+static int s_recordingTrim;
+bool NativeMusicXa_Control(enum NativeMusicXaCommand command, int value)
+{
+	if (command == MUSIC_XA_TRIM) { s_recordingTrim = value; }
+	return command == MUSIC_XA_START;
+}
 bool NativeAudio_SyncMusic(void (*tick)(void)) { (void)tick; return true; }
 void Music_Adjust(u32 song, int tempo, struct SongSet *set, u32 bits)
 {
@@ -120,6 +126,7 @@ int main(void)
 	MusicPreview_Update();
 	CTR_TEST_CHECK(MusicPreview_Level(CRASH_COVE) == MAIN_MENU_LEVEL && s_loading, "load preview with menu FX");
 	MusicPreview_Play(&stream);
+	MusicPreview_SetGain(-6);
 	MusicPreview_Update();
 	CTR_TEST_CHECK(!s_bound && !s_started, "no early publication");
 	FinishLoad();
@@ -128,10 +135,19 @@ int main(void)
 	CTR_TEST_CHECK(s_started == 1 && s_bound == 1 && !stream.recording, "transfer recording once");
 	MusicPreview_Update();
 	CTR_TEST_CHECK(s_started == 1, "idle update does not restart");
+	CTR_TEST_CHECK(s_recordingTrim == 128, "pending gain applies after the recording attaches");
+	MusicPreview_SetGain(6);
+	CTR_TEST_CHECK(s_recordingTrim == 511 && s_started == 1 && s_bound == 1, "recording gain uses the normalized baseline in place");
+	MusicPreview_SetGain(0);
+	seq.trim = 200;
 	MusicPreview_Play(&first);
 	MusicPreview_Update();
 	FinishLoad();
 	CTR_TEST_CHECK(s_levelSequence == &seq && s_samples == sample && s_started == 2, "private sequence attached");
+	MusicPreview_SetGain(-6);
+	CTR_TEST_CHECK(seq.trim == 100, "sequence gain follows normalization");
+	MusicPreview_SetGain(0);
+	CTR_TEST_CHECK(seq.trim == 200 && s_started == 2, "reset restores normalized gain without a restart");
 	MusicPreview_Play(&next);
 	MusicPreview_Update();
 	MusicPreview_Restore();

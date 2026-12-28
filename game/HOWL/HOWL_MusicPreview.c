@@ -3,6 +3,7 @@
 #include <platform/music/music_assignments.h>
 #include <platform/custom-tracks/native_track_registry.h>
 #include <stdio.h>
+#include <math.h>
 #include "MusicBinding.h"
 
 static struct MusicPlayback *s_previewPending, *s_activeMusic;
@@ -65,6 +66,26 @@ void MusicPreview_Shutdown(void)
 	s_musicPreviewCurrentPath[0] = s_musicPreviewWantedPath[0] = 0;
 }
 
+static int MusicBinding_Trim(const struct MusicPlayback *p)
+{
+	return p->gainDb ? (int)(p->baseTrim * pow(10.0, p->gainDb / 20.0) + 0.5) : p->baseTrim;
+}
+
+void MusicPreview_SetGain(int gainDb)
+{
+	if (s_musicPreviewWanted != MUSIC_PREVIEW_LIBRARY) { return; }
+	struct MusicPlayback *p = s_previewPending ? s_previewPending : s_activeMusic;
+	if (!p) { return; }
+	p->gainDb = gainDb;
+	if (s_previewPending || s_musicPreviewLoading) { return; }
+	int trim = MusicBinding_Trim(p);
+	if (!p->sequence) { NativeMusicXa_Control(MUSIC_XA_TRIM, trim); return; }
+	Smart_EnterCriticalSection();
+	p->sequence->trim = trim;
+	UpdateChannelVol_Music_All();
+	Smart_ExitCriticalSection();
+}
+
 /* On success the new bank belongs to the binding. Event buffers stay put. */
 static bool MusicBinding_ReplaceBank(struct MusicPlayback *playback)
 {
@@ -82,6 +103,8 @@ static bool MusicBinding_ReplaceBank(struct MusicPlayback *playback)
 		    header->numShortSamples != next->song[5]) { return false; }
 	}
 
+	playback->baseTrim = next->trim;
+	next->trim = MusicBinding_Trim(playback);
 	Smart_EnterCriticalSection();
 	NativeAudio_SetMusicSamples(CTR_SPU_BYTES, next->samples, next->sampleBytes);
 	if (active)
@@ -93,6 +116,8 @@ static bool MusicBinding_ReplaceBank(struct MusicPlayback *playback)
 		active->count = next->count;
 		memcpy(active->mapping, next->mapping, next->count * sizeof(*next->mapping));
 		memcpy(active->sampleOffsets, next->sampleOffsets, next->count * sizeof(*next->sampleOffsets));
+		s_activeMusic->gainDb = playback->gainDb;
+		s_activeMusic->baseTrim = playback->baseTrim;
 		active->trim = next->trim;
 		active->samples = next->samples;
 		active->sampleBytes = next->sampleBytes;
@@ -147,11 +172,14 @@ static void MusicBinding_Apply(struct MusicPlayback *playback)
 	if (!playback) { return; }
 	if (playback->recording)
 	{
-		MusicRecording_Attach(playback->recording, sdata->vol_Music);
+		playback->baseTrim = MusicRecording_Attach(playback->recording, sdata->vol_Music);
+		if (playback->gainDb) { NativeMusicXa_Control(MUSIC_XA_TRIM, MusicBinding_Trim(playback)); }
 		playback->recording = NULL;
 		return;
 	}
 	struct MusicSequence *seq = playback->sequence;
+	playback->baseTrim = seq->trim;
+	seq->trim = MusicBinding_Trim(playback);
 	Smart_EnterCriticalSection();
 	NativeAudio_SetMusicSamples(CTR_SPU_BYTES, seq->samples, seq->sampleBytes);
 	s_levelBank = s_levelSequence = seq;

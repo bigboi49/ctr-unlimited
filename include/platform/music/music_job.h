@@ -19,8 +19,8 @@ enum MusicJobResult MusicJob_Poll(bool cancel, struct MusicCatalog *catalog);
 /* The staged file remains available until commit or shutdown. */
 enum MusicJobResult MusicJob_PollReview(bool cancel, const struct MusicCatalog *catalog, const struct MusicCatalog **review);
 struct MusicImport *MusicJob_TakeReview(void);
-bool MusicFile_Import(struct MusicImport *job, struct MusicCatalog *catalog, const char *name, const char *author);
+bool MusicFile_Import(struct MusicImport *job, struct MusicCatalog *catalog, const char *name, const char *author, int gainDb);
 void MusicJob_Shutdown(void);
 
-bool MusicFile_Save(struct MusicSource *source, const char *name, const char *author);
+bool MusicFile_Save(struct MusicSource *source, const char *name, const char *author, int gainDb);
 bool MusicFile_Delete(const struct MusicSource *source);

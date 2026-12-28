@@ -28,6 +28,10 @@ files. In **Review Import**, use Left/Right to preview songs, choose which to
 include and edit **Name** and **Author**. **Confirm Import** copies them to
 `assets/music/`, skipping duplicates and leaving existing files untouched.
 
+In **Review Import** or **Manage > Music**, adjust **Gain** with Left/Right
+to hear changes live (−12 to +12 dB). Square resets the adjustment to 0 dB.
+Saving applies it to every assignment of that song.
+
 Use **Manage > Music** to preview, rename or delete songs. **Delete Song**
 warns if the song or soundfont is in use. Deleting it also removes its
 `<filename>.music.ini` metadata but keeps [assignments](OPTIONS.md#music-assignments).

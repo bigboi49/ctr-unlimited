@@ -10,7 +10,7 @@ enum MusicFilesPage
 	FILES_LIST, FILES_DETAIL, FILES_DELETE, FILES_RELEASE
 };
 enum MusicFilesAction { FILES_CANCEL, FILES_ACCEPT, FILES_SAVE, FILES_REMOVE };
-enum MusicField { FILES_SONG, FILES_INCLUDE, FILES_NAME, FILES_AUTHOR, FILES_FORMAT, FILES_DELETE_ROW, FILES_SUBMIT };
+enum MusicField { FILES_SONG, FILES_INCLUDE, FILES_NAME, FILES_AUTHOR, FILES_GAIN, FILES_FORMAT, FILES_DELETE_ROW, FILES_SUBMIT };
 
 struct MusicFileRow
 {
@@ -24,6 +24,7 @@ struct MusicEdit
 	struct MusicImport *job;
 	const struct MusicCatalog *review;
 	bool included, duplicate;
+	int gainDb;
 	char name[NATIVE_TEXT_EDIT_MAX], author[NATIVE_TEXT_EDIT_MAX];
 };
 
@@ -42,8 +43,8 @@ static struct
 	uint64_t selected;
 } s_musicFiles;
 
-static const enum MusicField s_reviewFields[] = {FILES_SONG, FILES_INCLUDE, FILES_NAME, FILES_AUTHOR, FILES_FORMAT, FILES_SUBMIT};
-static const enum MusicField s_detailFields[] = {FILES_NAME, FILES_AUTHOR, FILES_FORMAT, FILES_DELETE_ROW, FILES_SUBMIT};
+static const enum MusicField s_reviewFields[] = {FILES_SONG, FILES_INCLUDE, FILES_NAME, FILES_AUTHOR, FILES_GAIN, FILES_FORMAT, FILES_SUBMIT};
+static const enum MusicField s_detailFields[] = {FILES_NAME, FILES_AUTHOR, FILES_GAIN, FILES_FORMAT, FILES_DELETE_ROW, FILES_SUBMIT};
 
 static struct MusicEdit *MusicFiles_Edit(void)
 {
@@ -52,6 +53,7 @@ static struct MusicEdit *MusicFiles_Edit(void)
 
 static void MusicFiles_Load(struct MusicEdit *edit, const struct MusicSource *source)
 {
+	edit->gainDb = source->gainDb;
 	SDL_strlcpy(edit->name, source->name, sizeof(edit->name));
 	SDL_strlcpy(edit->author, source->author ? source->author : "", sizeof(edit->author));
 	if (!source->author)
@@ -130,6 +132,7 @@ static void MusicFiles_Preview(void)
 	const struct MusicCatalog *catalog = s_musicFiles.manage ? s_musicFiles.catalog : MusicFiles_Edit()->review;
 	uint64_t id = s_musicFiles.manage ? s_musicFiles.rows[s_musicFiles.index].song : catalog->songs[0].id;
 	struct MusicPlayback *p = MusicPlayback_Prepare(catalog, &(struct MusicSelection){.song = id});
+	if (p) { p->gainDb = MusicFiles_Edit()->gainDb; }
 	if (!p || !MusicPreview_Play(p))
 	{
 		MusicPlayback_Free(p);
@@ -194,7 +197,9 @@ static void MusicFiles_Finish(void)
 	if (s_musicFiles.manage)
 	{
 		struct MusicSource *source = s_musicFiles.rows[s_musicFiles.index].source;
-		bool ok = s_musicFiles.action == FILES_REMOVE ? MusicFile_Delete(source) : MusicFile_Save(source, s_musicFiles.detail.name, s_musicFiles.detail.author);
+		const struct MusicEdit *edit = &s_musicFiles.detail;
+		bool ok = s_musicFiles.action == FILES_REMOVE ? MusicFile_Delete(source) :
+		          MusicFile_Save(source, edit->name, edit->author, edit->gainDb);
 		if (!ok)
 		{
 			s_musicFiles.message = LNG_EXPANDED_JB_FAILED;
@@ -219,7 +224,7 @@ static void MusicFiles_Finish(void)
 	if (edit->included)
 	{
 		uint64_t id = edit->review->songs[0].id;
-		if (MusicFile_Import(edit->job, s_musicFiles.catalog, edit->name, edit->author)) { s_musicFiles.selected = id; }
+		if (MusicFile_Import(edit->job, s_musicFiles.catalog, edit->name, edit->author, edit->gainDb)) { s_musicFiles.selected = id; }
 		else { s_musicFiles.failed = true; }
 	}
 	else { MusicImport_Discard(edit->job); }
@@ -274,6 +279,15 @@ static void MusicFiles_Editor(u32 buttons)
 	FullScreenMenu_NavTapped(buttons, &scroll, &s_musicFiles.choice, MusicFiles_FieldCount());
 	enum MusicField field = MusicFiles_Field(s_musicFiles.choice);
 	int direction = FullScreenMenu_ChoiceDirection(buttons);
+	if (field == FILES_GAIN)
+	{
+		int db = buttons & BTN_SQUARE ? 0 : SDL_clamp(edit->gainDb + direction, -MUSIC_GAIN_DB_LIMIT, MUSIC_GAIN_DB_LIMIT);
+		if (edit->duplicate || db == edit->gainDb) { return; }
+		edit->gainDb = db;
+		if (s_musicFiles.preview) { MusicPreview_SetGain(db); }
+		FullScreenMenu_PlayChoiceSound(buttons);
+		return;
+	}
 	if (field == FILES_SONG || field == FILES_INCLUDE)
 	{
 		if (!direction) { return; }
@@ -346,13 +360,13 @@ static void MusicFiles_DrawRow(const void *context, int row, int y, bool selecte
 		return;
 	}
 	static const int labels[] = {LNG_EXPANDED_CONTENT_MUSIC, LNG_EXPANDED_TRACKS_IMPORT, LNG_EXPANDED_TRACKS_NAME,
-	    LNG_EXPANDED_TRACKS_AUTHOR, LNG_EXPANDED_CONTENT_MUSIC_FORMAT,
+	    LNG_EXPANDED_TRACKS_AUTHOR, LNG_EXPANDED_CONTENT_MUSIC_GAIN, LNG_EXPANDED_CONTENT_MUSIC_FORMAT,
 	    LNG_EXPANDED_CONTENT_MUSIC_DELETE, LNG_EXPANDED_TRACKS_CONFIRM_IMPORT};
 	const struct MusicEdit *edit = MusicFiles_Edit();
 	enum MusicField field = MusicFiles_Field(row);
 	int label = field == FILES_SUBMIT && s_musicFiles.manage ? LNG_MEMCARD_SAVE_ACTION : labels[field];
 	bool text = field == FILES_NAME || field == FILES_AUTHOR;
-	bool locked = edit->duplicate && (text || (field == FILES_INCLUDE && s_musicFiles.catalog == &s_musicFiles.owned));
+	bool locked = edit->duplicate && (text || field == FILES_GAIN || (field == FILES_INCLUDE && s_musicFiles.catalog == &s_musicFiles.owned));
 	if (field == FILES_SUBMIT && !s_musicFiles.manage && !s_musicFiles.included) { locked = true; }
 	FullScreenMenu_DrawRowLabelEnabled(LANG_GetString(label), !locked && field != FILES_FORMAT, y, ot);
 	if (text)
@@ -365,6 +379,12 @@ static void MusicFiles_DrawRow(const void *context, int row, int y, bool selecte
 		ContentMenu_DrawReviewPosition(s_musicFiles.index, s_musicFiles.count, y, ot);
 	}
 	else if (field == FILES_INCLUDE) { ContentMenu_DrawIncluded(edit->included, y, ot); }
+	else if (field == FILES_GAIN)
+	{
+		char value[16];
+		snprintf(value, sizeof(value), "%s%d DB", edit->gainDb > 0 ? "+" : "", edit->gainDb);
+		FullScreenMenu_DrawValueText(value, y, ot);
+	}
 	else if (field == FILES_FORMAT)
 	{
 		static const char *const formats[] = {"SCA", "XA", "WAV", "MP3", "OGG"};
@@ -400,7 +420,8 @@ static void MusicFiles_Draw(void)
 		const char *name = s_musicFiles.manage ? s_musicFiles.rows[s_musicFiles.index].source->name : edit->review->songs[0].sources->name;
 		char safe[NATIVE_TEXT_EDIT_MAX];
 		ContentText_Copy(safe, sizeof(safe), name);
-		ContentMenu_DrawNotice(message ? LANG_GetString(message) : safe, ot);
+		const char *notice = MusicFiles_Field(s_musicFiles.choice) == FILES_GAIN ? "[ - 0 DB" : safe;
+		ContentMenu_DrawNotice(message ? LANG_GetString(message) : notice, ot);
 		FullScreenMenu_DrawScreen(title, 0, &scroll, MusicFiles_FieldCount(), s_musicFiles.choice, MusicFiles_DrawRow, NULL, g, ot);
 		return;
 	}

@@ -205,22 +205,29 @@ char *MusicFile_MetadataPath(const char *path)
 	return SDL_asprintf(&result, "%s" MUSIC_METADATA_SUFFIX, path) < 0 ? NULL : result;
 }
 
+struct MusicMetadata
+{
+	const char *name, *author;
+	int gainDb;
+};
+
 static bool WriteMetadata(FILE *file, const void *context)
 {
-	const char *const *fields = context;
-	return NativeIni_WriteSection(file, "Music") && NativeIni_WriteValue(file, "Name", fields[0]) &&
-	       NativeIni_WriteValue(file, "Author", fields[1]);
+	const struct MusicMetadata *fields = context;
+	return NativeIni_WriteSection(file, "Music") && NativeIni_WriteValue(file, "Name", fields->name) &&
+	       NativeIni_WriteValue(file, "Author", fields->author) && NativeIni_WriteInt(file, "GainDb", fields->gainDb);
 }
 
-bool MusicFile_Write(const char *path, const char *name, const char *author, bool replace)
+bool MusicFile_Write(const char *path, const char *name, const char *author, int gainDb, bool replace)
 {
+	if (gainDb < -MUSIC_GAIN_DB_LIMIT || gainDb > MUSIC_GAIN_DB_LIMIT) { return false; }
 	if (!name || !*name || !author || strpbrk(name, "\r\n") || strpbrk(author, "\r\n") ||
 	    strlen(name) >= NATIVE_TEXT_EDIT_MAX || strlen(author) >= NATIVE_TEXT_EDIT_MAX) { return false; }
 	char *file = MusicFile_MetadataPath(path);
 	if (!file) { return false; }
-	const char *fields[] = {name, author};
-	bool ok = replace ? NativeExternalFile_SaveAtomic(file, WriteMetadata, fields) :
-	                    NativeExternalFile_PublishNew(NativeExternalFile_Stage(file, WriteMetadata, fields), file);
+	const struct MusicMetadata fields = {name, author, gainDb};
+	bool ok = replace ? NativeExternalFile_SaveAtomic(file, WriteMetadata, &fields) :
+	                    NativeExternalFile_PublishNew(NativeExternalFile_Stage(file, WriteMetadata, &fields), file);
 	SDL_free(file);
 	return ok;
 }
@@ -240,6 +247,15 @@ static void ReadMetadata(struct MusicSource *source, char *name, char *author)
 		if (line.type == NATIVE_INI_SECTION) { music = line.section && !strcmp(line.section, "Music"); }
 		else if (music && line.type == NATIVE_INI_VALUE)
 		{
+			if (!strcmp(line.key, "GainDb"))
+			{
+				char *end;
+				long db = SDL_strtol(line.value, &end, 10);
+				if (end != line.value && !*end && db >= -MUSIC_GAIN_DB_LIMIT && db <= MUSIC_GAIN_DB_LIMIT)
+				{
+					source->gainDb = (int)db;
+				}
+			}
 			if (!strcmp(line.key, "Name")) { SDL_strlcpy(name, line.value, NATIVE_TEXT_EDIT_MAX); }
 			if (!strcmp(line.key, "Author")) { SDL_strlcpy(author, line.value, NATIVE_TEXT_EDIT_MAX); }
 		}
