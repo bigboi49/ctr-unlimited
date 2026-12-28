@@ -210,9 +210,7 @@ static void MM_CharacterSort_Draw(int index)
 
 static void MM_CharacterSort_Hints(void)
 {
-	const SVec2 pos = MM_ACTIVE_CHARACTER_SELECT_WINDOW_POS[0];
 	const int scale = FP(0.5);
-	const int buttonX = pos.x + MM_CHARACTER_SELECT_WINDOW_WIDTH - 4;
 	static const struct { int label; char *button; } hints[] = {
 		{LNG_EXPANDED_SORT_HINT, "L2"},
 		{LNG_EXPANDED_CHARACTER_FILTERS, "R2"},
@@ -230,13 +228,22 @@ static void MM_CharacterSort_Hints(void)
 		width = DecalFont_GetLineWidth(hints[i].button, FONT_SMALL);
 		if (width > buttonWidth) { buttonWidth = width; }
 	}
-	const int labelX = buttonX - FP_MULT(labelWidth + buttonWidth, scale) - Widescreen_ScaleWidth(4);
+	const int width = FP_MULT(labelWidth + buttonWidth, scale) + Widescreen_ScaleWidth(4);
 	u32 *ot = GAME_TRACKER->pushBuffer_UI.ptrOT;
-	for (int i = 0; i < count; i++)
+	for (int player = 0; player < GAME_TRACKER->numPlyrNextGame; player++)
 	{
-		const int y = pos.y + 4 + 8 * i;
-		DecalFont_DrawLineScaledOT(labels[i], labelX, y, FONT_SMALL, ORANGE, scale, ot);
-		DecalFont_DrawLineScaledOT(hints[i].button, buttonX, y, FONT_SMALL, JUSTIFY_RIGHT | ORANGE, scale, ot);
+		if (s_expandedPlayers[player].picker.page != CHAR_PICK_CLOSED) { continue; }
+		const SVec2 pos = MM_ACTIVE_CHARACTER_SELECT_WINDOW_POS[player];
+		const int buttonX = pos.x + MM_CHARACTER_SELECT_WINDOW_WIDTH - 4;
+		const int top = MM_Characters_WindowAtScreenBottom(player)
+		                    ? pos.y + MM_CHARACTER_SELECT_WINDOW_HEIGHT - 4 - 8 * count
+		                    : pos.y + 4;
+		for (int i = 0; i < count; i++)
+		{
+			const int y = top + 8 * i;
+			DecalFont_DrawLineScaledOT(labels[i], buttonX - width, y, FONT_SMALL, ORANGE, scale, ot);
+			DecalFont_DrawLineScaledOT(hints[i].button, buttonX, y, FONT_SMALL, JUSTIFY_RIGHT | ORANGE, scale, ot);
+		}
 	}
 }
 
@@ -253,5 +260,5 @@ static void MM_CharacterSort_Update(void)
 	{
 		if (s_expandedPlayers[i].picker.page != CHAR_PICK_CLOSED) { MM_CharacterSort_Draw(i); }
 	}
-	if (s_expandedPlayers[0].picker.page == CHAR_PICK_CLOSED) { MM_CharacterSort_Hints(); }
+	MM_CharacterSort_Hints();
 }
