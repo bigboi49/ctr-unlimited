@@ -37,6 +37,13 @@ static void MusicLoop_Close(bool save)
 	s_musicFiles.page = s_musicFiles.manage ? FILES_DETAIL : FILES_REVIEW;
 }
 
+static uint64_t MusicLoop_RowFrame(int row)
+{
+	if (row == LOOP_START) { return s_musicFiles.points.start; }
+	if (row == LOOP_END) { return s_musicFiles.points.end; }
+	return s_musicFiles.stream.position;
+}
+
 static void MusicLoop_Input(u32 buttons)
 {
 	struct MusicStreamInfo *stream = &s_musicFiles.stream;
@@ -75,7 +82,7 @@ static void MusicLoop_Input(u32 buttons)
 		if (buttons & (BTN_L2 | BTN_R2)) { step = 1; }
 		int dir = buttons & (BTN_LEFT | BTN_L1 | BTN_L2) ? -1 : buttons & (BTN_RIGHT | BTN_R1 | BTN_R2) ? 1 : 0;
 		if (!dir && !confirm) { return; }
-		uint64_t value = row == LOOP_START ? points->start : row == LOOP_END ? points->end : stream->position;
+		uint64_t value = MusicLoop_RowFrame(row);
 		if (confirm) { value = stream->position; }
 		else if (dir < 0) { value = value > (uint64_t)step ? value - step : 0; }
 		else { value += step; }
@@ -120,7 +127,7 @@ static void MusicLoop_DrawRow(const void *context, int row, int y, bool selected
 	FullScreenMenu_DrawRowLabel(LANG_GetString(label), y, ot);
 	if (row <= LOOP_END)
 	{
-		uint64_t frame = row == LOOP_START ? s_musicFiles.points.start : row == LOOP_END ? s_musicFiles.points.end : stream->position;
+		uint64_t frame = MusicLoop_RowFrame(row);
 		uint64_t ms = frame * 1000 / stream->rate;
 		char text[48];
 		snprintf(text, sizeof(text), "%02llu:%02u.%03u", (unsigned long long)(ms / 60000),
@@ -135,7 +142,7 @@ static void MusicLoop_Draw(struct GameTracker *g, u32 *ot)
 	int row = s_musicFiles.loopRow;
 	if (row <= LOOP_END)
 	{
-		uint64_t frame = row == LOOP_START ? s_musicFiles.points.start : row == LOOP_END ? s_musicFiles.points.end : s_musicFiles.stream.position;
+		uint64_t frame = MusicLoop_RowFrame(row);
 		char hint[64];
 		bool ticks = MusicFiles_Format() == MUSIC_CSEQ;
 		snprintf(hint, sizeof(hint), "%s %llu    < > %s", ticks ? "TICK" : "PCM",

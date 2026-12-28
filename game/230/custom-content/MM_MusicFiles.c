@@ -1,6 +1,5 @@
 #include <platform/music/music_job.h>
 #include <platform/music/music_stream.h>
-#include <platform/music/xa/native_music_xa.h>
 #include <platform/music/music_assignments.h>
 #include <platform/native_folder_dialog.h>
 #include <platform/custom-tracks/native_track_library.h>
