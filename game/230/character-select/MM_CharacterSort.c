@@ -188,7 +188,10 @@ static void MM_CharacterSort_Draw(int index)
 
 static void MM_CharacterSort_Hints(void)
 {
-	const int scale = FP(0.5);
+	const int factor = MM_Characters_CompactPreview() ? FP(0.75) : FP_ONE;
+	const int scale = FP_MULT(FP(0.5), factor);
+	const int rowStep = FP_MULT(8, factor);
+	const int gap = FP_MULT(4, factor);
 	static const struct { int label; char *button; } hints[] = {
 		{LNG_EXPANDED_SORT_HINT, "L2"},
 		{LNG_EXPANDED_CHARACTER_FILTERS, "R2"},
@@ -206,7 +209,7 @@ static void MM_CharacterSort_Hints(void)
 		width = DecalFont_GetLineWidth(hints[i].button, FONT_SMALL);
 		if (width > buttonWidth) { buttonWidth = width; }
 	}
-	const int width = FP_MULT(labelWidth + buttonWidth, scale) + Widescreen_ScaleWidth(4);
+	const int width = FP_MULT(labelWidth + buttonWidth, scale) + Widescreen_ScaleWidth(gap);
 	u32 *ot = GAME_TRACKER->pushBuffer_UI.ptrOT;
 	for (int player = 0; player < GAME_TRACKER->numPlyrNextGame; player++)
 	{
@@ -214,11 +217,11 @@ static void MM_CharacterSort_Hints(void)
 		const SVec2 pos = MM_ACTIVE_CHARACTER_SELECT_WINDOW_POS[player];
 		const int buttonX = pos.x + MM_CHARACTER_SELECT_WINDOW_WIDTH - 4;
 		const int top = MM_Characters_WindowAtScreenBottom(player)
-		                    ? pos.y + MM_CHARACTER_SELECT_WINDOW_HEIGHT - 4 - 8 * count
+		                    ? pos.y + MM_CHARACTER_SELECT_WINDOW_HEIGHT - 4 - rowStep * count
 		                    : pos.y + 4;
 		for (int i = 0; i < count; i++)
 		{
-			const int y = top + 8 * i;
+			const int y = top + rowStep * i;
 			DecalFont_DrawLineScaledOT(labels[i], buttonX - width, y, FONT_SMALL, ORANGE, scale, ot);
 			DecalFont_DrawLineScaledOT(hints[i].button, buttonX, y, FONT_SMALL, JUSTIFY_RIGHT | ORANGE, scale, ot);
 		}

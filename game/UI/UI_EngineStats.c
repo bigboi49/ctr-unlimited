@@ -47,12 +47,23 @@ const char *UI_EngineStats_ClassAbbreviation(int engine)
 	return LANG_GetString(kEngineStatsAbbreviations[engine]);
 }
 
-static void UI_EngineStats_DrawBar(int x, int y, int length, int scale)
+// Scale the finished layout relative to its origin, rounding only at pixel boundaries.
+static int UI_EngineStats_Scale(int offset, int factor)
+{
+	return (offset * factor + FP_ONE / 2) / FP_ONE;
+}
+
+static int UI_EngineStats_BarWidth(int length, int scale, int factor)
+{
+	return UI_EngineStats_Scale(Widescreen_ScaleWidth(length * scale / ENGINE_STATS_SCALE_ONE), factor);
+}
+
+static void UI_EngineStats_DrawBar(int x, int y, int length, int scale, int factor)
 {
 	struct DB *buffer = GAME_TRACKER->backBuffer;
 	u32 *ot = GAME_TRACKER->pushBuffer_UI.ptrOT;
-	const int width = Widescreen_ScaleWidth(length * scale / ENGINE_STATS_SCALE_ONE);
-	const int height = (ENGINE_STATS_BAR_HEIGHT * scale + ENGINE_STATS_SCALE_ONE - 1) / ENGINE_STATS_SCALE_ONE;
+	const int width = UI_EngineStats_BarWidth(length, scale, factor);
+	const int height = UI_EngineStats_Scale((ENGINE_STATS_BAR_HEIGHT * scale + ENGINE_STATS_SCALE_ONE - 1) / ENGINE_STATS_SCALE_ONE, factor);
 	if (width <= 0 || height <= 0)
 	{
 		return;
@@ -83,8 +94,8 @@ static void UI_EngineStats_DrawBar(int x, int y, int length, int scale)
 		buffer->primMem.cursor = p + 1;
 		const u32 left = CS_GARAGE_STAT_COLORS[segment] | ENGINE_STATS_POLY_CODE;
 		const u32 right = CS_GARAGE_STAT_COLORS[segment + 1] | ENGINE_STATS_POLY_CODE;
-		const int x0 = x + Widescreen_ScaleWidth(start * scale / ENGINE_STATS_SCALE_ONE);
-		const int x1 = x + Widescreen_ScaleWidth(end * scale / ENGINE_STATS_SCALE_ONE);
+		const int x0 = x + UI_EngineStats_BarWidth(start, scale, factor);
+		const int x1 = x + UI_EngineStats_BarWidth(end, scale, factor);
 		const Point points[] = {{x0, y}, {x1, y}, {x0, y + height}, {x1, y + height}};
 		ScreenPanel_Write(p, points, (u32[]){left, right, left, right});
 		AddPrim(ot, p);
@@ -99,9 +110,9 @@ struct EngineStatsLayout
 	RECT box;
 };
 
-static struct EngineStatsLayout UI_EngineStats_SmallLayout(int x, int y, const char *className, int labelScale, int titleScale, int barScale)
+static struct EngineStatsLayout UI_EngineStats_SmallLayout(int x, const char *className, int labelScale, int titleScale, int barScale)
 {
-	struct EngineStatsLayout layout = {.box = {x, y, 112, 40}};
+	struct EngineStatsLayout layout = {0};
 	int labelWidth = 0;
 	for (int row = 0; row < 3; row++)
 	{
@@ -113,7 +124,7 @@ static struct EngineStatsLayout UI_EngineStats_SmallLayout(int x, int y, const c
 	}
 	layout.labelX = x + labelWidth;
 	layout.barX = layout.labelX + Widescreen_ScaleWidth(3);
-	const int contentWidth = labelWidth + Widescreen_ScaleWidth(3) + Widescreen_ScaleWidth(80 * barScale / ENGINE_STATS_SCALE_ONE);
+	const int contentWidth = layout.barX - x + Widescreen_ScaleWidth(80 * barScale / ENGINE_STATS_SCALE_ONE);
 	const int titleWidth = DecalFont_GetLineWidth((char *)className, FONT_SMALL) * titleScale / ENGINE_STATS_SCALE_ONE;
 	const int totalWidth = titleWidth > contentWidth ? titleWidth : contentWidth;
 	layout.titleX = x + totalWidth / 2;
@@ -163,23 +174,32 @@ void UI_EngineStats_Draw(int x, int y, int engine, enum EngineStatsFormat format
 	const char *className = retailClassNames ? GAME_LANGUAGE_STRINGS[CS_GARAGE_CLASS_STRINGS[classStringIndex]] : UI_EngineStats_ClassName(engine);
 	u32 *ot = GAME_TRACKER->backBuffer->otMem.uiOT;
 	const bool large = format == ENGINE_STATS_LARGE;
+	const int factor = format == ENGINE_STATS_COMPACT ? FP(0.75) : FP_ONE;
 	const int font = large ? FONT_BIG : FONT_SMALL;
 	const int labelScale = large ? ENGINE_STATS_SCALE_ONE : 0x700;
 	const int titleScale = large ? ENGINE_STATS_SCALE_ONE : 0x900;
-	const int rowStep = large ? 15 : 9;
-	const int barScale = large ? ENGINE_STATS_SCALE_ONE : (51 * ENGINE_STATS_SCALE_ONE / 80);
-	const struct EngineStatsLayout layout = large ? UI_EngineStats_LargeLayout(x, y, className)
-	                                              : UI_EngineStats_SmallLayout(x, y, className, labelScale, titleScale, barScale);
-	DecalFont_DrawLineScaledOT((char *)className, layout.titleX, y + (large ? 4 : 1), font, JUSTIFY_CENTER | ORANGE, titleScale, ot);
+	const int barScale = large ? ENGINE_STATS_SCALE_ONE : 51 * ENGINE_STATS_SCALE_ONE / 80;
+	struct EngineStatsLayout layout = large ? UI_EngineStats_LargeLayout(x, y, className)
+	                                        : UI_EngineStats_SmallLayout(x, className, labelScale, titleScale, barScale);
+	if (factor != FP_ONE)
+	{
+		layout.titleX = x + UI_EngineStats_Scale(layout.titleX - x, factor);
+		layout.labelX = x + UI_EngineStats_Scale(layout.labelX - x, factor);
+		layout.barX = x + UI_EngineStats_Scale(layout.barX - x, factor);
+	}
+	DecalFont_DrawLineScaledOT((char *)className, layout.titleX, y + UI_EngineStats_Scale(large ? 4 : 1, factor),
+	                           font, JUSTIFY_CENTER | ORANGE, FP_MULT(titleScale, factor), ot);
 	for (int row = 0; row < 3; row++)
 	{
-		const int rowY = y + (large ? 19 : 9) + row * rowStep;
-		const int barY = rowY + (large ? 3 : -2);
-		DecalFont_DrawLineScaledOT(GAME_LANGUAGE_STRINGS[kEngineStatsLabels[row]], layout.labelX, rowY, font, JUSTIFY_RIGHT | kEngineStatsColors[row], labelScale, ot);
+		const int offset = large ? 19 + row * 15 : 9 * (row + 1);
+		const int rowY = y + UI_EngineStats_Scale(offset, factor);
+		const int barY = y + UI_EngineStats_Scale(offset + (large ? 3 : -2), factor);
+		DecalFont_DrawLineScaledOT(GAME_LANGUAGE_STRINGS[kEngineStatsLabels[row]], layout.labelX, rowY, font,
+		                           JUSTIFY_RIGHT | kEngineStatsColors[row], FP_MULT(labelScale, factor), ot);
 		const int length = large ? CS_GARAGE_STAT_LENGTHS[row] : kEngineStatsValues[engine][row];
 		uint64_t parent = screenElements.scope;
 		screenElements.scope = ScreenKey(parent, row);
-		UI_EngineStats_DrawBar(layout.barX, barY, length, barScale);
+		UI_EngineStats_DrawBar(layout.barX, barY, length, barScale, factor);
 		screenElements.scope = parent;
 	}
 	if (large)

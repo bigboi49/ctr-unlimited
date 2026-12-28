@@ -30,6 +30,11 @@ static bool MM_Characters_WindowAtScreenBottom(int playerIndex)
 	return !MM_CharactersExpanded_IsActive() && GAME_TRACKER->numPlyrNextGame == 4 && playerIndex >= 2;
 }
 
+static bool MM_Characters_CompactPreview(void)
+{
+	return MM_CharactersExpanded_IsActive() && GAME_TRACKER->numPlyrNextGame >= 3;
+}
+
 static bool MM_Characters_ChoosesEngine(void)
 {
 	return g_config.engineSelection && !MM_Characters_IsPicking() && MM_CHARACTER_SELECT_MENU_STATE == IN_MENU;
@@ -235,7 +240,8 @@ static void MM_Characters_DrawWindowFrames(void)
 				const int overlayY = MM_Characters_WindowAtScreenBottom(playerIndex)
 				                         ? windowRect.y + windowRect.h - 36
 				                         : windowRect.y + 2;
-				UI_EngineStats_Draw(windowRect.x + 4, overlayY, engine, ENGINE_STATS_SMALL, false);
+				const enum EngineStatsFormat format = MM_Characters_CompactPreview() ? ENGINE_STATS_COMPACT : ENGINE_STATS_SMALL;
+				UI_EngineStats_Draw(windowRect.x + 4, overlayY, engine, format, false);
 			}
 		}
 
