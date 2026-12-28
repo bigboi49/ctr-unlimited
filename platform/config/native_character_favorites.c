@@ -46,23 +46,40 @@ static bool Favorites_Load(void)
     }
     s_loaded = valid && !ferror(file);
     fclose(file);
-    if (s_loaded && s_count > 1) { qsort(s_keys, s_count, sizeof(*s_keys), Favorites_Compare); }
+    if (s_loaded && s_count > 1)
+    {
+        qsort(s_keys, s_count, sizeof(*s_keys), Favorites_Compare);
+        size_t unique = 1;
+        for (size_t i = 1; i < s_count; i++)
+        {
+            if (strcmp(s_keys[i], s_keys[unique - 1]) == 0) { continue; }
+            if (unique != i) { memcpy(s_keys[unique], s_keys[i], sizeof(FavoriteKey)); }
+            unique++;
+        }
+        s_count = unique;
+    }
     return s_loaded;
 }
 
-static size_t Favorites_Find(int entry, const char *identity, FavoriteKey key)
+static bool Favorites_Find(int entry, const char *identity, FavoriteKey key, size_t *index)
 {
     if (identity) { snprintf(key, sizeof(FavoriteKey), "custom:%s", identity); }
     else { snprintf(key, sizeof(FavoriteKey), "retail:%d", entry); }
-    if (!s_count) { return 0; }
-    FavoriteKey *found = bsearch(key, s_keys, s_count, sizeof(*s_keys), Favorites_Compare);
-    return found ? (size_t)(found - s_keys) : s_count;
+    size_t first = 0, end = s_count;
+    while (first < end)
+    {
+        size_t mid = first + (end - first) / 2;
+        if (strcmp(s_keys[mid], key) < 0) { first = mid + 1; }
+        else { end = mid; }
+    }
+    if (index) { *index = first; }
+    return first < s_count && !strcmp(s_keys[first], key);
 }
 
 bool NativeCharacterFavorites_Has(int entry, const char *identity)
 {
     FavoriteKey key;
-    return Favorites_Load() && Favorites_Find(entry, identity, key) < s_count;
+    return Favorites_Load() && Favorites_Find(entry, identity, key, NULL);
 }
 
 static bool Favorites_Write(FILE *file, const void *context)
@@ -79,17 +96,16 @@ bool NativeCharacterFavorites_Set(int entry, const char *identity, bool favorite
 {
     if (!Favorites_Load() || (identity && strpbrk(identity, "\r\n"))) { return false; }
     FavoriteKey key;
-    size_t index = Favorites_Find(entry, identity, key);
-    if ((index < s_count) == favorite) { return true; }
+    size_t index;
+    if (Favorites_Find(entry, identity, key, &index) == favorite) { return true; }
     if (favorite)
     {
         FavoriteKey *keys = realloc(s_keys, (s_count + 1) * sizeof(*keys));
         if (!keys) { return false; }
         s_keys = keys;
-        size_t pos = s_count++;
-        while (pos && strcmp(key, s_keys[pos - 1]) < 0) { pos--; }
-        memmove(s_keys + pos + 1, s_keys + pos, (s_count - pos - 1) * sizeof(*s_keys));
-        strcpy(s_keys[pos], key);
+        memmove(s_keys + index + 1, s_keys + index, (s_count - index) * sizeof(*s_keys));
+        strcpy(s_keys[index], key);
+        s_count++;
     }
     else
     {

@@ -24,6 +24,14 @@ int main(void)
 	               NativeCharacterFavorites_Set(21, "other", false), "clear last favorites");
 	s_loaded = false;
 	CTR_TEST_CHECK(!NativeCharacterFavorites_Has(21, "other"), "empty file reloads");
+	const char duplicates[] = "retail:0\ncustom:pkg\nretail:0\ncustom:pkg\n";
+	CTR_TEST_CHECK(SDL_SaveFile(s_path, duplicates, sizeof(duplicates) - 1), "write repeated keys");
+	s_loaded = false;
+	CTR_TEST_CHECK(NativeCharacterFavorites_Set(0, NULL, false) && NativeCharacterFavorites_Set(20, "pkg", false),
+	               "each duplicate favorite can be removed once");
+	s_loaded = false;
+	CTR_TEST_CHECK(!NativeCharacterFavorites_Has(0, NULL) && !NativeCharacterFavorites_Has(42, "pkg"),
+	               "duplicate favorites stay removed after reload");
 	free(s_keys);
 	CtrTestScratch_Remove(suite, file);
 	return CtrTest_Summary();
