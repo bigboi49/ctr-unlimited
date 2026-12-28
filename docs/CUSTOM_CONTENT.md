@@ -11,7 +11,8 @@ and custom characters share; each library is described in its own reference:
 
 ## Music catalog
 
-CTR music comes from the NTSC-U disc or an extracted `SOUNDS/KART.HWL`.
+The jukebox reads CTR sequences and soundfonts directly from the NTSC-U disc.
+An extracted `SOUNDS/KART.HWL` still overrides normal gameplay audio.
 The catalog also reads [custom track audio](CUSTOM_TRACK_LIBRARY.md#import-and-runtime)
 and [standalone files](features/CUSTOM_CONTENT.md#music) in `assets/music/`.
 Standalone SCA files are limited to 1 MiB and raw XA to 8192 sectors of 2336 bytes.
