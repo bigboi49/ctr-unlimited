@@ -36,8 +36,6 @@ void Music_RestoreAssignment(void);
 void Music_OnRaceRestart(void);
 bool Music_OnHubChange(void);
 
-/* Acceptance transfers ownership. A rejected playback is released here.
- * Resume retries only the last accepted item, without drawing again. */
-typedef bool (*MusicAdmit)(struct MusicPlayback *playback);
-bool MusicAssignments_Play(struct MusicTarget target, const struct NativeTrackRegistry *tracks,
-                           bool resume, MusicAdmit admit);
+/* Caller owns the prepared playback. Resume keeps the last song and bank. */
+struct MusicPlayback *MusicAssignments_Prepare(struct MusicTarget target, const struct NativeTrackRegistry *tracks,
+                                               bool resume);

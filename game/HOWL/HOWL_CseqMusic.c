@@ -1,5 +1,6 @@
 #include <platform/music/xa/native_music_xa.h>
 #include <common.h>
+#include "MusicBinding.h"
 
 int CseqMusic_Start(u16 songID, s32 deltaBPM, struct SongSet *songSet, int songSetActiveBits, b32 boolLoopAtEnd)
 {
@@ -17,7 +18,7 @@ int CseqMusic_Start(u16 songID, s32 deltaBPM, struct SongSet *songSet, int songS
 		return started;
 	}
 
-	if (GAME_CSEQ_HEADER->numSongs <= songID)
+	if (GAME_CSEQ_HEADER->numSongs <= songID || !MusicBinding_ForSong(songID))
 	{
 		return started;
 	}

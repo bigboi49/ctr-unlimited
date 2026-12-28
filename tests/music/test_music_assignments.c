@@ -5,8 +5,8 @@
 #include <platform/native_disc_image.h>
 
 static char s_base[900];
-static bool s_blockSave, s_reject;
-static unsigned s_loads, s_attempts, s_releases;
+static bool s_blockSave;
+static unsigned s_loads, s_attempts;
 static uint64_t s_song, s_bank;
 static struct MusicEntry s_songs[] = {
 	{.id = UINT64_C(0xfedcba9876543210), .format = MUSIC_CSEQ, .bankId = 7},
@@ -40,12 +40,9 @@ struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, 
 	return item->song == 3 ? NULL : &s_playback;
 }
 
-void MusicPlayback_Free(struct MusicPlayback *p) { s_releases += p != NULL; }
-static bool Admit(struct MusicPlayback *p) { return p == &s_playback && !s_reject; }
-
 static bool Play(struct MusicTarget target, bool resume)
 {
-	return MusicAssignments_Play(target, NULL, resume, Admit);
+	return MusicAssignments_Prepare(target, NULL, resume) == &s_playback;
 }
 
 int main(void)
@@ -96,9 +93,9 @@ int main(void)
 	CTR_TEST_CHECK(!Play(level, false) && MusicAssignments_Get(level).count == 4, "unavailable pool falls back without deletion");
 	s_banks[0].id = 7;
 	CTR_TEST_CHECK(Play(level, false) && s_song == first, "reimport is automatically eligible again");
-	s_reject = true;
-	CTR_TEST_CHECK(!Play(boss, false) && s_releases == 1, "failed upload releases prepared playback");
-	s_reject = false;
+	struct MusicRule unavailable = {&entries[2], 1};
+	CTR_TEST_CHECK(MusicAssignments_Save(level, &unavailable) && !Play(level, false) && !Play(level, true),
+	               "a failed preparation cannot be resumed");
 	struct MusicSelection variants[] = {{.song = first, .bank = 7}, {.song = first, .bank = 8}};
 	struct MusicRule versions = {variants, 2};
 	CTR_TEST_CHECK(MusicAssignments_Save(level, &versions) && Play(level, false), "two versions of one song");
@@ -121,7 +118,7 @@ int main(void)
 	CTR_TEST_CHECK(MusicAssignments_Save(level, &randomRule), "store the random choice");
 	MusicAssignments_Shutdown();
 	CTR_TEST_CHECK(Play(level, false) && s_bank == MUSIC_BANK_RANDOM, "draw a bank on entry after reload");
-	CTR_TEST_CHECK(Play(level, true) && s_bank == 8, "return from preview keeps the admitted bank");
+	CTR_TEST_CHECK(Play(level, true) && s_bank == 8, "return from preview keeps the prepared bank");
 	CTR_TEST_CHECK(Play(level, false) && s_bank == MUSIC_BANK_RANDOM, "restart draws again");
 	randomItem.count = 1;
 	randomItem.corrections = &correction;

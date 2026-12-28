@@ -11,11 +11,11 @@ enum { CUSTOM_SCA_SECTOR = 2048, CUSTOM_SCA_LIMIT = 32 * 1024 * 1024,
 struct NativeSca
 {
 	const unsigned char *bank, *song, *sizes;
-	size_t bankSize, songSize;
+	size_t songSize;
 	unsigned count, units;
 };
 
-static inline int NativeSca_Parse(const unsigned char *bytes, size_t size, unsigned slots, struct NativeSca *out)
+static inline int NativeSca_Parse(const unsigned char *bytes, size_t size, struct NativeSca *out)
 {
 	const unsigned char *bank = NULL, *song = NULL, *sizes = NULL;
 	size_t bankSize = 0, songSize = 0, sizesSize = 0, pos = 4;
@@ -65,7 +65,7 @@ static inline int NativeSca_Parse(const unsigned char *bytes, size_t size, unsig
 	for (unsigned int i = 0; i < count; i++)
 	{
 		unsigned int id = NativeBytes_ReadLE16(bank + 2 + i * 2), n = NativeBytes_ReadLE16(sizes + i * 2);
-		if (id >= slots || n == 0 || (n & 1) != 0) { return 0; }
+		if (n == 0 || (n & 1) != 0) { return 0; }
 		for (unsigned int j = 0; j < i; j++)
 		{
 			if (NativeBytes_ReadLE16(bank + 2 + j * 2) == id) { return 0; }
@@ -80,7 +80,6 @@ static inline int NativeSca_Parse(const unsigned char *bytes, size_t size, unsig
 	out->bank = bank;
 	out->song = song;
 	out->sizes = sizes;
-	out->bankSize = bankSize;
 	out->songSize = realSongSize;
 	out->count = count;
 	out->units = units;

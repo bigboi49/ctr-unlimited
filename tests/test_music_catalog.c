@@ -66,7 +66,7 @@ static void TestExport(struct ConvertedSong *song)
 	size_t size = 0;
 	unsigned char *bytes = SDL_LoadFile(first, &size);
 	struct NativeSca sca;
-	if (!bytes || !NativeSca_Parse(bytes, size, 528, &sca)) { CtrTest_Bail("read converted SCA"); }
+	if (!bytes || !NativeSca_Parse(bytes, size, &sca)) { CtrTest_Bail("read converted SCA"); }
 	CTR_TEST_CHECK(sca.count == 1 && sca.units == 2 && !memcmp(sca.bank + CUSTOM_SCA_SECTOR, song->samples, 16),
 	               "standalone bank contains the original ADPCM sample");
 	unsigned slot = NativeBytes_ReadLE16(sca.bank + 2);

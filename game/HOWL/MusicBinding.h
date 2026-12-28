@@ -21,35 +21,38 @@ static inline bool MusicBinding_UsesBank(const struct SongSeq *seq)
 	return s_levelBank && sdata->songPool[seq->songPoolIndex].id == CSEQ_SONG_LEVEL;
 }
 
+static inline const struct MusicSequence *MusicBinding_ForSong(u16 id)
+{
+	if (id == CSEQ_SONG_LEVEL && s_levelBank) { return s_levelBank; }
+	return s_retailMusic ? s_retailMusic->sequence : NULL;
+}
+
 static inline const struct MusicSequence *MusicBinding_Bank(const struct SongSeq *seq)
 {
-	if (MusicBinding_UsesBank(seq)) { return s_levelBank; }
-	return s_retailMusic ? s_retailMusic->sequence : NULL;
+	return MusicBinding_ForSong(sdata->songPool[seq->songPoolIndex].id);
 }
 
 static inline int MusicBinding_Volume(const struct SongSeq *seq, int volume)
 {
 	const struct MusicSequence *bank = MusicBinding_Bank(seq);
-	return bank ? volume * bank->trim / MUSIC_GAIN_UNITY : volume;
+	return volume * bank->trim / MUSIC_GAIN_UNITY;
 }
 
 static inline struct SampleInstrument *MusicBinding_Instruments(const struct SongSeq *seq)
 {
 	const struct MusicSequence *bank = MusicBinding_Bank(seq);
-	return bank ? (struct SampleInstrument *)(bank->song + 8) : sdata->ptrCseqLongSamples;
+	return (struct SampleInstrument *)(bank->song + 8);
 }
 
 static inline struct SampleDrums *MusicBinding_Drums(const struct SongSeq *seq)
 {
 	const struct MusicSequence *bank = MusicBinding_Bank(seq);
-	if (!bank) { return sdata->ptrCseqShortSamples; }
 	return (struct SampleDrums *)((struct SampleInstrument *)(bank->song + 8) + bank->song[4]);
 }
 
 static inline void *MusicBinding_Address(const struct SongSeq *seq, u16 slot)
 {
 	const struct MusicSequence *bank = MusicBinding_Bank(seq);
-	if (!bank) { return (void *)CTR_SPU_BYTES_AT((u32)sdata->howl_spuAddrs[slot].spuAddr); }
 	u32 base = bank == s_levelBank ? CTR_SPU_BYTES : CTR_MUSIC_RETAIL_BASE;
 	return (void *)(base + bank->sampleOffsets[slot]);
 }

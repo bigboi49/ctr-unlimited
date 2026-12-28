@@ -606,8 +606,7 @@ void StateZero()
 	{
 		Music_SetIntro();
 		CseqMusic_StopAll();
-		CseqMusic_Start(CSEQ_SONG_LEVEL, 0, NULL, 0, 0);
-		Music_Start(0);
+		if (CseqMusic_Start(CSEQ_SONG_LEVEL, 0, NULL, 0, 0)) { Music_Start(0); }
 
 		// "Start your engines, for Sony Computer..."
 		CDSYS_XAPlay(CDSYS_XA_TYPE_EXTRA, 0x50);

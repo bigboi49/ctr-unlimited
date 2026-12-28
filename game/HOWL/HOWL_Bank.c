@@ -5,18 +5,13 @@
 #include <stdlib.h>
 
 // Bank zero survives level changes. The level bank is consumed when its CSEQ arrives.
-struct HowlSamples
-{
-	u16 *block;
-	int id;
-};
+static u16 *s_commonSamples, *s_songSamples;
+static bool s_loadingSongBank;
 
-static struct HowlSamples s_commonSamples, s_songSamples;
-
-static void Bank_FreeSamples(struct HowlSamples *samples)
+static void Bank_FreeSamples(u16 **samples)
 {
-	free(samples->block);
-	*samples = (struct HowlSamples){0};
+	free(*samples);
+	*samples = NULL;
 }
 
 static size_t Bank_SampleBytes(u16 slot)
@@ -51,13 +46,12 @@ static bool Bank_IsEffect(u16 slot)
 }
 
 // Keep the original table for the music player. Compact only the SPU upload.
-static void Bank_SplitMusic(struct HowlSamples *samples, int id, u16 *block, size_t bytes)
+static void Bank_SplitMusic(u16 **samples, u16 *block, size_t bytes)
 {
 	Bank_FreeSamples(samples);
-	samples->block = malloc(LOAD_CD_DATA_SECTOR_SIZE + bytes);
-	if (!samples->block) { return; }
-	samples->id = id;
-	memcpy(samples->block, block, LOAD_CD_DATA_SECTOR_SIZE + bytes);
+	*samples = malloc(LOAD_CD_DATA_SECTOR_SIZE + bytes);
+	if (!*samples) { return; }
+	memcpy(*samples, block, LOAD_CD_DATA_SECTOR_SIZE + bytes);
 	u8 *src = (u8 *)block + LOAD_CD_DATA_SECTOR_SIZE;
 	u8 *dst = src;
 	int kept = 0;
@@ -76,9 +70,8 @@ static void Bank_SplitMusic(struct HowlSamples *samples, int id, u16 *block, siz
 	block[0] = kept;
 }
 
-static void Bank_MapSamples(const struct HowlSamples *samples, struct MusicWave *waves)
+static void Bank_MapSamples(const u16 *block, struct MusicWave *waves)
 {
-	const u16 *block = samples->block;
 	if (!block) { return; }
 	const u8 *src = (const u8 *)block + LOAD_CD_DATA_SECTOR_SIZE;
 	for (int i = 1; i <= block[0]; i++)
@@ -90,7 +83,7 @@ static void Bank_MapSamples(const struct HowlSamples *samples, struct MusicWave 
 	}
 }
 
-static void Bank_RestoreSamples(struct HowlSamples *samples, int id)
+static void Bank_RestoreSamples(u16 **samples, int id)
 {
 	Bank_FreeSamples(samples);
 	const struct HowlHeader *h = sdata->ptrHowlHeader;
@@ -101,15 +94,14 @@ static void Bank_RestoreSamples(struct HowlSamples *samples, int id)
 	size_t bytes = Bank_BlockBytes(header);
 	if (!bytes) { return; }
 	size_t sectors = (bytes + sizeof(header) - 1) / sizeof(header);
-	samples->block = malloc((1 + sectors) * sizeof(header));
-	if (!samples->block) { return; }
-	memcpy(samples->block, header, sizeof(header));
-	if (!NativeCD_ReadFileSectorsAt(&sdata->KartHWL_CdFile, sector + 1, sectors, (u8 *)samples->block + sizeof(header)))
+	*samples = malloc((1 + sectors) * sizeof(header));
+	if (!*samples) { return; }
+	memcpy(*samples, header, sizeof(header));
+	if (!NativeCD_ReadFileSectorsAt(&sdata->KartHWL_CdFile, sector + 1, sectors, (u8 *)*samples + sizeof(header)))
 	{
 		Bank_FreeSamples(samples);
 		return;
 	}
-	samples->id = id;
 }
 
 void Bank_ResetAllocator()
@@ -149,6 +141,7 @@ int Bank_Alloc(int bankID, struct Bank *ptrBank)
 	}
 
 	bankOffset = GAME_HOWL_BANK_OFFSETS[bankID & 0xffff];
+	s_loadingSongBank = false;
 	sdata->ptrLastBank = ptrBank;
 	sdata->bankSectorOffset = bankOffset;
 	// NOTE(aalhendi): Retail publishes the sector offset before pushing the allocator state.
@@ -253,10 +246,10 @@ int Bank_AssignSpuAddrs()
 		if (LOAD_HowlSectorChainEnd() == 0) { return 0; }
 
 		struct Bank *bank = sdata->ptrLastBank;
-		if (!sdata->bankFlags && (bank->bankID == 0 || bank->bankID == s_songSamples.id))
+		if (!sdata->bankFlags && (bank->bankID == 0 || s_loadingSongBank))
 		{
 			Bank_SplitMusic(bank->bankID ? &s_songSamples : &s_commonSamples,
-			                bank->bankID, (u16 *)sdata->ptrSampleBlock1, sdata->audioAllocSize);
+			                (u16 *)sdata->ptrSampleBlock1, sdata->audioAllocSize);
 		}
 
 		audioAllocPtr = bank->min;

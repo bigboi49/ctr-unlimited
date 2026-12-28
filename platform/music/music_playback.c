@@ -47,7 +47,7 @@ static bool ReadPack(struct MusicPack *p, const struct MusicSource *source)
 		if (!SDL_GetPathInfo(source->path, &info) || info.size <= 0 || info.size > CUSTOM_SCA_LIMIT) { return false; }
 		size_t size;
 		p->file = SDL_LoadFile(source->path, &size);
-		if (!p->file || !NativeSca_Parse(p->file, size, UINT16_MAX + 1u, &p->sca)) { return false; }
+		if (!p->file || !NativeSca_Parse(p->file, size, &p->sca)) { return false; }
 		p->song = p->sca.song;
 		p->size = p->sca.songSize;
 		return true;

@@ -84,6 +84,8 @@ static void TestMusicBanks(void)
 	u8 residentSong[20] = {[4] = 1, [9] = 99, [14] = 1};
 	u8 replacement[16] = {0, ADPCM_LOOP_END, 0x22};
 	struct MusicWave waves[] = {{block, sizeof(block)}, {replacement, sizeof(replacement)}};
+	CTR_TEST_CHECK(!MusicPlayback_Retail(residentSong, sizeof(residentSong), waves, 1),
+	               "a missing retail sample prevents binding an incomplete soundfont");
 	struct MusicPlayback *retail = MusicPlayback_Retail(residentSong, sizeof(residentSong), waves, SDL_arraysize(waves));
 	if (!retail) { CtrTest_Bail("resident music"); }
 	CTR_TEST_CHECK(retail->sequence->song[9] == 99 && retail->sequence->song[14] == 0 && residentSong[14] == 1,

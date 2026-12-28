@@ -67,14 +67,14 @@ struct MusicRule MusicAssignments_Get(struct MusicTarget target)
 	(void)target;
 	return (struct MusicRule){.count = s_choice ? 1 : 0};
 }
-bool MusicAssignments_Play(struct MusicTarget target, const struct NativeTrackRegistry *tracks,
-                           bool resume, MusicAdmit admit)
+struct MusicPlayback *MusicAssignments_Prepare(struct MusicTarget target, const struct NativeTrackRegistry *tracks,
+                                               bool resume)
 {
 	(void)tracks;
 	s_target = target;
 	if (resume) { s_resumed++; }
 	else { s_draws++; }
-	return s_choice && admit(s_choice);
+	return s_choice;
 }
 
 void MusicPlayback_Free(struct MusicPlayback *p) { s_freed += p != NULL; }
@@ -439,6 +439,8 @@ int main(void)
 	saved.bank = 99;
 	MusicCheckpoint_Restore(&saved);
 	CTR_TEST_CHECK(s_stops == 1 && !s_levelSequence, "missing bank stops stale cursors");
+	MusicCheckpoint_Restore(&(struct MusicCheckpoint){0});
+	CTR_TEST_CHECK(s_stops == 2, "restore stops a resident song when its bank is missing");
 	stream.songId = 77;
 	stream.recording = &recording;
 	s_shuffle = &stream;

@@ -256,37 +256,32 @@ void MusicAssignments_Shutdown(void)
 	s_loaded = false;
 }
 
-static bool TryItem(const struct MusicCatalog *catalog, struct Assignment *r, size_t index, MusicAdmit admit)
+static struct MusicPlayback *TryItem(const struct MusicCatalog *catalog, struct Assignment *r, size_t index)
 {
 	struct MusicSelection item = r->items[index];
 	if (index == r->last && item.bank == MUSIC_BANK_RANDOM) { item.bank = r->lastBank; }
 	struct MusicPlayback *p = MusicPlayback_Prepare(catalog, &item);
-	uint64_t bank = p && p->sequence ? p->sequence->bankId : 0;
-	if (!p || !admit(p))
-	{
-		MusicPlayback_Free(p);
-		return false;
-	}
+	if (!p) { return NULL; }
 	r->last = index;
-	r->lastBank = bank;
-	return true;
+	r->lastBank = p->sequence ? p->sequence->bankId : 0;
+	return p;
 }
 
-bool MusicAssignments_Play(struct MusicTarget target, const struct NativeTrackRegistry *tracks,
-                           bool resume, MusicAdmit admit)
+struct MusicPlayback *MusicAssignments_Prepare(struct MusicTarget target, const struct NativeTrackRegistry *tracks,
+                                               bool resume)
 {
 	char key[TARGET_BYTES];
-	if (!admit || !Load() || !TargetKey(key, target)) { return false; }
+	if (!Load() || !TargetKey(key, target)) { return NULL; }
 	struct Assignment *r = *Find(key);
-	if (!r || !r->count || (resume && r->last == SIZE_MAX)) { return false; }
+	if (!r || !r->count || (resume && r->last == SIZE_MAX)) { return NULL; }
 	const struct MusicCatalog *catalog = MusicLibrary_Get(tracks);
-	if (!catalog) { return false; }
-	if (resume) { return TryItem(catalog, r, r->last, admit); }
+	if (!catalog) { return NULL; }
+	if (resume) { return TryItem(catalog, r, r->last); }
 	size_t last = r->last;
 	r->last = SIZE_MAX;
-	if (r->count == 1) { return TryItem(catalog, r, 0, admit); }
+	if (r->count == 1) { return TryItem(catalog, r, 0); }
 	size_t *order = SDL_malloc(r->count * sizeof(*order));
-	if (!order) { return false; }
+	if (!order) { return NULL; }
 	if (!s_random) { s_random = SDL_GetPerformanceCounter(); }
 	for (size_t i = 0; i < r->count; i++)
 	{
@@ -296,16 +291,18 @@ bool MusicAssignments_Play(struct MusicTarget target, const struct NativeTrackRe
 	}
 	/* Prefer a different composition, then a different version of the
 	 * previous composition, then the previous entry as a last resort. */
-	bool ok = false;
-	for (int pass = 0; !ok && pass < 3; pass++)
+	struct MusicPlayback *p = NULL;
+	for (int pass = 0; !p && pass < 3; pass++)
 	{
 		for (size_t i = 0; i < r->count; i++)
 		{
 			size_t j = order[i];
 			int priority = last == j ? 2 : last != SIZE_MAX && r->items[last].song == r->items[j].song ? 1 : 0;
-			if (priority == pass && TryItem(catalog, r, j, admit)) { ok = true; break; }
+			if (priority != pass) { continue; }
+			p = TryItem(catalog, r, j);
+			if (p) { break; }
 		}
 	}
 	SDL_free(order);
-	return ok;
+	return p;
 }

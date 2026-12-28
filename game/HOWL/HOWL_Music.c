@@ -19,8 +19,7 @@ static bool CustomMusic_ResolveXa(const char *identity, unsigned char *streams[2
 static void Music_LoadLevelBank(int id, struct Bank *bank)
 {
 	Bank_FreeSamples(&s_songSamples);
-	s_songSamples.id = id;
-	Bank_Load(id, bank);
+	s_loadingSongBank = Bank_Load(id, bank) != 0;
 }
 
 void Music_SetIntro(void)
@@ -534,14 +533,13 @@ void Music_Adjust(u32 songID, int newTempo, struct SongSet *set, u32 songSetActi
 	// if new SongID
 	if (sdata->cseqHighestIndex != songID)
 	{
-		//  (loopAtEnd)
-		CseqMusic_Start(songID, newTempo, set, songSetActiveBits, 1);
-
-		sdata->cseqBoolPlay = true;
-
-		// set active SongID and tempo
-		sdata->cseqHighestIndex = songID;
-		sdata->cseqTempo = newTempo;
+		if (CseqMusic_Start(songID, newTempo, set, songSetActiveBits, 1))
+		{
+			sdata->cseqBoolPlay = true;
+			sdata->cseqHighestIndex = songID;
+			sdata->cseqTempo = newTempo;
+		}
+		else { Music_End(); }
 	}
 	Smart_ExitCriticalSection();
 }

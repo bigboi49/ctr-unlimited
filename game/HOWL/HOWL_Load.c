@@ -2,6 +2,7 @@
 #include "MusicBinding.h"
 #include <game/custom-characters/character_policy.h>
 #include <platform/native_audio.h>
+#include <platform/native_log.h>
 #include <platform/music/xa/native_music_xa.h>
 
 static bool CustomMusic_ResolveXa(const char *identity, unsigned char *streams[2], size_t sizes[2]);
@@ -102,8 +103,8 @@ static void MusicRetail_Bind(void)
 	struct MusicWave *waves = calloc(count, sizeof(*waves));
 	if (waves)
 	{
-		Bank_MapSamples(&s_songSamples, waves);
-		Bank_MapSamples(&s_commonSamples, waves);
+		Bank_MapSamples(s_songSamples, waves);
+		Bank_MapSamples(s_commonSamples, waves);
 		s_retailMusic = MusicPlayback_Retail((const u8 *)song, song->songSize, waves, count);
 		free(waves);
 	}
@@ -112,6 +113,10 @@ static void MusicRetail_Bind(void)
 	{
 		struct MusicSequence *seq = s_retailMusic->sequence;
 		NativeAudio_SetMusicSamples(CTR_MUSIC_RETAIL_BASE, seq->samples, seq->sampleBytes);
+	}
+	else
+	{
+		Platform_LogWarn("Music: cannot prepare retail soundfont at HOWL sector %u", (unsigned)sdata->songSectorOffset);
 	}
 }
 
@@ -138,10 +143,8 @@ void howl_ParseCseqHeader(struct CseqHeader *ch)
 	sdata->ptrCseqHeader = (struct CseqHeader *)addr;
 	addr += sizeof(struct CseqHeader);
 
-	sdata->ptrCseqLongSamples = (struct SampleInstrument *)addr;
 	addr += sizeof(struct SampleInstrument) * ch->numLongSamples;
 
-	sdata->ptrCseqShortSamples = (struct SampleDrums *)addr;
 	numSongs = ch->numSongs;
 	addr += sizeof(struct SampleDrums) * ch->numShortSamples;
 

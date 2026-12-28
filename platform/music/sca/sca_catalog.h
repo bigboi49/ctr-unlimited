@@ -6,7 +6,7 @@ static bool ScaFile(struct MusicCatalog *catalog, const struct MusicSource *sour
                     const unsigned char *bytes, size_t size)
 {
 	struct NativeSca sca;
-	if (!NativeSca_Parse(bytes, size, UINT16_MAX + 1u, &sca)) { return false; }
+	if (!NativeSca_Parse(bytes, size, &sca)) { return false; }
 	size_t instruments = 12u * sca.song[4] + 8u * sca.song[5];
 	size_t offset = 8 + instruments;
 	size_t base = (offset + 2 * NativeBytes_ReadLE16(sca.song + 6) + 3) & ~(size_t)3;
