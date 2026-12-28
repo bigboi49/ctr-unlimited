@@ -100,6 +100,10 @@ static void TestExport(struct ConvertedSong *song)
 		CTR_TEST_CHECK(item->category == MUSIC_INVINCIBILITY ? item->sources->loopStart == 10 : item->sources->next != NULL,
 		               "invincibility loop and level aliases");
 	}
+	SDL_strlcpy(inputs.base, "missing-ctr.bin", sizeof(inputs.base));
+	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) && catalog.count == 2 && catalog.rejected == 1 &&
+	               catalog.songs[0].sources->origin == MUSIC_DISC, "missing CTR image leaves extracted ROMs available");
+	inputs.base[0] = 0;
 	char damaged[512];
 	SDL_snprintf(damaged, sizeof(damaged), "%0200d\n%s", 1, aliases);
 	CTR_TEST_CHECK(SDL_SaveFile(index, damaged, strlen(damaged)) &&
@@ -266,7 +270,6 @@ static void TestImport(void)
 	struct MusicSource *sources = NULL;
 	CTR_TEST_CHECK(MusicCatalog_TrackSources(tracks, &sources) && LoadInputs(&catalog, sources, &inputs) &&
 	               catalog.count == 2, "paired XA and standalone XA");
-	MusicCatalog_FreeSources(sources);
 	struct MusicCatalog menu = {0};
 	CTR_TEST_CHECK(MusicLibrary_Take(&menu, tracks) == MUSIC_SCANNING && !menu.count, "menu returns before publication");
 	NativeTrackRegistry_Destroy(tracks);
@@ -299,8 +302,9 @@ static void TestImport(void)
 	MusicLibrary_Shutdown();
 	CTR_TEST_CHECK(catalog.count == 2 && !strcmp(catalog.songs[1].sources->name, "Title"), "snapshot owns metadata");
 	SDL_strlcpy(inputs.host, path, sizeof(inputs.host));
-	CTR_TEST_CHECK(!LoadInputs(&catalog, NULL, &inputs) &&
-	               catalog.count == 2, "bad HOWL leaves old snapshot intact");
+	CTR_TEST_CHECK(LoadInputs(&catalog, sources, &inputs) &&
+	               catalog.count == 2 && catalog.rejected == 1, "bad HOWL leaves local files and tracks available");
+	MusicCatalog_FreeSources(sources);
 	inputs.host[0] = 0;
 	SDL_RemovePath(path);
 	CTR_TEST_CHECK(!MusicFile_Delete(catalog.songs[1].sources) && !MusicFile_Save(catalog.songs[0].sources, "", "Artist"),

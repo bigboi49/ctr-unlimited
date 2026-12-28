@@ -265,8 +265,13 @@ static SDL_EnumerationResult SDLCALL ScanMusic(void *userdata, const char *direc
 		char *folder = NULL;
 		if (SDL_asprintf(&folder, "%s%s", directory, name) < 0) { return SDL_ENUM_FAILURE; }
 		bool ok = RomMusic_Scan(game, catalog, folder, folder, NULL);
+		if (!ok)
+		{
+			SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Music: cannot scan %s: %s", folder, SDL_GetError());
+			catalog->rejected++;
+		}
 		SDL_free(folder);
-		return ok ? SDL_ENUM_CONTINUE : SDL_ENUM_FAILURE;
+		return SDL_ENUM_CONTINUE;
 	}
 	const char *ext = SDL_strrchr(name, '.');
 	if (!ext || name[0] == '.' || (strlen(name) >= sizeof(MUSIC_METADATA_SUFFIX) - 1 &&
@@ -285,13 +290,14 @@ bool MusicCatalog_Finish(struct MusicCatalog *catalog, struct MusicCatalog *next
                          const struct MusicSource *tracks)
 {
 	SDL_PathInfo info;
+	bool retailFailed = next->rejected != 0;
 	struct MusicFileScan scan = {.catalog = next};
 	MusicHashCache_Open(&scan.cache, directory);
-	if (SDL_GetPathInfo(directory, &info) && !SDL_EnumerateDirectory(directory, ScanMusic, &scan))
+	bool scanned = !SDL_GetPathInfo(directory, &info) || SDL_EnumerateDirectory(directory, ScanMusic, &scan);
+	if (!scanned)
 	{
-		MusicHashCache_Close(&scan.cache, false);
-		MusicCatalog_Clear(next);
-		return false;
+		SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Music: cannot scan %s: %s", directory, SDL_GetError());
+		next->rejected++;
 	}
 	for (const struct MusicSource *source = tracks; source; source = source->next)
 	{
@@ -300,7 +306,12 @@ bool MusicCatalog_Finish(struct MusicCatalog *catalog, struct MusicCatalog *next
 			next->rejected++;
 		}
 	}
-	MusicHashCache_Close(&scan.cache, true);
+	MusicHashCache_Close(&scan.cache, scanned);
+	if (!next->count && (retailFailed || !scanned))
+	{
+		MusicCatalog_Clear(next);
+		return false;
+	}
 	MusicCatalog_Clear(catalog);
 	*catalog = *next;
 	*next = (struct MusicCatalog){0};
