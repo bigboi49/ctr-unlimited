@@ -1,8 +1,113 @@
 #include <common.h>
 #include <platform/native_spu_memory.h>
+#include <platform/native_cd.h>
+#include <platform/music/music_sequence.h>
+#include <stdlib.h>
+
+// Bank zero survives level changes. The level bank is consumed when its CSEQ arrives.
+static u16 *s_commonSamples, *s_songSamples;
+static bool s_loadingSongBank;
+
+static void Bank_FreeSamples(u16 **samples)
+{
+	free(*samples);
+	*samples = NULL;
+}
+
+static size_t Bank_SampleBytes(u16 slot)
+{
+	return (size_t)sdata->howl_spuAddrs[slot].spuSize << CTR_SPU_SAMPLE_SIZE_SHIFT;
+}
+
+static size_t Bank_BlockBytes(const u16 *block)
+{
+	if (block[0] >= LOAD_CD_DATA_SECTOR_SIZE / sizeof(*block)) { return 0; }
+	size_t bytes = 0;
+	for (int i = 1; i <= block[0]; i++)
+	{
+		if (block[i] >= sdata->ptrHowlHeader->numSpuAddrs) { return 0; }
+		bytes += Bank_SampleBytes(block[i]);
+	}
+	return bytes;
+}
+
+static bool Bank_IsEffect(u16 slot)
+{
+	const struct HowlHeader *h = sdata->ptrHowlHeader;
+	for (int i = 0; i < h->numOtherFX; i++)
+	{
+		if (sdata->howl_metaOtherFX[i].spuIndex == slot) { return true; }
+	}
+	for (int i = 0; i < h->numEngineFX; i++)
+	{
+		if (sdata->howl_metaEngineFX[i].spuIndex == slot) { return true; }
+	}
+	return false;
+}
+
+// Keep the original table for the music player. Compact only the SPU upload.
+static void Bank_SplitMusic(u16 **samples, u16 *block, size_t bytes)
+{
+	Bank_FreeSamples(samples);
+	*samples = malloc(LOAD_CD_DATA_SECTOR_SIZE + bytes);
+	if (!*samples) { return; }
+	memcpy(*samples, block, LOAD_CD_DATA_SECTOR_SIZE + bytes);
+	u8 *src = (u8 *)block + LOAD_CD_DATA_SECTOR_SIZE;
+	u8 *dst = src;
+	int kept = 0;
+	for (int i = 1; i <= block[0]; i++)
+	{
+		u16 slot = block[i];
+		size_t size = Bank_SampleBytes(slot);
+		if (Bank_IsEffect(slot))
+		{
+			block[++kept] = slot;
+			memmove(dst, src, size);
+			dst += size;
+		}
+		src += size;
+	}
+	block[0] = kept;
+}
+
+static void Bank_MapSamples(const u16 *block, struct MusicWave *waves)
+{
+	if (!block) { return; }
+	const u8 *src = (const u8 *)block + LOAD_CD_DATA_SECTOR_SIZE;
+	for (int i = 1; i <= block[0]; i++)
+	{
+		u16 slot = block[i];
+		size_t size = Bank_SampleBytes(slot);
+		waves[slot] = (struct MusicWave){src, size};
+		src += size;
+	}
+}
+
+static void Bank_RestoreSamples(u16 **samples, int id)
+{
+	Bank_FreeSamples(samples);
+	const struct HowlHeader *h = sdata->ptrHowlHeader;
+	if (id < 0 || id >= h->numBanks) { return; }
+	u16 header[LOAD_CD_DATA_SECTOR_SIZE / sizeof(u16)];
+	unsigned sector = sdata->howl_bankOffsets[id];
+	if (!NativeCD_ReadFileSectorsAt(&sdata->KartHWL_CdFile, sector, 1, header)) { return; }
+	size_t bytes = Bank_BlockBytes(header);
+	if (!bytes) { return; }
+	size_t sectors = (bytes + sizeof(header) - 1) / sizeof(header);
+	*samples = malloc((1 + sectors) * sizeof(header));
+	if (!*samples) { return; }
+	memcpy(*samples, header, sizeof(header));
+	if (!NativeCD_ReadFileSectorsAt(&sdata->KartHWL_CdFile, sector + 1, sectors, (u8 *)*samples + sizeof(header)))
+	{
+		Bank_FreeSamples(samples);
+		return;
+	}
+}
 
 void Bank_ResetAllocator()
 {
+	Bank_FreeSamples(&s_commonSamples);
+	Bank_FreeSamples(&s_songSamples);
 	Bank_InvalidateLocalizedVoices();
 	sdata->numAudioBanks = 0;
 	sdata->audioAllocPtr = CTR_SPU_UNITS(0x1010);
@@ -36,6 +141,7 @@ int Bank_Alloc(int bankID, struct Bank *ptrBank)
 	}
 
 	bankOffset = GAME_HOWL_BANK_OFFSETS[bankID & 0xffff];
+	s_loadingSongBank = false;
 	sdata->ptrLastBank = ptrBank;
 	sdata->bankSectorOffset = bankOffset;
 	// NOTE(aalhendi): Retail publishes the sector offset before pushing the allocator state.
@@ -70,7 +176,7 @@ int Bank_AssignSpuAddrs()
 {
 	int i;
 	int ret;
-	int audioAllocPtr;
+	u32 audioAllocPtr;
 	int spuAddrStart;
 	struct SpuAddrEntry *sae;
 
@@ -98,45 +204,22 @@ int Bank_AssignSpuAddrs()
 		return 0;
 	}
 
-	// Stage 1: Load to RAM (2/2) and assign SPU Addrs
+	// Stage 1: size the file transfer before separating music and effects.
 	if (sdata->bankLoadStage == 1)
 	{
-		if (LOAD_HowlSectorChainEnd() == 0)
+		if (LOAD_HowlSectorChainEnd() == 0) { return 0; }
+		sdata->audioAllocSize = Bank_BlockBytes((const u16 *)sdata->ptrSampleBlock1);
+		if (!sdata->bankFlags)
 		{
-			return 0;
+			sdata->ptrLastBank->min = sdata->audioAllocPtr;
+			sdata->ptrLastBank->max = 0;
 		}
-
-		sdata->audioAllocSize = 0;
-
-		for (i = 0; i < sdata->ptrSampleBlock1->numSamples; i++)
+		if (!sdata->audioAllocSize || (sdata->bankFlags && sdata->ptrLastBank->max < sdata->audioAllocSize))
 		{
-			u16 *spuIndexArr = SBHEADER_GETARR(sdata->ptrSampleBlock1);
-			sdata->audioAllocSize += sdata->howl_spuAddrs[spuIndexArr[i]].spuSize;
+			MEMPACK_PopState();
+			sdata->bankLoadStage = 4;
+			return 1;
 		}
-
-		// convert bit-shifted count to
-		// real SPU byte count, with x8
-		sdata->audioAllocSize *= 8;
-
-		// not last bank needed for level
-		if (sdata->bankFlags == 0)
-		{
-			sdata->ptrLastBank->max = CTR_SPU_UNITS(sdata->audioAllocSize);
-		}
-
-		// last bank needed for level
-		else
-		{
-			// Naughty Dog bug? No bitshift?
-			if (sdata->ptrLastBank->max < sdata->audioAllocSize)
-			{
-				// Stage 4: Complete
-				sdata->bankLoadStage = 4;
-				return 1;
-			}
-		}
-
-		// === more banks needed ===
 
 		sdata->numAudioSectors = (sdata->audioAllocSize + 0x7ff) >> 0xb;
 
@@ -153,51 +236,41 @@ int Bank_AssignSpuAddrs()
 			return 0;
 		}
 
-		// not last bank needed?
-		if (sdata->bankFlags == 0)
-		{
-			sdata->ptrLastBank->min = sdata->audioAllocPtr;
-			audioAllocPtr = sdata->audioAllocPtr;
-		}
-
-		// last bank needed
-		else
-		{
-			audioAllocPtr = sdata->ptrLastBank->min;
-		}
-
-		// === Assign SpuEntry for all "new" samples ===
-		Smart_EnterCriticalSection();
-
-		for (i = 0; i < sdata->ptrSampleBlock1->numSamples; i++)
-		{
-			u16 *spuIndexArr = SBHEADER_GETARR(sdata->ptrSampleBlock1);
-			sae = &sdata->howl_spuAddrs[spuIndexArr[i]];
-
-			if (sae->spuAddr == 0)
-			{
-				sae->spuAddr = audioAllocPtr;
-			}
-			audioAllocPtr += CTR_SPU_SIZE_UNITS(sae->spuSize);
-		}
-		Smart_ExitCriticalSection();
-
 		sdata->bankLoadStage++;
-
 		return 0;
 	}
 
 	// Stage 2: Spu Transfer Start
 	if (sdata->bankLoadStage == 2)
 	{
-		if (LOAD_HowlSectorChainEnd() == 0)
+		if (LOAD_HowlSectorChainEnd() == 0) { return 0; }
+
+		struct Bank *bank = sdata->ptrLastBank;
+		if (!sdata->bankFlags && (bank->bankID == 0 || s_loadingSongBank))
 		{
-			return 0;
+			Bank_SplitMusic(bank->bankID ? &s_songSamples : &s_commonSamples,
+			                (u16 *)sdata->ptrSampleBlock1, sdata->audioAllocSize);
+		}
+
+		audioAllocPtr = bank->min;
+		Smart_EnterCriticalSection();
+		for (i = 0; i < sdata->ptrSampleBlock1->numSamples; i++)
+		{
+			u16 *spuIndexArr = SBHEADER_GETARR(sdata->ptrSampleBlock1);
+			sae = &sdata->howl_spuAddrs[spuIndexArr[i]];
+			if (!sae->spuAddr) { sae->spuAddr = audioAllocPtr; }
+			audioAllocPtr += CTR_SPU_SIZE_UNITS(sae->spuSize);
+		}
+		Smart_ExitCriticalSection();
+		if (!sdata->bankFlags)
+		{
+			sdata->audioAllocSize = CTR_SPU_BYTES_AT(audioAllocPtr - bank->min);
+			bank->max = audioAllocPtr - bank->min;
 		}
 
 		spuAddrStart = CTR_SPU_BYTES_AT((u32)sdata->ptrLastBank->min);
 
-		if (spuAddrStart + sdata->audioAllocSize < CTR_SPU_CEILING)
+		if (sdata->audioAllocSize && spuAddrStart + sdata->audioAllocSize < CTR_SPU_CEILING)
 		{
 			// start transfer
 			SpuSetTransferStartAddr(spuAddrStart);
@@ -245,6 +318,7 @@ void Bank_Destroy(struct Bank *ptrLastBank)
 	}
 
 	flags = ptrLastBank->flags & 1;
+	if (ptrLastBank->bankID == 0) { Bank_FreeSamples(&s_commonSamples); }
 
 	Bank_ClearInRange(ptrLastBank->min, ptrLastBank->max);
 

@@ -3287,7 +3287,7 @@ struct sData
 	struct HowlHeader *ptrHowlHeader;
 
 	// 8008d7c4
-	struct SampleDrums *ptrCseqShortSamples;
+	u32 unused_8008d7c4;
 
 	// 8008d7c8
 	// NOTE(aalhendi): Raw byte buffer of parsed CSEQ song data.
@@ -3317,7 +3317,7 @@ struct sData
 	u16 *howl_bankOffsets;
 
 	// 8008d7e8
-	struct SampleInstrument *ptrCseqLongSamples;
+	u32 unused_8008d7e8;
 
 	// 8008d7ec
 	char boolCanPlayVoicelines;

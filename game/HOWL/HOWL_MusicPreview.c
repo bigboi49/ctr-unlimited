@@ -3,10 +3,12 @@
 #include <platform/music/music_assignments.h>
 #include <platform/custom-tracks/native_track_registry.h>
 #include <stdio.h>
+#include <math.h>
 #include "MusicBinding.h"
 
 static struct MusicPlayback *s_previewPending, *s_activeMusic;
 static bool s_temporaryMusic;
+static enum MusicEvent s_musicEvent;
 static struct MusicSelection s_musicOverride;
 static struct MusicCorrection s_overrideCorrections[MUSIC_TONES];
 
@@ -34,23 +36,54 @@ static void MusicPreview_ClearPending(void)
 
 static void MusicBinding_Release(void)
 {
+	if (s_levelBank) { NativeAudio_SetMusicSamples(CTR_SPU_BYTES, NULL, 0); }
 	s_levelBank = s_levelSequence = NULL;
 	MusicPlayback_Free(s_activeMusic);
 	s_activeMusic = NULL;
 	s_temporaryMusic = false;
+	s_musicEvent = MUSIC_EVENT_NONE;
 	s_musicOverride = (struct MusicSelection){0};
+}
+
+static void Music_ClearPlayback(void)
+{
+	Music_Stop();
+	CseqMusic_StopAll();
+	NativeAudio_SyncMusic(NULL);
+	MusicBinding_Release();
 }
 
 void MusicPreview_Shutdown(void)
 {
 	MusicPreview_ClearPending();
 	MusicBinding_Release();
+	MusicRetail_Shutdown();
 	NativeTrackRegistry_Destroy(s_musicPreviewCurrentRegistry);
 	s_musicPreviewCurrentRegistry = NULL;
 	s_musicPreviewActive = s_musicPreviewLoading = 0;
 	s_menuAssignmentChanged = false;
 	s_musicPreviewCurrent = s_musicPreviewWanted = MUSIC_PREVIEW_MENU;
 	s_musicPreviewCurrentPath[0] = s_musicPreviewWantedPath[0] = 0;
+}
+
+static int MusicBinding_Trim(const struct MusicPlayback *p)
+{
+	return p->gainDb ? (int)(p->baseTrim * pow(10.0, p->gainDb / 20.0) + 0.5) : p->baseTrim;
+}
+
+void MusicPreview_SetGain(int gainDb)
+{
+	if (s_musicPreviewWanted != MUSIC_PREVIEW_LIBRARY) { return; }
+	struct MusicPlayback *p = s_previewPending ? s_previewPending : s_activeMusic;
+	if (!p) { return; }
+	p->gainDb = gainDb;
+	if (s_previewPending || s_musicPreviewLoading) { return; }
+	int trim = MusicBinding_Trim(p);
+	if (!p->sequence) { NativeMusicXa_Control(MUSIC_XA_TRIM, trim); return; }
+	Smart_EnterCriticalSection();
+	p->sequence->trim = trim;
+	UpdateChannelVol_Music_All();
+	Smart_ExitCriticalSection();
 }
 
 /* On success the new bank belongs to the binding. Event buffers stay put. */
@@ -70,41 +103,41 @@ static bool MusicBinding_ReplaceBank(struct MusicPlayback *playback)
 		    header->numShortSamples != next->song[5]) { return false; }
 	}
 
+	playback->baseTrim = next->trim;
+	next->trim = MusicBinding_Trim(playback);
 	Smart_EnterCriticalSection();
-	u16 base = Bank_UploadMusic(next->samples, next->sampleBytes);
-	if (base)
+	NativeAudio_SetMusicSamples(CTR_SPU_BYTES, next->samples, next->sampleBytes);
+	if (active)
 	{
-		if (active)
+		size_t bytes = active->song[4] * sizeof(struct SampleInstrument) + active->song[5] * sizeof(struct SampleDrums);
+		memcpy(active->song + 8, next->song + 8, bytes);
+		unsigned char *old = active->samples;
+		active->bankId = next->bankId;
+		active->count = next->count;
+		memcpy(active->mapping, next->mapping, next->count * sizeof(*next->mapping));
+		memcpy(active->sampleOffsets, next->sampleOffsets, next->count * sizeof(*next->sampleOffsets));
+		s_activeMusic->gainDb = playback->gainDb;
+		s_activeMusic->baseTrim = playback->baseTrim;
+		active->trim = next->trim;
+		active->samples = next->samples;
+		active->sampleBytes = next->sampleBytes;
+		next->samples = old;
+	}
+	else
+	{
+		s_activeMusic = playback;
+		s_levelBank = next;
+	}
+	for (struct ChannelStats *ch = (struct ChannelStats *)sdata->channelTaken.first; ch; ch = ch->link.links.next)
+	{
+		if (ch->type == HOWL_CHANNEL_TYPE_MUSIC && MusicBinding_UsesBank(&sdata->songSeq[ch->soundID]))
 		{
-			NativeAudio_StopSampleRange(CTR_SPU_BYTES_AT((u32)s_levelSamples), (u32)active->sampleBytes);
-			size_t bytes = active->song[4] * sizeof(struct SampleInstrument) + active->song[5] * sizeof(struct SampleDrums);
-			memcpy(active->song + 8, next->song + 8, bytes);
-			unsigned char *old = active->samples;
-			active->bankId = next->bankId;
-			active->count = next->count;
-			memcpy(active->mapping, next->mapping, next->count * sizeof(*next->mapping));
-			active->trim = next->trim;
-			active->samples = next->samples;
-			active->sampleBytes = next->sampleBytes;
-			next->samples = old;
-		}
-		else
-		{
-			s_activeMusic = playback;
-			s_levelBank = next;
-		}
-		s_levelSamples = base;
-		for (struct ChannelStats *ch = (struct ChannelStats *)sdata->channelTaken.first; ch; ch = ch->link.links.next)
-		{
-			if (ch->type == HOWL_CHANNEL_TYPE_MUSIC && MusicBinding_UsesBank(&sdata->songSeq[ch->soundID]))
-			{
-				howl_UnPauseChannel(ch);
-			}
+			howl_UnPauseChannel(ch);
 		}
 	}
 	Smart_ExitCriticalSection();
-	if (base && active) { MusicPlayback_Free(playback); }
-	return base != 0;
+	if (active) { MusicPlayback_Free(playback); }
+	return true;
 }
 
 bool MusicPreview_Play(struct MusicPlayback *playback)
@@ -114,6 +147,7 @@ bool MusicPreview_Play(struct MusicPlayback *playback)
 	if (s_musicPreviewCurrent == MUSIC_PREVIEW_LIBRARY && s_musicPreviewWanted == MUSIC_PREVIEW_LIBRARY &&
 	    !s_musicPreviewLoading && s_levelSequence && next && s_activeMusic && playback->songId &&
 	    playback->songId == s_activeMusic->songId &&
+	    next->range.start == s_levelSequence->range.start && next->range.end == s_levelSequence->range.end &&
 	    next->song[4] == s_levelSequence->song[4] && next->song[5] == s_levelSequence->song[5])
 	{
 		if (!MusicBinding_ReplaceBank(playback)) { return false; }
@@ -134,23 +168,28 @@ static bool MusicPreview_Matches(void)
 	       strcmp(s_musicPreviewCurrentPath, s_musicPreviewWantedPath) == 0;
 }
 
-static bool MusicBinding_Apply(struct MusicPlayback *playback)
+bool MusicPreview_StreamReady(void)
 {
-	if (!playback) { return true; }
+	return s_musicPreviewCurrent == MUSIC_PREVIEW_LIBRARY && !s_musicPreviewLoading && MusicPreview_Matches();
+}
+
+static void MusicBinding_Apply(struct MusicPlayback *playback)
+{
+	if (!playback) { return; }
 	if (playback->recording)
 	{
-		MusicRecording_Attach(playback->recording, sdata->vol_Music);
+		playback->baseTrim = MusicRecording_Attach(playback->recording, sdata->vol_Music);
+		if (playback->gainDb) { NativeMusicXa_Control(MUSIC_XA_TRIM, MusicBinding_Trim(playback)); }
 		playback->recording = NULL;
-		return true;
+		return;
 	}
 	struct MusicSequence *seq = playback->sequence;
-	u16 base = Bank_UploadMusic(seq->samples, seq->sampleBytes);
-	if (!base) { return false; }
+	playback->baseTrim = seq->trim;
+	seq->trim = MusicBinding_Trim(playback);
 	Smart_EnterCriticalSection();
-	s_levelSamples = base;
+	NativeAudio_SetMusicSamples(CTR_SPU_BYTES, seq->samples, seq->sampleBytes);
 	s_levelBank = s_levelSequence = seq;
 	Smart_ExitCriticalSection();
-	return true;
 }
 
 void MusicPreview_Request(int retail, const struct NativeTrackMetadata *track)
@@ -160,6 +199,13 @@ void MusicPreview_Request(int retail, const struct NativeTrackMetadata *track)
 	const char *path = track != NULL && track->musicPath != NULL ? track->musicPath : "";
 	if (wanted == s_musicPreviewWanted && strcmp(path, s_musicPreviewWantedPath) == 0 && s_musicPreviewActive) { return; }
 	struct NativeTrackRegistry *registry = NULL;
+	if (track && track->musicPath && !track->finalLapPath)
+	{
+		struct MusicPlayback *p = MusicPlayback_PreviewFile(0, MUSIC_CSEQ,
+		    (struct MusicSource){.path = (char *)path, .origin = MUSIC_TRACK});
+		if (p && !MusicPreview_Play(p)) { MusicPlayback_Free(p); }
+		return;
+	}
 	if (track != NULL)
 	{
 		registry = NativeTrackRegistry_Create();
@@ -207,9 +253,9 @@ void MusicPreview_Update(void)
 	{
 		if (!Music_AsyncParseBanks()) { return; }
 		s_musicPreviewLoading = 0;
-		if (MusicPreview_Matches() && !MusicBinding_Apply(s_activeMusic)) { MusicPreview_Restore(); }
 		if (MusicPreview_Matches())
 		{
+			MusicBinding_Apply(s_activeMusic);
 			if (s_musicPreviewCurrent == MUSIC_PREVIEW_MENU)
 			{
 				Music_ApplyAssignment(!s_menuAssignmentChanged);
@@ -230,10 +276,7 @@ void MusicPreview_Update(void)
 		if (s_musicPreviewCurrent != MUSIC_PREVIEW_MENU) { return; }
 		if (!s_menuAssignmentChanged) { s_musicPreviewActive = 0; return; }
 	}
-	Music_Stop();
-	CseqMusic_StopAll();
-	NativeAudio_SyncMusic(NULL);
-	MusicBinding_Release();
+	Music_ClearPlayback();
 	s_activeMusic = s_previewPending;
 	s_previewPending = NULL;
 	NativeTrackRegistry_Destroy(s_musicPreviewCurrentRegistry);

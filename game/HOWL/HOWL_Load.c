@@ -1,6 +1,8 @@
 #include <common.h>
+#include "MusicBinding.h"
 #include <game/custom-characters/character_policy.h>
 #include <platform/native_audio.h>
+#include <platform/native_log.h>
 #include <platform/music/xa/native_music_xa.h>
 
 static bool CustomMusic_ResolveXa(const char *identity, unsigned char *streams[2], size_t sizes[2]);
@@ -79,6 +81,59 @@ void howl_ParseHeader(struct HowlHeader *hh)
 	*(volatile u32 *)&sdata->howl_endOfHowl = addr;
 }
 
+static void MusicRetail_Release(void)
+{
+	if (!s_retailMusic) { return; }
+	NativeAudio_SetMusicSamples(CTR_MUSIC_RETAIL_BASE, NULL, 0);
+	MusicPlayback_Free(s_retailMusic);
+	s_retailMusic = NULL;
+}
+
+static void MusicRetail_Shutdown(void)
+{
+	MusicRetail_Release();
+	Bank_FreeSamples(&s_commonSamples);
+	Bank_FreeSamples(&s_songSamples);
+}
+
+static void MusicRetail_Bind(void)
+{
+	const struct CseqHeader *song = sdata->ptrCseqHeader;
+	int count = sdata->ptrHowlHeader->numSpuAddrs;
+	struct MusicWave *waves = calloc(count, sizeof(*waves));
+	if (waves)
+	{
+		Bank_MapSamples(s_songSamples, waves);
+		Bank_MapSamples(s_commonSamples, waves);
+		s_retailMusic = MusicPlayback_Retail((const u8 *)song, song->songSize, waves, count);
+		free(waves);
+	}
+	Bank_FreeSamples(&s_songSamples);
+	if (s_retailMusic)
+	{
+		struct MusicSequence *seq = s_retailMusic->sequence;
+		NativeAudio_SetMusicSamples(CTR_MUSIC_RETAIL_BASE, seq->samples, seq->sampleBytes);
+	}
+	else
+	{
+		Platform_LogWarn("Music: cannot prepare retail soundfont at HOWL sector %u", (unsigned)sdata->songSectorOffset);
+	}
+}
+
+static void MusicRetail_Restore(void)
+{
+	if (!sdata->ptrHowlHeader || !sdata->numAudioBanks) { return; }
+	int first = 0;
+	if (sdata->bank[0].bankID == 0)
+	{
+		Bank_RestoreSamples(&s_commonSamples, 0);
+		first++;
+	}
+	if (first >= sdata->numAudioBanks || !sdata->ptrCseqHeader) { return; }
+	Bank_RestoreSamples(&s_songSamples, sdata->bank[first].bankID);
+	MusicRetail_Bind();
+}
+
 void howl_ParseCseqHeader(struct CseqHeader *ch)
 {
 	u32 addr = (u32)ch;
@@ -88,10 +143,8 @@ void howl_ParseCseqHeader(struct CseqHeader *ch)
 	sdata->ptrCseqHeader = (struct CseqHeader *)addr;
 	addr += sizeof(struct CseqHeader);
 
-	sdata->ptrCseqLongSamples = (struct SampleInstrument *)addr;
 	addr += sizeof(struct SampleInstrument) * ch->numLongSamples;
 
-	sdata->ptrCseqShortSamples = (struct SampleDrums *)addr;
 	numSongs = ch->numSongs;
 	addr += sizeof(struct SampleDrums) * ch->numShortSamples;
 
@@ -251,6 +304,7 @@ int howl_LoadSong()
 		}
 
 		howl_ParseCseqHeader((struct CseqHeader *)sdata->sampleBlock1);
+		MusicRetail_Bind();
 
 		// go to next stage
 		sdata->songLoadStage++;
@@ -264,6 +318,7 @@ void howl_ErasePtrCseqHeader()
 {
 	// Drain any in-flight tick before the loader reuses the sequence buffer.
 	NativeAudio_SyncMusic(NULL);
+	MusicRetail_Release();
 	sdata->ptrCseqHeader = NULL;
 }
 

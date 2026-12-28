@@ -5,8 +5,8 @@
 #include <platform/native_disc_image.h>
 
 static char s_base[900];
-static bool s_blockSave, s_reject;
-static unsigned s_loads, s_attempts, s_releases;
+static bool s_blockSave;
+static unsigned s_loads, s_attempts;
 static uint64_t s_song, s_bank;
 static struct MusicEntry s_songs[] = {
 	{.id = UINT64_C(0xfedcba9876543210), .format = MUSIC_CSEQ, .bankId = 7},
@@ -40,12 +40,9 @@ struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, 
 	return item->song == 3 ? NULL : &s_playback;
 }
 
-void MusicPlayback_Free(struct MusicPlayback *p) { s_releases += p != NULL; }
-static bool Admit(struct MusicPlayback *p) { return p == &s_playback && !s_reject; }
-
 static bool Play(struct MusicTarget target, bool resume)
 {
-	return MusicAssignments_Play(target, NULL, resume, Admit);
+	return MusicAssignments_Prepare(target, NULL, resume) == &s_playback;
 }
 
 int main(void)
@@ -56,7 +53,7 @@ int main(void)
 	struct MusicTarget custom = {.level = 256, .boss = -1, .track = "pack:name=a]b"};
 	struct MusicCorrection correction = {{true, 42}, {false, 13}};
 	uint64_t first = s_songs[0].id;
-	struct MusicSelection entries[] = {{first, 7, &correction, 1}, {.song = 2}, {.song = 3}, {.song = 99}};
+	struct MusicSelection entries[] = {{first, 7, &correction, 1, NULL}, {.song = 2}, {.song = 3}, {.song = 99}};
 	struct MusicRule pool = {entries, SDL_arraysize(entries)};
 	struct MusicRule fixed = {entries, 1};
 	struct MusicRule original = {0};
@@ -96,9 +93,9 @@ int main(void)
 	CTR_TEST_CHECK(!Play(level, false) && MusicAssignments_Get(level).count == 4, "unavailable pool falls back without deletion");
 	s_banks[0].id = 7;
 	CTR_TEST_CHECK(Play(level, false) && s_song == first, "reimport is automatically eligible again");
-	s_reject = true;
-	CTR_TEST_CHECK(!Play(boss, false) && s_releases == 1, "failed upload releases prepared playback");
-	s_reject = false;
+	struct MusicRule unavailable = {&entries[2], 1};
+	CTR_TEST_CHECK(MusicAssignments_Save(level, &unavailable) && !Play(level, false) && !Play(level, true),
+	               "a failed preparation cannot be resumed");
 	struct MusicSelection variants[] = {{.song = first, .bank = 7}, {.song = first, .bank = 8}};
 	struct MusicRule versions = {variants, 2};
 	CTR_TEST_CHECK(MusicAssignments_Save(level, &versions) && Play(level, false), "two versions of one song");
@@ -121,7 +118,7 @@ int main(void)
 	CTR_TEST_CHECK(MusicAssignments_Save(level, &randomRule), "store the random choice");
 	MusicAssignments_Shutdown();
 	CTR_TEST_CHECK(Play(level, false) && s_bank == MUSIC_BANK_RANDOM, "draw a bank on entry after reload");
-	CTR_TEST_CHECK(Play(level, true) && s_bank == 8, "return from preview keeps the admitted bank");
+	CTR_TEST_CHECK(Play(level, true) && s_bank == 8, "return from preview keeps the prepared bank");
 	CTR_TEST_CHECK(Play(level, false) && s_bank == MUSIC_BANK_RANDOM, "restart draws again");
 	randomItem.count = 1;
 	randomItem.corrections = &correction;
@@ -143,6 +140,29 @@ int main(void)
 		CTR_TEST_CHECK(rule.count == 1 && rule.items[0].count == 1 && rule.items[0].corrections[0].to.index == i,
 		               "each boss retains its mapping for the shared song");
 	}
+	MusicAssignments_Shutdown();
+	CTR_TEST_SECTION("event identity");
+	struct MusicTarget event = {.event = MUSIC_EVENT_AKU, .boss = -1};
+	CTR_TEST_CHECK(MusicAssignments_Save(event, &pool), "save mask pool");
+	MusicAssignments_Shutdown();
+	CTR_TEST_CHECK(MusicAssignments_Get(event).count == pool.count, "reload mask pool");
+	event.event = MUSIC_EVENT_UKA;
+	CTR_TEST_CHECK(!MusicAssignments_Get(event).count, "mask assignments are independent");
+	MusicAssignments_Shutdown();
+	struct MusicSelection final = {.song = 55, .bank = 66, .corrections = &correction, .count = 1};
+	struct MusicSelection unchanged = {0};
+	variants[0].finalLap = &final;
+	variants[1].finalLap = &unchanged;
+	CTR_TEST_CHECK(MusicAssignments_Save(level, &versions), "pair variants with individual pool entries");
+	MusicAssignments_Shutdown();
+	struct MusicRule restored = MusicAssignments_Get(level);
+	if (restored.count != 2 || !restored.items[0].finalLap || !restored.items[1].finalLap) { CtrTest_Bail("final lap reload"); }
+	const struct MusicSelection *lap = restored.items[0].finalLap;
+	CTR_TEST_CHECK(lap->song == 55 && lap->bank == 66 && lap->count == 1 && !restored.items[0].count &&
+	               !restored.items[1].finalLap->song && MusicAssignments_Uses(55, 0) && MusicAssignments_Uses(0, 66),
+	               "final mappings and references remain separate from the main song");
+	CTR_TEST_CHECK(Play(level, false) && s_playback.finalLapItem == (s_bank == 7 ? 1 : 2),
+	               "draw carries the matching final lap even for two versions of one song");
 	MusicAssignments_Shutdown();
 	char path[1024];
 	SDL_snprintf(path, sizeof(path), "%smusic.ini", s_base);

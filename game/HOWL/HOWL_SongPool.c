@@ -190,7 +190,11 @@ void SongPool_Start(struct Song *song, u16 songID, s32 deltaBPM, b32 boolLoopAtE
 		seqCurr->firstNote = (u8 *)NOTEHEADER_GETNOTES(cnhCurr);
 
 		seqCurr->currNote = howl_GetNextNote(seqCurr->firstNote, &seqCurr->NoteLength);
-		if (MusicBinding_Uses(seqCurr) && seqCurr->currNote == s_levelSequence->loops[i].end)
+		if (MusicBinding_Uses(seqCurr) && s_levelSequence->range.end)
+		{
+			MusicBinding_Loop(seqCurr, &s_levelSequence->loops[i]);
+		}
+		else if (MusicBinding_Uses(seqCurr) && seqCurr->currNote == s_levelSequence->loops[i].end)
 		{
 			seqCurr->NoteLength = s_levelSequence->loops[i].lastDelay;
 		}
@@ -296,6 +300,14 @@ void SongPool_StopCseq(struct SongSeq *seq)
 
 	// not playing
 	seq->flags &= ~(1);
+}
+
+// A custom cut can skip the note-off events for voices still playing.
+static inline void SongPool_Jump(struct SongSeq *channel, const struct MusicLoop *cursor)
+{
+	SongPool_StopCseq(channel);
+	channel->flags |= 1;
+	MusicBinding_Loop(channel, cursor);
 }
 
 void SongPool_StopAllCseq(struct Song *song)

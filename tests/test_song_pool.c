@@ -44,10 +44,14 @@ void Channel_SetVolume(struct ChannelAttr *attr, int volume, int pan)
 static void TestVoicePitch(void)
 {
 	CTR_TEST_SECTION("pitch bend across overlapping instruments");
-	struct SampleInstrument instruments[] = {{.basePitch = 512}, {.basePitch = 1024}};
-	struct SpuAddrEntry address = {0};
-	sdata->ptrCseqLongSamples = instruments;
-	sdata->howl_spuAddrs = &address;
+	struct {
+		struct CseqHeader header;
+		struct SampleInstrument instruments[2];
+	} pack = {.header = {.numLongSamples = 2}, .instruments = {{.basePitch = 512}, {.basePitch = 1024}}};
+	struct SampleInstrument *instruments = pack.instruments;
+	struct MusicSequence bank = {.song = (u8 *)&pack, .trim = MUSIC_GAIN_UNITY};
+	struct MusicPlayback playback = {.sequence = &bank};
+	s_retailMusic = &playback;
 	sdata->vol_Music = 100;
 	GAME_SONG_POOL[0].vol_Curr = 100;
 	GAME_SONG_POOL[0].id = 1;
@@ -75,6 +79,7 @@ static void TestVoicePitch(void)
 	CTR_TEST_CHECK(VoicePitch(&instruments[1], 97, 0) == howl_InstrumentPitch(256, 96, 128),
 	               "downward bend uses its own range");
 	CTR_TEST_CHECK(howl_InstrumentPitch(512, 96, 129) > 4096, "fractional pitch above unity does not wrap");
+	s_retailMusic = NULL;
 	memset(sdata, 0, sizeof(*sdata));
 }
 
@@ -118,6 +123,11 @@ int main(void)
 	sdata->ptrCseqHeader = &cseq;
 	CTR_TEST_CHECK(!CseqMusic_Start(0, 0, NULL, 0, false), "disabled audio does not allocate a music pool");
 	sdata->boolAudioEnabled = 1;
+	CTR_TEST_CHECK(!CseqMusic_Start(0, 0, NULL, 0, false), "missing retail bank prevents playback");
+	union { u32 align; u8 bytes[40]; } privateSong = {0};
+	struct MusicSequence retail = {.song = privateSong.bytes, .trim = MUSIC_GAIN_UNITY};
+	struct MusicPlayback residentPlayback = {.sequence = &retail};
+	s_retailMusic = &residentPlayback;
 	CTR_TEST_CHECK(!CseqMusic_Start(1, 0, NULL, 0, false), "out-of-range songs do not allocate a music pool");
 	sdata->songPool[0].flags = 0;
 	CTR_TEST_CHECK(CseqMusic_Start(0, 0, NULL, 0, false), "the first free music pool accepts a valid song");
@@ -132,6 +142,10 @@ int main(void)
 	LIST_AddBack(&sdata->channelTaken, &matching.link.item);
 	LIST_AddBack(&sdata->channelTaken, &other.link.item);
 	sdata->ChannelUpdateFlags[0] = HOWL_CHANNEL_UPDATE_KEY_ON;
+	struct MusicLoop jump = {.resume = privateSong.bytes + 36, .delay = 4};
+	SongPool_Jump(&seq, &jump);
+	CTR_TEST_CHECK((seq.flags & 1) && seq.currNote == jump.resume && seq.NoteLength == jump.delay &&
+	               sdata->channelFree.first == &matching.link.item, "custom cut releases sustained voices and resumes the sequence");
 	SongPool_StopCseq(&seq);
 	CTR_TEST_CHECK(sdata->channelFree.first == &matching.link.item && sdata->channelTaken.first == &other.link.item,
 	               "sequence stop moves only matching channels to the free list");
@@ -139,24 +153,23 @@ int main(void)
 	               "recycled channels request key-off and clear pending key-on");
 	CTR_TEST_CHECK(!(seq.flags & 1), "a stopped sequence is marked inactive");
 	CTR_TEST_SECTION("private level soundfont and resident cues");
-	struct SampleInstrument resident = {.volume = 77};
-	struct SpuAddrEntry addresses[1] = {{.spuAddr = 10}};
-	sdata->ptrCseqLongSamples = &resident;
-	sdata->howl_spuAddrs = addresses;
-	union { u32 align; u8 bytes[40]; } privateSong = {0};
 	privateSong.bytes[4] = 1;
 	privateSong.bytes[9] = 123;
 	privateSong.bytes[21] = 99;
 	struct MusicSequence prepared = {.song = privateSong.bytes, .header = 28, .trim = MUSIC_GAIN_MAX};
 	s_levelBank = s_levelSequence = &prepared;
-	s_levelSamples = 100;
+	prepared.sampleOffsets[1] = CTR_SPU_BYTES + 16;
 	song->id = CSEQ_SONG_LEVEL;
 	CTR_TEST_CHECK(GetCseqSongHeader(0) == (void *)(privateSong.bytes + 28) &&
 	               MusicBinding_Volume(&seq, 256) == MUSIC_GAIN_MAX && MusicBinding_Instruments(&seq)->volume == 123 && MusicBinding_Drums(&seq)->volume == 99 &&
-	               MusicBinding_Address(&seq, 1) == (void *)CTR_SPU_BYTES_AT(101), "level resolves private instruments and drums");
+	               MusicBinding_Address(&seq, 1) == (void *)(2 * CTR_SPU_BYTES + 16), "level resolves private instruments and drums");
 	song->id = 1;
-	CTR_TEST_CHECK(MusicBinding_Volume(&seq, 256) == 256 && MusicBinding_Instruments(&seq) == &resident &&
-	               MusicBinding_Address(&seq, 0) == (void *)CTR_SPU_BYTES_AT(10), "jingles retain the resident bank");
+	CTR_TEST_CHECK(MusicBinding_Address(&seq, 0) == (void *)CTR_MUSIC_RETAIL_BASE &&
+	               MusicBinding_Instruments(&seq)->volume == 123, "mask songs use the original native bank");
+	song->id = CSEQ_SONG_LEVEL;
+	CTR_TEST_CHECK(MusicBinding_Bank(&seq) == &prepared, "assignment replaces only the level bank");
+	s_retailMusic = NULL;
+	song->id = CSEQ_SONG_AKU;
 	struct MusicLoop loop = {.program = 2, .pan = 80, .volume = 70, .bend = 128, .delay = 9, .resume = privateSong.bytes + 36};
 	MusicBinding_Loop(&seq, &loop);
 	CTR_TEST_CHECK(seq.currNote == loop.resume && seq.NoteLength == 9 && seq.instrumentID == 2 &&
@@ -171,7 +184,10 @@ int main(void)
 	hub->bpm = 120;
 	hub->tpqn = 60;
 	prepared.hubMask = 2;
-	SongPool_Start(song, CSEQ_SONG_LEVEL, 0, true, NULL, 0);
+	song->flags = 0;
+	cseq.numSongs = CSEQ_SONG_AKU + 1;
+	CTR_TEST_CHECK(!CseqMusic_Start(CSEQ_SONG_AKU, 0, NULL, 0, true), "mask requires the retail bank");
+	CTR_TEST_CHECK(CseqMusic_Start(CSEQ_SONG_LEVEL, 0, NULL, 0, true), "assignment works without retail samples");
 	CTR_TEST_CHECK(song->numSequences == 3 && !song->CseqSequences[0]->vol_Curr &&
 	               song->CseqSequences[1]->vol_Curr && song->CseqSequences[2]->vol_Curr,
 	               "preview enables only the selected hub and shared layers");
@@ -183,6 +199,12 @@ int main(void)
 	prepared.hubMask = 0;
 	SongPool_Start(song, CSEQ_SONG_LEVEL, 0, true, &sdata->advHubSongSet, 1);
 	CTR_TEST_CHECK(song->CseqSequences[1]->vol_Curr, "ordinary assignments ignore the destination hub mask");
+	SongPool_StopAllCseq(song);
+	prepared.range = (struct MusicLoopPoints){20, 100};
+	for (int i = 0; i < hub->numSeqs; i++) { prepared.loops[i] = loop; }
+	SongPool_Start(song, CSEQ_SONG_LEVEL, 0, true, NULL, 0);
+	CTR_TEST_CHECK(song->CseqSequences[0]->currNote == loop.resume && song->CseqSequences[0]->NoteLength == 9 &&
+	               song->CseqSequences[0]->instrumentID == 2, "SCA starts directly at the custom cursor");
 	SongPool_StopAllCseq(song);
 	s_levelBank = s_levelSequence = NULL;
 	CTR_TEST_CHECK(GetCseqSongHeader(0) == header, "detach restores resident level sequence");

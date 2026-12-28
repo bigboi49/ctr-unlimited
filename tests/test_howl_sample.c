@@ -292,6 +292,24 @@ static void Reset(void)
 
 int main(void)
 {
+	CTR_TEST_SECTION("shared music and FX banks");
+	Reset();
+	u16 mixed[sizeof(s_disc) / sizeof(u16)];
+	memcpy(mixed, s_disc + 2048, sizeof(s_disc) - 2048);
+	Bank_SplitMusic(&s_songSamples, mixed, Bank_BlockBytes(mixed));
+	CTR_TEST_CHECK(mixed[0] == 1 && mixed[1] == 1 && !memcmp((u8 *)mixed + 2048, s_disc + 6136, 32),
+	               "compaction keeps the FX sample at its new position");
+	struct MusicWave waves[2] = {0};
+	Bank_MapSamples(s_songSamples, waves);
+	CTR_TEST_CHECK(waves[0].size == 2040 && waves[1].size == 32 && !memcmp(waves[1].data, s_disc + 6136, 32),
+	               "the native music bank retains both exclusive and shared samples");
+	Bank_FreeSamples(&s_songSamples);
+	s_disc[6136] = 77;
+	Bank_RestoreSamples(&s_commonSamples, 0);
+	Bank_MapSamples(s_commonSamples, waves);
+	CTR_TEST_CHECK(s_commonSamples && waves[1].data[0] == 77, "restore reads the active HOWL file");
+	Bank_FreeSamples(&s_commonSamples);
+
 	CTR_TEST_SECTION("ordinary playback resolves a missing sample into a level-local cache");
 	Reset();
 	CTR_TEST_CHECK(OtherFX_Play(0, 1) != 0, "first playback loads and starts a missing sample");
@@ -573,26 +591,8 @@ int main(void)
 	CTR_TEST_CHECK(OtherFX_Play(28, 1) != 0 && s_customReads == before + 1 &&
 	               sdata->channelAttrNew[0].pitch == 1024,
 	               "AI playback leaves the human speaker's sample untouched");
-	CTR_TEST_SECTION("music allocation across retries");
 	u8 wave[32] = {0};
-	int beforeMusic = sdata->audioAllocPtr;
-	s_expectedDestination = CTR_SPU_CEILING - sizeof(wave);
-	for (int retry = 0; retry < 3; retry++)
-	{
-		s_writtenCount = 0;
-		s_levelSamples = Bank_UploadMusic(wave, sizeof(wave));
-		CTR_TEST_CHECK(CTR_SPU_BYTES_AT((u32)s_levelSamples) == s_expectedDestination &&
-		               sdata->audioAllocPtr == beforeMusic, "retry reuses upper SPU space without advancing voice cache");
-	}
-	struct MusicSequence music = {0};
-	s_levelBank = &music;
-	s_writtenCount = 0;
-	sdata->audioAllocPtr = s_levelSamples - 1;
-	CTR_TEST_CHECK(Bank_CacheLimit() == s_expectedDestination && !Bank_UploadCachedSample(wave, sizeof(wave)),
-	               "voice cache cannot overwrite active music");
-	sdata->audioAllocPtr = s_levelSamples + 1;
-	CTR_TEST_CHECK(!Bank_UploadMusic(wave, sizeof(wave)), "reject music that would overlap resident assets");
-	s_levelBank = NULL;
-	CTR_TEST_CHECK(Bank_CacheLimit() == CTR_SPU_CEILING, "release restores the full cache range");
+	sdata->audioAllocPtr = CTR_SPU_UNITS(CTR_SPU_CEILING) - 1;
+	CTR_TEST_CHECK(!Bank_UploadCachedSample(wave, sizeof(wave)), "voice cache respects the reserved SPU area");
 	return CtrTest_Summary();
 }

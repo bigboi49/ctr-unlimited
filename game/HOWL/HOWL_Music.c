@@ -16,6 +16,12 @@ static bool CustomMusic_ResolveXa(const char *identity, unsigned char *streams[2
 	return streams[0] && streams[1];
 }
 
+static void Music_LoadLevelBank(int id, struct Bank *bank)
+{
+	Bank_FreeSamples(&s_songSamples);
+	s_loadingSongBank = Bank_Load(id, bank) != 0;
+}
+
 void Music_SetIntro(void)
 {
 	struct Bank thisBank;
@@ -25,7 +31,7 @@ void Music_SetIntro(void)
 	*(u8 *)&sdata->audioDefaults[7] = 0;
 	CTR_PSX_MEMORY_BARRIER();
 
-	Bank_Load(bankID, &thisBank);
+	Music_LoadLevelBank(bankID, &thisBank);
 
 	while (Bank_AssignSpuAddrs() == 0)
 	{
@@ -36,6 +42,7 @@ void Music_SetIntro(void)
 	while (howl_LoadSong() == 0)
 	{
 	}
+	Music_ApplyAssignment(false);
 }
 
 void Music_LoadBanks(void)
@@ -45,7 +52,7 @@ void Music_LoadBanks(void)
 		NativeAudio_SyncMusic(NULL);
 		MusicBinding_Release();
 	}
-	CustomSca_Reset();
+	NativeMusicXa_Load(NULL, 0);
 	u32 bankID;
 	struct Bank thisBank;
 	struct GameTracker *gGT = sdata->gGT;
@@ -102,7 +109,7 @@ void Music_LoadBanks(void)
 
 	arr[0] = 0;
 
-	Bank_Load(bankID, &thisBank);
+	Music_LoadLevelBank(bankID, &thisBank);
 
 	// loading state of song (one byte)
 	arr[1] = 3;
@@ -126,15 +133,12 @@ u32 Music_AsyncParseBanks(void)
 	int level = gGT->levelID;
 	const struct NativeTrackMetadata *customTrack = NativeTrackRegistry_Get(NativeTrackLibrary_Current(), level);
 	int retailMusic = customTrack != NULL ? NativeTrackLibrary_Music(customTrack) : -1;
-	const struct NativeTrackRegistry *musicRegistry = NativeTrackLibrary_Current();
-	int musicLevel = gGT->levelID;
 	if (s_musicPreviewActive && s_musicPreviewCurrent != MUSIC_PREVIEW_MENU)
 	{
 		retailMusic = s_musicPreviewCurrent;
 		level = MusicPreview_Level(level);
-		musicRegistry = s_musicPreviewCurrentRegistry;
-		musicLevel = NATIVE_TRACK_CUSTOM_ID_BASE;
-		customTrack = retailMusic == MUSIC_PREVIEW_CUSTOM ? NativeTrackRegistry_Get(musicRegistry, musicLevel) : NULL;
+		customTrack = retailMusic == MUSIC_PREVIEW_CUSTOM ?
+		    NativeTrackRegistry_Get(s_musicPreviewCurrentRegistry, NATIVE_TRACK_CUSTOM_ID_BASE) : NULL;
 	}
 	if (customTrack != NULL)
 	{
@@ -176,13 +180,9 @@ u32 Music_AsyncParseBanks(void)
 		// any driving track
 		else if (level < INTRO_RACE_TODAY)
 		{
-			if (sdata->boolAudioEnabled && customTrack != NULL && retailMusic < 0)
+			if (sdata->boolAudioEnabled && customTrack && retailMusic < 0 && customTrack->finalLapPath)
 			{
-				if (CustomSca_LoadBankFrom(&thisBank, musicRegistry, musicLevel))
-				{
-					break;
-				}
-				Platform_Log("[CUSTOM MUSIC] No usable track audio; using default audio\n");
+				NativeMusicXa_Load(customTrack->identity, sdata->vol_Music);
 			}
 			index = data.levBank_FX[level];
 		}
@@ -216,7 +216,7 @@ u32 Music_AsyncParseBanks(void)
 			break;
 		}
 
-		Bank_Load(index, &thisBank);
+		Music_LoadLevelBank(index, &thisBank);
 
 		// go to next stage
 		break;
@@ -228,7 +228,6 @@ u32 Music_AsyncParseBanks(void)
 		{
 			goto PARSE_FINISH;
 		}
-		s_scaServing = 0;
 
 		sdata->bankCount = 0;
 		sdata->bankPodiumStage = 0;
@@ -416,10 +415,6 @@ u32 Music_AsyncParseBanks(void)
 		// any level you can drive on
 		else if (level < INTRO_RACE_TODAY)
 		{
-			if (CustomSca_SetSong())
-			{
-				break;
-			}
 			// Set Song ID depending on track
 			index = data.levBank_Song[level];
 		}
@@ -477,7 +472,8 @@ u32 Music_AsyncParseBanks(void)
 		{
 			Bank_EnsureOtherFX(HOWL_SFX_SWISH);
 		}
-		if (!s_musicPreviewActive) { Music_ApplyAssignment(false); }
+		// The startup voice-over already drew the Naughty Dog theme.
+		if (!s_musicPreviewActive) { Music_ApplyAssignment(level == NAUGHTY_DOG_CRATE); }
 
 		// go to next stage
 		break;
@@ -537,14 +533,13 @@ void Music_Adjust(u32 songID, int newTempo, struct SongSet *set, u32 songSetActi
 	// if new SongID
 	if (sdata->cseqHighestIndex != songID)
 	{
-		//  (loopAtEnd)
-		CseqMusic_Start(songID, newTempo, set, songSetActiveBits, 1);
-
-		sdata->cseqBoolPlay = true;
-
-		// set active SongID and tempo
-		sdata->cseqHighestIndex = songID;
-		sdata->cseqTempo = newTempo;
+		if (CseqMusic_Start(songID, newTempo, set, songSetActiveBits, 1))
+		{
+			sdata->cseqBoolPlay = true;
+			sdata->cseqHighestIndex = songID;
+			sdata->cseqTempo = newTempo;
+		}
+		else { Music_End(); }
 	}
 	Smart_ExitCriticalSection();
 }

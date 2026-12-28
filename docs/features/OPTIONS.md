@@ -128,6 +128,11 @@ avoiding an immediate repeat where possible. Previewing a pool plays its first
 available song without affecting the draw. Missing songs are skipped. If none
 are available, the original music plays.
 
+For races, set **Final lap** on each pool entry. **Auto** uses the usual speed
+change or the built-in XA variant. **Unchanged** keeps the original tempo.
+**Custom** starts a song of your choice with its own soundfont and mapping.
+If the variant is unavailable, the game uses **Auto**.
+
 Select an entry to edit it or press Square to remove it. **Restore original**
 clears the pool. Back discards unsaved changes. To reset all assignments,
 close the game and move `music.ini` out of the game directory.

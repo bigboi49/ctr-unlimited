@@ -9,8 +9,11 @@ struct MusicRule
 };
 
 struct NativeTrackRegistry;
+enum MusicEvent { MUSIC_EVENT_NONE, MUSIC_EVENT_AKU, MUSIC_EVENT_UKA, MUSIC_EVENT_VICTORY, MUSIC_EVENT_DEFEAT };
+
 struct MusicTarget
 {
+	enum MusicEvent event;
 	int level;
 	int boss; /* -1 outside boss events */
 	const char *track; /* custom identity overrides the transient level slot */
@@ -33,8 +36,6 @@ void Music_RestoreAssignment(void);
 void Music_OnRaceRestart(void);
 bool Music_OnHubChange(void);
 
-/* Acceptance transfers ownership. A rejected playback is released here.
- * Resume retries only the last accepted item, without drawing again. */
-typedef bool (*MusicAdmit)(struct MusicPlayback *playback);
-bool MusicAssignments_Play(struct MusicTarget target, const struct NativeTrackRegistry *tracks,
-                           bool resume, MusicAdmit admit);
+/* Caller owns the prepared playback. Resume keeps the last song and bank. */
+struct MusicPlayback *MusicAssignments_Prepare(struct MusicTarget target, const struct NativeTrackRegistry *tracks,
+                                               bool resume);

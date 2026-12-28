@@ -1,8 +1,10 @@
 #include <platform/native_ini.h>
+#include <inttypes.h>
 #include <platform/music/cseq_song.h>
 #include <platform/native_external_file.h>
 #include <platform/text/native_text_edit.h>
 #include "catalog_internal.h"
+#include <platform/music/music_stream.h>
 #include "../rom/rom_music.h"
 #include <platform/music/hwl/native_howl_file.h>
 #include <platform/custom-tracks/native_track_registry.h>
@@ -16,6 +18,7 @@ void MusicCatalog_FreeSources(struct MusicSource *item)
 		SDL_free(item->author);
 		SDL_free(item->path);
 		SDL_free(item->companion);
+		MusicStream_ReleaseIndex(item->mp3Index);
 		SDL_free(item);
 		item = next;
 	}
@@ -95,6 +98,7 @@ static struct MusicSource *CopySource(const struct MusicSource *source)
 	if (!copy) { return NULL; }
 	*copy = *source;
 	copy->next = NULL;
+	copy->mp3Index = NULL;
 	copy->name = SDL_strdup(source->name);
 	copy->author = source->author ? SDL_strdup(source->author) : NULL;
 	copy->path = SDL_strdup(source->path);
@@ -127,6 +131,11 @@ bool MusicCatalog_Add(struct MusicCatalog *catalog, enum MusicFormat format, enu
 	if (!MusicCatalog_Reserve(catalog, 1)) { return false; }
 	struct MusicSource *copy = CopySource(source);
 	if (!copy) { return false; }
+	if (format == MUSIC_MP3 && !MusicStream_IndexMp3(copy))
+	{
+		MusicCatalog_FreeSources(copy);
+		return false;
+	}
 	Insert(catalog, (struct MusicEntry){id, bank, format, category, copy, 0});
 	return true;
 }
@@ -207,20 +216,25 @@ char *MusicFile_MetadataPath(const char *path)
 
 static bool WriteMetadata(FILE *file, const void *context)
 {
-	const char *const *fields = context;
-	return NativeIni_WriteSection(file, "Music") && NativeIni_WriteValue(file, "Name", fields[0]) &&
-	       NativeIni_WriteValue(file, "Author", fields[1]);
+	const struct MusicFileMetadata *fields = context;
+	return NativeIni_WriteSection(file, "Music") && NativeIni_WriteValue(file, "Name", fields->name) &&
+	       NativeIni_WriteValue(file, "Author", fields->author) && NativeIni_WriteInt(file, "GainDb", fields->gainDb) &&
+	       (!fields->loop.end || fprintf(file, "LoopStart = %" PRIu64 "\nLoopEnd = %" PRIu64 "\n",
+	                                     fields->loop.start, fields->loop.end) >= 0);
 }
 
-bool MusicFile_Write(const char *path, const char *name, const char *author, bool replace)
+bool MusicFile_Write(const char *path, struct MusicFileMetadata fields, bool replace)
 {
+	const char *name = fields.name, *author = fields.author;
+	int gainDb = fields.gainDb;
+	if ((fields.loop.start || fields.loop.end) && fields.loop.start >= fields.loop.end) { return false; }
+	if (gainDb < -MUSIC_GAIN_DB_LIMIT || gainDb > MUSIC_GAIN_DB_LIMIT) { return false; }
 	if (!name || !*name || !author || strpbrk(name, "\r\n") || strpbrk(author, "\r\n") ||
 	    strlen(name) >= NATIVE_TEXT_EDIT_MAX || strlen(author) >= NATIVE_TEXT_EDIT_MAX) { return false; }
 	char *file = MusicFile_MetadataPath(path);
 	if (!file) { return false; }
-	const char *fields[] = {name, author};
-	bool ok = replace ? NativeExternalFile_SaveAtomic(file, WriteMetadata, fields) :
-	                    NativeExternalFile_PublishNew(NativeExternalFile_Stage(file, WriteMetadata, fields), file);
+	bool ok = replace ? NativeExternalFile_SaveAtomic(file, WriteMetadata, &fields) :
+	                    NativeExternalFile_PublishNew(NativeExternalFile_Stage(file, WriteMetadata, &fields), file);
 	SDL_free(file);
 	return ok;
 }
@@ -235,16 +249,30 @@ static void ReadMetadata(struct MusicSource *source, char *name, char *author)
 	char buffer[NATIVE_TEXT_EDIT_MAX * 2];
 	struct NativeIniLine line;
 	bool music = false;
+	struct MusicLoopPoints loop = {0};
+	bool hasStart = false;
 	while (NativeIni_Read(file, buffer, sizeof(buffer), true, &line) == NATIVE_INI_READ_RECORD)
 	{
 		if (line.type == NATIVE_INI_SECTION) { music = line.section && !strcmp(line.section, "Music"); }
 		else if (music && line.type == NATIVE_INI_VALUE)
 		{
+			if (!strcmp(line.key, "LoopStart")) { hasStart = MusicLoop_ParseFrame(line.value, &loop.start); }
+			if (!strcmp(line.key, "LoopEnd")) { MusicLoop_ParseFrame(line.value, &loop.end); }
+			if (!strcmp(line.key, "GainDb"))
+			{
+				char *end;
+				long db = SDL_strtol(line.value, &end, 10);
+				if (end != line.value && !*end && db >= -MUSIC_GAIN_DB_LIMIT && db <= MUSIC_GAIN_DB_LIMIT)
+				{
+					source->gainDb = (int)db;
+				}
+			}
 			if (!strcmp(line.key, "Name")) { SDL_strlcpy(name, line.value, NATIVE_TEXT_EDIT_MAX); }
 			if (!strcmp(line.key, "Author")) { SDL_strlcpy(author, line.value, NATIVE_TEXT_EDIT_MAX); }
 		}
 	}
 	fclose(file);
+	if (hasStart && loop.start < loop.end) { source->loop = loop; }
 	if (*name) { source->name = name; source->author = author; }
 }
 
@@ -300,7 +328,10 @@ bool MusicCatalog_Finish(struct MusicCatalog *catalog, struct MusicCatalog *next
 	}
 	for (const struct MusicSource *source = tracks; source; source = source->next)
 	{
-		if (!MusicCatalog_File(next, source->path, source, source->companion ? ".xa" : ".sca", NULL, &scan.cache))
+		// Only aliases of the same file may be passed as a source chain.
+		struct MusicSource track = *source;
+		track.next = NULL;
+		if (!MusicCatalog_File(next, track.path, &track, track.companion ? ".xa" : ".sca", NULL, &scan.cache))
 		{
 			next->rejected++;
 		}

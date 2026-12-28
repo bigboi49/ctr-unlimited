@@ -24,6 +24,7 @@ struct MusicSelection
 	uint64_t song, bank; /* Zero bank uses the song's own soundfont. */
 	const struct MusicCorrection *corrections;
 	size_t count;
+	const struct MusicSelection *finalLap; /* NULL follows the song, zero song keeps normal tempo. */
 };
 
 struct MusicMapping
@@ -39,4 +40,5 @@ unsigned MusicPlayback_Tones(const struct MusicPlayback *playback, bool drum);
 void MusicPlayback_Free(struct MusicPlayback *playback);
 /* Success transfers the prepared selection to HOWL. */
 bool MusicPreview_Play(struct MusicPlayback *playback);
+void MusicPreview_SetGain(int gainDb);
 void MusicPreview_Shutdown(void);

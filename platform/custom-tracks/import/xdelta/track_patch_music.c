@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <platform/music/sca/native_sca.h>
 #include <stdlib.h>
 #include <string.h>
 #include <platform/native_bytes.h>
@@ -7,7 +8,7 @@
 #include "track_patch_music_map.c"
 
 enum { PATCH_HWL_LIMIT = 32 * 1024 * 1024, PATCH_EXE_LIMIT = 2 * 1024 * 1024,
-       PATCH_MENU_LIMIT = 2 * 1024 * 1024, PATCH_SCA_LIMIT = 1024 * 1024 };
+       PATCH_MENU_LIMIT = 2 * 1024 * 1024 };
 
 struct PatchMusic
 {
@@ -96,7 +97,7 @@ static unsigned char *PatchMusic_BuildSca(const struct PatchMusic *m, int level,
 	size_t bankEnd = (12 + bank.size + 3) & ~(size_t)3;
 	size_t songEnd = (bankEnd + 8 + songSize + 3) & ~(size_t)3;
 	size_t total = songEnd + 8 + bank.count * 2;
-	if (total > PATCH_SCA_LIMIT) { return NULL; }
+	if (total > CUSTOM_SCA_LIMIT) { return NULL; }
 	unsigned char *out = calloc(1, total);
 	if (out == NULL) { return NULL; }
 	memcpy(out, "SCA\1BANK", 8);

@@ -3,12 +3,37 @@
 
 #include <SDL3/SDL.h>
 #include <stdint.h>
+#include <platform/music/music_loop.h>
 #include <stdbool.h>
 
 struct NativeTrackRegistry;
 enum MusicFormat { MUSIC_CSEQ, MUSIC_XA, MUSIC_WAV, MUSIC_MP3, MUSIC_OGG };
 enum MusicOrigin { MUSIC_FILE, MUSIC_TRACK, MUSIC_DISC };
 enum MusicCategory { MUSIC_LEVEL, MUSIC_HUB, MUSIC_BOSS, MUSIC_MENU, MUSIC_SCENE, MUSIC_CUSTOM, MUSIC_BONUS, MUSIC_DEATH_ROUTE, MUSIC_INVINCIBILITY };
+
+enum { MUSIC_GAIN_DB_LIMIT = 12 };
+
+static inline bool MusicLoop_ParseFrame(const char *text, uint64_t *frame)
+{
+	if (!text || !SDL_isdigit(*text)) { return false; }
+	char *end;
+	uint64_t n = SDL_strtoull(text, &end, 10);
+	if (*end || n == UINT64_MAX) { return false; }
+	*frame = n;
+	return true;
+}
+
+struct MusicFileMetadata
+{
+	const char *name, *author;
+	int gainDb;
+	struct MusicLoopPoints loop;
+};
+
+static inline bool MusicFormat_IsStream(enum MusicFormat format)
+{
+	return format == MUSIC_WAV || format == MUSIC_MP3 || format == MUSIC_OGG;
+}
 
 struct MusicSource
 {
@@ -17,10 +42,14 @@ struct MusicSource
 	unsigned section;
 	unsigned loopStart, loopEnd;
 	enum MusicOrigin origin;
+	int gainDb;
+	struct MusicLoopPoints loop;
 	bool howl;
 	uint8_t hubMask; /* One retail hub mix, zero for ordinary songs. */
 	const char *game; /* Static game label for disc sources, NULL for custom files. */
 	struct MusicSource *next;
+	uint64_t mp3Frames;
+	struct MusicMp3Index *mp3Index;
 };
 
 struct MusicEntry
@@ -52,6 +81,7 @@ struct MusicCatalog
 };
 
 struct MusicSelection;
+struct MusicPlayback *MusicPlayback_PreviewFile(uint64_t id, enum MusicFormat format, struct MusicSource source);
 struct MusicEntry *MusicCatalog_Song(const struct MusicCatalog *catalog, uint64_t id);
 struct MusicBank *MusicCatalog_Bank(const struct MusicCatalog *catalog, uint64_t id);
 const struct MusicEntry *MusicCatalog_Resolve(const struct MusicCatalog *catalog, const struct MusicSelection *item);

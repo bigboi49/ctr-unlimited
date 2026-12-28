@@ -227,9 +227,9 @@ that choice by track ID. Import saves assignments only for installed tracks.
 **Restore original** returns to the choice in `track.ini`.
 
 The game queues custom LEV and VRM files through the normal level-loading
-callbacks. Split-screen uses the imported 1P assets. Custom music is loaded
-from optional SCA files with runtime SPU and sample compatibility checks; an
-incompatible or missing bank falls back to game audio. Preview and minimap
+callbacks. Split-screen uses the imported 1P assets. Optional SCA files use
+the jukebox player, which keeps soundfont samples in host memory. Missing or
+incompatible banks fall back to game audio. Preview and minimap
 loading are independent and optional.
 
 XA music uses two raw files, `track.xa` for normal laps and `track-final.xa`

@@ -437,6 +437,25 @@ int main(int argc, char **argv)
 		               !recording->counts[1], "the music mixer receives only the selected retail channel");
 		MusicRecording_Close(recording);
 	}
+	struct MusicSource clip = {.path = "XA/ENG.XNF", .origin = MUSIC_DISC, .song = MUSIC_XA_VICTORY,
+	                           .loop = {MUSIC_XA_FRAMES - 20, MUSIC_XA_FRAMES + 20}};
+	struct MusicRecording *recording = MusicRecording_Open(MUSIC_XA, &clip);
+	if (!recording) { CtrTest_Bail("XA loop fixture"); }
+	MusicRecording_Attach(recording, 255);
+	struct MusicStreamInfo info;
+	CTR_TEST_CHECK(NativeMusicXa_Control(MUSIC_XA_START, 0) && MusicPreview_StreamInfo(&info) &&
+	               info.position == clip.loop.start, "XA starts at saved PCM frame");
+	TestXaPeak(128);
+	CTR_TEST_CHECK(MusicPreview_StreamInfo(&info) && info.position >= clip.loop.start && info.position < clip.loop.end,
+	               "XA repeats across a sector boundary");
+	MusicPreview_StreamSeek(MUSIC_XA_FRAMES - 1, (struct MusicLoopPoints){MUSIC_XA_FRAMES - 1, MUSIC_XA_FRAMES + 1});
+	struct NativeAudioXaDecodeState decoderBefore = s_musicXa.decoder;
+	TestXaPeak(NATIVE_AUDIO_SAMPLE_RATE);
+	CTR_TEST_CHECK(s_xaCyclePhase && !memcmp(&decoderBefore, &s_musicXa.decoder, sizeof(decoderBefore)) &&
+	               MusicPreview_StreamInfo(&info) && info.position == MUSIC_XA_FRAMES - 1,
+	               "two-frame XA loop repeats from PCM without advancing the decoder");
+	MusicPreview_StreamSeek(0, (struct MusicLoopPoints){0});
+	CTR_TEST_CHECK(MusicPreview_StreamInfo(&info) && !info.loop.end && !info.position, "XA reset reaches intro");
 	NativeAudio_Shutdown();
 	return CtrTest_Summary();
 }

@@ -1,4 +1,5 @@
 #include <platform/music/music_job.h>
+#include <platform/music/music_stream.h>
 #include <platform/music/music_assignments.h>
 #include <platform/native_folder_dialog.h>
 #include <platform/custom-tracks/native_track_library.h>
@@ -7,10 +8,10 @@
 enum MusicFilesPage
 {
 	FILES_CLOSED, FILES_SCAN, FILES_PICK, FILES_COPY, FILES_REVIEW, FILES_RESULT,
-	FILES_LIST, FILES_DETAIL, FILES_DELETE, FILES_RELEASE
+	FILES_LIST, FILES_DETAIL, FILES_LOOP_WAIT, FILES_LOOP_EDITOR, FILES_DELETE, FILES_RELEASE
 };
 enum MusicFilesAction { FILES_CANCEL, FILES_ACCEPT, FILES_SAVE, FILES_REMOVE };
-enum MusicField { FILES_SONG, FILES_INCLUDE, FILES_NAME, FILES_AUTHOR, FILES_FORMAT, FILES_DELETE_ROW, FILES_SUBMIT };
+enum MusicField { FILES_SONG, FILES_INCLUDE, FILES_NAME, FILES_AUTHOR, FILES_GAIN, FILES_FORMAT, FILES_LOOP, FILES_DELETE_ROW, FILES_SUBMIT };
 
 struct MusicFileRow
 {
@@ -24,6 +25,8 @@ struct MusicEdit
 	struct MusicImport *job;
 	const struct MusicCatalog *review;
 	bool included, duplicate;
+	int gainDb;
+	struct MusicLoopPoints loop;
 	char name[NATIVE_TEXT_EDIT_MAX], author[NATIVE_TEXT_EDIT_MAX];
 };
 
@@ -34,6 +37,9 @@ static struct
 	struct MusicCatalog owned;
 	struct MusicCatalog *catalog;
 	struct MusicFileRow *rows;
+	struct MusicStreamInfo stream;
+	struct MusicLoopPoints points;
+	s16 loopRow;
 	struct MusicEdit *batch, detail;
 	struct FullScreenMenu_Scroll scroll;
 	s16 index, choice;
@@ -42,8 +48,8 @@ static struct
 	uint64_t selected;
 } s_musicFiles;
 
-static const enum MusicField s_reviewFields[] = {FILES_SONG, FILES_INCLUDE, FILES_NAME, FILES_AUTHOR, FILES_FORMAT, FILES_SUBMIT};
-static const enum MusicField s_detailFields[] = {FILES_NAME, FILES_AUTHOR, FILES_FORMAT, FILES_DELETE_ROW, FILES_SUBMIT};
+static const enum MusicField s_reviewFields[] = {FILES_SONG, FILES_INCLUDE, FILES_NAME, FILES_AUTHOR, FILES_GAIN, FILES_FORMAT, FILES_LOOP, FILES_SUBMIT};
+static const enum MusicField s_detailFields[] = {FILES_NAME, FILES_AUTHOR, FILES_GAIN, FILES_FORMAT, FILES_LOOP, FILES_DELETE_ROW, FILES_SUBMIT};
 
 static struct MusicEdit *MusicFiles_Edit(void)
 {
@@ -52,6 +58,8 @@ static struct MusicEdit *MusicFiles_Edit(void)
 
 static void MusicFiles_Load(struct MusicEdit *edit, const struct MusicSource *source)
 {
+	edit->gainDb = source->gainDb;
+	edit->loop = source->loop;
 	SDL_strlcpy(edit->name, source->name, sizeof(edit->name));
 	SDL_strlcpy(edit->author, source->author ? source->author : "", sizeof(edit->author));
 	if (!source->author)
@@ -127,13 +135,18 @@ static void MusicFiles_Start(void)
 
 static void MusicFiles_Preview(void)
 {
-	const struct MusicCatalog *catalog = s_musicFiles.manage ? s_musicFiles.catalog : MusicFiles_Edit()->review;
-	uint64_t id = s_musicFiles.manage ? s_musicFiles.rows[s_musicFiles.index].song : catalog->songs[0].id;
-	struct MusicPlayback *p = MusicPlayback_Prepare(catalog, &(struct MusicSelection){.song = id});
+	const struct MusicEdit *edit = MusicFiles_Edit();
+	const struct MusicFileRow *row = s_musicFiles.manage ? &s_musicFiles.rows[s_musicFiles.index] : NULL;
+	const struct MusicEntry *song = row ? NULL : &edit->review->songs[0];
+	struct MusicSource source = row ? *row->source : *song->sources;
+	source.loop = edit->loop;
+	source.gainDb = edit->gainDb;
+	struct MusicPlayback *p = MusicPlayback_PreviewFile(row ? row->song : song->id, row ? row->format : song->format, source);
 	if (!p || !MusicPreview_Play(p))
 	{
 		MusicPlayback_Free(p);
 		if (s_musicFiles.preview) { MusicPreview_Restore(); }
+		s_musicFiles.preview = false;
 		s_musicFiles.message = LNG_EXPANDED_JB_FAILED;
 		return;
 	}
@@ -187,6 +200,11 @@ static void MusicFiles_Release(enum MusicFilesAction action)
 	if (s_musicFiles.preview) { MusicPreview_Restore(); }
 }
 
+static struct MusicFileMetadata MusicFiles_Metadata(const struct MusicEdit *edit)
+{
+	return (struct MusicFileMetadata){edit->name, edit->author, edit->gainDb, edit->loop};
+}
+
 static void MusicFiles_Finish(void)
 {
 	if (s_musicFiles.preview && MusicPreview_Busy()) { return; }
@@ -194,11 +212,14 @@ static void MusicFiles_Finish(void)
 	if (s_musicFiles.manage)
 	{
 		struct MusicSource *source = s_musicFiles.rows[s_musicFiles.index].source;
-		bool ok = s_musicFiles.action == FILES_REMOVE ? MusicFile_Delete(source) : MusicFile_Save(source, s_musicFiles.detail.name, s_musicFiles.detail.author);
+		const struct MusicEdit *edit = &s_musicFiles.detail;
+		bool ok = s_musicFiles.action == FILES_REMOVE ? MusicFile_Delete(source) :
+		          MusicFile_Save(source, MusicFiles_Metadata(edit));
 		if (!ok)
 		{
 			s_musicFiles.message = LNG_EXPANDED_JB_FAILED;
 			s_musicFiles.page = FILES_DETAIL;
+			MusicFiles_Preview();
 			return;
 		}
 		if (s_musicFiles.action != FILES_REMOVE)
@@ -219,7 +240,7 @@ static void MusicFiles_Finish(void)
 	if (edit->included)
 	{
 		uint64_t id = edit->review->songs[0].id;
-		if (MusicFile_Import(edit->job, s_musicFiles.catalog, edit->name, edit->author)) { s_musicFiles.selected = id; }
+		if (MusicFile_Import(edit->job, s_musicFiles.catalog, MusicFiles_Metadata(edit))) { s_musicFiles.selected = id; }
 		else { s_musicFiles.failed = true; }
 	}
 	else { MusicImport_Discard(edit->job); }
@@ -230,15 +251,23 @@ static void MusicFiles_Finish(void)
 	else { MusicFiles_Result(0); }
 }
 
+static enum MusicFormat MusicFiles_Format(void)
+{
+	return s_musicFiles.manage ? s_musicFiles.rows[s_musicFiles.index].format : MusicFiles_Edit()->review->songs[0].format;
+}
+
 static enum MusicField MusicFiles_Field(int row)
 {
-	return s_musicFiles.manage ? s_detailFields[row] : s_reviewFields[row];
+	const enum MusicField *fields = s_musicFiles.manage ? s_detailFields : s_reviewFields;
+	return fields[row];
 }
 
 static int MusicFiles_FieldCount(void)
 {
 	return s_musicFiles.manage ? len(s_detailFields) : len(s_reviewFields);
 }
+
+#include "../music/MM_MusicLoop.c"
 
 static void MusicFiles_Editor(u32 buttons)
 {
@@ -274,6 +303,20 @@ static void MusicFiles_Editor(u32 buttons)
 	FullScreenMenu_NavTapped(buttons, &scroll, &s_musicFiles.choice, MusicFiles_FieldCount());
 	enum MusicField field = MusicFiles_Field(s_musicFiles.choice);
 	int direction = FullScreenMenu_ChoiceDirection(buttons);
+	if (field == FILES_LOOP)
+	{
+		if (!edit->duplicate && FullScreenMenu_Confirm(buttons)) { MusicLoop_Open(); }
+		return;
+	}
+	if (field == FILES_GAIN)
+	{
+		int db = buttons & BTN_SQUARE ? 0 : SDL_clamp(edit->gainDb + direction, -MUSIC_GAIN_DB_LIMIT, MUSIC_GAIN_DB_LIMIT);
+		if (edit->duplicate || db == edit->gainDb) { return; }
+		edit->gainDb = db;
+		if (s_musicFiles.preview) { MusicPreview_SetGain(db); }
+		FullScreenMenu_PlayChoiceSound(buttons);
+		return;
+	}
 	if (field == FILES_SONG || field == FILES_INCLUDE)
 	{
 		if (!direction) { return; }
@@ -346,13 +389,13 @@ static void MusicFiles_DrawRow(const void *context, int row, int y, bool selecte
 		return;
 	}
 	static const int labels[] = {LNG_EXPANDED_CONTENT_MUSIC, LNG_EXPANDED_TRACKS_IMPORT, LNG_EXPANDED_TRACKS_NAME,
-	    LNG_EXPANDED_TRACKS_AUTHOR, LNG_EXPANDED_CONTENT_MUSIC_FORMAT,
+	    LNG_EXPANDED_TRACKS_AUTHOR, LNG_EXPANDED_CONTENT_MUSIC_GAIN, LNG_EXPANDED_CONTENT_MUSIC_FORMAT, LNG_EXPANDED_CONTENT_MUSIC_LOOP,
 	    LNG_EXPANDED_CONTENT_MUSIC_DELETE, LNG_EXPANDED_TRACKS_CONFIRM_IMPORT};
 	const struct MusicEdit *edit = MusicFiles_Edit();
 	enum MusicField field = MusicFiles_Field(row);
 	int label = field == FILES_SUBMIT && s_musicFiles.manage ? LNG_MEMCARD_SAVE_ACTION : labels[field];
 	bool text = field == FILES_NAME || field == FILES_AUTHOR;
-	bool locked = edit->duplicate && (text || (field == FILES_INCLUDE && s_musicFiles.catalog == &s_musicFiles.owned));
+	bool locked = edit->duplicate && (text || field == FILES_GAIN || field == FILES_LOOP || (field == FILES_INCLUDE && s_musicFiles.catalog == &s_musicFiles.owned));
 	if (field == FILES_SUBMIT && !s_musicFiles.manage && !s_musicFiles.included) { locked = true; }
 	FullScreenMenu_DrawRowLabelEnabled(LANG_GetString(label), !locked && field != FILES_FORMAT, y, ot);
 	if (text)
@@ -365,11 +408,20 @@ static void MusicFiles_DrawRow(const void *context, int row, int y, bool selecte
 		ContentMenu_DrawReviewPosition(s_musicFiles.index, s_musicFiles.count, y, ot);
 	}
 	else if (field == FILES_INCLUDE) { ContentMenu_DrawIncluded(edit->included, y, ot); }
+	else if (field == FILES_GAIN)
+	{
+		char value[16];
+		snprintf(value, sizeof(value), "%s%d DB", edit->gainDb > 0 ? "+" : "", edit->gainDb);
+		FullScreenMenu_DrawValueText(value, y, ot);
+	}
+	else if (field == FILES_LOOP)
+	{
+		FullScreenMenu_DrawValueText(LANG_GetString(edit->loop.end ? LNG_EXPANDED_TRACKS_CUSTOM : LNG_EXPANDED_CHARACTERS_COLOR_DEFAULT), y, ot);
+	}
 	else if (field == FILES_FORMAT)
 	{
 		static const char *const formats[] = {"SCA", "XA", "WAV", "MP3", "OGG"};
-		enum MusicFormat format = s_musicFiles.manage ? s_musicFiles.rows[s_musicFiles.index].format : edit->review->songs[0].format;
-		FullScreenMenu_DrawValueText(formats[format], y, ot);
+		FullScreenMenu_DrawValueText(formats[MusicFiles_Format()], y, ot);
 	}
 }
 
@@ -400,17 +452,19 @@ static void MusicFiles_Draw(void)
 		const char *name = s_musicFiles.manage ? s_musicFiles.rows[s_musicFiles.index].source->name : edit->review->songs[0].sources->name;
 		char safe[NATIVE_TEXT_EDIT_MAX];
 		ContentText_Copy(safe, sizeof(safe), name);
-		ContentMenu_DrawNotice(message ? LANG_GetString(message) : safe, ot);
+		const char *notice = MusicFiles_Field(s_musicFiles.choice) == FILES_GAIN ? "[ - 0 DB" : safe;
+		ContentMenu_DrawNotice(message ? LANG_GetString(message) : notice, ot);
 		FullScreenMenu_DrawScreen(title, 0, &scroll, MusicFiles_FieldCount(), s_musicFiles.choice, MusicFiles_DrawRow, NULL, g, ot);
 		return;
 	}
+	case FILES_LOOP_EDITOR: MusicLoop_Draw(g, ot); return;
 	case FILES_DELETE:
 		if (s_musicFiles.used) { FullScreenMenu_DrawPrompt(LANG_GetString(LNG_EXPANDED_CONTENT_MUSIC_USED), ot); }
 		FullScreenMenu_DrawMessage(LANG_GetString(LNG_EXPANDED_CONTENT_MUSIC_DELETE),
 		                           LANG_GetString(LNG_EXPANDED_TRACKS_DELETE_PROMPT), g, ot);
 		return;
 	case FILES_CLOSED: return;
-	case FILES_SCAN: case FILES_PICK:
+	case FILES_LOOP_WAIT: case FILES_SCAN: case FILES_PICK:
 		message = LNG_LOADING;
 		break;
 	case FILES_COPY:
@@ -462,6 +516,11 @@ static bool MusicFiles_Update(u32 buttons, uint64_t *selected)
 		MusicFiles_Append(review, result == MUSIC_DUPLICATE);
 		break;
 	}
+	case FILES_LOOP_WAIT:
+		if (FullScreenMenu_Back(buttons)) { s_musicFiles.page = s_musicFiles.manage ? FILES_DETAIL : FILES_REVIEW; }
+		else { MusicLoop_Open(); }
+		break;
+	case FILES_LOOP_EDITOR: MusicLoop_Input(buttons); break;
 	case FILES_LIST: case FILES_DELETE: MusicFiles_Manage(buttons); break;
 	case FILES_DETAIL: case FILES_REVIEW: MusicFiles_Editor(buttons); break;
 	case FILES_RELEASE: MusicFiles_Finish(); break;

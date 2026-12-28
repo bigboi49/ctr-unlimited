@@ -8,10 +8,11 @@
 #include <text/content_text.h>
 #include "../custom-content/MM_MusicFiles.c"
 
-enum JukePage { JB_CLOSED, JB_TARGETS, JB_EDIT, JB_SONGS, JB_BANKS, JB_DETAIL, JB_MAP, JB_PAGES };
+enum JukePage { JB_CLOSED, JB_TARGETS, JB_EDIT, JB_SONGS, JB_BANKS, JB_DETAIL, JB_FINAL, JB_MAP, JB_PAGES };
 enum JukeSource { JB_RETAIL, JB_TRACKS, JB_LIBRARY, JB_EXTRA, JB_SOURCES };
 enum JukeFilter { JB_ORIGIN, JB_ROM, JB_CATEGORY, JB_FONT, JB_FIELDS };
-enum { JB_SONG, JB_SOURCE, JB_BANK, JB_MAPPING, JB_CHANGE, JB_USE };
+enum { JB_SONG, JB_SOURCE, JB_BANK, JB_MAPPING, JB_CHANGE, JB_LAP, JB_USE };
+enum { JB_AUTO, JB_UNCHANGED, JB_CUSTOM, JB_LAP_CHOICES };
 enum { JB_PREVIEW_MS = 200 };
 enum { JB_BANK_ORIGINAL, JB_BANK_RANDOM, JB_BANK_CHOICES };
 
@@ -79,47 +80,65 @@ static struct
 	struct JukeSummary
 	{
 		int row;
-		char name[JB_NAME], value[JB_NAME];
+		char name[JB_NAME], value[JB_NAME], origin[JB_NAME];
 	} summaries[FULLSCREEN_MENU_MAX_VISIBLE_ROWS];
 	char songName[JB_NAME], bankName[JB_NAME];
 	const char *format;
 	struct MusicTarget target;
 	struct JukeDraft draft;
 	size_t item;
-	struct MusicSelection selection;
-	struct MusicCorrection corrections[MUSIC_TONES];
+	struct MusicSelection selection, mainSong, finalSong;
+	struct MusicCorrection corrections[MUSIC_TONES], mainMap[MUSIC_TONES], finalMap[MUSIC_TONES];
+	bool mainFromList;
+	char finalName[JB_NAME];
 	struct MusicMapping mappings[MUSIC_TONES];
 	size_t toneCount;
 	unsigned instruments, drums;
 	char targetName[JB_NAME];
 } s_juke;
 
+static void Juke_FreeItem(struct MusicSelection *item)
+{
+	SDL_free((void *)item->corrections);
+	SDL_free((void *)item->finalLap);
+}
+
 static void Juke_ClearDraft(struct JukeDraft *draft)
 {
-	for (size_t i = 0; i < draft->count; i++) { SDL_free((void *)draft->items[i].corrections); }
+	for (size_t i = 0; i < draft->count; i++) { Juke_FreeItem(&draft->items[i]); }
 	SDL_free(draft->items);
 	*draft = (struct JukeDraft){0};
+}
+
+static struct MusicSelection Juke_CopyMap(struct MusicSelection item, struct MusicCorrection *map)
+{
+	if (item.count) { memcpy(map, item.corrections, item.count * sizeof(*map)); }
+	item.corrections = map;
+	return item;
 }
 
 static bool Juke_SetItem(struct JukeDraft *draft, size_t index, struct MusicSelection item)
 {
 	if (index > draft->count || item.count > MUSIC_TONES) { return false; }
-	struct MusicCorrection *copy = NULL;
-	if (item.count)
+	if (item.finalLap && (item.finalLap->count > MUSIC_TONES || item.finalLap->finalLap)) { return false; }
+	struct MusicCorrection *copy = item.count ? SDL_malloc(item.count * sizeof(*copy)) : NULL;
+	if (item.count && !copy) { return false; }
+	item = Juke_CopyMap(item, copy);
+	if (item.finalLap)
 	{
-		copy = SDL_malloc(item.count * sizeof(*copy));
-		if (!copy) { return false; }
-		memcpy(copy, item.corrections, item.count * sizeof(*copy));
+		struct MusicSelection *final = SDL_malloc(sizeof(*final) + item.finalLap->count * sizeof(*copy));
+		if (!final) { SDL_free(copy); return false; }
+		*final = Juke_CopyMap(*item.finalLap, (struct MusicCorrection *)(final + 1));
+		item.finalLap = final;
 	}
 	if (index == draft->count)
 	{
 		struct MusicSelection *items = SDL_realloc(draft->items, (index + 1) * sizeof(*items));
-		if (!items) { SDL_free(copy); return false; }
+		if (!items) { Juke_FreeItem(&item); return false; }
 		draft->items = items;
 		draft->count++;
 	}
-	else { SDL_free((void *)draft->items[index].corrections); }
-	item.corrections = copy;
+	else { Juke_FreeItem(&draft->items[index]); }
 	draft->items[index] = item;
 	return true;
 }
@@ -229,6 +248,7 @@ static void Juke_PreviewFailed(void)
 
 static void Juke_Select(struct MusicSelection selection, const struct MusicSource *source)
 {
+	if (s_juke.page == JB_SONGS && s_juke.editing && !s_juke.mainSong.song) { selection.finalLap = s_juke.selection.finalLap; }
 	struct MusicEntry *song = MusicCatalog_Song(&s_juke.catalog, selection.song);
 	if (!song || selection.count > MUSIC_TONES) { Juke_PreviewFailed(); return; }
 	s_juke.format = s_jukeFormats[song->format];
@@ -245,13 +265,34 @@ static void Juke_Select(struct MusicSelection selection, const struct MusicSourc
 	s_juke.pending = 0;
 	if (song->bankId) { Juke_Name(s_juke.bankName, Juke_BankLabel(selection.bank)); }
 	else { s_juke.bankName[0] = 0; }
-	s_juke.selection = selection;
-	if (selection.count) { memcpy(s_juke.corrections, selection.corrections, selection.count * sizeof(*selection.corrections)); }
-	s_juke.selection.corrections = s_juke.corrections;
+	s_juke.selection = Juke_CopyMap(selection, s_juke.corrections);
+	if (selection.finalLap && selection.finalLap->song)
+	{
+		const struct MusicEntry *final = MusicCatalog_Song(&s_juke.catalog, selection.finalLap->song);
+		Juke_Name(s_juke.finalName, final ? final->sources->name : LANG_GetString(LNG_EXPANDED_ROM_MISSING));
+	}
 
 	s_juke.lists[JB_MAP] = (struct JukeList){0};
 	s_juke.toneCount = 0;
 	if (!Juke_Play(selection)) { Juke_PreviewFailed(); }
+}
+
+static bool Juke_HasFinalLap(void)
+{
+	struct MusicTarget target = s_juke.target;
+	return !s_juke.mainSong.song && !target.event &&
+	       (target.track || target.boss >= 0 || (target.level >= DINGO_CANYON && target.level <= TURBO_TRACK));
+}
+
+static int Juke_DetailRow(int row)
+{
+	return row == JB_LAP && !Juke_HasFinalLap() ? JB_USE : row;
+}
+
+static int Juke_LapChoice(void)
+{
+	const struct MusicSelection *final = s_juke.selection.finalLap;
+	return !final ? JB_AUTO : final->song ? JB_CUSTOM : JB_UNCHANGED;
 }
 
 static void Juke_ShowDetails(void)
@@ -265,6 +306,41 @@ static void Juke_Detail(struct MusicSelection selection)
 {
 	Juke_Select(selection, NULL);
 	Juke_ShowDetails();
+}
+
+static void Juke_ReturnToMain(bool accept)
+{
+	if (accept)
+	{
+		s_juke.finalSong = Juke_CopyMap(s_juke.selection, s_juke.finalMap);
+		s_juke.mainSong.finalLap = &s_juke.finalSong;
+	}
+	Juke_Select(s_juke.mainSong, NULL);
+	s_juke.mainSong = (struct MusicSelection){0};
+	s_juke.fromList = s_juke.mainFromList;
+	s_juke.page = accept ? JB_DETAIL : JB_FINAL;
+	s_juke.lists[JB_DETAIL].row = JB_LAP;
+}
+
+static void Juke_SetFinalLap(int row)
+{
+	if (row != JB_CUSTOM)
+	{
+		s_juke.finalSong = (struct MusicSelection){0};
+		s_juke.selection.finalLap = row == JB_AUTO ? NULL : &s_juke.finalSong;
+		s_juke.page = JB_DETAIL;
+		return;
+	}
+	s_juke.mainSong = Juke_CopyMap(s_juke.selection, s_juke.mainMap);
+	s_juke.mainFromList = s_juke.fromList;
+	const struct MusicSelection *final = s_juke.mainSong.finalLap;
+	if (final && final->song && MusicCatalog_Song(&s_juke.catalog, final->song)) { Juke_Detail(*final); }
+	else
+	{
+		s_juke.selection = (struct MusicSelection){0};
+		s_juke.prepared = false;
+		Juke_Filter(JB_SONGS);
+	}
 }
 
 static void Juke_Edit(struct MusicTarget target, const char *name)
@@ -324,7 +400,8 @@ static int Juke_Rows(void)
 	case JB_TARGETS: return 1 + Juke_TargetCount();
 	case JB_EDIT: return 3 + (int)s_juke.draft.count;
 	case JB_SONGS: case JB_BANKS: return Juke_FirstSong() + (int)s_juke.count;
-	case JB_DETAIL: return JB_USE + 1;
+	case JB_DETAIL: return JB_USE + Juke_HasFinalLap();
+	case JB_FINAL: return JB_LAP_CHOICES;
 	case JB_MAP: return 1 + (int)s_juke.toneCount;
 	case JB_CLOSED: case JB_PAGES: break;
 	}
@@ -341,8 +418,19 @@ static void Juke_PreparePage(void)
 {
 	struct JukeList *list = &s_juke.lists[s_juke.page];
 	int rows = Juke_Rows();
+	int pinned = Juke_PinnedRows();
+	if (s_juke.page == JB_EDIT)
+	{
+		list->scroll.visibleRows = pinned + (FULLSCREEN_MENU_MAX_VISIBLE_ROWS - pinned) / 2;
+	}
 	FullScreenMenu_FollowScroll(&list->scroll, &list->row, rows);
-	list->scroll.offset = SDL_min(list->scroll.offset, SDL_max(0, list->row - Juke_PinnedRows()));
+	list->scroll.offset = SDL_min(list->scroll.offset, SDL_max(0, list->row - pinned));
+	if (s_juke.page == JB_EDIT && list->scroll.offset + list->scroll.visibleRows >= rows - 1)
+	{
+		// Reset and Save together take one song's space.
+		list->scroll.visibleRows++;
+		list->scroll.offset = SDL_max(0, rows - list->scroll.visibleRows);
+	}
 	if (s_juke.page == JB_TARGETS || s_juke.page == JB_EDIT) { Juke_PrepareSummaries(list, rows); }
 }
 
@@ -366,8 +454,10 @@ static void Juke_Back(void)
 	switch (s_juke.page)
 	{
 	case JB_MAP: s_juke.page = s_juke.editing ? JB_DETAIL : JB_SONGS; break;
+	case JB_FINAL: s_juke.page = JB_DETAIL; break;
 	case JB_DETAIL:
-		if (s_juke.fromList) { Juke_Filter(JB_SONGS); }
+		if (s_juke.mainSong.song && !s_juke.fromList) { Juke_ReturnToMain(false); }
+		else if (s_juke.fromList) { Juke_Filter(JB_SONGS); }
 		else { s_juke.page = JB_EDIT; }
 		break;
 	case JB_BANKS:
@@ -381,7 +471,8 @@ static void Juke_Back(void)
 		break;
 	case JB_SONGS:
 		s_juke.pending = 0;
-		if (s_juke.editing) { s_juke.page = JB_EDIT; }
+		if (s_juke.mainSong.song) { Juke_ReturnToMain(false); }
+		else if (s_juke.editing) { s_juke.page = JB_EDIT; }
 		else { Juke_Close(); }
 		break;
 	case JB_EDIT:
@@ -392,15 +483,15 @@ static void Juke_Back(void)
 	}
 }
 
-static void Juke_UseBank(uint64_t bank)
+static void Juke_UseBank(uint64_t bank, const char *label)
 {
 	if (!s_juke.editing) { s_juke.preferredBank = bank; }
-	if (!s_juke.selection.song) { Juke_Name(s_juke.bankName, Juke_BankLabel(bank)); return; }
-	if (*s_juke.bankName && bank != s_juke.selection.bank)
+	if (s_juke.selection.song && !*s_juke.bankName) { return; }
+	Juke_Name(s_juke.bankName, label ? label : Juke_BankLabel(bank));
+	if (s_juke.selection.song && bank != s_juke.selection.bank)
 	{
 		s_juke.selection = Juke_BankSelection(bank);
 		s_juke.lists[JB_MAP] = (struct JukeList){0};
-		Juke_Name(s_juke.bankName, Juke_BankLabel(bank));
 		if ((!s_juke.preview || !s_juke.prepared || s_juke.previewBank != bank) && !Juke_Play(s_juke.selection)) { Juke_PreviewFailed(); }
 	}
 }
@@ -423,7 +514,7 @@ static void Juke_BankInput(bool confirm, int dir)
 		if (c->banks[i].id == current) { index = (int)i + 1; break; }
 	}
 	index = FullScreenMenu_CycleChoice(index, randomIndex + 1, dir);
-	Juke_UseBank(index == randomIndex ? MUSIC_BANK_RANDOM : index ? c->banks[index - 1].id : 0);
+	Juke_UseBank(index == randomIndex ? MUSIC_BANK_RANDOM : index ? c->banks[index - 1].id : 0, NULL);
 }
 
 static void Juke_FilterInput(enum JukeFilter field, bool confirm, u32 buttons)
@@ -480,7 +571,7 @@ static void Juke_Library(int row, bool confirm, u32 buttons)
 		uint64_t bank = row < first ? Juke_BankChoice(row) : s_juke.catalog.songs[s_juke.visible[row - first].song].bankId;
 		if (confirm)
 		{
-			Juke_UseBank(bank);
+			Juke_UseBank(bank, row < first ? NULL : s_juke.visible[row - first].name);
 			Juke_Back();
 			return;
 		}
@@ -543,7 +634,7 @@ static void Juke_Editor(int row, bool confirm, u32 buttons)
 	if ((buttons & BTN_SQUARE) && row)
 	{
 		s_juke.prepared = false;
-		SDL_free((void *)d->items[index].corrections);
+		Juke_FreeItem(&d->items[index]);
 		d->count--;
 		memmove(d->items + index, d->items + index + 1, (d->count - index) * sizeof(*d->items));
 		SDL_zeroa(s_juke.summaries);
@@ -625,15 +716,25 @@ static void Juke_Input(u32 buttons)
 	case JB_EDIT: Juke_Editor(row, confirm, buttons); break;
 	case JB_SONGS: case JB_BANKS: Juke_Library(row, confirm, buttons); break;
 	case JB_MAP: Juke_Map(row, FullScreenMenu_ChoiceDirection(buttons), buttons, confirm); break;
+	case JB_FINAL:
+		if (confirm) { Juke_SetFinalLap(row); }
+		break;
 	case JB_DETAIL:
+		row = Juke_DetailRow(row);
 		if (row == JB_BANK) { Juke_BankInput(confirm, FullScreenMenu_ChoiceDirection(buttons)); }
 		else if (confirm)
 		{
 			if (row == JB_MAPPING && s_juke.toneCount) { s_juke.page = JB_MAP; }
 			else if (row == JB_CHANGE) { Juke_Filter(JB_SONGS); }
+			else if (row == JB_LAP)
+			{
+				s_juke.lists[JB_FINAL].row = Juke_LapChoice();
+				s_juke.page = JB_FINAL;
+			}
 			else if (row == JB_USE && s_juke.prepared)
 			{
-				if (Juke_SetItem(&s_juke.draft, s_juke.item, s_juke.selection)) { s_juke.page = JB_EDIT; }
+				if (s_juke.mainSong.song) { Juke_ReturnToMain(true); }
+				else if (Juke_SetItem(&s_juke.draft, s_juke.item, s_juke.selection)) { s_juke.page = JB_EDIT; }
 				else { s_juke.message = LNG_EXPANDED_JB_FAILED; }
 			}
 		}
@@ -664,7 +765,11 @@ static bool Juke_Update(u32 buttons)
 	if (s_juke.page == JB_CLOSED) { return false; }
 	if (previous != s_juke.page)
 	{
-		if (s_juke.page == JB_EDIT) { s_juke.prepared = false; }
+		if (s_juke.page == JB_EDIT)
+		{
+			s_juke.selection.finalLap = NULL;
+			s_juke.prepared = false;
+		}
 		s_juke.pending = 0;
 		SDL_zeroa(s_juke.summaries);
 	}

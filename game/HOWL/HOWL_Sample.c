@@ -1,5 +1,4 @@
 #include <common.h>
-#include "MusicBinding.h"
 #include <custom-characters/character_resources.h>
 #include <platform/native_cd.h>
 #include <platform/native_disc_image.h>
@@ -46,36 +45,12 @@ static struct BankCachedVoice s_bankLocalizedVoices[LOCAL_VOICE_LANGUAGES][LOCAL
 static struct BankCachedVoice s_bankCustomVoices[CUSTOM_CHARACTER_VOICE_SLOTS][NATIVE_CHARACTER_SHORT_VOICES];
 static char s_bankCustomVoiceDirectory[CUSTOM_CHARACTER_VOICE_SLOTS][NATIVE_CHARACTER_PATH_BYTES];
 
-/* Private music grows down from the SPU ceiling. Retries reuse this space
- * without accumulating cache banks or invalidating resident voice slots. */
-static u32 Bank_CacheLimit(void)
-{
-	return s_levelBank ? CTR_SPU_BYTES_AT((u32)s_levelSamples) : CTR_SPU_CEILING;
-}
-
-static u32 Bank_MusicAddress(size_t size)
-{
-	if (!size || size >= CTR_SPU_CEILING || size % (1u << CTR_SPU_ADDR_SHIFT)) { return 0; }
-	u32 address = CTR_SPU_CEILING - (u32)size;
-	return address > CTR_SPU_BYTES_AT((u32)sdata->audioAllocPtr) ? address : 0;
-}
-
-static inline u16 Bank_UploadMusic(const unsigned char *bytes, size_t size)
-{
-	u32 address = Bank_MusicAddress(size);
-	if (!address) { return 0; }
-	SpuSetTransferStartAddr(address);
-	if (SpuWrite((u8 *)bytes, (u32)size) != size) { return 0; }
-	while (!SpuIsTransferCompleted(SPU_TRANSFER_PEEK)) {}
-	return (u16)CTR_SPU_UNITS(address);
-}
-
 static u16 Bank_UploadCachedSample(const unsigned char *bytes, size_t size)
 {
 	if (!Bank_CacheCanAllocate()) { return 0; }
 	u32 destination = CTR_SPU_BYTES_AT((u32)sdata->audioAllocPtr);
 	u32 allocation = (u32)((size + (1u << CTR_SPU_ADDR_SHIFT) - 1) & ~((1u << CTR_SPU_ADDR_SHIFT) - 1));
-	if (size == 0 || size > CTR_SPU_CEILING || size % HOWL_SAMPLE_SPU_UNIT != 0 || destination + allocation >= Bank_CacheLimit()) { return 0; }
+	if (size == 0 || size > CTR_SPU_CEILING || size % HOWL_SAMPLE_SPU_UNIT != 0 || destination + allocation >= CTR_SPU_CEILING) { return 0; }
 	SpuSetTransferStartAddr(destination);
 	if (SpuWrite((u8 *)bytes, (u32)size) != size) { return 0; }
 	while (!SpuIsTransferCompleted(SPU_TRANSFER_PEEK)) {}
@@ -337,7 +312,7 @@ bool Bank_EnsureOtherFX(u16 soundID)
 
 	const u32 size = sample->spuSize * HOWL_SAMPLE_SPU_UNIT;
 	const u32 destination = CTR_SPU_BYTES_AT((u32)sdata->audioAllocPtr);
-	if (size == 0 || size % (1 << CTR_SPU_ADDR_SHIFT) != 0 || destination + size >= Bank_CacheLimit())
+	if (size == 0 || size % (1 << CTR_SPU_ADDR_SHIFT) != 0 || destination + size >= CTR_SPU_CEILING)
 	{
 		return false;
 	}

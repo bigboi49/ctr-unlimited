@@ -42,8 +42,9 @@ static void Juke_Roms(void)
 	}
 }
 
-static const char *Juke_BankName(const struct MusicBank *bank)
+static const char *Juke_BankName(const struct MusicBank *bank, const struct MusicSource *source)
 {
+	if (source && (source->origin != MUSIC_DISC || !bank->name)) { return source->name; }
 	return bank->name ? bank->name : s_juke.catalog.songs[bank->songIndex].sources->name;
 }
 
@@ -52,7 +53,7 @@ static const char *Juke_BankLabel(uint64_t id)
 	if (!id) { return LANG_GetString(LNG_EXPANDED_CONFIG_ORIGINAL); }
 	if (id == MUSIC_BANK_RANDOM) { return LANG_GetString(LNG_EXPANDED_RANDOM); }
 	const struct MusicBank *bank = MusicCatalog_Bank(&s_juke.catalog, id);
-	return bank ? Juke_BankName(bank) : LANG_GetString(LNG_EXPANDED_ROM_MISSING);
+	return bank ? Juke_BankName(bank, NULL) : LANG_GetString(LNG_EXPANDED_ROM_MISSING);
 }
 
 static uint64_t Juke_BankChoice(int row)
@@ -114,7 +115,7 @@ static void Juke_Filter(enum JukePage page)
 		int category = (bank ? bank->category : song->category) + 1;
 		available[category] = true;
 		s_juke.visible[s_juke.count++] = (struct JukeVisible){
-			.song = i, .source = src, .category = category, .name = bank ? Juke_BankName(bank) : src->name};
+			.song = i, .source = src, .category = category, .name = bank ? Juke_BankName(bank, src) : src->name};
 	}
 	SDL_free(seen);
 	if (!available[position->category]) { position->category = 0; }
