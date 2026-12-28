@@ -1052,6 +1052,7 @@ void MM_Characters_SetMenuLayout(void);
 void MM_Characters_BackupIDs(void);
 void MM_Characters_PreventOverlap(void);
 void MM_Characters_RestoreIDs(void);
+void MM_Characters_RestoreResources(void);
 // Receives the character picked, or NULL when none was, and returns the menu to go to.
 typedef struct RectMenu *(*MM_CharacterPicked)(const struct CharacterReference *character);
 // Opens character select for one character that is not a player's, which stay as they are.

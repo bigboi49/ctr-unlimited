@@ -325,38 +325,26 @@ static void MM_CharactersExpanded_SetMenuLayout(void)
 	MM_CHARACTER_SELECT_TRANSITION_META = MM_CHARACTER_SELECT_TRANSITION_BY_PLAYER_COUNT[layoutIndex];
 }
 
-// The list position of the family entry belongs to, or the first position.
-static int MM_CharactersExpanded_FamilyPosition(int playerIndex, int entry)
+static void MM_CharactersExpanded_RestoreCursor(int playerIndex, int entry, bool restoreSkin)
 {
-	const struct MM_CharactersExpandedPlayer *player = &s_expandedPlayers[playerIndex];
+	struct MM_CharactersExpandedPlayer *player = &s_expandedPlayers[playerIndex];
 	for (int position = 0; position < player->count; position++)
 	{
 		const struct MM_CharactersExpandedFamily *family = &s_expandedFamilies[player->entries[position]];
 		for (int member = 0; member < family->memberCount; member++)
 		{
-			if (s_expandedMembers[family->firstMember + member] == entry) { return position; }
-		}
-	}
-	return 0;
-}
-
-// Places the cursor on the family of the player's current character, or the first entry.
-static void MM_CharactersExpanded_RestoreCursor(int playerIndex)
-{
-	int entry = GAME_CHARACTER_IDS[playerIndex];
-	if (CustomCharacter_IsSelected(playerIndex))
-	{
-		for (int index = 0; index < s_characterSelectCustomCount + s_characterSelectSkinCount; index++)
-		{
-			if (strcmp(sdata->customCharacters[playerIndex].identity, s_characterSelectCustomEntries[index]->identity) == 0)
+			if (s_expandedMembers[family->firstMember + member] != entry) { continue; }
+			// Restoring the same driver must not reset its explicit engine class.
+			player->cursor = position;
+			MM_CharactersExpanded_SetCursor(playerIndex, position);
+			if (restoreSkin && member > 0)
 			{
-				entry = CHARACTER_SELECT_RETAIL_SLOT_COUNT + index;
-				break;
+				player->skinsOpen = true;
+				MM_CharactersExpanded_SetCursor(playerIndex, member);
 			}
+			return;
 		}
 	}
-	s_expandedPlayers[playerIndex].firstRow = 0;
-	MM_CharactersExpanded_SetCursor(playerIndex, MM_CharactersExpanded_FamilyPosition(playerIndex, entry));
 }
 
 // Back closes an unconfirmed player's skin table, and confirming a family with skins
