@@ -175,13 +175,12 @@ static void MM_CharacterSort_Draw(int index)
 {
 	const struct CharacterPicker *picker = &s_expandedPlayers[index].picker;
 	const SVec2 pos = MM_ACTIVE_CHARACTER_SELECT_WINDOW_POS[index];
-	const bool compact = GAME_TRACKER->numPlyrNextGame >= 3;
 	const struct ChoicePickerLayout layout = {
 		.centerX = pos.x + MM_CHARACTER_SELECT_WINDOW_WIDTH / 2,
 		.centerY = pos.y + MM_CHARACTER_SELECT_WINDOW_HEIGHT / 2,
 		.width = MM_CHARACTER_SELECT_WINDOW_WIDTH - 2 * RECTMENU_FRAME_SIDE,
-		.scale = compact ? FP(0.5) : FP(0.625),
-		.visibleRows = CHARACTER_SORT_COUNT,
+		.scale = MM_Characters_CompactPreview() ? FP(0.5) : FP(0.625),
+		.maxHeight = MM_CHARACTER_SELECT_WINDOW_HEIGHT - 2 * RECTMENU_FRAME_TOP,
 		.scrollLabels = picker->page == CHAR_PICK_AUTHOR,
 		.value = picker->page == CHAR_PICK_FILTERS ? MM_CharacterSort_FilterValue : NULL,
 	};

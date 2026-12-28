@@ -327,7 +327,7 @@ static void TestPickerGeometry(void)
 	for (int i = 0; i < (int)len(scales); i++)
 	{
 		struct ChoicePickerLayout layout = {
-			.centerX = 120, .centerY = 60, .width = 152, .scale = scales[i], .visibleRows = 6,
+			.centerX = 120, .centerY = 60, .width = 152, .scale = scales[i], .maxHeight = 60,
 		};
 		s_pickerLines = s_pickerLayers = 0;
 		ChoicePicker_DrawList(&layout, "TITLE", 3, 1, PickerLabel, NULL, &s_tracker, s_buffer.otMem.uiOT);
@@ -367,6 +367,11 @@ static void TestPickerGeometry(void)
 		ChoicePicker_DrawList(&layout, "TITLE", 1, 0, EncodedPickerText, NULL, &s_tracker, s_buffer.otMem.uiOT);
 		CTR_TEST_CHECK(s_pickerLabelFirst == 3 && s_pickerValueFirst == 3,
 		               "picker labels and values preserve encoded accent glyphs");
+		layout.value = NULL;
+		ChoicePicker_DrawList(&layout, "TITLE", 20, 19, PickerLabel, NULL, &s_tracker, s_buffer.otMem.uiOT);
+		CTR_TEST_CHECK(s_pickerBox.h <= layout.maxHeight && s_pickerBox.h + spacing > layout.maxHeight &&
+		               s_pickerHighlight.y + spacing == s_pickerBox.y + s_pickerBox.h - CHOICE_PICKER_PADDING_Y,
+		               "long lists use the available height and scroll the last choice into view");
 	}
 }
 

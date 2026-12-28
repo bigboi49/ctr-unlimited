@@ -70,7 +70,7 @@ struct ChoicePickerLayout
 {
 	int centerX, centerY;
 	int width, scale;
-	int visibleRows;
+	int maxHeight;
 	bool scrollLabels;
 	ChoicePickerLabel value;
 };
@@ -78,15 +78,16 @@ struct ChoicePickerLayout
 static void ChoicePicker_DrawList(const struct ChoicePickerLayout *layout, const char *title, int count, int selected,
                                   ChoicePickerLabel label, const void *context, struct GameTracker *gGT, u32 *ot)
 {
-	const struct FullScreenMenu_Scroll scroll = {
-		.visibleRows = layout->visibleRows, .offset = selected - layout->visibleRows / 2,
-	};
-	const int first = FullScreenMenu_ScrollOffsetFor(&scroll, selected, count);
-	const int visible = FullScreenMenu_ScrollRows(&scroll, count);
 	const int scale = layout->scale;
 	const int textHeight = FP_MULT(data.font_charPixHeight[FONT_SMALL], scale);
 	const int rowHeight = textHeight + 2 * CHOICE_PICKER_ROW_INSET;
-	const int height = 2 * CHOICE_PICKER_PADDING_Y + (visible + 1) * rowHeight + CHOICE_PICKER_TITLE_GAP;
+	const int overhead = 2 * CHOICE_PICKER_PADDING_Y + rowHeight + CHOICE_PICKER_TITLE_GAP;
+	const int capacity = (layout->maxHeight - overhead) / rowHeight;
+	if (capacity < 1 || count < 1) { return; }
+	const struct FullScreenMenu_Scroll scroll = {.visibleRows = capacity, .offset = selected - capacity / 2};
+	const int first = FullScreenMenu_ScrollOffsetFor(&scroll, selected, count);
+	const int visible = FullScreenMenu_ScrollRows(&scroll, count);
+	const int height = overhead + visible * rowHeight;
 	RECT box = {layout->centerX - layout->width / 2, layout->centerY - height / 2, layout->width, height};
 	const int titleY = box.y + CHOICE_PICKER_PADDING_Y + CHOICE_PICKER_ROW_INSET;
 	DecalFont_DrawLineScaledOT((char *)title, layout->centerX, titleY, FONT_SMALL, JUSTIFY_CENTER | ORANGE, scale, ot);
@@ -145,7 +146,8 @@ static void ChoicePicker_Draw(const char *title, int count, int selected, Choice
 	}
 	const struct ChoicePickerLayout layout = {
 		.centerX = FULLSCREEN_MENU_TITLE_X, .centerY = CHOICE_PICKER_CENTER_Y,
-		.width = contentWidth + 2 * CHOICE_PICKER_PADDING_X, .scale = FP_ONE, .visibleRows = count,
+		.width = contentWidth + 2 * CHOICE_PICKER_PADDING_X, .scale = FP_ONE,
+		.maxHeight = 2 * (SCREEN_HEIGHT - CHOICE_PICKER_CENTER_Y),
 	};
 	ChoicePicker_DrawList(&layout, title, count, selected, label, context, gGT, ot);
 }
