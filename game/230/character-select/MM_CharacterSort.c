@@ -171,12 +171,13 @@ static const char *MM_CharacterSort_FilterValue(const void *context, int row)
 	return MM_CharacterSort_Option(page, CharacterPicker_Current(page, &player->filter));
 }
 
-static void MM_CharacterSort_DrawFavorite(int entry, RECT cell)
+static void MM_CharacterSort_DrawFavorite(int entry, RECT cell, const struct MM_CharacterIconLayout *layout)
 {
 	const struct CharacterSortItem *item = s_expandedFamilies ? s_expandedFamilies[entry].item : NULL;
 	if (item && item->favorite)
 	{
-		DecalFont_DrawLine("+", cell.x + cell.w - 9, cell.y, FONT_SMALL, ORANGE);
+		MM_IconFrame_Inset(&cell, layout->side, layout->top);
+		DecalFont_DrawLine("+", cell.x + cell.w, cell.y, FONT_SMALL, JUSTIFY_RIGHT | ORANGE);
 	}
 }
 

@@ -509,7 +509,10 @@ static void MM_CharactersExpanded_DrawIcons(int playerIndex, const struct MM_Cha
 	{
 		RECT cell = MM_CharactersExpanded_CellRect(grid, position, view->firstRow);
 		const Color color = MM_CharactersExpanded_IsTaken(position, playerIndex) ? s_expandedTakenColor : MM_CHARACTER_SELECT_NEUTRAL_COLOR;
-		if (!s_expandedPlayers[playerIndex].skinsOpen) { MM_CharacterSort_DrawFavorite(view->entries[position], cell); }
+		if (!s_expandedPlayers[playerIndex].skinsOpen)
+		{
+			MM_CharacterSort_DrawFavorite(view->entries[position], cell, &grid->icons);
+		}
 		MM_Characters_DrawPortrait(view->entries[position], cell, color, &grid->icons);
 	}
 }

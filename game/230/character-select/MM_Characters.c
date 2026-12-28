@@ -1336,7 +1336,7 @@ outerPlayerLoopComplete:
 			}
 		}
 		RECT portraitCell = MM_Characters_CellRect(&icons, icon, meta);
-		MM_CharacterSort_DrawFavorite(icon, portraitCell);
+		MM_CharacterSort_DrawFavorite(icon, portraitCell, &icons);
 		MM_Characters_DrawPortrait(icon, portraitCell, color, &icons);
 	}
 
