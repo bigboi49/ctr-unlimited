@@ -1161,7 +1161,7 @@ void MM_Characters_MenuProc(struct RectMenu *unused)
 		iconPerPlayer[playerIndex] = entry >= 0 ? entry : CRASH_BANDICOOT;
 	}
 
-	MM_CharacterSort_Update();
+	if (MM_CharactersExpanded_IsActive()) { MM_CharacterSort_Update(); }
 	if (!MM_Characters_UpdateMenuState()) { return; }
 	if (MM_CharactersExpanded_IsActive())
 	{
@@ -1254,9 +1254,10 @@ dontDrawSelectCharacter:
 		preInputCharacterMeta = &MM_ACTIVE_CHARACTER_SELECT_META[(s16)candidateIcon];
 		MM_Characters_HandleEngineInput(playerIndex);
 
-		if ((MM_CHARACTER_SELECT_MENU_STATE == IN_MENU) &&
-		    // D-pad, confirm or back.
-		    (((button = MM_GAME_BUTTON_TAPS[playerIndex]) & (MM_CHARACTER_SELECT_INPUT_DPAD | MM_CHARACTER_SELECT_INPUT_MENU)) != 0))
+		button = MM_GAME_BUTTON_TAPS[playerIndex];
+		if (button & BTN_SQUARE_one) { button |= MM_CHARACTER_SELECT_INPUT_BACK; }
+		if (MM_CHARACTER_SELECT_MENU_STATE == IN_MENU &&
+		    (button & (MM_CHARACTER_SELECT_INPUT_DPAD | MM_CHARACTER_SELECT_INPUT_MENU)) != 0)
 		{
 			playerSelectedBeforeInput = (((int)(s16)MM_CHARACTER_SELECT_FLAGS >> playerIndex) & 1U) != 0;
 
@@ -1335,9 +1336,7 @@ outerPlayerLoopComplete:
 				break;
 			}
 		}
-		RECT portraitCell = MM_Characters_CellRect(&icons, icon, meta);
-		MM_CharacterSort_DrawFavorite(icon, portraitCell, &icons);
-		MM_Characters_DrawPortrait(icon, portraitCell, color, &icons);
+		MM_Characters_DrawPortrait(icon, MM_Characters_CellRect(&icons, icon, meta), color, &icons);
 	}
 
 	{

@@ -1,27 +1,12 @@
-// Included by MM_CharactersExpanded.c. Both grids use the same per-player pickers.
+// Per-player pickers for expanded character selection.
 #include "../menu-helpers/MM_ChoicePicker.c"
 #include <game/RectMenuFrame.h>
-
-static void MM_CharacterSort_ActivateLists(void)
-{
-	if (s_expandedActive) { return; }
-	for (int i = 0; i < GAME_TRACKER->numPlyrNextGame; i++)
-	{
-		int position = MM_CharactersExpanded_FamilyPosition(i, MM_Characters_HoveredEntry(i));
-		s_expandedPlayers[i].cursor = position;
-		MM_CharactersExpanded_SetCursor(i, position);
-	}
-	s_expandedActive = true;
-}
 
 static bool MM_CharacterSort_Apply(int index, struct CharacterFilter filter)
 {
 	struct MM_CharactersExpandedPlayer *player = &s_expandedPlayers[index];
-	if (!s_expandedActive && filter.order == CHARACTER_SORT_DEFAULT && !filter.source &&
-	    !filter.engine && !filter.author && !filter.favorites) { return true; }
 	int count = CharacterSort_Prepare(s_sortItems, s_expandedCount, &filter, s_sortKeys);
 	if (!count) { return false; }
-	MM_CharacterSort_ActivateLists();
 	player->filter = filter;
 	player->count = count;
 	if (!CharacterSort_UpdateEntries(player->entries, &player->cursor, s_sortKeys, count))
@@ -74,8 +59,7 @@ static void MM_CharacterSort_Input(int index)
 	{
 		if (taps & BTN_SQUARE_one)
 		{
-			int parent = s_expandedActive ? player->entries[player->cursor] : MM_Characters_HoveredEntry(index);
-			MM_CharacterSort_Favorite(parent);
+			MM_CharacterSort_Favorite(player->entries[player->cursor]);
 			MM_GAME_BUTTON_TAPS[index] = 0;
 			OtherFX_Play(1, 1);
 			return;
@@ -243,13 +227,11 @@ static void MM_CharacterSort_Hints(void)
 
 static void MM_CharacterSort_Update(void)
 {
-	if (!s_expandedCount || MM_CHARACTER_SELECT_MENU_STATE != IN_MENU) { return; }
+	if (MM_CHARACTER_SELECT_MENU_STATE != IN_MENU) { return; }
 	for (int i = 0; i < GAME_TRACKER->numPlyrNextGame; i++)
 	{
 		MM_CharacterSort_Input(i);
 	}
-	// Applying a choice may have switched from the classic layout this frame.
-	if (s_expandedActive) { MM_CharactersExpanded_SetMenuLayout(); }
 	for (int i = 0; i < GAME_TRACKER->numPlyrNextGame; i++)
 	{
 		if (s_expandedPlayers[i].picker.page != CHAR_PICK_CLOSED) { MM_CharacterSort_Draw(i); }

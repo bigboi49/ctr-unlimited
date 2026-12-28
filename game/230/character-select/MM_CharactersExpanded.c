@@ -70,7 +70,6 @@ struct MM_CharactersExpandedPlayer
 	int skinFirstRow;
 };
 
-static bool s_expandedActive;
 static struct CharacterSortItem *s_sortItems;
 static struct CharacterSortKey *s_sortKeys;
 static const char **s_sortAuthors;
@@ -85,7 +84,7 @@ static int s_expandedPlayerIDs[MM_CHARACTER_SELECT_MAX_PLAYERS] = {0, 1, 2, 3};
 
 static bool MM_CharactersExpanded_IsActive(void)
 {
-	return s_expandedActive;
+	return s_expandedCount > 0;
 }
 
 static void MM_CharactersExpanded_Release(void)
@@ -109,7 +108,6 @@ static void MM_CharactersExpanded_Release(void)
 	s_expandedMembers = NULL;
 	s_expandedCount = 0;
 	s_expandedMemberCount = 0;
-	s_expandedActive = false;
 }
 
 // Appends a list position for entry, with the skins of its family.
@@ -148,10 +146,22 @@ static void MM_CharactersExpanded_AddEntry(int entry)
 	};
 }
 
-// Built when the screen is entered, after the custom roster snapshot. Skins of a
-// locked retail character stay hidden with it.
+// Only selectable skins require a family picker. Locked retail parents hide their skins.
+static bool MM_CharactersExpanded_Required(void)
+{
+	if (s_characterSelectCustomCount > CHARACTER_SELECT_EXTRA_SLOT_CAPACITY) { return true; }
+	const int firstSkin = CHARACTER_SELECT_RETAIL_SLOT_COUNT + s_characterSelectCustomCount;
+	for (int i = 0; i < s_characterSelectSkinCount; i++)
+	{
+		const int family = MM_Characters_EntryFamily(firstSkin + i);
+		if (family >= GAME_CHARACTER_COUNT || MM_Characters_IsCharacterUnlocked((s16)family)) { return true; }
+	}
+	return false;
+}
+
 static void MM_CharactersExpanded_Prepare(void)
 {
+	if (!MM_CharactersExpanded_Required()) { return; }
 	const size_t positions = (size_t)(CHARACTER_SELECT_RETAIL_SLOT_COUNT + s_characterSelectCustomCount);
 	s_sortItems = malloc(positions * sizeof(*s_sortItems));
 	s_sortKeys = malloc(positions * sizeof(*s_sortKeys));
@@ -183,8 +193,6 @@ static void MM_CharactersExpanded_Prepare(void)
 		player->filter = initial;
 		for (int j = 0; j < player->count; j++) { player->entries[j] = s_sortKeys[j].item->entry; }
 	}
-	s_expandedActive = initial.order != CHARACTER_SORT_DEFAULT ||
-	                   s_characterSelectCustomCount > CHARACTER_SELECT_EXTRA_SLOT_CAPACITY || s_expandedMemberCount > s_expandedCount;
 }
 
 static struct MM_CharactersExpandedLayout *MM_CharactersExpanded_Layout(void)

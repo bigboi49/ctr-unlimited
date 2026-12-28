@@ -254,9 +254,10 @@ supply the same active roster (every valid active entry, see above) to selection
 and opponent preparation. Character selection snapshots it into an array it
 allocates on entry; `LOAD_RosterPrepareAvailable` allocates the opponent pool,
 which `LOAD_RosterRelease` frees. `MM_Characters_RestoreIDs` chooses the screen
-once per entry, after the snapshot. With up to
-`CHARACTER_SELECT_EXTRA_SLOT_CAPACITY` (8) active customs it uses the retail grid;
-with more it uses the expanded screen. `MM_Characters_GetReference` converts a
+once per entry, after the snapshot. More than
+`CHARACTER_SELECT_EXTRA_SLOT_CAPACITY` (8) active standalone customs or any
+selectable skin require the expanded screen. Otherwise the retail grid keeps
+its original controls and ignores the saved order. `MM_Characters_GetReference` converts a
 roster entry to a character on both screens.
 
 The retail grid places the customs in its free cells.
@@ -276,8 +277,8 @@ independent array of parent entries, cursor and scroll position. Family and
 skin lookup uses the parent entry, never the sorted position. `character_select_sort.h`
 prepares sort keys in shared scratch space at entry and when applying changes.
 `MM_CharacterSort.c` handles separate order and filter popups per player.
-Only P1's changed order is written to Config. Opening a popup leaves the
-classic grid in place until a different view is applied. The popup consumes
+Only P1's changed order is written to Config. Pickers and favorites are
+exclusive to the expanded screen. The popup consumes
 its player's input before grid navigation and draws above the preview.
 Favorites use retail IDs or custom identities and remain shared across players.
 1P keeps the retail layout with 8 columns. 2P gives each half 5 columns at
