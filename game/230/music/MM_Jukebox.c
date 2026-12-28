@@ -483,15 +483,15 @@ static void Juke_Back(void)
 	}
 }
 
-static void Juke_UseBank(uint64_t bank)
+static void Juke_UseBank(uint64_t bank, const char *label)
 {
 	if (!s_juke.editing) { s_juke.preferredBank = bank; }
-	if (!s_juke.selection.song) { Juke_Name(s_juke.bankName, Juke_BankLabel(bank)); return; }
-	if (*s_juke.bankName && bank != s_juke.selection.bank)
+	if (s_juke.selection.song && !*s_juke.bankName) { return; }
+	Juke_Name(s_juke.bankName, label ? label : Juke_BankLabel(bank));
+	if (s_juke.selection.song && bank != s_juke.selection.bank)
 	{
 		s_juke.selection = Juke_BankSelection(bank);
 		s_juke.lists[JB_MAP] = (struct JukeList){0};
-		Juke_Name(s_juke.bankName, Juke_BankLabel(bank));
 		if ((!s_juke.preview || !s_juke.prepared || s_juke.previewBank != bank) && !Juke_Play(s_juke.selection)) { Juke_PreviewFailed(); }
 	}
 }
@@ -514,7 +514,7 @@ static void Juke_BankInput(bool confirm, int dir)
 		if (c->banks[i].id == current) { index = (int)i + 1; break; }
 	}
 	index = FullScreenMenu_CycleChoice(index, randomIndex + 1, dir);
-	Juke_UseBank(index == randomIndex ? MUSIC_BANK_RANDOM : index ? c->banks[index - 1].id : 0);
+	Juke_UseBank(index == randomIndex ? MUSIC_BANK_RANDOM : index ? c->banks[index - 1].id : 0, NULL);
 }
 
 static void Juke_FilterInput(enum JukeFilter field, bool confirm, u32 buttons)
@@ -571,7 +571,7 @@ static void Juke_Library(int row, bool confirm, u32 buttons)
 		uint64_t bank = row < first ? Juke_BankChoice(row) : s_juke.catalog.songs[s_juke.visible[row - first].song].bankId;
 		if (confirm)
 		{
-			Juke_UseBank(bank);
+			Juke_UseBank(bank, row < first ? NULL : s_juke.visible[row - first].name);
 			Juke_Back();
 			return;
 		}

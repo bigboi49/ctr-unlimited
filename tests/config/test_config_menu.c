@@ -1929,6 +1929,25 @@ static void TestJukeBrowser(void)
 	CTR_TEST_CHECK(s_juke.page == JB_BANKS && s_juke.count == 2, "shared banks appear once");
 	CTR_TEST_CHECK(Juke_Browser()->categoryCount == 2 && Juke_Browser()->categories[1] == MUSIC_LEVEL + 1 &&
 	               s_juke.browsers[0].categoryCount == 3, "mask songs do not add a category to shared level banks");
+	struct MusicSource snow = {.name = "Snow - Bonus", .game = "Crash 2", .origin = MUSIC_DISC, .next = &retail};
+	struct MusicSource track = {.name = "Dingo pass", .origin = MUSIC_TRACK, .next = &snow};
+	songs[0].sources = &track;
+	banks[0].name = "Snow";
+	Juke_Roms();
+	Juke_Browser()->source = JB_TRACKS;
+	Juke_Filter(JB_BANKS);
+	CTR_TEST_CHECK(s_juke.count == 1 && !strcmp(s_juke.visible[0].name, "Dingo pass"), "shared soundfont uses the track title");
+	s_juke.lists[JB_BANKS].row = Juke_FirstSong();
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(!strcmp(s_juke.bankName, "Dingo pass"), "confirm keeps the selected source label");
+	Juke_Filter(JB_BANKS);
+	Juke_Browser()->source = JB_EXTRA;
+	Juke_Filter(JB_BANKS);
+	CTR_TEST_CHECK(s_juke.count == 1 && !strcmp(s_juke.visible[0].name, "Snow"), "ROM retains its soundfont name");
+	songs[0].sources = &retail;
+	banks[0].name = NULL;
+	Juke_Browser()->source = JB_RETAIL;
+	Juke_Filter(JB_BANKS);
 	int bankPlays = s_libraryPreviews;
 	s_juke.lists[JB_BANKS].row = Juke_FirstSong() - 1;
 	Juke_Update(0);
