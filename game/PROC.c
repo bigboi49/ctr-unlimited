@@ -1,4 +1,5 @@
 #include <common.h>
+#include "CollHitbox.h"
 
 #include <setjmp.h>
 
@@ -288,28 +289,10 @@ void PROC_CollidePointWithSelf(struct Thread *th, struct BucketSearchParams *buf
 
 	inst = th->inst;
 
-	// Do not try to optimize this with loops,
-	// it will not compile to less assembly,
-	// 180 bytes is as low as this will go
-
-	distX = (int)buf->pos.x - (int)inst->matrix.t[0];
-	distY = (int)buf->pos.y - (int)inst->matrix.t[1];
-	distZ = (int)buf->pos.z - (int)inst->matrix.t[2];
-
-	if (CTR_MipsMulLo(distX, distX) >= 0x10000000)
-	{
-		return;
-	}
-	if (CTR_MipsMulLo(distY, distY) >= 0x10000000)
-	{
-		return;
-	}
-	if (CTR_MipsMulLo(distZ, distZ) >= 0x10000000)
-	{
-		return;
-	}
-
-	dist = CTR_MipsAddLo(CTR_MipsAddLo(CTR_MipsMulLo(distX, distX), CTR_MipsMulLo(distY, distY)), CTR_MipsMulLo(distZ, distZ));
+	distX = CTR_MipsSubLo(buf->pos.x, inst->matrix.t[0]);
+	distY = CTR_MipsSubLo(buf->pos.y, inst->matrix.t[1]);
+	distZ = CTR_MipsSubLo(buf->pos.z, inst->matrix.t[2]);
+	dist = Coll_DistanceSquared(distX, distY, distZ);
 
 	// if outside hit radius
 	if (dist >= buf->bestDistSq)
@@ -392,9 +375,6 @@ void PROC_PerBspLeaf_CheckInstances(struct BSP *bspLeaf, struct ScratchpadStruct
 
 	for (/**/; *(int *)bspHitbox != 0; bspHitbox++)
 	{
-		s32 distYSquared;
-		s32 distZSquared;
-
 		if ((bspHitbox->flag & BSP_HITBOX_COLLIDABLE) == 0)
 		{
 			continue;
@@ -410,25 +390,7 @@ void PROC_PerBspLeaf_CheckInstances(struct BSP *bspLeaf, struct ScratchpadStruct
 		distY = (int)sps->Input1.pos.y - (int)bspHitbox->data.hitbox.center.y;
 		distZ = (int)sps->Input1.pos.z - (int)bspHitbox->data.hitbox.center.z;
 
-		dist = CTR_MipsMulLo(distX, distX);
-		if (dist > 0x0fffffff)
-		{
-			continue;
-		}
-
-		distYSquared = CTR_MipsMulLo(distY, distY);
-		dist = CTR_MipsAddLo(dist, distYSquared);
-		if (distYSquared > 0x0fffffff)
-		{
-			continue;
-		}
-
-		distZSquared = CTR_MipsMulLo(distZ, distZ);
-		dist = CTR_MipsAddLo(dist, distZSquared);
-		if (distZSquared > 0x0fffffff)
-		{
-			continue;
-		}
+		dist = Coll_DistanceSquared(distX, distY, distZ);
 
 		if (dist >= sps->Input1.hitRadiusSquared)
 		{
@@ -475,9 +437,6 @@ void PROC_CollideHitboxWithBucket(struct Thread *collThread, struct ScratchpadSt
 
 	for (/**/; collThread != NULL; collThread = collThread->siblingThread)
 	{
-		s32 distYSquared;
-		s32 distZSquared;
-
 		if (collThread->childThread != NULL)
 		{
 			PROC_CollideHitboxWithBucket(collThread->childThread, sps, ignoredThread);
@@ -499,25 +458,7 @@ void PROC_CollideHitboxWithBucket(struct Thread *collThread, struct ScratchpadSt
 		distY = CTR_MipsSubLo((int)sps->Input1.pos.y, inst->matrix.t[1]);
 		distZ = CTR_MipsSubLo((int)sps->Input1.pos.z, inst->matrix.t[2]);
 
-		dist = CTR_MipsMulLo(distX, distX);
-		if (dist > 0x0fffffff)
-		{
-			continue;
-		}
-
-		distYSquared = CTR_MipsMulLo(distY, distY);
-		dist = CTR_MipsAddLo(dist, distYSquared);
-		if (distYSquared > 0x0fffffff)
-		{
-			continue;
-		}
-
-		distZSquared = CTR_MipsMulLo(distZ, distZ);
-		dist = CTR_MipsAddLo(dist, distZSquared);
-		if (distZSquared > 0x0fffffff)
-		{
-			continue;
-		}
+		dist = Coll_DistanceSquared(distX, distY, distZ);
 
 		if (dist >= sps->Input1.hitRadiusSquared)
 		{
