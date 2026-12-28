@@ -53,7 +53,7 @@ int main(void)
 	struct MusicTarget custom = {.level = 256, .boss = -1, .track = "pack:name=a]b"};
 	struct MusicCorrection correction = {{true, 42}, {false, 13}};
 	uint64_t first = s_songs[0].id;
-	struct MusicSelection entries[] = {{first, 7, &correction, 1}, {.song = 2}, {.song = 3}, {.song = 99}};
+	struct MusicSelection entries[] = {{first, 7, &correction, 1, NULL}, {.song = 2}, {.song = 3}, {.song = 99}};
 	struct MusicRule pool = {entries, SDL_arraysize(entries)};
 	struct MusicRule fixed = {entries, 1};
 	struct MusicRule original = {0};
@@ -148,6 +148,21 @@ int main(void)
 	CTR_TEST_CHECK(MusicAssignments_Get(event).count == pool.count, "reload mask pool");
 	event.event = MUSIC_EVENT_UKA;
 	CTR_TEST_CHECK(!MusicAssignments_Get(event).count, "mask assignments are independent");
+	MusicAssignments_Shutdown();
+	struct MusicSelection final = {.song = 55, .bank = 66, .corrections = &correction, .count = 1};
+	struct MusicSelection unchanged = {0};
+	variants[0].finalLap = &final;
+	variants[1].finalLap = &unchanged;
+	CTR_TEST_CHECK(MusicAssignments_Save(level, &versions), "pair variants with individual pool entries");
+	MusicAssignments_Shutdown();
+	struct MusicRule restored = MusicAssignments_Get(level);
+	if (restored.count != 2 || !restored.items[0].finalLap || !restored.items[1].finalLap) { CtrTest_Bail("final lap reload"); }
+	const struct MusicSelection *lap = restored.items[0].finalLap;
+	CTR_TEST_CHECK(lap->song == 55 && lap->bank == 66 && lap->count == 1 && !restored.items[0].count &&
+	               !restored.items[1].finalLap->song && MusicAssignments_Uses(55, 0) && MusicAssignments_Uses(0, 66),
+	               "final mappings and references remain separate from the main song");
+	CTR_TEST_CHECK(Play(level, false) && s_playback.finalLapItem == (s_bank == 7 ? 1 : 2),
+	               "draw carries the matching final lap even for two versions of one song");
 	MusicAssignments_Shutdown();
 	char path[1024];
 	SDL_snprintf(path, sizeof(path), "%smusic.ini", s_base);

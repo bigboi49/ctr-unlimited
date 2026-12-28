@@ -152,7 +152,7 @@ static void TestMusicBanks(void)
 	               "two instruments can share one target sample");
 	MusicPlayback_Free(p);
 	struct MusicCorrection correction = {.to = {.index = 2}};
-	selection = (struct MusicSelection){1, 4, &correction, 1};
+	selection = (struct MusicSelection){1, 4, &correction, 1, NULL};
 	CTR_TEST_CHECK(!MusicPlayback_Prepare(&catalog, &selection), "out of range correction rejected");
 	correction.to.index = 1;
 	p = MusicPlayback_Prepare(&catalog, &selection);

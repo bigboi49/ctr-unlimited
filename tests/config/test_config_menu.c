@@ -2080,6 +2080,7 @@ static void TestJukePool(void)
 	               DecalFont_GetLineWidth(s_juke.songName, FONT_SMALL) <= FULLSCREEN_MENU_CONTENT_W,
 	               "clip long song titles and neutralize font commands");
 	CTR_TEST_CHECK(s_juke.page == JB_DETAIL && !s_juke.draft.count, "confirm opens summary before modifying draft");
+	CTR_TEST_CHECK(!Juke_HasFinalLap(), "menu assignments omit final lap settings");
 	Juke_Update(BTN_CROSS);
 	Juke_Update(BTN_LEFT);
 	CTR_TEST_CHECK(s_juke.page == JB_BANKS && Juke_Browser()->source == JB_EXTRA, "soundfonts use independent filters");
@@ -2293,9 +2294,37 @@ static void TestAudio(enum ConfigMenuContext context, int gameMode)
 	Juke_Update(0);
 	CTR_TEST_CHECK(s_juke.page == JB_DETAIL && s_juke.selection.song == 41 && !s_juke.draft.count,
 	               "import returns to song details before assigning");
+	s_juke.lists[JB_DETAIL].row = JB_LAP;
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.page == JB_FINAL && Juke_LapChoice() == JB_AUTO, "custom track offers automatic final lap");
+	Juke_Update(BTN_DOWN);
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.page == JB_DETAIL && Juke_LapChoice() == JB_UNCHANGED, "keep normal tempo");
+	Juke_Update(BTN_CROSS);
+	Juke_Update(BTN_DOWN);
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.page == JB_SONGS, "choose a final song in the same picker");
+	Juke_Update(BTN_TRIANGLE);
+	CTR_TEST_CHECK(s_juke.page == JB_FINAL && Juke_LapChoice() == JB_UNCHANGED && s_juke.selection.song == 41,
+	               "cancel picker without losing the main song");
+	Juke_Update(BTN_CROSS);
+	s_juke.lists[JB_SONGS].row = 0;
+	Juke_Update(BTN_RIGHT);
+	Juke_Update(BTN_RIGHT);
+	s_juke.lists[JB_SONGS].row = Juke_FirstSong();
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.page == JB_DETAIL && !Juke_HasFinalLap(), "variant details cannot nest");
+	uint64_t finalId = s_juke.selection.song;
+	s_juke.lists[JB_DETAIL].row = Juke_Rows() - 1;
+	Juke_Update(BTN_CROSS);
+	CTR_TEST_CHECK(s_juke.page == JB_DETAIL && s_juke.selection.song == 41 && Juke_LapChoice() == JB_CUSTOM &&
+	               s_juke.selection.finalLap->song == finalId, "return to the main song with the selected variant");
 	s_juke.lists[JB_DETAIL].row = JB_USE;
 	Juke_Update(BTN_CROSS);
 	CTR_TEST_CHECK(s_juke.draft.count == 1 && !strcmp(s_juke.summaries[1].value, "WAV"), "show format for recordings");
+	s_juke.finalSong.song = 0;
+	CTR_TEST_CHECK(s_juke.draft.count && s_juke.draft.items[0].finalLap && s_juke.draft.items[0].finalLap->song == finalId,
+	               "draft owns the chosen variant");
 	s_juke.lists[JB_EDIT].row = Juke_Rows() - 2;
 	Juke_Update(BTN_CROSS);
 	CTR_TEST_CHECK(!s_juke.draft.count && s_juke.page == JB_EDIT, "restore original clears only the draft");

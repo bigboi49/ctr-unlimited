@@ -1,3 +1,5 @@
+static const int s_lapLabels[] = {LNG_EXPANDED_CONFIG_FPS_AUTO, LNG_EXPANDED_JB_UNCHANGED, LNG_EXPANDED_TRACKS_CUSTOM};
+
 static void Juke_DrawRow(const void *context, int row, int y, bool selected, u32 *ot)
 {
 	(void)context;
@@ -67,10 +69,12 @@ static void Juke_DrawRow(const void *context, int row, int y, bool selected, u32
 		else { Juke_Name(text, s_juke.visible[row - Juke_FirstSong()].name); }
 		break;
 	}
+	case JB_FINAL: label = LANG_GetString(s_lapLabels[row]); break;
 	case JB_DETAIL:
 	{
+		row = Juke_DetailRow(row);
 		static const int keys[] = {LNG_EXPANDED_TRACKS_MUSIC_TRACK, LNG_EXPANDED_CHARACTERS_VOICE_SOURCE, LNG_EXPANDED_JB_BANKS,
-		                           LNG_EXPANDED_JB_MAP, LNG_EXPANDED_JB_CHANGE, LNG_EXPANDED_CONFIRM};
+		                           LNG_EXPANDED_JB_MAP, LNG_EXPANDED_JB_CHANGE, LNG_FINAL_LAP, LNG_EXPANDED_CONFIRM};
 		label = LANG_GetString(keys[row]);
 		if (row == JB_SONG) { right = s_juke.songName; enabled = false; }
 		if (row == JB_SOURCE) { right = s_juke.origin; enabled = false; }
@@ -80,6 +84,11 @@ static void Juke_DrawRow(const void *context, int row, int y, bool selected, u32
 			right = enabled ? s_juke.bankName : s_juke.format;
 		}
 		if (row == JB_MAPPING) { enabled = s_juke.toneCount != 0; }
+		if (row == JB_LAP)
+		{
+			int choice = Juke_LapChoice();
+			right = choice == JB_CUSTOM ? s_juke.finalName : LANG_GetString(s_lapLabels[choice]);
+		}
 		if (row == JB_USE) { enabled = s_juke.prepared; }
 		break;
 	}
@@ -120,6 +129,7 @@ static void Juke_Draw(void)
 		}
 		else if (!s_juke.draft.count) { prompt = LANG_GetString(LNG_EXPANDED_CONFIG_ORIGINAL); }
 	}
+	else if (s_juke.page == JB_FINAL || (s_juke.page == JB_DETAIL && s_juke.mainSong.song)) { title = LANG_GetString(LNG_FINAL_LAP); }
 	else if (s_juke.page == JB_DETAIL) { title = LANG_GetString(LNG_EXPANDED_JB_DETAILS); }
 	else if (s_juke.page == JB_MAP)
 	{

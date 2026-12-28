@@ -42,7 +42,8 @@ static int s_resumed, s_draws;
 static struct MusicTarget s_target;
 static struct MusicPlayback *s_choice, *s_temporary, *s_shuffle;
 static struct MusicCatalog s_catalog;
-static struct MusicSelection s_prepared;
+static struct MusicSelection s_prepared, s_rule;
+static int s_tempo, s_prepares;
 static struct MusicPlayback *s_bankPlayback;
 struct MusicCatalog *MusicLibrary_Get(const struct NativeTrackRegistry *tracks)
 {
@@ -51,6 +52,7 @@ struct MusicCatalog *MusicLibrary_Get(const struct NativeTrackRegistry *tracks)
 }
 struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, const struct MusicSelection *selection)
 {
+	s_prepares++;
 	s_prepared = *selection;
 	if (s_bankPlayback && selection->bank) { return selection->bank == 99 ? NULL : s_bankPlayback; }
 	if (catalog && selection->song == 77) { return s_shuffle; }
@@ -65,7 +67,7 @@ bool NativeMusicXa_Load(const char *id, int volume) { (void)id; (void)volume; re
 struct MusicRule MusicAssignments_Get(struct MusicTarget target)
 {
 	(void)target;
-	return (struct MusicRule){.count = s_choice ? 1 : 0};
+	return (struct MusicRule){.items = &s_rule, .count = s_choice ? 1 : 0};
 }
 struct MusicPlayback *MusicAssignments_Prepare(struct MusicTarget target, const struct NativeTrackRegistry *tracks,
                                                bool resume)
@@ -91,7 +93,7 @@ bool NativeMusicXa_Control(enum NativeMusicXaCommand command, int value) { (void
 bool NativeAudio_SyncMusic(void (*tick)(void)) { (void)tick; return true; }
 void Music_Adjust(u32 song, int tempo, struct SongSet *set, u32 bits)
 {
-	(void)song; (void)tempo;
+	(void)song; s_tempo = tempo;
 	s_hubMask = set == &sdata->advHubSongSet ? (int)bits : 0;
 	s_started++;
 }
@@ -278,6 +280,44 @@ int main(void)
 	Music_OnRaceRestart();
 	CTR_TEST_CHECK(!s_musicEvent && s_activeMusic == &first, "restart clears result");
 	CTR_TEST_CHECK(Music_PlayResult(MUSIC_XA_DEFEAT) && s_target.event == MUSIC_EVENT_DEFEAT, "defeat cue");
+	MusicPreview_Shutdown();
+	CTR_TEST_SECTION("final lap uses the current pool entry");
+	struct MusicSelection final = {.song = 42, .bank = 12};
+	s_rule.finalLap = &final;
+	first.finalLapItem = 1;
+	s_choice = &first;
+	s_temporary = &next;
+	Music_OnRaceRestart();
+	draws = s_draws;
+	int prepares = s_prepares;
+	Music_AdjustMask(CSEQ_SONG_LEVEL, 0);
+	CTR_TEST_CHECK(s_activeMusic == &first && s_prepares == prepares, "wait for the final lap tempo cue");
+	Music_AdjustMask(CSEQ_SONG_LEVEL, 20);
+	Music_AdjustMask(CSEQ_SONG_LEVEL, 20);
+	CTR_TEST_CHECK(s_activeMusic == &next && s_prepared.bank == 12 && !s_tempo &&
+	               s_draws == draws && s_prepares == prepares + 1, "switch once without speeding up or redrawing");
+	Music_OnRaceRestart();
+	final.song = 0;
+	final.bank = 0;
+	Music_AdjustMask(CSEQ_SONG_LEVEL, 20);
+	CTR_TEST_CHECK(s_activeMusic == &first && !s_tempo && s_prepares == prepares + 1, "unchanged keeps the initial song and tempo");
+	Music_OnRaceRestart();
+	final.song = 99;
+	Music_AdjustMask(CSEQ_SONG_LEVEL, 20);
+	Music_AdjustMask(CSEQ_SONG_LEVEL, 20);
+	CTR_TEST_CHECK(s_activeMusic == &first && s_tempo == 20 && s_prepares == prepares + 2,
+	               "unavailable variant falls back to automatic once");
+	Music_OnRaceRestart();
+	final.song = 77;
+	stream.recording = &recording;
+	s_shuffle = &stream;
+	int attached = s_bound;
+	Music_AdjustMask(CSEQ_SONG_LEVEL, 20);
+	CTR_TEST_CHECK(s_activeMusic == &stream && s_bound == attached + 1 && !s_tempo,
+	               "a recording can replace the race sequence at normal speed");
+	s_shuffle = NULL;
+	s_rule.finalLap = NULL;
+	first.finalLapItem = 0;
 	MusicPreview_Shutdown();
 	CTR_TEST_SECTION("temporary race music");
 	tracker.levelID = CRASH_COVE;

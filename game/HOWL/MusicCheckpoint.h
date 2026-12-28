@@ -8,6 +8,7 @@ struct MusicCheckpoint
 	bool temporary;
 	uint8_t event;
 	struct MusicCorrection mapping[MUSIC_TONES];
+	uint16_t finalLapItem;
 };
 
 void MusicCheckpoint_Capture(struct MusicCheckpoint *state);

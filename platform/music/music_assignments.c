@@ -42,7 +42,16 @@ static bool TargetKey(char key[TARGET_BYTES], struct MusicTarget target)
 static void FreeRule(struct Assignment *rule)
 {
 	if (!rule) { return; }
-	for (size_t i = 0; i < rule->count; i++) { SDL_free((void *)rule->items[i].corrections); }
+	for (size_t i = 0; i < rule->count; i++)
+	{
+		const struct MusicSelection *item = &rule->items[i];
+		SDL_free((void *)item->corrections);
+		if (item->finalLap)
+		{
+			SDL_free((void *)item->finalLap->corrections);
+			SDL_free((void *)item->finalLap);
+		}
+	}
 	SDL_free(rule->items);
 	SDL_free(rule->key);
 	SDL_free(rule);
@@ -75,11 +84,23 @@ static bool AddSong(struct Assignment *r, uint64_t song, uint64_t bank)
 	return true;
 }
 
+static bool AddFinalLap(struct Assignment *r, uint64_t song, uint64_t bank)
+{
+	if (!r->count || r->count >= UINT16_MAX || r->items[r->count - 1].finalLap || (!song && bank)) { return false; }
+	struct MusicSelection *final = SDL_calloc(1, sizeof(*final));
+	if (!final) { return false; }
+	final->song = song;
+	final->bank = bank;
+	r->items[r->count - 1].finalLap = final;
+	return true;
+}
+
 static bool AddCorrection(struct Assignment *r, struct MusicCorrection c)
 {
 	if (!r->count || c.from.index == UINT8_MAX || c.to.index == UINT8_MAX) { return false; }
 	struct MusicSelection *item = &r->items[r->count - 1];
-	if (item->bank == MUSIC_BANK_RANDOM) { return false; }
+	if (item->finalLap) { item = (struct MusicSelection *)item->finalLap; }
+	if (!item->song || item->bank == MUSIC_BANK_RANDOM) { return false; }
 	for (size_t i = 0; i < item->count; i++)
 	{
 		struct MusicTone from = item->corrections[i].from;
@@ -92,6 +113,18 @@ static bool AddCorrection(struct Assignment *r, struct MusicCorrection c)
 	return true;
 }
 
+static bool WriteSong(FILE *file, const char *key, const struct MusicSelection *s)
+{
+	if (fprintf(file, "%s = %016" PRIx64 " %016" PRIx64 "\n", key, s->song, s->bank) < 0) { return false; }
+	for (size_t j = 0; j < s->count; j++)
+	{
+		struct MusicCorrection c = s->corrections[j];
+		if (fprintf(file, "map = %c%02x %c%02x\n", c.from.drum ? 'd' : 'm', c.from.index,
+		            c.to.drum ? 'd' : 'm', c.to.index) < 0) { return false; }
+	}
+	return true;
+}
+
 static bool WriteRules(FILE *file, const void *context)
 {
 	for (const struct Assignment *r = context; r; r = r->next)
@@ -101,13 +134,8 @@ static bool WriteRules(FILE *file, const void *context)
 		for (size_t i = 0; i < r->count; i++)
 		{
 			const struct MusicSelection *s = &r->items[i];
-			if (fprintf(file, "song = %016" PRIx64 " %016" PRIx64 "\n", s->song, s->bank) < 0) { return false; }
-			for (size_t j = 0; j < s->count; j++)
-			{
-				struct MusicCorrection c = s->corrections[j];
-				if (fprintf(file, "map = %c%02x %c%02x\n", c.from.drum ? 'd' : 'm', c.from.index,
-				            c.to.drum ? 'd' : 'm', c.to.index) < 0) { return false; }
-			}
+			if (!WriteSong(file, "song", s)) { return false; }
+			if (s->finalLap && !WriteSong(file, "final_lap", s->finalLap)) { return false; }
 		}
 	}
 	return true;
@@ -129,9 +157,11 @@ static bool ReadItem(struct Assignment *r, const struct NativeIniLine *line)
 {
 	const char *v = line->value;
 	uint64_t a, b;
-	if (!strcmp(line->key, "song"))
+	bool final = !strcmp(line->key, "final_lap");
+	if (final || !strcmp(line->key, "song"))
 	{
-		return strlen(v) == 33 && v[16] == ' ' && Hex(v, 16, &a) && Hex(v + 17, 16, &b) && AddSong(r, a, b);
+		if (strlen(v) != 33 || v[16] != ' ' || !Hex(v, 16, &a) || !Hex(v + 17, 16, &b)) { return false; }
+		return final ? AddFinalLap(r, a, b) : AddSong(r, a, b);
 	}
 	if (strcmp(line->key, "map") || strlen(v) != 7 || v[3] != ' ' ||
 	    !strchr("md", v[0]) || !strchr("md", v[4]) || !Hex(v + 1, 2, &a) || !Hex(v + 5, 2, &b)) { return false; }
@@ -200,7 +230,10 @@ bool MusicAssignments_Uses(uint64_t song, uint64_t bank)
 	{
 		for (size_t i = 0; i < r->count; i++)
 		{
-			if (r->items[i].song == song || (bank && r->items[i].bank == bank)) { return true; }
+			for (const struct MusicSelection *s = &r->items[i]; s; s = s->finalLap)
+			{
+				if ((song && s->song == song) || (bank && s->bank == bank)) { return true; }
+			}
 		}
 	}
 	return false;
@@ -211,6 +244,18 @@ struct MusicRule MusicAssignments_Get(struct MusicTarget target)
 	char key[TARGET_BYTES];
 	const struct Assignment *r = Load() && TargetKey(key, target) ? *Find(key) : NULL;
 	return r ? (struct MusicRule){r->items, r->count} : (struct MusicRule){0};
+}
+
+static bool CopySong(struct Assignment *r, const struct MusicSelection *s, bool final)
+{
+	if ((s->count && !s->corrections) || (final && s->finalLap)) { return false; }
+	bool added = final ? AddFinalLap(r, s->song, s->bank) : AddSong(r, s->song, s->bank);
+	if (!added) { return false; }
+	for (size_t j = 0; j < s->count; j++)
+	{
+		if (!AddCorrection(r, s->corrections[j])) { return false; }
+	}
+	return true;
 }
 
 bool MusicAssignments_Save(struct MusicTarget target, const struct MusicRule *rule)
@@ -227,14 +272,10 @@ bool MusicAssignments_Save(struct MusicTarget target, const struct MusicRule *ru
 		for (size_t i = 0; i < rule->count; i++)
 		{
 			const struct MusicSelection *item = &rule->items[i];
-			if (!AddSong(replacement, item->song, item->bank) || (item->count && !item->corrections))
+			if (!CopySong(replacement, item, false) || (item->finalLap && !CopySong(replacement, item->finalLap, true)))
 			{
 				FreeRule(replacement);
 				return false;
-			}
-			for (size_t j = 0; j < item->count; j++)
-			{
-				if (!AddCorrection(replacement, item->corrections[j])) { FreeRule(replacement); return false; }
 			}
 		}
 		replacement->next = next;
@@ -262,6 +303,7 @@ static struct MusicPlayback *TryItem(const struct MusicCatalog *catalog, struct 
 	if (index == r->last && item.bank == MUSIC_BANK_RANDOM) { item.bank = r->lastBank; }
 	struct MusicPlayback *p = MusicPlayback_Prepare(catalog, &item);
 	if (!p) { return NULL; }
+	p->finalLapItem = item.finalLap ? (uint16_t)(index + 1) : 0;
 	r->last = index;
 	r->lastBank = p->sequence ? p->sequence->bankId : 0;
 	return p;

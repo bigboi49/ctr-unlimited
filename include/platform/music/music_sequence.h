@@ -46,6 +46,7 @@ struct MusicSequence
 struct MusicPlayback
 {
 	uint64_t songId;
+	uint16_t finalLapItem; /* One-based pool entry, zero for automatic. */
 	struct MusicSequence *sequence;
 	struct MusicRecording *recording;
 };

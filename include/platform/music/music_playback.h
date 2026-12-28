@@ -24,6 +24,7 @@ struct MusicSelection
 	uint64_t song, bank; /* Zero bank uses the song's own soundfont. */
 	const struct MusicCorrection *corrections;
 	size_t count;
+	const struct MusicSelection *finalLap; /* NULL follows the song, zero song keeps normal tempo. */
 };
 
 struct MusicMapping

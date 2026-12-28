@@ -34,10 +34,14 @@ static struct MusicPlayback *Music_PrepareAssignment(struct MusicTarget target, 
 	return song ? MusicPlayback_Prepare(catalog, &(struct MusicSelection){.song = song->id}) : NULL;
 }
 
+enum { FINAL_LAP_KEEP_TEMPO = UINT16_MAX };
+static uint16_t s_finalLapItem;
+
 static void Music_ApplyAssignment(bool resume)
 {
 	if (!sdata->boolAudioEnabled) { return; }
 	struct MusicPlayback *p = Music_PrepareAssignment(Music_CurrentTarget(), resume);
+	s_finalLapItem = p ? p->finalLapItem : 0;
 	if (p) { Music_Activate(p); }
 }
 
@@ -81,6 +85,7 @@ static bool Music_ChangeInPlace(enum MusicChange change, const struct MusicSelec
 		return true;
 	}
 	struct MusicPlayback *assigned = Music_PrepareAssignment(target, change != MUSIC_REDRAW);
+	if (change == MUSIC_REDRAW) { s_finalLapItem = assigned ? assigned->finalLapItem : 0; }
 	if (assigned)
 	{
 		Music_Activate(assigned);
@@ -126,6 +131,19 @@ static bool Music_PlayResult(unsigned index)
 	return true;
 }
 
+static int Music_FinalLapTempo(int tempo)
+{
+	if (!tempo || !s_finalLapItem || s_musicEvent || s_temporaryMusic) { return tempo; }
+	if (s_finalLapItem == FINAL_LAP_KEEP_TEMPO) { return 0; }
+
+	struct MusicRule rule = MusicAssignments_Get(Music_CurrentTarget());
+	const struct MusicSelection *final = s_finalLapItem <= rule.count ? rule.items[s_finalLapItem - 1].finalLap : NULL;
+	s_finalLapItem = 0;
+	if (!final || (final->song && !Music_ChangeInPlace(MUSIC_OVERRIDE, final))) { return tempo; }
+	s_finalLapItem = FINAL_LAP_KEEP_TEMPO;
+	return 0;
+}
+
 static void Music_AdjustMask(unsigned song, int tempo)
 {
 	if (s_musicEvent == MUSIC_EVENT_VICTORY || s_musicEvent == MUSIC_EVENT_DEFEAT) { return; }
@@ -136,6 +154,7 @@ static void Music_AdjustMask(unsigned song, int tempo)
 		bool switched = event && sdata->cseqHighestIndex != song && Music_PlayEvent(event);
 		if (!switched && s_musicEvent) { Music_ChangeInPlace(MUSIC_RESTORE, NULL); }
 	}
+	if (song == CSEQ_SONG_LEVEL) { tempo = Music_FinalLapTempo(tempo); }
 	Music_Adjust(s_musicEvent ? CSEQ_SONG_LEVEL : song, tempo, NULL, 0);
 }
 
@@ -261,6 +280,7 @@ void MusicCheckpoint_Capture(struct MusicCheckpoint *state)
 {
 	*state = (struct MusicCheckpoint){0};
 	if (!s_activeMusic) { return; }
+	state->finalLapItem = s_finalLapItem;
 	state->song = s_activeMusic->songId;
 	state->temporary = s_temporaryMusic;
 	state->event = s_musicEvent;
@@ -306,6 +326,7 @@ static bool MusicCheckpoint_Rebase(const struct MusicCheckpoint *state, const st
 
 void MusicCheckpoint_Restore(const struct MusicCheckpoint *state)
 {
+	s_finalLapItem = state->finalLapItem;
 	MusicRetail_Restore();
 	for (size_t i = 0; i < len(sdata->songPool); i++)
 	{
@@ -314,7 +335,7 @@ void MusicCheckpoint_Restore(const struct MusicCheckpoint *state)
 		if (!MusicBinding_ForSong(song->id)) { CseqMusic_Stop(song->id); }
 	}
 	if (!state->song) { return; }
-	struct MusicSelection selection = {state->song, state->bank, state->mapping, state->corrections};
+	struct MusicSelection selection = {state->song, state->bank, state->mapping, state->corrections, NULL};
 	struct MusicPlayback *p = state->corrections <= MUSIC_TONES ? Music_PrepareSelection(&selection) : NULL;
 	if (!p || (state->songBytes && !MusicCheckpoint_Rebase(state, p->sequence)))
 	{
