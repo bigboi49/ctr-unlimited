@@ -50,9 +50,8 @@ void MusicPreview_LoopSeek(uint64_t position, struct MusicLoopPoints range)
 {
 	struct MusicSequence *seq = s_levelSequence;
 	if (!seq) { MusicPreview_StreamSeek(position, range); return; }
-	range = MusicLoop_Validate(range, seq->ticks);
+	position = MusicLoop_Seek(&range, seq->ticks, position);
 	uint64_t end = range.end ? range.end : seq->ticks;
-	if (position < range.start || position >= end) { position = range.start; }
 
 	// The first partial pass and subsequent repeats can have different cursors.
 	struct MusicLoop first[MUSIC_CHANNELS], repeat[MUSIC_CHANNELS] = {0};

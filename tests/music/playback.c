@@ -26,6 +26,15 @@ static void TestMusicLoopFrames(void)
 	struct MusicStreamInfo info;
 	MusicStream_GetInfo(looped, &info);
 	CTR_TEST_CHECK(info.position == 100, "restart at loop start");
+	MusicStream_Seek(looped, 400, source.loop);
+	MusicStream_GetInfo(looped, &info);
+	CTR_TEST_CHECK(info.position == 100, "seek to exclusive end returns to loop start");
+	MusicStream_Seek(looped, 50, source.loop);
+	MusicStream_GetInfo(looped, &info);
+	CTR_TEST_CHECK(info.position == 100, "seek before loop returns to loop start");
+	MusicStream_Seek(looped, 50, (struct MusicLoopPoints){100, UINT64_MAX});
+	MusicStream_GetInfo(looped, &info);
+	CTR_TEST_CHECK(!info.loop.end && info.position == 50, "invalid loop allows full-file scrubbing");
 	MusicStream_Close(looped);
 	MusicStream_Close(original);
 }

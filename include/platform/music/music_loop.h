@@ -10,3 +10,10 @@ static inline struct MusicLoopPoints MusicLoop_Validate(struct MusicLoopPoints l
 {
 	return loop.start < loop.end && loop.end <= length ? loop : (struct MusicLoopPoints){0};
 }
+
+static inline uint64_t MusicLoop_Seek(struct MusicLoopPoints *range, uint64_t length, uint64_t position)
+{
+	*range = MusicLoop_Validate(*range, length);
+	uint64_t end = range->end ? range->end : length;
+	return position >= range->start && position < end ? position : range->start;
+}

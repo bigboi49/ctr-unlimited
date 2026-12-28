@@ -308,8 +308,8 @@ void MusicPreview_StreamSeek(uint64_t position, struct MusicLoopPoints loop)
 	else if (s_musicStream[0])
 	{
 		uint64_t length = (uint64_t)s_musicCount[s_musicXa.fast] * MUSIC_XA_FRAMES;
-		s_xaLoop = MusicLoop_Validate(loop, length);
-		if (position < s_xaLoop.start || position >= (s_xaLoop.end ? s_xaLoop.end : length)) { position = s_xaLoop.start; }
+		position = MusicLoop_Seek(&loop, length, position);
+		s_xaLoop = loop;
 		NativeMusicXa_StartAt(position);
 	}
 	NativeAudio_UnlockOutput();

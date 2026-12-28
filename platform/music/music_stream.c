@@ -359,8 +359,8 @@ void MusicStream_Seek(struct MusicStream *s, uint64_t position, struct MusicLoop
 	s->played = 0;
 	int write = SDL_GetAtomicInt(&s->write);
 	SDL_LockSpinlock(&s->requestLock);
-	s->loop = MusicLoop_Validate(loop, s->length);
-	s->seek = position >= s->loop.start && position < (s->loop.end ? s->loop.end : s->length) ? position : s->loop.start;
+	s->seek = MusicLoop_Seek(&loop, s->length, position);
+	s->loop = loop;
 	s->current = write;
 	SDL_AddAtomicInt(&s->generation, 1);
 	SDL_UnlockSpinlock(&s->requestLock);
