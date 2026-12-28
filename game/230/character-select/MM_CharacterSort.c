@@ -211,17 +211,32 @@ static void MM_CharacterSort_Draw(int index)
 static void MM_CharacterSort_Hints(void)
 {
 	const SVec2 pos = MM_ACTIVE_CHARACTER_SELECT_WINDOW_POS[0];
-	int x = pos.x + MM_CHARACTER_SELECT_WINDOW_WIDTH - 4;
-	const char *buttons[] = {"L2", "R2", "[", "L1/R1"};
-	const int labels[] = {LNG_EXPANDED_SORT_HINT, LNG_EXPANDED_CHARACTER_FILTERS,
-	                      LNG_EXPANDED_FAVORITE_HINT, LNG_EXPANDED_CHARACTERS_ENGINE};
-	int count = MM_Characters_ChoosesEngine() ? 4 : 3;
+	const int scale = FP(0.5);
+	const int buttonX = pos.x + MM_CHARACTER_SELECT_WINDOW_WIDTH - 4;
+	static const struct { int label; char *button; } hints[] = {
+		{LNG_EXPANDED_SORT_HINT, "L2"},
+		{LNG_EXPANDED_CHARACTER_FILTERS, "R2"},
+		{LNG_EXPANDED_FAVORITE_HINT, "["},
+		{LNG_EXPANDED_CHARACTERS_ENGINE, "L1/R1"},
+	};
+	const int count = len(hints) - (MM_Characters_ChoosesEngine() ? 0 : 1);
+	char *labels[len(hints)];
+	int labelWidth = 0, buttonWidth = 0;
 	for (int i = 0; i < count; i++)
 	{
-		char text[NATIVE_CHARACTER_TEXT_BYTES];
-		snprintf(text, sizeof(text), "%s %s", buttons[i], LANG_GetString(labels[i]));
-		DecalFont_DrawLineScaledOT(text, x, pos.y + 4 + 8 * i, FONT_SMALL, JUSTIFY_RIGHT | ORANGE,
-		                           FP(0.5), GAME_TRACKER->pushBuffer_UI.ptrOT);
+		labels[i] = (char *)LANG_GetString(hints[i].label);
+		int width = DecalFont_GetLineWidth(labels[i], FONT_SMALL);
+		if (width > labelWidth) { labelWidth = width; }
+		width = DecalFont_GetLineWidth(hints[i].button, FONT_SMALL);
+		if (width > buttonWidth) { buttonWidth = width; }
+	}
+	const int labelX = buttonX - FP_MULT(labelWidth + buttonWidth, scale) - Widescreen_ScaleWidth(4);
+	u32 *ot = GAME_TRACKER->pushBuffer_UI.ptrOT;
+	for (int i = 0; i < count; i++)
+	{
+		const int y = pos.y + 4 + 8 * i;
+		DecalFont_DrawLineScaledOT(labels[i], labelX, y, FONT_SMALL, ORANGE, scale, ot);
+		DecalFont_DrawLineScaledOT(hints[i].button, buttonX, y, FONT_SMALL, JUSTIFY_RIGHT | ORANGE, scale, ot);
 	}
 }
 
