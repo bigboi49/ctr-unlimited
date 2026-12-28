@@ -253,12 +253,13 @@ cache restoration when the review closes.
 supply the same active roster (every valid active entry, see above) to selection
 and opponent preparation. Character selection snapshots it into an array it
 allocates on entry; `LOAD_RosterPrepareAvailable` allocates the opponent pool,
-which `LOAD_RosterRelease` frees. `MM_Characters_RestoreIDs` chooses the screen
-once per entry, after the snapshot. More than
-`CHARACTER_SELECT_EXTRA_SLOT_CAPACITY` (8) active standalone customs or any
-selectable skin require the expanded screen. Otherwise the retail grid keeps
-its original controls and ignores the saved order. `MM_Characters_GetReference` converts a
-roster entry to a character on both screens.
+which `LOAD_RosterRelease` frees. `MM_CharactersExpanded_Required` chooses the
+layout once per entry, after the snapshot and before allocating sort tables.
+The expanded screen opens when the active standalone count exceeds
+`CHARACTER_SELECT_EXTRA_SLOT_CAPACITY` (8) or a skin has a selectable parent.
+Otherwise the retail grid keeps its original controls and ignores the saved
+order. `MM_Characters_GetReference` converts a roster entry to a character on
+both screens.
 
 The retail grid places the customs in its free cells.
 `D230.characterSelectGrids` contains roster references, EMPTY (-1) or
@@ -280,7 +281,17 @@ prepares sort keys in shared scratch space at entry and when applying changes.
 Only P1's changed order is written to Config. Pickers and favorites are
 exclusive to the expanded screen. The popup consumes
 its player's input before grid navigation and draws above the preview.
-Favorites use retail IDs or custom identities and remain shared across players.
+Each player copies the saved order on entry. Only confirming a different order
+as P1 calls `NativeConfig_Save` from the picker. A filter with no matching
+families leaves the current view intact. The author and default engine class
+come from the parent, including when a skin is selected.
+
+`platform/config/native_character_favorites.c` stores shared favorites by
+retail ID or stable custom identity. Removing a package leaves its favorite key
+intact. Changing a favorite rebuilds only views using Favorites First or
+Favorites Only. `MM_Characters_ReleaseRoster` releases the snapshot and player
+views once the exit transition finishes.
+
 1P keeps the retail layout with 8 columns. 2P gives each half 5 columns at
 `FP(0.75)`. 3P/4P give each player a quadrant with 7 columns at `FP(0.5)`.
 `game/230/character-select/character_select_list.h` is the pure list model, with
