@@ -99,6 +99,15 @@ static void TestExport(struct ConvertedSong *song)
 		CTR_TEST_CHECK(item->category == MUSIC_INVINCIBILITY ? item->sources->loopStart == 10 : item->sources->next != NULL,
 		               "invincibility loop and level aliases");
 	}
+	struct MusicSource other = {.origin = MUSIC_TRACK, .name = "Other", .path = second};
+	struct MusicSource shared = {.origin = MUSIC_TRACK, .name = "Shared", .path = first, .next = &other};
+	if (!LoadInputs(&catalog, &shared, &inputs) || catalog.count != 2) { CtrTest_Bail("shared track songs"); }
+	for (size_t i = 0; i < catalog.count; i++)
+	{
+		const struct MusicSource *src = catalog.songs[i].sources;
+		CTR_TEST_CHECK(src->origin == MUSIC_TRACK && src->next && src->next->origin == MUSIC_DISC &&
+		               !strcmp(src->path, catalog.songs[i].category == MUSIC_INVINCIBILITY ? second : first), "each custom track matches only its own ROM song");
+	}
 	SDL_strlcpy(inputs.base, "missing-ctr.bin", sizeof(inputs.base));
 	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) && catalog.count == 2 && catalog.rejected == 1 &&
 	               catalog.songs[0].sources->origin == MUSIC_DISC, "missing CTR image leaves extracted ROMs available");

@@ -300,7 +300,10 @@ bool MusicCatalog_Finish(struct MusicCatalog *catalog, struct MusicCatalog *next
 	}
 	for (const struct MusicSource *source = tracks; source; source = source->next)
 	{
-		if (!MusicCatalog_File(next, source->path, source, source->companion ? ".xa" : ".sca", NULL, &scan.cache))
+		// Only aliases of the same file may be passed as a source chain.
+		struct MusicSource track = *source;
+		track.next = NULL;
+		if (!MusicCatalog_File(next, track.path, &track, track.companion ? ".xa" : ".sca", NULL, &scan.cache))
 		{
 			next->rejected++;
 		}
