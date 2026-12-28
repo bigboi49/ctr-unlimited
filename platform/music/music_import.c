@@ -109,7 +109,7 @@ struct MusicImport *MusicImport_Prepare(const char *directory, const char *path,
 		return NULL;
 	}
 	enum MusicFormat format = job->review.songs[0].format;
-	if (format != MUSIC_CSEQ && format != MUSIC_XA && !MusicStream_Probe(format, job->temporary))
+	if (MusicFormat_IsStream(format) && !MusicStream_Probe(format, job->temporary, &job->review.songs[0].sources->loop))
 	{
 		MusicImport_Discard(job);
 		return NULL;
@@ -138,14 +138,16 @@ bool MusicImport_Duplicate(const struct MusicCatalog *catalog, const struct Musi
 	return true;
 }
 
-bool MusicFile_Import(struct MusicImport *job, struct MusicCatalog *catalog, const char *name, const char *author, int gainDb)
+bool MusicFile_Import(struct MusicImport *job, struct MusicCatalog *catalog, struct MusicFileMetadata fields)
 {
+	const char *name = fields.name, *author = fields.author;
 	if (!job || job->folder || !name || !author) { MusicImport_Discard(job); return false; }
 	struct MusicSource *source = job->review.songs[0].sources;
 	SDL_free(source->name);
 	source->name = SDL_strdup(name);
 	source->author = SDL_strdup(author);
-	source->gainDb = gainDb;
+	source->gainDb = fields.gainDb;
+	source->loop = fields.loop;
 	if (!source->name || !source->author) { MusicImport_Discard(job); return false; }
 	return MusicImport_Commit(job, catalog);
 }
@@ -205,7 +207,8 @@ bool MusicImport_Commit(struct MusicImport *job, struct MusicCatalog *catalog)
 		ok = NativeExternalFile_PublishNew(job->temporary, job->destination);
 		job->temporary = NULL;
 		struct MusicSource *source = job->review.songs[0].sources;
-		if (ok && source->author && !MusicFile_Write(job->destination, source->name, source->author, source->gainDb, false))
+		if (ok && source->author && !MusicFile_Write(job->destination,
+		    (struct MusicFileMetadata){source->name, source->author, source->gainDb, source->loop}, false))
 		{
 			SDL_RemovePath(job->destination);
 			ok = false;

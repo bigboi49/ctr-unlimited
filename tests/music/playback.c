@@ -2,8 +2,37 @@
  * Fixtures are 80 ms of a 440 Hz test signal at 22050 Hz, mono. */
 #include <platform/music/seq/sony_seq.h>
 
+static void TestMusicLoopFrames(void)
+{
+	struct MusicSource source = {.path = MUSIC_FIXTURES "/tone.wav"};
+	int trim;
+	struct MusicStream *original = MusicStream_Open(MUSIC_WAV, &source, 22050, &trim);
+	source.loop = (struct MusicLoopPoints){100, 400};
+	struct MusicStream *looped = MusicStream_Open(MUSIC_WAV, &source, 22050, &trim);
+	if (!original || !looped) { CtrTest_Bail("open loop fixture"); }
+	Sint16 reference[400][2], frame[2];
+	bool matches = true;
+	for (int i = 0; i < 400 && matches; i++)
+	{
+		matches = MusicStream_Frame(original, reference[i]);
+	}
+	for (int i = 0; i < 1000 && matches; i++)
+	{
+		matches = MusicStream_Frame(looped, frame) && !memcmp(frame, reference[100 + i % 300], sizeof(frame));
+	}
+	CTR_TEST_CHECK(matches, "start at the first loop frame and repeat with exclusive loop end");
+	MusicStream_Start(looped);
+	MusicStream_Start(looped);
+	struct MusicStreamInfo info;
+	MusicStream_GetInfo(looped, &info);
+	CTR_TEST_CHECK(info.position == 100, "restart at loop start");
+	MusicStream_Close(looped);
+	MusicStream_Close(original);
+}
+
 static void TestMusicStreams(void)
 {
+	TestMusicLoopFrames();
 	CTR_TEST_SECTION("catalog streams and mixer commands");
 	struct MusicPower silent = {0};
 	CTR_TEST_CHECK(MusicPower_Trim(&silent) == MUSIC_GAIN_UNITY, "silence stays at unity");
@@ -20,7 +49,7 @@ static void TestMusicStreams(void)
 	s_audio.masterVolumeLeft = s_audio.masterVolumeRight = 0x3fff;
 	for (size_t i = 0; i < SDL_arraysize(files); i++)
 	{
-		struct MusicSource source = {.path = (char *)files[i].path, .gainDb = -3};
+		struct MusicSource source = {.path = (char *)files[i].path, .gainDb = -3, .loop = {100, 400}};
 		struct MusicEntry entry = {.id = 1, .format = files[i].format, .sources = &source};
 		struct MusicCatalog catalog = {.songs = &entry, .count = 1};
 		struct MusicSelection selection = {.song = 1, .bank = 2};
@@ -34,7 +63,20 @@ static void TestMusicStreams(void)
 		MusicRecording_Attach(p->recording, 255);
 		p->recording = NULL;
 		MusicPlayback_Free(p);
-		CTR_TEST_CHECK(NativeMusicXa_Control(MUSIC_XA_START, 0) && TestXaPeak(512) > 0, "prebuffered audio reaches mixer");
+		struct MusicStreamInfo info;
+		CTR_TEST_CHECK(NativeMusicXa_Control(MUSIC_XA_START, 0) && MusicPreview_StreamInfo(&info) &&
+		               info.position == 100 && TestXaPeak(512) > 0, "catalog playback starts at the saved loop point");
+		if (!MusicPreview_StreamInfo(&info) || info.frames < 500) { CtrTest_Bail("stream length"); }
+		MusicPreview_StreamSeek(390, (struct MusicLoopPoints){100, 400});
+		Uint64 timeout = SDL_GetTicks() + 2000;
+		int mixed = 0;
+		while (mixed < 512 && SDL_GetTicks() < timeout)
+		{
+			if (TestXaPeak(128)) { mixed += 128; }
+			else { SDL_Delay(1); }
+		}
+		CTR_TEST_CHECK(mixed == 512 && MusicPreview_StreamInfo(&info) && info.position >= 100 &&
+		               info.position < 400 && info.loop.end == 400, "live seek and loop in decoded source frames");
 		int trim = s_musicXa.trim;
 		NativeMusicXa_Control(MUSIC_XA_TRIM, trim / 2);
 		CTR_TEST_CHECK(s_musicXa.trim == trim / 2 && s_musicXa.active, "change trim on a playing stream");
@@ -47,6 +89,7 @@ static void TestMusicStreams(void)
 		NativeMusicXa_Control(MUSIC_XA_MASTER, 0);
 		CTR_TEST_CHECK(!TestXaPeak(128), "master gain applies to streams");
 		NativeMusicXa_Control(MUSIC_XA_MASTER, 255);
+		MusicPreview_StreamSeek(0, (struct MusicLoopPoints){0});
 		int audible = 0;
 		Uint64 deadline = SDL_GetTicks() + 2000;
 		while (audible < 24 && SDL_GetTicks() < deadline)
@@ -150,7 +193,12 @@ static void TestMusicBanks(void)
 	MusicPlayback_Free(draw);
 	catalog.bankCount = 2;
 	struct MusicSelection selection = {.song = 2, .bank = 3};
+	second.loop = (struct MusicLoopPoints){20, 60};
 	struct MusicPlayback *p = MusicPlayback_Prepare(&catalog, &selection);
+	CTR_TEST_CHECK(p && p->sequence->ticks == 120 && p->sequence->range.start == 20 &&
+	               p->sequence->loops[0].resume == p->sequence->loops[0].end && p->sequence->loops[0].delay == 40,
+	               "SCA custom range starts mid-delay and excludes the event at its end");
+	second.loop = (struct MusicLoopPoints){0};
 	size_t count;
 	const struct MusicMapping *map = MusicPlayback_Mapping(p, &count);
 	CTR_TEST_CHECK(count == 2 && map[1].uncertain && !map[1].pair.to.index && p->sequence->sampleBytes == 16,

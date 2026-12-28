@@ -1,4 +1,5 @@
 #include <platform/native_ini.h>
+#include <inttypes.h>
 #include <platform/music/cseq_song.h>
 #include <platform/native_external_file.h>
 #include <platform/text/native_text_edit.h>
@@ -205,27 +206,25 @@ char *MusicFile_MetadataPath(const char *path)
 	return SDL_asprintf(&result, "%s" MUSIC_METADATA_SUFFIX, path) < 0 ? NULL : result;
 }
 
-struct MusicMetadata
-{
-	const char *name, *author;
-	int gainDb;
-};
-
 static bool WriteMetadata(FILE *file, const void *context)
 {
-	const struct MusicMetadata *fields = context;
+	const struct MusicFileMetadata *fields = context;
 	return NativeIni_WriteSection(file, "Music") && NativeIni_WriteValue(file, "Name", fields->name) &&
-	       NativeIni_WriteValue(file, "Author", fields->author) && NativeIni_WriteInt(file, "GainDb", fields->gainDb);
+	       NativeIni_WriteValue(file, "Author", fields->author) && NativeIni_WriteInt(file, "GainDb", fields->gainDb) &&
+	       (!fields->loop.end || fprintf(file, "LoopStart = %" PRIu64 "\nLoopEnd = %" PRIu64 "\n",
+	                                     fields->loop.start, fields->loop.end) >= 0);
 }
 
-bool MusicFile_Write(const char *path, const char *name, const char *author, int gainDb, bool replace)
+bool MusicFile_Write(const char *path, struct MusicFileMetadata fields, bool replace)
 {
+	const char *name = fields.name, *author = fields.author;
+	int gainDb = fields.gainDb;
+	if ((fields.loop.start || fields.loop.end) && fields.loop.start >= fields.loop.end) { return false; }
 	if (gainDb < -MUSIC_GAIN_DB_LIMIT || gainDb > MUSIC_GAIN_DB_LIMIT) { return false; }
 	if (!name || !*name || !author || strpbrk(name, "\r\n") || strpbrk(author, "\r\n") ||
 	    strlen(name) >= NATIVE_TEXT_EDIT_MAX || strlen(author) >= NATIVE_TEXT_EDIT_MAX) { return false; }
 	char *file = MusicFile_MetadataPath(path);
 	if (!file) { return false; }
-	const struct MusicMetadata fields = {name, author, gainDb};
 	bool ok = replace ? NativeExternalFile_SaveAtomic(file, WriteMetadata, &fields) :
 	                    NativeExternalFile_PublishNew(NativeExternalFile_Stage(file, WriteMetadata, &fields), file);
 	SDL_free(file);
@@ -242,11 +241,15 @@ static void ReadMetadata(struct MusicSource *source, char *name, char *author)
 	char buffer[NATIVE_TEXT_EDIT_MAX * 2];
 	struct NativeIniLine line;
 	bool music = false;
+	struct MusicLoopPoints loop = {0};
+	bool hasStart = false;
 	while (NativeIni_Read(file, buffer, sizeof(buffer), true, &line) == NATIVE_INI_READ_RECORD)
 	{
 		if (line.type == NATIVE_INI_SECTION) { music = line.section && !strcmp(line.section, "Music"); }
 		else if (music && line.type == NATIVE_INI_VALUE)
 		{
+			if (!strcmp(line.key, "LoopStart")) { hasStart = MusicLoop_ParseFrame(line.value, &loop.start); }
+			if (!strcmp(line.key, "LoopEnd")) { MusicLoop_ParseFrame(line.value, &loop.end); }
 			if (!strcmp(line.key, "GainDb"))
 			{
 				char *end;
@@ -261,6 +264,7 @@ static void ReadMetadata(struct MusicSource *source, char *name, char *author)
 		}
 	}
 	fclose(file);
+	if (hasStart && loop.start < loop.end) { source->loop = loop; }
 	if (*name) { source->name = name; source->author = author; }
 }
 

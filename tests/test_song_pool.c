@@ -142,6 +142,10 @@ int main(void)
 	LIST_AddBack(&sdata->channelTaken, &matching.link.item);
 	LIST_AddBack(&sdata->channelTaken, &other.link.item);
 	sdata->ChannelUpdateFlags[0] = HOWL_CHANNEL_UPDATE_KEY_ON;
+	struct MusicLoop jump = {.resume = privateSong.bytes + 36, .delay = 4};
+	SongPool_Jump(&seq, &jump);
+	CTR_TEST_CHECK((seq.flags & 1) && seq.currNote == jump.resume && seq.NoteLength == jump.delay &&
+	               sdata->channelFree.first == &matching.link.item, "custom cut releases sustained voices and resumes the sequence");
 	SongPool_StopCseq(&seq);
 	CTR_TEST_CHECK(sdata->channelFree.first == &matching.link.item && sdata->channelTaken.first == &other.link.item,
 	               "sequence stop moves only matching channels to the free list");
@@ -195,6 +199,12 @@ int main(void)
 	prepared.hubMask = 0;
 	SongPool_Start(song, CSEQ_SONG_LEVEL, 0, true, &sdata->advHubSongSet, 1);
 	CTR_TEST_CHECK(song->CseqSequences[1]->vol_Curr, "ordinary assignments ignore the destination hub mask");
+	SongPool_StopAllCseq(song);
+	prepared.range = (struct MusicLoopPoints){20, 100};
+	for (int i = 0; i < hub->numSeqs; i++) { prepared.loops[i] = loop; }
+	SongPool_Start(song, CSEQ_SONG_LEVEL, 0, true, NULL, 0);
+	CTR_TEST_CHECK(song->CseqSequences[0]->currNote == loop.resume && song->CseqSequences[0]->NoteLength == 9 &&
+	               song->CseqSequences[0]->instrumentID == 2, "SCA starts directly at the custom cursor");
 	SongPool_StopAllCseq(song);
 	s_levelBank = s_levelSequence = NULL;
 	CTR_TEST_CHECK(GetCseqSongHeader(0) == header, "detach restores resident level sequence");

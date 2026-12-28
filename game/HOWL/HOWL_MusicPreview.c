@@ -147,6 +147,7 @@ bool MusicPreview_Play(struct MusicPlayback *playback)
 	if (s_musicPreviewCurrent == MUSIC_PREVIEW_LIBRARY && s_musicPreviewWanted == MUSIC_PREVIEW_LIBRARY &&
 	    !s_musicPreviewLoading && s_levelSequence && next && s_activeMusic && playback->songId &&
 	    playback->songId == s_activeMusic->songId &&
+	    next->range.start == s_levelSequence->range.start && next->range.end == s_levelSequence->range.end &&
 	    next->song[4] == s_levelSequence->song[4] && next->song[5] == s_levelSequence->song[5])
 	{
 		if (!MusicBinding_ReplaceBank(playback)) { return false; }
@@ -165,6 +166,11 @@ static bool MusicPreview_Matches(void)
 {
 	return !s_previewPending && s_musicPreviewCurrent == s_musicPreviewWanted &&
 	       strcmp(s_musicPreviewCurrentPath, s_musicPreviewWantedPath) == 0;
+}
+
+bool MusicPreview_StreamReady(void)
+{
+	return s_musicPreviewCurrent == MUSIC_PREVIEW_LIBRARY && !s_musicPreviewLoading && MusicPreview_Matches();
 }
 
 static void MusicBinding_Apply(struct MusicPlayback *playback)

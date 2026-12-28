@@ -11,7 +11,7 @@ static inline uint64_t MusicHash(uint64_t hash, const unsigned char *bytes, size
 }
 
 char *MusicFile_MetadataPath(const char *path);
-bool MusicFile_Write(const char *path, const char *name, const char *author, int gainDb, bool replace);
+bool MusicFile_Write(const char *path, struct MusicFileMetadata fields, bool replace);
 struct MusicImport *MusicImport_PrepareDisc(const char *directory, const char *path, enum NativeDiscImageId id, SDL_AtomicInt *cancel);
 bool MusicImport_Duplicate(const struct MusicCatalog *catalog, const struct MusicCatalog *review);
 void MusicLibrary_Changed(const struct MusicCatalog *updated);

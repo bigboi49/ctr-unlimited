@@ -32,6 +32,17 @@ In **Review Import** or **Manage > Music**, adjust **Gain** with Left/Right
 to hear changes live (−12 to +12 dB). Square resets the adjustment to 0 dB.
 Saving applies it to every assignment of that song.
 
+For WAV, MP3, Ogg Vorbis, XA and SCA, open **Loop** in either screen. **Default**
+repeats the whole song. A custom loop starts at **Loop Start** and repeats
+only the selected range up to **Loop End**, including in the jukebox. Import recognizes forward WAV
+`smpl` loops and Ogg `LOOPSTART` with `LOOPEND` or `LOOPLENGTH`.
+
+Pause with Square. Use Left/Right to seek by one second on **Position**
+or adjust either marker by 10 ms. Confirm on a marker to capture the
+current position. L1/R1 move five seconds and L2/R2 move one PCM frame or one SCA sequence tick.
+**Test Loop** starts up to five seconds before the jump. Confirm the
+range, then save or finish importing. Reset restores the full song.
+
 Use **Manage > Music** to preview, rename or delete songs. **Delete Song**
 warns if the song or soundfont is in use. Deleting it also removes its
 `<filename>.music.ini` metadata but keeps [assignments](OPTIONS.md#music-assignments).

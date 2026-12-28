@@ -14,6 +14,7 @@
 #include "HOWL_Load.c"
 #include "HOWL_CseqOpcode.c"
 #include "HOWL_SongPool.c"
+#include "HOWL_MusicLoop.c"
 #include "HOWL_Settings.c"
 #include "HOWL_Channel.c"
 #include "HOWL_Playback.c"

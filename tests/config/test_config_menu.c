@@ -1,4 +1,6 @@
 #include <platform/music/native_music_catalog.h>
+#include <platform/music/music_stream.h>
+#include <platform/music/xa/native_music_xa.h>
 #include <shared/ctr_test.h>
 #include <common.h>
 #include <platform/custom-tracks/native_track_minimap.h>
@@ -190,23 +192,24 @@ enum MusicScanResult MusicLibrary_Take(struct MusicCatalog *out, const struct Na
 void MusicLibrary_Return(struct MusicCatalog *catalog) { *catalog = (struct MusicCatalog){0}; }
 void MusicJob_Shutdown(void) {}
 int NativeFileDialog_Next(void) { if (!s_musicNext) { return 0; } s_musicNext--; return 1; }
+bool MusicPreview_StreamReady(void) { return true; }
 int MusicPreview_Busy(void) { return s_previewBusy; }
 bool MusicAssignments_Uses(uint64_t song, uint64_t bank) { (void)song; (void)bank; return true; }
-bool MusicFile_Save(struct MusicSource *source, const char *title, const char *author, int gainDb)
+bool MusicFile_Save(struct MusicSource *source, struct MusicFileMetadata fields)
 {
 	(void)source;
 	s_musicRenames++;
-	return gainDb == -1 && !strcmp(title, "Renamed song") && !strcmp(author, "Composer");
+	return fields.loop.start == 49900 && fields.gainDb == -1 && !strcmp(fields.name, "Renamed song") && !strcmp(fields.author, "Composer");
 }
 bool MusicFile_Delete(const struct MusicSource *source) { s_musicDeletes++; return source == &s_fileSources[0]; }
 struct MusicImport *MusicJob_TakeReview(void) { return NULL; }
 void MusicImport_Discard(struct MusicImport *job) { (void)job; }
-bool MusicFile_Import(struct MusicImport *job, struct MusicCatalog *c, const char *name, const char *author, int gainDb)
+bool MusicFile_Import(struct MusicImport *job, struct MusicCatalog *c, struct MusicFileMetadata fields)
 {
 	(void)job;
 	*c = s_reviewFixture;
 	s_musicCommits++;
-	return *name && (s_musicCommits != 1 || (gainDb == 1 && !strcmp(author, "Artist")));
+	return *fields.name && (s_musicCommits != 1 || (fields.gainDb == 1 && !strcmp(fields.author, "Artist")));
 }
 enum MusicJobResult MusicJob_PollReview(bool cancel, const struct MusicCatalog *catalog, const struct MusicCatalog **review)
 {
@@ -263,6 +266,15 @@ struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *c, const 
 const struct MusicMapping *MusicPlayback_Mapping(const struct MusicPlayback *p, size_t *n)
 { (void)p; *n = 1; return &s_testMapping; }
 unsigned MusicPlayback_Tones(const struct MusicPlayback *p, bool drum) { (void)p; (void)drum; return 2; }
+static struct MusicStreamInfo s_streamInfo;
+bool MusicPreview_LoopInfo(struct MusicStreamInfo *info) { *info = s_streamInfo; return info->frames != 0; }
+void MusicPreview_LoopSeek(uint64_t position, struct MusicLoopPoints loop)
+{
+	s_streamInfo.position = position;
+	s_streamInfo.loop = loop;
+}
+void CseqMusic_Pause(void) { s_streamInfo.paused = true; }
+void CseqMusic_Resume(void) { s_streamInfo.paused = false; }
 static int s_previewGain;
 void MusicPreview_SetGain(int gainDb) { s_previewGain = gainDb; }
 bool MusicPreview_Play(struct MusicPlayback *p) { s_previewGain = p->gainDb; s_libraryPreviews++; return true; }
@@ -1205,6 +1217,30 @@ static void TestMusicFiles(void)
 	MusicMenu_Tick(0);
 	MusicMenu_Tick(BTN_DOWN | BTN_LEFT);
 	CTR_TEST_CHECK(s_previewGain == -1 && s_libraryPreviews == plays + 1, "adjust installed music in place");
+	s_streamInfo = (struct MusicStreamInfo){.frames = 100000, .position = 20000, .rate = 10000};
+	MusicMenu_Tick(BTN_DOWN);
+	MusicMenu_Tick(BTN_DOWN);
+	MusicMenu_Tick(BTN_CROSS);
+	CTR_TEST_CHECK(s_musicFiles.page == FILES_LOOP_EDITOR, "open loop editor for WAV");
+	MusicMenu_Tick(BTN_SQUARE);
+	MusicMenu_Tick(BTN_DOWN | BTN_CROSS);
+	MusicMenu_Tick(BTN_R2);
+	MusicMenu_Tick(BTN_DOWN | BTN_LEFT);
+	CTR_TEST_CHECK(s_streamInfo.paused && s_musicFiles.points.start == 20001 && s_musicFiles.points.end == 99900,
+	               "capture paused position and nudge endpoints");
+	MusicMenu_Tick(BTN_DOWN);
+	MusicMenu_Tick(BTN_DOWN | BTN_CROSS);
+	CTR_TEST_CHECK(!s_streamInfo.paused && s_streamInfo.position == 49900 && s_streamInfo.loop.start == 20001,
+	               "test plays through the seam from five seconds before the end");
+	MusicMenu_Tick(BTN_TRIANGLE);
+	CTR_TEST_CHECK(!MusicFiles_Edit()->loop.end && !s_streamInfo.loop.end, "cancel restores the prior loop");
+	MusicMenu_Tick(BTN_CROSS);
+	MusicMenu_Tick(BTN_DOWN | BTN_CROSS);
+	MusicMenu_Tick(BTN_UP);
+	MusicMenu_Tick(BTN_UP | BTN_CROSS);
+	CTR_TEST_CHECK(MusicFiles_Edit()->loop.start == 49900 && s_streamInfo.loop.end == 100000, "confirm stages the custom range");
+	MusicMenu_Tick(BTN_UP);
+	MusicMenu_Tick(BTN_UP);
 	MusicMenu_Tick(BTN_SQUARE);
 	CTR_TEST_CHECK(s_previewGain == 0, "reset gain to unity");
 	MusicMenu_Tick(BTN_LEFT);

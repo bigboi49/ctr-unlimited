@@ -127,13 +127,14 @@ static bool ManagedFile(const struct MusicSource *source, char directory[NATIVE_
 	       NativeExternalFile_Inspect(source->path) == NATIVE_PATH_REGULAR;
 }
 
-bool MusicFile_Save(struct MusicSource *source, const char *name, const char *author, int gainDb)
+bool MusicFile_Save(struct MusicSource *source, struct MusicFileMetadata fields)
 {
 	char directory[NATIVE_DISC_IMAGE_PATH_MAX];
+	const char *name = fields.name, *author = fields.author;
 	if (!ManagedFile(source, directory) || !name || !author) { return false; }
 	char *title = SDL_strdup(name);
 	char *credit = SDL_strdup(author);
-	if (!title || !credit || !MusicFile_Write(source->path, title, credit, gainDb, true))
+	if (!title || !credit || !MusicFile_Write(source->path, fields, true))
 	{
 		SDL_free(title);
 		SDL_free(credit);
@@ -143,7 +144,8 @@ bool MusicFile_Save(struct MusicSource *source, const char *name, const char *au
 	SDL_free(source->author);
 	source->name = title;
 	source->author = credit;
-	source->gainDb = gainDb;
+	source->gainDb = fields.gainDb;
+	source->loop = fields.loop;
 	return true;
 }
 

@@ -3,6 +3,7 @@
 
 #include <SDL3/SDL.h>
 #include <stdint.h>
+#include <platform/music/music_loop.h>
 #include <stdbool.h>
 
 struct NativeTrackRegistry;
@@ -12,6 +13,28 @@ enum MusicCategory { MUSIC_LEVEL, MUSIC_HUB, MUSIC_BOSS, MUSIC_MENU, MUSIC_SCENE
 
 enum { MUSIC_GAIN_DB_LIMIT = 12 };
 
+static inline bool MusicLoop_ParseFrame(const char *text, uint64_t *frame)
+{
+	if (!text || !SDL_isdigit(*text)) { return false; }
+	char *end;
+	uint64_t n = SDL_strtoull(text, &end, 10);
+	if (*end || n == UINT64_MAX) { return false; }
+	*frame = n;
+	return true;
+}
+
+struct MusicFileMetadata
+{
+	const char *name, *author;
+	int gainDb;
+	struct MusicLoopPoints loop;
+};
+
+static inline bool MusicFormat_IsStream(enum MusicFormat format)
+{
+	return format == MUSIC_WAV || format == MUSIC_MP3 || format == MUSIC_OGG;
+}
+
 struct MusicSource
 {
 	char *name, *path, *companion, *author;
@@ -20,6 +43,7 @@ struct MusicSource
 	unsigned loopStart, loopEnd;
 	enum MusicOrigin origin;
 	int gainDb;
+	struct MusicLoopPoints loop;
 	bool howl;
 	uint8_t hubMask; /* One retail hub mix, zero for ordinary songs. */
 	const char *game; /* Static game label for disc sources, NULL for custom files. */

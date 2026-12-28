@@ -453,7 +453,8 @@ void Channel_ParseSongToChannels(const bool *frozen)
 
 							if (loop && loop->resume)
 							{
-								MusicBinding_Loop(seq, loop);
+								if (s_levelSequence->range.end) { SongPool_Jump(seq, loop); }
+								else { MusicBinding_Loop(seq, loop); }
 								continue;
 							}
 							seq->currNote = seq->firstNote;

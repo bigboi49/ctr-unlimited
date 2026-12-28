@@ -22,34 +22,87 @@ struct MusicStream
 	SDL_Semaphore *space;
 	SDL_AtomicInt stop, generation, read, write;
 	struct MusicBlock blocks[BLOCKS];
-	int offset, channels, current;
+	int offset, channels, current, rate, outputRate;
+	uint64_t length, played, decoded;
+	struct MusicLoopPoints loop, decodingLoop;
+	SDL_SpinLock requestLock;
+	uint64_t seek;
+	drmp3_seek_point *seekPoints;
 	bool started;
 };
 
-static int Decode(struct MusicStream *s, Sint16 *pcm)
+static int Decode(struct MusicStream *s, Sint16 *pcm, int frames)
 {
 	switch (s->format)
 	{
-	case MUSIC_MP3: return (int)drmp3_read_pcm_frames_s16(&s->codec.mp3, BLOCK_FRAMES, pcm);
-	case MUSIC_WAV: return (int)drwav_read_pcm_frames_s16(&s->codec.wav, BLOCK_FRAMES, pcm);
-	case MUSIC_OGG: return stb_vorbis_get_samples_short_interleaved(s->codec.ogg, s->channels, pcm, BLOCK_FRAMES * s->channels);
+	case MUSIC_MP3: return (int)drmp3_read_pcm_frames_s16(&s->codec.mp3, frames, pcm);
+	case MUSIC_WAV: return (int)drwav_read_pcm_frames_s16(&s->codec.wav, frames, pcm);
+	case MUSIC_OGG: return stb_vorbis_get_samples_short_interleaved(s->codec.ogg, s->channels, pcm, frames * s->channels);
 	case MUSIC_XA:
 	case MUSIC_CSEQ: break;
 	}
 	return 0;
 }
 
-static bool SeekStart(struct MusicStream *s)
+static bool Seek(struct MusicStream *s, uint64_t frame)
 {
+	s->decoded = frame;
 	switch (s->format)
 	{
-	case MUSIC_MP3: return drmp3_seek_to_pcm_frame(&s->codec.mp3, 0) != 0;
-	case MUSIC_WAV: return drwav_seek_to_pcm_frame(&s->codec.wav, 0) != 0;
-	case MUSIC_OGG: return stb_vorbis_seek_start(s->codec.ogg) != 0;
+	case MUSIC_MP3:
+		if (frame && !s->seekPoints)
+		{
+			// Build an index on the producer only when a nonzero seek is needed.
+			drmp3_uint32 count = 256;
+			s->seekPoints = SDL_malloc(count * sizeof(*s->seekPoints));
+			if (s->seekPoints && drmp3_calculate_seek_points(&s->codec.mp3, &count, s->seekPoints))
+			{
+				drmp3_bind_seek_table(&s->codec.mp3, count, s->seekPoints);
+			}
+		}
+		return drmp3_seek_to_pcm_frame(&s->codec.mp3, frame) != 0;
+	case MUSIC_WAV: return drwav_seek_to_pcm_frame(&s->codec.wav, frame) != 0;
+	case MUSIC_OGG: return frame ? stb_vorbis_seek(s->codec.ogg, (unsigned)frame) != 0 : stb_vorbis_seek_start(s->codec.ogg) != 0;
 	case MUSIC_XA:
-	case MUSIC_CSEQ: break;
+	case MUSIC_CSEQ: return false;
 	}
 	return false;
+}
+
+static struct MusicLoopPoints EmbeddedLoop(struct MusicStream *s)
+{
+	struct MusicLoopPoints loop = {0};
+	if (s->format == MUSIC_WAV)
+	{
+		const drwav *wav = &s->codec.wav;
+		for (drwav_uint32 i = 0; i < wav->metadataCount; i++)
+		{
+			const drwav_metadata *m = &wav->pMetadata[i];
+			if (m->type != drwav_metadata_type_smpl) { continue; }
+			for (drwav_uint32 j = 0; j < m->data.smpl.sampleLoopCount; j++)
+			{
+				const drwav_smpl_loop *l = &m->data.smpl.pLoops[j];
+				if (l->type != drwav_smpl_loop_type_forward || l->lastSampleOffset >= wav->totalPCMFrameCount ||
+				    l->firstSampleOffset > l->lastSampleOffset) { continue; }
+				return (struct MusicLoopPoints){l->firstSampleOffset, (uint64_t)l->lastSampleOffset + 1};
+			}
+		}
+	}
+	if (s->format == MUSIC_OGG)
+	{
+		stb_vorbis_comment tags = stb_vorbis_get_comment(s->codec.ogg);
+		uint64_t length = 0;
+		for (int i = 0; i < tags.comment_list_length; i++)
+		{
+			const char *tag = tags.comment_list[i];
+			if (!SDL_strncasecmp(tag, "LOOPSTART=", 10)) { MusicLoop_ParseFrame(tag + 10, &loop.start); }
+			if (!SDL_strncasecmp(tag, "LOOPEND=", 8)) { MusicLoop_ParseFrame(tag + 8, &loop.end); }
+			if (!SDL_strncasecmp(tag, "LOOPLENGTH=", 11)) { MusicLoop_ParseFrame(tag + 11, &length); }
+		}
+		if (!loop.end && length && length <= UINT64_MAX - loop.start) { loop.end = loop.start + length; }
+		return MusicLoop_Validate(loop, stb_vorbis_stream_length_in_samples(s->codec.ogg));
+	}
+	return loop;
 }
 
 /* Probe the native channels before starting the decoder thread. */
@@ -60,13 +113,13 @@ static bool MeasureStream(struct MusicStream *s, int rate, int *trim)
 	Sint16 pcm[BLOCK_FRAMES * STEREO];
 	for (int left = rate * PROBE_SECONDS; left > 0;)
 	{
-		int frames = Decode(s, pcm);
+		int frames = Decode(s, pcm, BLOCK_FRAMES);
 		if (frames <= 0) { break; }
 		MusicPower_Add(&power, pcm, frames * s->channels);
 		left -= frames;
 	}
 	*trim = MusicPower_Trim(&power);
-	return power.count && SeekStart(s);
+	return power.count && Seek(s, s->seek);
 }
 
 static bool Fill(struct MusicStream *s, struct MusicBlock *block)
@@ -78,8 +131,22 @@ static bool Fill(struct MusicStream *s, struct MusicBlock *block)
 		int available = SDL_GetAudioStreamAvailable(s->converter);
 		if (available >= bytes) { break; }
 		if (available < 0 || SDL_GetAtomicInt(&s->stop)) { return false; }
-		int frames = Decode(s, pcm);
-		if (!frames && SeekStart(s)) { frames = Decode(s, pcm); }
+		struct MusicLoopPoints loop = s->decodingLoop;
+		if (loop.end && s->decoded >= loop.end && !Seek(s, loop.start)) { return false; }
+		int room = loop.end ? (int)SDL_min(loop.end - s->decoded, BLOCK_FRAMES) : BLOCK_FRAMES;
+		int frames = Decode(s, pcm, room);
+		if (!frames && Seek(s, loop.start)) { frames = Decode(s, pcm, room); }
+		s->decoded += frames;
+		// Batch whole short cycles to avoid a decoder seek for every few samples.
+		if (frames > 0 && loop.end && s->decoded == loop.end && (uint64_t)frames == loop.end - loop.start)
+		{
+			int cycle = frames;
+			while (frames + cycle <= BLOCK_FRAMES)
+			{
+				memcpy(pcm + frames * s->channels, pcm, cycle * s->channels * sizeof(*pcm));
+				frames += cycle;
+			}
+		}
 		if (!frames || !SDL_PutAudioStreamData(s->converter, pcm, frames * s->channels * (int)sizeof(*pcm))) { return false; }
 	}
 	return SDL_GetAudioStreamData(s->converter, block->pcm, bytes) == bytes;
@@ -99,8 +166,12 @@ static int SDLCALL Produce(void *context)
 		int requested = SDL_GetAtomicInt(&s->generation);
 		if (generation != requested)
 		{
-			if (!SDL_ClearAudioStream(s->converter) || !SeekStart(s)) { break; }
-			generation = requested;
+			SDL_LockSpinlock(&s->requestLock);
+			uint64_t position = s->seek;
+			s->decodingLoop = s->loop;
+			generation = SDL_GetAtomicInt(&s->generation);
+			SDL_UnlockSpinlock(&s->requestLock);
+			if (!SDL_ClearAudioStream(s->converter) || !Seek(s, position)) { break; }
 		}
 		if (!Fill(s, &s->blocks[write])) { break; }
 		s->blocks[write].generation = generation;
@@ -123,15 +194,16 @@ void MusicStream_Close(struct MusicStream *s)
 	if (s->format == MUSIC_WAV) { drwav_uninit(&s->codec.wav); }
 	if (s->format == MUSIC_MP3) { drmp3_uninit(&s->codec.mp3); }
 	if (s->format == MUSIC_OGG) { stb_vorbis_close(s->codec.ogg); }
+	SDL_free(s->seekPoints);
 	SDL_free(s);
 }
 
-static bool OpenCodec(struct MusicStream *s, const char *path, SDL_AudioSpec *spec)
+static bool OpenCodec(struct MusicStream *s, const char *path, SDL_AudioSpec *spec, bool metadata)
 {
 	switch (s->format)
 	{
 	case MUSIC_WAV:
-		if (!drwav_init_file(&s->codec.wav, path, NULL)) { return false; }
+		if (metadata ? !drwav_init_file_with_metadata(&s->codec.wav, path, 0, NULL) : !drwav_init_file(&s->codec.wav, path, NULL)) { return false; }
 		spec->channels = (int)s->codec.wav.channels;
 		spec->freq = (int)s->codec.wav.sampleRate;
 		break;
@@ -153,38 +225,46 @@ static bool OpenCodec(struct MusicStream *s, const char *path, SDL_AudioSpec *sp
 	return true;
 }
 
-static struct MusicStream *OpenDecoder(enum MusicFormat format, const char *path, SDL_AudioSpec *from)
+static struct MusicStream *OpenDecoder(enum MusicFormat format, const char *path, SDL_AudioSpec *from, bool metadata)
 {
 	if (!path) { return NULL; }
 	struct MusicStream *s = SDL_calloc(1, sizeof(*s));
 	if (!s) { return NULL; }
 	s->format = format;
 	*from = (SDL_AudioSpec){.format = SDL_AUDIO_S16};
-	if (!OpenCodec(s, path, from)) { SDL_free(s); return NULL; }
+	if (!OpenCodec(s, path, from, metadata)) { SDL_free(s); return NULL; }
 	if (from->channels < 1 || from->channels > STEREO || from->freq <= 0 || from->freq > 384000)
 	{
 		MusicStream_Close(s);
 		return NULL;
 	}
 	s->channels = from->channels;
+	s->rate = from->freq;
 	return s;
 }
 
-bool MusicStream_Probe(enum MusicFormat format, const char *path)
+bool MusicStream_Probe(enum MusicFormat format, const char *path, struct MusicLoopPoints *loop)
 {
 	SDL_AudioSpec from;
-	struct MusicStream *s = OpenDecoder(format, path, &from);
+	struct MusicStream *s = OpenDecoder(format, path, &from, true);
 	int trim;
 	bool ok = s && MeasureStream(s, from.freq, &trim);
+	if (ok) { *loop = EmbeddedLoop(s); }
 	MusicStream_Close(s);
 	return ok;
 }
 
-struct MusicStream *MusicStream_Open(enum MusicFormat format, const char *path, int rate, int *trim)
+struct MusicStream *MusicStream_Open(enum MusicFormat format, const struct MusicSource *source, int rate, int *trim)
 {
 	SDL_AudioSpec from;
-	struct MusicStream *s = OpenDecoder(format, path, &from);
+	struct MusicStream *s = OpenDecoder(format, source->path, &from, false);
 	if (!s) { return NULL; }
+	s->outputRate = rate;
+	if (format == MUSIC_WAV) { s->length = s->codec.wav.totalPCMFrameCount; }
+	else if (format == MUSIC_OGG) { s->length = stb_vorbis_stream_length_in_samples(s->codec.ogg); }
+	else { s->length = drmp3_get_pcm_frame_count(&s->codec.mp3); }
+	s->loop = s->decodingLoop = MusicLoop_Validate(source->loop, s->length);
+	s->seek = s->loop.start;
 	SDL_AudioSpec to = {.format = SDL_AUDIO_S16, .channels = STEREO, .freq = rate};
 	s->converter = SDL_CreateAudioStream(&from, &to);
 	s->space = SDL_CreateSemaphore(0);
@@ -200,10 +280,28 @@ struct MusicStream *MusicStream_Open(enum MusicFormat format, const char *path, 
 void MusicStream_Start(struct MusicStream *s)
 {
 	if (!s->started) { s->started = true; return; }
+	MusicStream_Seek(s, s->loop.start, s->loop);
+}
+
+void MusicStream_GetInfo(struct MusicStream *s, struct MusicStreamInfo *info)
+{
+	uint64_t position = s->seek + (s->played + s->offset / STEREO) * s->rate / s->outputRate;
+	uint64_t end = s->loop.end ? s->loop.end : s->length;
+	if (end && position >= end) { position = s->loop.start + (position - end) % (end - s->loop.start); }
+	*info = (struct MusicStreamInfo){.frames = s->length, .position = position, .rate = s->rate, .loop = s->loop};
+}
+
+void MusicStream_Seek(struct MusicStream *s, uint64_t position, struct MusicLoopPoints loop)
+{
 	s->offset = 0;
+	s->played = 0;
 	int write = SDL_GetAtomicInt(&s->write);
+	SDL_LockSpinlock(&s->requestLock);
+	s->loop = MusicLoop_Validate(loop, s->length);
+	s->seek = position >= s->loop.start && position < (s->loop.end ? s->loop.end : s->length) ? position : s->loop.start;
 	s->current = write;
 	SDL_AddAtomicInt(&s->generation, 1);
+	SDL_UnlockSpinlock(&s->requestLock);
 	SDL_SetAtomicInt(&s->read, write);
 	SDL_SignalSemaphore(s->space);
 }
@@ -229,6 +327,7 @@ bool MusicStream_Frame(struct MusicStream *s, Sint16 frame[2])
 	frame[1] = block->pcm[s->offset++];
 	if (s->offset == BLOCK_FRAMES * STEREO)
 	{
+		s->played += BLOCK_FRAMES;
 		s->offset = 0;
 		ConsumeBlock(s);
 	}

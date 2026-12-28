@@ -265,7 +265,7 @@ struct MusicPlayback *MusicPlayback_Retail(const unsigned char *song, size_t siz
 /* Validate the event stream before HOWL traverses it without bounds checks.
  * Loop positions use ticks, so the first delay after a jump may be partial. */
 static bool Channel(struct MusicLoop *loop, unsigned char *song, size_t size, size_t pos,
-                    const struct MusicSource *source, struct MusicLevels *levels)
+                    struct MusicLoopPoints range, bool custom, struct MusicLevels *levels)
 {
 	static const uint8_t widths[] = {1,2,2,1,2,3,2,2,2,2,2};
 	if (pos + 2 >= size) { return false; }
@@ -300,9 +300,9 @@ static bool Channel(struct MusicLoop *loop, unsigned char *song, size_t size, si
 			levels->weights[instrument] += (uint64_t)gain * gain;
 			levels->notes++;
 		}
-		if (source->loopEnd)
+		if (range.end)
 		{
-			if (tick < source->loopStart)
+			if (tick < range.start && op != 3)
 			{
 				if (op == 6) { loop->volume = arg; }
 				if (op == 7) { loop->pan = arg; }
@@ -313,14 +313,14 @@ static bool Channel(struct MusicLoop *loop, unsigned char *song, size_t size, si
 			else if (!loop->resume)
 			{
 				loop->resume = song + pos;
-				loop->delay = (int)(tick - source->loopStart);
+				loop->delay = (int)(tick > range.start ? tick - range.start : 0);
 			}
-			if (tick > source->loopEnd || op == 3)
+			if (tick > range.end || (custom && tick == range.end) || op == 3)
 			{
-				if (!loop->resume || tick < source->loopEnd || source->loopStart >= source->loopEnd) { return false; }
+				if (!loop->resume || (!custom && tick < range.end) || range.start >= range.end) { return false; }
 				loop->end = song + pos;
-				loop->lastDelay = (int)(source->loopEnd - previous);
-				if (loop->resume == loop->end) { loop->delay = (int)(source->loopEnd - source->loopStart); }
+				loop->lastDelay = (int)(range.end - previous);
+				if (loop->resume == loop->end) { loop->delay = (int)(range.end - range.start); }
 				return true;
 			}
 		}
@@ -328,6 +328,20 @@ static bool Channel(struct MusicLoop *loop, unsigned char *song, size_t size, si
 		pos += widths[op];
 	}
 	return false;
+}
+
+bool MusicSequence_Cursors(const struct MusicSequence *seq, struct MusicLoopPoints range, struct MusicLoop *loops)
+{
+	const unsigned char *header = seq->song + seq->header;
+	unsigned channels = header[1];
+	size_t notes = (seq->header + 6 + channels * 2 + 3) & ~(size_t)3;
+	for (unsigned i = 0; i < channels; i++)
+	{
+		size_t pos = notes + NativeBytes_ReadLE16(header + 6 + 2 * i);
+		loops[i] = (struct MusicLoop){0};
+		if (!Channel(&loops[i], seq->song, seq->songBytes, pos, range, true, NULL)) { return false; }
+	}
+	return true;
 }
 
 static bool PrepareSequence(struct MusicSequence *seq, const struct MusicEntry *entry, const struct MusicSource *source,
@@ -351,11 +365,15 @@ static bool PrepareSequence(struct MusicSequence *seq, const struct MusicEntry *
 	bool reference = source->howl && song == bank && !selection->count && entry->category == MUSIC_LEVEL;
 	seq->trim = MUSIC_GAIN_UNITY;
 	struct MusicLevels *probe = reference ? NULL : &levels;
+	struct MusicLoopPoints embedded = {source->loopStart, source->loopEnd};
 	for (unsigned i = 0; i < channels; i++)
 	{
 		size_t pos = notes + NativeBytes_ReadLE16(p + header + 6 + 2 * i);
-		if (!Channel(&seq->loops[i], p, song->size, pos, source, probe)) { return false; }
+		if (!Channel(&seq->loops[i], p, song->size, pos, embedded, false, probe)) { return false; }
 	}
+	seq->ticks = levels.ticks;
+	seq->range = MusicLoop_Validate(source->loop, seq->ticks);
+	if (seq->range.end && !MusicSequence_Cursors(seq, seq->range, seq->loops)) { return false; }
 	return MapTones(seq, bank, selection, bank == song, probe);
 }
 

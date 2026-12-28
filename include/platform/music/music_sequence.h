@@ -1,5 +1,6 @@
 #pragma once
 #include <platform/music/music_playback.h>
+#include <platform/music/music_loop.h>
 enum
 {
 	MUSIC_GAIN_UNITY = 256,
@@ -38,10 +39,14 @@ struct MusicSequence
 	int trim;
 	uint8_t hubMask;
 	uint8_t tones[2];
+	unsigned ticks;
+	struct MusicLoopPoints range;
 	struct MusicLoop loops[MUSIC_CHANNELS];
 	struct MusicMapping mapping[MUSIC_TONES];
 	size_t count;
 };
+
+bool MusicSequence_Cursors(const struct MusicSequence *seq, struct MusicLoopPoints range, struct MusicLoop *loops);
 
 struct MusicPlayback
 {
