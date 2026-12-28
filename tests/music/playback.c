@@ -66,14 +66,20 @@ static void TestMusicStreams(void)
 static void TestMusicBanks(void)
 {
 	CTR_TEST_SECTION("retired music samples");
-	s_audio.voices[0].active = s_audio.voices[1].active = s_audio.voices[2].active = 1;
-	s_audio.voices[0].attr.addr = 80;
-	s_audio.voices[1].attr.addr = 96;
-	s_audio.voices[2].attr.addr = 112;
-	NativeAudio_StopSampleRange(96, 16);
-	CTR_TEST_CHECK(s_audio.voices[0].active && !s_audio.voices[1].active && s_audio.voices[2].active,
-	               "only notes reading the old sample bank are silenced");
-	s_audio.voices[0].active = s_audio.voices[2].active = 0;
+	u8 block[16] = {0, ADPCM_LOOP_START | ADPCM_LOOP_END | ADPCM_REPEAT, 0x11};
+	NativeAudio_SetMusicSamples(block, sizeof(block));
+	struct NativeAudioVoice *voice = &s_audio.voices[1];
+	s_audio.voices[0].active = voice->active = 1;
+	voice->attr.addr = CTR_SPU_BYTES;
+	NativeAudio_VoiceStreamKeyOn(voice);
+	CTR_TEST_CHECK(voice->stream.decoded[0] == 4096 && NativeAudio_VoiceStreamAdvanceBlock(voice) &&
+	               voice->stream.currentAddr == CTR_SPU_BYTES, "decode and loop from borrowed samples");
+	struct NativeAudioVoiceState saved;
+	NativeAudio_CopyVoiceToState(&saved, voice);
+	NativeAudio_SetMusicSamples(NULL, 0);
+	CTR_TEST_CHECK(NativeAudio_ValidateVoiceSnapshot(&saved), "bank-relative cursors survive snapshot validation");
+	CTR_TEST_CHECK(s_audio.voices[0].active && !voice->active, "detach music without stopping SPU voices");
+	s_audio.voices[0].active = 0;
 	CTR_TEST_SECTION("owned soundfont selections");
 	char dir[900], a[1024], b[1024];
 	CtrTestScratch_Open(dir, sizeof(dir), "test-music-banks", "a.sca");
@@ -158,5 +164,48 @@ static void TestMusicBanks(void)
 	CTR_TEST_CHECK(p && p->sequence->loops[0].delay == 40 && p->sequence->loops[0].lastDelay == 40,
 	               "loop points split delays between events");
 	MusicPlayback_Free(p);
+	CTR_TEST_SECTION("SCA soundfont beyond SPU capacity");
+	enum { WAVE_BYTES = 384 * 1024, WAVES = 4, HEADER = 12 + WAVES * 12 };
+	u8 lengths[2 * WAVES];
+	song.waves = WAVES;
+	song.sizes = lengths;
+	song.sampleBytes = WAVES * WAVE_BYTES;
+	u8 *large = SDL_calloc(1, song.sampleBytes);
+	song.samples = large;
+	if (!song.samples) { CtrTest_Bail("allocate test soundfont"); }
+	song.size = HEADER + 24;
+	memset(song.bytes, 0, song.size);
+	NativeBytes_WriteLE32(song.bytes, (unsigned)song.size);
+	song.bytes[4] = WAVES;
+	song.bytes[6] = 1;
+	memcpy(song.bytes + HEADER, notes, sizeof(notes));
+	for (int i = 0; i < WAVES; i++)
+	{
+		NativeBytes_WriteLE16(lengths + 2 * i, WAVE_BYTES / 8);
+		song.bytes[8 + 12 * i + 6] = (u8)i;
+		large[i * WAVE_BYTES + 1] = ADPCM_LOOP_END;
+		large[i * WAVE_BYTES + 2] = (u8)i;
+	}
+	if (!SonySeq_SaveSca(a, &song)) { CtrTest_Bail("large SCA"); }
+	SDL_free(large);
+	p = MusicPlayback_PreviewSca(a);
+	if (!p || p->sequence->sampleBytes != WAVES * WAVE_BYTES) { CtrTest_Bail("load large track bank"); }
+	unsigned slot = NativeBytes_ReadLE16(p->sequence->song + 8 + 12 * 3 + 6);
+	CTR_TEST_CHECK(slot == 3 && p->sequence->sampleOffsets[slot] == 3 * WAVE_BYTES, "keep full sample offset");
+	NativeAudio_SetMusicSamples(p->sequence->samples, p->sequence->sampleBytes);
+	b32 initialized = s_audio.init;
+	s_audio.init = 1;
+	SpuVoiceAttr attr = {.voice = SPU_VOICECH(1), .mask = SPU_VOICE_WDSA, .addr = CTR_SPU_BYTES + 3 * WAVE_BYTES};
+	NativeAudio_SpuSetVoiceAttr(&attr);
+	NativeAudio_SpuSetKey(1, attr.voice);
+	CTR_TEST_CHECK(voice->active && voice->stream.decoded[0] == 12288, "key on beyond 16-bit SPU units");
+	attr.addr = CTR_SPU_BYTES + song.sampleBytes;
+	NativeAudio_SpuSetVoiceAttr(&attr);
+	NativeAudio_SpuSetKey(1, attr.voice);
+	CTR_TEST_CHECK(!voice->active, "out-of-bank addresses never wrap into resident samples");
+	s_audio.init = initialized;
+	NativeAudio_SetMusicSamples(NULL, 0);
+	MusicPlayback_Free(p);
+	CtrTestScratch_Remove("test-music-banks", "a.sca");
 	CtrTestScratch_Remove("test-music-banks", NULL);
 }

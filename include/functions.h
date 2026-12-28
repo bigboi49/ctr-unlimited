@@ -192,7 +192,6 @@ void CseqMusic_ChangeTempo(u16 songID, s32 deltaBPM);
 void CseqMusic_AdvHubSwap(u16 songID, struct SongSet *songSet, int songSetActiveBits);
 void CseqMusic_Stop(u16 songID);
 void CseqMusic_StopAll(void);
-int CustomSca_Serve(void *destination, int sector, int count);
 void Bank_ResetAllocator(void);
 int Bank_Alloc(int bankID, struct Bank *ptrBank);
 int Bank_AssignSpuAddrs(void);

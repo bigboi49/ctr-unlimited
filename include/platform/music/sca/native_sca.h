@@ -5,7 +5,7 @@
 #include <string.h>
 
 /* Saphi SCA layout, adapted from ctr-native-ap HOWL_CustomMusic.c. */
-enum { CUSTOM_SCA_SECTOR = 2048, CUSTOM_SCA_LIMIT = 1024 * 1024,
+enum { CUSTOM_SCA_SECTOR = 2048, CUSTOM_SCA_LIMIT = 32 * 1024 * 1024,
        CUSTOM_SCA_MAX_SAMPLES = 1023, CUSTOM_SCA_MAX_SONG = 65536 };
 
 struct NativeSca

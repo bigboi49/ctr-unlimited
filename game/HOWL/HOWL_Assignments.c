@@ -14,17 +14,33 @@ static struct MusicTarget Music_CurrentTarget(void)
 
 static bool Music_Admit(struct MusicPlayback *p)
 {
-	if (!MusicBinding_Apply(p)) { return false; }
+	MusicBinding_Apply(p);
 	/* A local XA pair otherwise intercepts song zero before HOWL. */
 	if (p->sequence) { NativeMusicXa_Load(NULL, 0); }
 	s_activeMusic = p;
 	return true;
 }
 
+static const struct MusicEntry *Music_ResidentSong(const struct MusicCatalog *catalog);
+
+static bool Music_PlayAssignment(struct MusicTarget target, bool resume)
+{
+	const struct NativeTrackRegistry *tracks = NativeTrackLibrary_Current();
+	if (MusicAssignments_Play(target, tracks, resume, Music_Admit)) { return true; }
+	if (!target.track || target.boss >= 0) { return false; }
+	const struct NativeTrackMetadata *track = NativeTrackRegistry_Get(tracks, target.level);
+	if (!track || !track->musicPath || track->finalLapPath || NativeTrackLibrary_Music(track) >= 0) { return false; }
+	const struct MusicCatalog *catalog = MusicLibrary_Get(tracks);
+	const struct MusicEntry *song = catalog ? Music_ResidentSong(catalog) : NULL;
+	if (!song) { return false; }
+	struct MusicPlayback *p = MusicPlayback_Prepare(catalog, &(struct MusicSelection){.song = song->id});
+	return p && Music_Admit(p);
+}
+
 static void Music_ApplyAssignment(bool resume)
 {
 	if (!sdata->boolAudioEnabled) { return; }
-	MusicAssignments_Play(Music_CurrentTarget(), NativeTrackLibrary_Current(), resume, Music_Admit);
+	Music_PlayAssignment(Music_CurrentTarget(), resume);
 }
 
 enum MusicChange { MUSIC_REDRAW, MUSIC_OVERRIDE, MUSIC_TEMPORARY, MUSIC_RESTORE };
@@ -40,20 +56,9 @@ static void Music_SaveOverride(struct MusicSelection selection)
 	s_musicOverride = selection;
 }
 
-static bool Music_Fits(const struct MusicPlayback *p)
-{
-	return !p->sequence || Bank_MusicAddress(p->sequence->sampleBytes);
-}
-
 static struct MusicPlayback *Music_PrepareSelection(const struct MusicSelection *selection)
 {
-	struct MusicPlayback *p = MusicPlayback_Prepare(MusicLibrary_Get(NativeTrackLibrary_Current()), selection);
-	if (p && !Music_Fits(p))
-	{
-		MusicPlayback_Free(p);
-		return NULL;
-	}
-	return p;
+	return MusicPlayback_Prepare(MusicLibrary_Get(NativeTrackLibrary_Current()), selection);
 }
 
 /* Retries and direct hub crossings retain resident banks. Leave vanilla
@@ -71,16 +76,13 @@ static bool Music_ChangeInPlace(enum MusicChange change, const struct MusicSelec
 	Music_ClearPlayback();
 	if (replacement)
 	{
-		if (Music_Admit(replacement))
-		{
-			s_temporaryMusic = change == MUSIC_TEMPORARY;
-			if (change == MUSIC_OVERRIDE) { Music_SaveOverride(*selection); }
-			else { s_musicOverride = previous; }
-			return true;
-		}
-		MusicPlayback_Free(replacement);
+		Music_Admit(replacement);
+		s_temporaryMusic = change == MUSIC_TEMPORARY;
+		if (change == MUSIC_OVERRIDE) { Music_SaveOverride(*selection); }
+		else { s_musicOverride = previous; }
+		return true;
 	}
-	if (MusicAssignments_Play(target, NativeTrackLibrary_Current(), change != MUSIC_REDRAW, Music_Admit)) { return true; }
+	if (Music_PlayAssignment(target, change != MUSIC_REDRAW)) { return true; }
 	if (!wasAssigned) { return true; }
 	NativeMusicXa_Load(NULL, 0);
 	const struct NativeTrackMetadata *track = NativeTrackRegistry_Get(NativeTrackLibrary_Current(), target.level);
@@ -101,7 +103,6 @@ static bool Music_SwitchSong(enum MusicChange change, const struct MusicSelectio
 
 static bool Music_AdmitEvent(struct MusicPlayback *p)
 {
-	if (!Music_Fits(p)) { return false; }
 	struct MusicSelection previous = s_musicOverride;
 	Music_ClearPlayback();
 	s_musicOverride = previous;
@@ -281,7 +282,7 @@ void MusicCheckpoint_Capture(struct MusicCheckpoint *state)
 	}
 }
 
-// The checkpoint already contains the SPU bytes and the resident song pool.
+// The checkpoint contains the resident song pool and bank-relative sample offsets.
 // Only the level sequence can have note cursors outside resident memory.
 static bool MusicCheckpoint_Rebase(const struct MusicCheckpoint *state, const struct MusicSequence *seq)
 {
@@ -314,18 +315,9 @@ void MusicCheckpoint_Restore(const struct MusicCheckpoint *state)
 		CseqMusic_Stop(CSEQ_SONG_LEVEL);
 		return;
 	}
-	if (p->sequence)
-	{
-		s_activeMusic = p;
-		s_levelBank = p->sequence;
-		s_levelSequence = state->songBytes ? p->sequence : NULL;
-		s_levelSamples = (u16)CTR_SPU_UNITS(Bank_MusicAddress(p->sequence->sampleBytes));
-	}
-	else
-	{
-		Music_Admit(p);
-		NativeMusicXa_Control(MUSIC_XA_START, sdata->cseqTempo);
-	}
+	Music_Admit(p);
+	if (!p->sequence) { NativeMusicXa_Control(MUSIC_XA_START, sdata->cseqTempo); }
+	else if (!state->songBytes) { s_levelSequence = NULL; }
 	s_temporaryMusic = state->temporary;
 	s_musicEvent = state->event;
 	s_musicOverride = (struct MusicSelection){.song = state->previousSong, .bank = state->previousBank};

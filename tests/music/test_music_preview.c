@@ -8,28 +8,23 @@ struct MusicRecording { int unused; };
 struct sData sdata_static;
 struct Data data;
 static int s_freed, s_started, s_loading, s_bound;
-static bool s_cacheFull;
 static int s_hubMask;
 static int s_rekeyed;
-static u32 s_stoppedAddress, s_stoppedSize;
+static const u8 *s_samples;
+static size_t s_sampleBytes;
 
-void NativeAudio_StopSampleRange(u32 address, u32 size)
+void NativeAudio_SetMusicSamples(const u8 *samples, size_t size)
 {
-	s_stoppedAddress = address;
-	s_stoppedSize = size;
+	s_samples = samples;
+	s_sampleBytes = size;
 }
+
+struct MusicPlayback *MusicPlayback_PreviewSca(const char *path) { (void)path; return NULL; }
 
 void howl_UnPauseChannel(struct ChannelStats *stats)
 {
 	(void)stats;
 	s_rekeyed++;
-}
-
-static u32 Bank_MusicAddress(size_t size) { return size && !s_cacheFull ? 800 : 0; }
-
-static u16 Bank_UploadMusic(const unsigned char *bytes, size_t size)
-{
-	return bytes && size && !s_cacheFull ? 100 : 0;
 }
 
 #include <platform/music/xa/native_music_xa.h>
@@ -130,7 +125,7 @@ int main(void)
 	MusicPreview_Play(&first);
 	MusicPreview_Update();
 	FinishLoad();
-	CTR_TEST_CHECK(s_levelSequence == &seq && s_levelSamples == 100 && s_started == 2, "private sequence attached");
+	CTR_TEST_CHECK(s_levelSequence == &seq && s_samples == sample && s_started == 2, "private sequence attached");
 	MusicPreview_Play(&next);
 	MusicPreview_Update();
 	MusicPreview_Restore();
@@ -138,17 +133,11 @@ int main(void)
 	CTR_TEST_CHECK(s_loading && !s_levelSequence && s_started == 2, "exit during loading skips stale song");
 	FinishLoad();
 	CTR_TEST_CHECK(!MusicPreview_Busy() && s_started == 3 && s_freed == 5 && s_resumed == 1, "menu restored and selections released");
-	s_cacheFull = true;
-	MusicPreview_Play(&first);
-	MusicPreview_Update();
-	FinishLoad();
-	FinishLoad();
-	CTR_TEST_CHECK(!MusicPreview_Busy() && !s_levelSequence && s_started == 4, "failed upload returns to menu");
+	CTR_TEST_CHECK(!s_samples, "release the borrowed bank before freeing playback");
 	MusicPreview_Play(&next);
 	MusicPreview_Shutdown();
-	CTR_TEST_CHECK(!MusicPreview_Busy() && s_freed == 7, "shutdown releases queued selection");
+	CTR_TEST_CHECK(!MusicPreview_Busy() && s_freed == 6, "shutdown releases queued selection");
 	CTR_TEST_SECTION("selection boundaries");
-	s_cacheFull = false;
 	CTR_TEST_CHECK(!Music_OnHubChange() && !s_draws, "unconfigured hubs keep vanilla layer changes");
 	tracker.levelID = N_SANITY_BEACH;
 	s_choice = &first;
@@ -164,7 +153,7 @@ int main(void)
 	Music_OnRaceRestart();
 	CTR_TEST_CHECK(s_target.boss == 3 && s_draws == 3, "retry uses resolved boss identity once");
 	tracker.gameMode1 = 0;
-	struct NativeTrackMetadata track = {.identity = "music-test", .title = "Track", .levPath = "a", .vrmPath = "b"};
+	struct NativeTrackMetadata track = {.identity = "music-test", .title = "Track", .levPath = "a", .vrmPath = "b", .musicPath = "track.sca"};
 	s_tracks = NativeTrackRegistry_Create();
 	int level;
 	if (!NativeTrackRegistry_Add(s_tracks, &track, &level)) { CtrTest_Bail("custom registry"); }
@@ -172,6 +161,14 @@ int main(void)
 	Music_OnRaceRestart();
 	CTR_TEST_CHECK(s_target.boss == -1 && s_target.track && !strcmp(s_target.track, track.identity) && s_draws == 4,
 	               "custom restart uses stable identity");
+	struct MusicSource localSource = {.origin = MUSIC_TRACK, .path = "track.sca"};
+	struct MusicEntry localSong = {.id = 42, .sources = &localSource};
+	s_catalog = (struct MusicCatalog){.songs = &localSong, .count = 1};
+	s_choice = NULL;
+	s_temporary = &first;
+	Music_OnRaceRestart();
+	CTR_TEST_CHECK(s_activeMusic == &first && s_samples == sample, "unassigned track uses its SCA as a private soundfont");
+	s_catalog = (struct MusicCatalog){0};
 	MusicPreview_Shutdown();
 	NativeTrackRegistry_Destroy(s_tracks);
 	s_tracks = NULL;
@@ -231,17 +228,13 @@ int main(void)
 	sdata->songPool[0].id = CSEQ_SONG_LEVEL;
 	sdata->songSeq[0].currNote = original + 24;
 	sdata->songSeq[0].NoteLength = 17;
-	s_cacheFull = true;
-	CTR_TEST_CHECK(!MusicPreview_Play(&change) && original[9] == 90 && !s_rekeyed && !s_stoppedSize,
-	               "failed bank change preserves current playback");
-	s_cacheFull = false;
 	CTR_TEST_CHECK(MusicPreview_Play(&change), "accept new soundfont");
 	MusicPreview_Update();
 	CTR_TEST_CHECK(!s_loading && starts == s_started && seq.song == original && original[9] == 120 &&
 	               seq.samples == newSamples && seq.loops[0].resume == original + 21 &&
 	               sdata->songSeq[0].currNote == original + 24 && sdata->songSeq[0].NoteLength == 17,
 	               "replace instruments without restarting or moving the cursor");
-	CTR_TEST_CHECK(s_rekeyed == 1 && s_stoppedAddress == CTR_SPU_BYTES_AT(100) && s_stoppedSize == sizeof(sample),
+	CTR_TEST_CHECK(s_rekeyed == 1 && s_samples == newSamples && s_sampleBytes == sizeof(newSamples),
 	               "stop old sample tails and resume only the music channel");
 	sdata->channelTaken.first = NULL;
 	MusicPreview_Shutdown();
@@ -273,9 +266,6 @@ int main(void)
 	s_choice = NULL;
 	CTR_TEST_CHECK(!Music_PlayResult(MUSIC_XA_DEFEAT) && s_activeMusic == &first, "unassigned result keeps retail XA");
 	s_choice = &next;
-	s_cacheFull = true;
-	CTR_TEST_CHECK(!Music_PlayResult(MUSIC_XA_VICTORY) && s_activeMusic == &first, "reject oversized event bank before stopping");
-	s_cacheFull = false;
 	CTR_TEST_CHECK(!Music_PlayResult(0x43) && s_activeMusic == &first, "keep Tropy voice");
 	CTR_TEST_CHECK(Music_PlayResult(MUSIC_XA_VICTORY) && s_target.event == MUSIC_EVENT_VICTORY, "victory cue");
 	Music_AdjustMask(CSEQ_SONG_LEVEL, 0);
@@ -295,10 +285,6 @@ int main(void)
 	s_temporary = &next;
 	Music_PlayTemporary(99);
 	Music_RestoreAssignment();
-	s_cacheFull = true;
-	Music_PlayTemporary(42);
-	Music_RestoreAssignment();
-	s_cacheFull = false;
 	CTR_TEST_CHECK(s_activeMusic == &first && s_started == starts && s_resumed == resumes, "failed requests leave music playing");
 	Music_PlayTemporary(42);
 	CTR_TEST_CHECK(s_activeMusic == &next && s_started == starts + 1, "temporary song starts");
@@ -398,10 +384,6 @@ int main(void)
 	int rekeys = s_rekeyed;
 	bank.bankId = 24;
 	s_bankPlayback = &change;
-	s_cacheFull = true;
-	Music_Shuffle(MUSIC_SHUFFLE_BANK, 0);
-	CTR_TEST_CHECK(!s_activeMusic && s_started == starts && s_rekeyed == rekeys, "insufficient space leaves native playback intact");
-	s_cacheFull = false;
 	Music_Shuffle(MUSIC_SHUFFLE_BANK, 0);
 	CTR_TEST_CHECK(s_prepared.song == 42 && s_prepared.bank == 24 && !s_levelSequence && s_levelBank == &bank &&
 	               s_started == starts && s_rekeyed == rekeys + 1 && sdata->songSeq[0].currNote == original + 24 &&
@@ -447,7 +429,7 @@ int main(void)
 	bank.songBytes = sizeof(original);
 	bank.song = replacement;
 	MusicCheckpoint_Restore(&saved);
-	CTR_TEST_CHECK(s_levelSequence == &bank && sdata->songSeq[0].currNote == replacement + 24 &&
+	CTR_TEST_CHECK(s_levelSequence == &bank && s_samples == bank.samples && sdata->songSeq[0].currNote == replacement + 24 &&
 	               sdata->songSeq[0].firstNote == replacement + 20, "restore heap cursors relative to the reopened sequence");
 	MusicPreview_Shutdown();
 	saved.bank = 99;

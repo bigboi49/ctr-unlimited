@@ -35,6 +35,7 @@ static void MusicPreview_ClearPending(void)
 
 static void MusicBinding_Release(void)
 {
+	if (s_levelBank) { NativeAudio_SetMusicSamples(NULL, 0); }
 	s_levelBank = s_levelSequence = NULL;
 	MusicPlayback_Free(s_activeMusic);
 	s_activeMusic = NULL;
@@ -81,40 +82,36 @@ static bool MusicBinding_ReplaceBank(struct MusicPlayback *playback)
 	}
 
 	Smart_EnterCriticalSection();
-	u16 base = Bank_UploadMusic(next->samples, next->sampleBytes);
-	if (base)
+	NativeAudio_SetMusicSamples(next->samples, next->sampleBytes);
+	if (active)
 	{
-		if (active)
+		size_t bytes = active->song[4] * sizeof(struct SampleInstrument) + active->song[5] * sizeof(struct SampleDrums);
+		memcpy(active->song + 8, next->song + 8, bytes);
+		unsigned char *old = active->samples;
+		active->bankId = next->bankId;
+		active->count = next->count;
+		memcpy(active->mapping, next->mapping, next->count * sizeof(*next->mapping));
+		memcpy(active->sampleOffsets, next->sampleOffsets, next->count * sizeof(*next->sampleOffsets));
+		active->trim = next->trim;
+		active->samples = next->samples;
+		active->sampleBytes = next->sampleBytes;
+		next->samples = old;
+	}
+	else
+	{
+		s_activeMusic = playback;
+		s_levelBank = next;
+	}
+	for (struct ChannelStats *ch = (struct ChannelStats *)sdata->channelTaken.first; ch; ch = ch->link.links.next)
+	{
+		if (ch->type == HOWL_CHANNEL_TYPE_MUSIC && MusicBinding_UsesBank(&sdata->songSeq[ch->soundID]))
 		{
-			NativeAudio_StopSampleRange(CTR_SPU_BYTES_AT((u32)s_levelSamples), (u32)active->sampleBytes);
-			size_t bytes = active->song[4] * sizeof(struct SampleInstrument) + active->song[5] * sizeof(struct SampleDrums);
-			memcpy(active->song + 8, next->song + 8, bytes);
-			unsigned char *old = active->samples;
-			active->bankId = next->bankId;
-			active->count = next->count;
-			memcpy(active->mapping, next->mapping, next->count * sizeof(*next->mapping));
-			active->trim = next->trim;
-			active->samples = next->samples;
-			active->sampleBytes = next->sampleBytes;
-			next->samples = old;
-		}
-		else
-		{
-			s_activeMusic = playback;
-			s_levelBank = next;
-		}
-		s_levelSamples = base;
-		for (struct ChannelStats *ch = (struct ChannelStats *)sdata->channelTaken.first; ch; ch = ch->link.links.next)
-		{
-			if (ch->type == HOWL_CHANNEL_TYPE_MUSIC && MusicBinding_UsesBank(&sdata->songSeq[ch->soundID]))
-			{
-				howl_UnPauseChannel(ch);
-			}
+			howl_UnPauseChannel(ch);
 		}
 	}
 	Smart_ExitCriticalSection();
-	if (base && active) { MusicPlayback_Free(playback); }
-	return base != 0;
+	if (active) { MusicPlayback_Free(playback); }
+	return true;
 }
 
 bool MusicPreview_Play(struct MusicPlayback *playback)
@@ -144,23 +141,20 @@ static bool MusicPreview_Matches(void)
 	       strcmp(s_musicPreviewCurrentPath, s_musicPreviewWantedPath) == 0;
 }
 
-static bool MusicBinding_Apply(struct MusicPlayback *playback)
+static void MusicBinding_Apply(struct MusicPlayback *playback)
 {
-	if (!playback) { return true; }
+	if (!playback) { return; }
 	if (playback->recording)
 	{
 		MusicRecording_Attach(playback->recording, sdata->vol_Music);
 		playback->recording = NULL;
-		return true;
+		return;
 	}
 	struct MusicSequence *seq = playback->sequence;
-	u16 base = Bank_UploadMusic(seq->samples, seq->sampleBytes);
-	if (!base) { return false; }
 	Smart_EnterCriticalSection();
-	s_levelSamples = base;
+	NativeAudio_SetMusicSamples(seq->samples, seq->sampleBytes);
 	s_levelBank = s_levelSequence = seq;
 	Smart_ExitCriticalSection();
-	return true;
 }
 
 void MusicPreview_Request(int retail, const struct NativeTrackMetadata *track)
@@ -170,6 +164,12 @@ void MusicPreview_Request(int retail, const struct NativeTrackMetadata *track)
 	const char *path = track != NULL && track->musicPath != NULL ? track->musicPath : "";
 	if (wanted == s_musicPreviewWanted && strcmp(path, s_musicPreviewWantedPath) == 0 && s_musicPreviewActive) { return; }
 	struct NativeTrackRegistry *registry = NULL;
+	if (track && track->musicPath && !track->finalLapPath)
+	{
+		struct MusicPlayback *p = MusicPlayback_PreviewSca(path);
+		if (p && !MusicPreview_Play(p)) { MusicPlayback_Free(p); }
+		return;
+	}
 	if (track != NULL)
 	{
 		registry = NativeTrackRegistry_Create();
@@ -217,9 +217,9 @@ void MusicPreview_Update(void)
 	{
 		if (!Music_AsyncParseBanks()) { return; }
 		s_musicPreviewLoading = 0;
-		if (MusicPreview_Matches() && !MusicBinding_Apply(s_activeMusic)) { MusicPreview_Restore(); }
 		if (MusicPreview_Matches())
 		{
+			MusicBinding_Apply(s_activeMusic);
 			if (s_musicPreviewCurrent == MUSIC_PREVIEW_MENU)
 			{
 				Music_ApplyAssignment(!s_menuAssignmentChanged);

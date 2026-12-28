@@ -196,7 +196,7 @@ static bool MapTones(struct MusicSequence *seq, struct MusicPack *bank, const st
 		*row = (struct MusicMapping){.pair = c, .manual = true};
 	}
 	struct MusicWave waves[MUSIC_TONES];
-	unsigned offsets[MUSIC_TONES];
+	size_t *offsets = seq->sampleOffsets;
 	for (size_t i = 0; i < seq->count; i++)
 	{
 		struct MusicCorrection c = seq->mapping[i].pair;
@@ -209,8 +209,8 @@ static bool MapTones(struct MusicSequence *seq, struct MusicPack *bank, const st
 		while (j < i && waves[j].data != waves[i].data) { j++; }
 		if (j == i)
 		{
-			if (waves[i].size > CTR_SPU_CEILING - seq->sampleBytes) { return false; }
-			offsets[i] = (unsigned)seq->sampleBytes;
+			if (waves[i].size > UINT32_MAX - CTR_SPU_BYTES - seq->sampleBytes) { return false; }
+			offsets[i] = seq->sampleBytes;
 			seq->sampleBytes += waves[i].size;
 		}
 		else { offsets[i] = offsets[j]; }
@@ -226,7 +226,7 @@ static bool MapTones(struct MusicSequence *seq, struct MusicPack *bank, const st
 			out[1] = tone[1];
 			NativeBytes_WriteLE16(out + (c.from.drum ? 2 : 4), Pitch(tone, c.to.drum));
 		}
-		NativeBytes_WriteLE16(out + (c.from.drum ? 4 : 6), CTR_SPU_UNITS(offsets[i]));
+		NativeBytes_WriteLE16(out + (c.from.drum ? 4 : 6), (uint16_t)i);
 	}
 	if (levels) { NormalizeSequence(seq, levels, waves); }
 	seq->samples = SDL_malloc(seq->sampleBytes);
@@ -398,10 +398,9 @@ static uint64_t OpenBank(struct MusicPack *other, const struct MusicCatalog *cat
 	return 0;
 }
 
-struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, const struct MusicSelection *selection)
+static struct MusicPlayback *PrepareEntry(const struct MusicCatalog *catalog, const struct MusicEntry *song,
+                                          const struct MusicSelection *selection)
 {
-	const struct MusicEntry *song = MusicCatalog_Resolve(catalog, selection);
-	if (!song) { return NULL; }
 	struct MusicPlayback *p = SDL_calloc(1, sizeof(*p));
 	if (!p) { return NULL; }
 	p->songId = song->id;
@@ -433,4 +432,17 @@ struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, 
 	}
 	MusicPlayback_Free(p);
 	return NULL;
+}
+
+struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, const struct MusicSelection *selection)
+{
+	const struct MusicEntry *song = MusicCatalog_Resolve(catalog, selection);
+	return song ? PrepareEntry(catalog, song, selection) : NULL;
+}
+
+struct MusicPlayback *MusicPlayback_PreviewSca(const char *path)
+{
+	struct MusicSource source = {.path = (char *)path, .origin = MUSIC_TRACK};
+	struct MusicEntry song = {.sources = &source, .format = MUSIC_CSEQ};
+	return PrepareEntry(&(struct MusicCatalog){0}, &song, &(struct MusicSelection){0});
 }

@@ -149,11 +149,11 @@ int main(void)
 	privateSong.bytes[21] = 99;
 	struct MusicSequence prepared = {.song = privateSong.bytes, .header = 28, .trim = MUSIC_GAIN_MAX};
 	s_levelBank = s_levelSequence = &prepared;
-	s_levelSamples = 100;
+	prepared.sampleOffsets[1] = CTR_SPU_BYTES + 16;
 	song->id = CSEQ_SONG_LEVEL;
 	CTR_TEST_CHECK(GetCseqSongHeader(0) == (void *)(privateSong.bytes + 28) &&
 	               MusicBinding_Volume(&seq, 256) == MUSIC_GAIN_MAX && MusicBinding_Instruments(&seq)->volume == 123 && MusicBinding_Drums(&seq)->volume == 99 &&
-	               MusicBinding_Address(&seq, 1) == (void *)CTR_SPU_BYTES_AT(101), "level resolves private instruments and drums");
+	               MusicBinding_Address(&seq, 1) == (void *)(2 * CTR_SPU_BYTES + 16), "level resolves private instruments and drums");
 	song->id = 1;
 	CTR_TEST_CHECK(MusicBinding_Volume(&seq, 256) == 256 && MusicBinding_Instruments(&seq) == &resident &&
 	               MusicBinding_Address(&seq, 0) == (void *)CTR_SPU_BYTES_AT(10), "jingles retain the resident bank");

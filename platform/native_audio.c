@@ -277,6 +277,8 @@ struct NativeAudioXaStream
 
 struct NativeAudioState
 {
+	const u8 *musicSamples;
+	size_t musicBytes;
 	b32 init;
 	b32 muted;
 	u32 pausedVoices;
@@ -1342,17 +1344,40 @@ internal int NativeAudio_PcmPush(struct NativeAudioPcmBuffer *pcm, s16 sample)
 
 internal u32 NativeAudio_WrapSpuAddr(u32 addr)
 {
-	// SPU addresses wrap within the 512KB like hardware -penta3
+	// Resident samples wrap within SPU RAM.
 	return addr & (u32)(NATIVE_AUDIO_SPU_MEMSIZE - 1);
 }
 
-// decodes straight from live SPU RAM, so mid-playback uploads are heard like
-// on hardware; a Loop-Start header latches the repeat register -penta3
+static bool NativeAudio_MusicBlock(u32 addr)
+{
+	u32 offset = addr - NATIVE_AUDIO_SPU_MEMSIZE;
+	return s_audio.musicBytes >= NATIVE_AUDIO_ADPCM_BLOCK_BYTES &&
+	       offset <= s_audio.musicBytes - NATIVE_AUDIO_ADPCM_BLOCK_BYTES;
+}
+
 internal void NativeAudio_DecodeVoiceBlock(struct NativeAudioVoiceStream *stream)
 {
 	const u32 base = stream->currentAddr;
-	const u8 soundParameter = s_audio.spu.memory[NativeAudio_WrapSpuAddr(base)];
-	const u8 flags = s_audio.spu.memory[NativeAudio_WrapSpuAddr(base + 1)];
+	const u8 *block;
+	u8 wrapped[NATIVE_AUDIO_ADPCM_BLOCK_BYTES];
+	if (base >= NATIVE_AUDIO_SPU_MEMSIZE)
+	{
+		if (!NativeAudio_MusicBlock(base))
+		{
+			memset(stream->decoded, 0, sizeof(stream->decoded));
+			stream->blockFlags = ADPCM_LOOP_END;
+			return;
+		}
+		block = s_audio.musicSamples + (base - NATIVE_AUDIO_SPU_MEMSIZE);
+	}
+	else if (base <= NATIVE_AUDIO_SPU_MEMSIZE - sizeof(wrapped)) { block = s_audio.spu.memory + base; }
+	else
+	{
+		for (u32 i = 0; i < sizeof(wrapped); i++) { wrapped[i] = s_audio.spu.memory[NativeAudio_WrapSpuAddr(base + i)]; }
+		block = wrapped;
+	}
+	const u8 soundParameter = block[0];
+	const u8 flags = block[1];
 	int old = stream->adpcmOld;
 	int older = stream->adpcmOlder;
 
@@ -1364,7 +1389,7 @@ internal void NativeAudio_DecodeVoiceBlock(struct NativeAudioVoiceStream *stream
 
 	for (int i = 0; i < 14; i++)
 	{
-		const u8 packed = s_audio.spu.memory[NativeAudio_WrapSpuAddr(base + 2 + (u32)i)];
+		const u8 packed = block[2 + i];
 
 		stream->decoded[i * 2] = (s16)NativeAudio_DecodeAdpcmNibble(soundParameter, packed & 0xf, &old, &older);
 		stream->decoded[i * 2 + 1] = (s16)NativeAudio_DecodeAdpcmNibble(soundParameter, (packed >> 4) & 0xf, &old, &older);
@@ -1380,10 +1405,11 @@ internal void NativeAudio_VoiceStreamKeyOn(struct NativeAudioVoice *voice)
 	u32 repeatAddr = stream->repeatAddr;
 
 	memset(stream, 0, sizeof(*stream));
-	stream->currentAddr = NativeAudio_WrapSpuAddr(voice->attr.addr);
+	stream->currentAddr = voice->attr.addr;
 	// NOTE(aalhendi): Key On reloads the current address but leaves the SPU
 	// repeat register intact. LSAX writes and Loop-Start headers update it.
-	stream->repeatAddr = repeatAddr;
+	stream->repeatAddr = stream->currentAddr >= NATIVE_AUDIO_SPU_MEMSIZE ? stream->currentAddr :
+	    NativeAudio_WrapSpuAddr(repeatAddr);
 	NativeAudio_DecodeVoiceBlock(stream);
 	stream->valid = 1;
 }
@@ -1407,7 +1433,10 @@ internal int NativeAudio_VoiceStreamAdvanceBlock(struct NativeAudioVoice *voice)
 	}
 	else
 	{
-		stream->currentAddr = NativeAudio_WrapSpuAddr(stream->currentAddr + NATIVE_AUDIO_ADPCM_BLOCK_BYTES);
+		u32 next = stream->currentAddr + NATIVE_AUDIO_ADPCM_BLOCK_BYTES;
+		if (stream->currentAddr < NATIVE_AUDIO_SPU_MEMSIZE) { next = NativeAudio_WrapSpuAddr(next); }
+		else if (!NativeAudio_MusicBlock(next)) { return 0; }
+		stream->currentAddr = next;
 	}
 
 	NativeAudio_DecodeVoiceBlock(stream);
@@ -1461,17 +1490,18 @@ internal void NativeAudio_CopyXAToState(struct NativeAudioXAState *dst, const st
 	dst->volumeRight = src->volumeRight;
 }
 
+// The bank is reopened after snapshot restore. Its block offsets must already be aligned.
+static bool NativeAudio_ValidSampleAddress(u32 addr)
+{
+	return addr < NATIVE_AUDIO_SPU_MEMSIZE || addr % NATIVE_AUDIO_ADPCM_BLOCK_BYTES == 0;
+}
+
 internal int NativeAudio_ValidateVoiceSnapshot(const struct NativeAudioVoiceState *voice)
 {
-	if (voice->active && (voice->attr.addr >= NATIVE_AUDIO_SPU_MEMSIZE))
-	{
-		return 0;
-	}
-	if (voice->attr.loop_addr >= NATIVE_AUDIO_SPU_MEMSIZE)
-	{
-		return 0;
-	}
-	if ((voice->stream.currentAddr >= NATIVE_AUDIO_SPU_MEMSIZE) || (voice->stream.repeatAddr >= NATIVE_AUDIO_SPU_MEMSIZE))
+	if (voice->attr.loop_addr >= NATIVE_AUDIO_SPU_MEMSIZE ||
+	    (voice->active && !NativeAudio_ValidSampleAddress(voice->attr.addr)) ||
+	    !NativeAudio_ValidSampleAddress(voice->stream.currentAddr) ||
+	    !NativeAudio_ValidSampleAddress(voice->stream.repeatAddr))
 	{
 		return 0;
 	}
@@ -3278,17 +3308,22 @@ u32 NativeAudio_SpuSetTransferStartAddr(u32 addr)
 }
 
 /* Key-off leaves release tails reading SPU RAM while a bank is replaced. */
-void NativeAudio_StopSampleRange(u32 address, u32 size)
+void NativeAudio_SetMusicSamples(const u8 *samples, size_t size)
 {
 	NativeAudio_LockOutput();
-	for (int i = 0; i < NATIVE_AUDIO_SPU_VOICE_COUNT; i++)
+	if (s_audio.musicSamples)
 	{
-		struct NativeAudioVoice *voice = &s_audio.voices[i];
-		if (voice->active && voice->attr.addr - address < size)
+		for (int i = 0; i < NATIVE_AUDIO_SPU_VOICE_COUNT; i++)
 		{
-			NativeAudio_AdsrForceOff(voice);
+			struct NativeAudioVoice *voice = &s_audio.voices[i];
+			if (voice->active && voice->stream.currentAddr >= NATIVE_AUDIO_SPU_MEMSIZE)
+			{
+				NativeAudio_AdsrForceOff(voice);
+			}
 		}
 	}
+	s_audio.musicSamples = samples;
+	s_audio.musicBytes = samples ? size : 0;
 	NativeAudio_UnlockOutput();
 }
 
@@ -3429,7 +3464,7 @@ void NativeAudio_SpuSetKey(s32 on_off, u32 voice_bit)
 		{
 			// Key On latches start addr as current block + restarts ADSR -penta3
 			voice->looped = 0;
-			if (voice->attr.addr < NATIVE_AUDIO_SPU_MEMSIZE)
+			if (voice->attr.addr < NATIVE_AUDIO_SPU_MEMSIZE || NativeAudio_MusicBlock(voice->attr.addr))
 			{
 				NativeAudio_VoiceStreamKeyOn(voice);
 				voice->active = 1;

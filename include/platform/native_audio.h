@@ -18,7 +18,8 @@ void NativeAudio_LoadCharacterVoices(const char *const *paths, size_t count);
 bool NativeAudio_FinishCharacterVoices(bool wait);
 s32 NativeAudio_SpuInit(void);
 u32 NativeAudio_SpuSetTransferStartAddr(u32 addr);
-void NativeAudio_StopSampleRange(u32 address, u32 size);
+// Borrowed until the next binding. Addresses above SPU RAM are bank-relative.
+void NativeAudio_SetMusicSamples(const u8 *samples, size_t size);
 u32 NativeAudio_SpuWrite(const u8 *addr, u32 size);
 void NativeAudio_SpuSetVoiceAttr(SpuVoiceAttr *psxAttrib);
 void NativeAudio_SpuSetKey(s32 on_off, u32 voice_bit);

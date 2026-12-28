@@ -15,7 +15,7 @@ The jukebox reads CTR sequences and soundfonts directly from the NTSC-U disc.
 An extracted `SOUNDS/KART.HWL` still overrides normal gameplay audio.
 The catalog also reads [custom track audio](CUSTOM_TRACK_LIBRARY.md#import-and-runtime)
 and [standalone files](features/CUSTOM_CONTENT.md#music) in `assets/music/`.
-Standalone SCA files are limited to 1 MiB and raw XA to 8192 sectors of 2336 bytes.
+SCA files are limited to 32 MiB and raw XA to 8192 sectors of 2336 bytes.
 
 For [extra ROMs](features/OPTIONS.md#roms), `platform/native_rom_catalog.c` checks
 the boot ID and CRC32. The NSF and Crash Bash readers in `platform/rom/` share

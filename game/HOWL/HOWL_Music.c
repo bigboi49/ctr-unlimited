@@ -46,7 +46,7 @@ void Music_LoadBanks(void)
 		NativeAudio_SyncMusic(NULL);
 		MusicBinding_Release();
 	}
-	CustomSca_Reset();
+	NativeMusicXa_Load(NULL, 0);
 	u32 bankID;
 	struct Bank thisBank;
 	struct GameTracker *gGT = sdata->gGT;
@@ -127,15 +127,12 @@ u32 Music_AsyncParseBanks(void)
 	int level = gGT->levelID;
 	const struct NativeTrackMetadata *customTrack = NativeTrackRegistry_Get(NativeTrackLibrary_Current(), level);
 	int retailMusic = customTrack != NULL ? NativeTrackLibrary_Music(customTrack) : -1;
-	const struct NativeTrackRegistry *musicRegistry = NativeTrackLibrary_Current();
-	int musicLevel = gGT->levelID;
 	if (s_musicPreviewActive && s_musicPreviewCurrent != MUSIC_PREVIEW_MENU)
 	{
 		retailMusic = s_musicPreviewCurrent;
 		level = MusicPreview_Level(level);
-		musicRegistry = s_musicPreviewCurrentRegistry;
-		musicLevel = NATIVE_TRACK_CUSTOM_ID_BASE;
-		customTrack = retailMusic == MUSIC_PREVIEW_CUSTOM ? NativeTrackRegistry_Get(musicRegistry, musicLevel) : NULL;
+		customTrack = retailMusic == MUSIC_PREVIEW_CUSTOM ?
+		    NativeTrackRegistry_Get(s_musicPreviewCurrentRegistry, NATIVE_TRACK_CUSTOM_ID_BASE) : NULL;
 	}
 	if (customTrack != NULL)
 	{
@@ -177,13 +174,9 @@ u32 Music_AsyncParseBanks(void)
 		// any driving track
 		else if (level < INTRO_RACE_TODAY)
 		{
-			if (sdata->boolAudioEnabled && customTrack != NULL && retailMusic < 0)
+			if (sdata->boolAudioEnabled && customTrack && retailMusic < 0 && customTrack->finalLapPath)
 			{
-				if (CustomSca_LoadBankFrom(&thisBank, musicRegistry, musicLevel))
-				{
-					break;
-				}
-				Platform_Log("[CUSTOM MUSIC] No usable track audio; using default audio\n");
+				NativeMusicXa_Load(customTrack->identity, sdata->vol_Music);
 			}
 			index = data.levBank_FX[level];
 		}
@@ -229,7 +222,6 @@ u32 Music_AsyncParseBanks(void)
 		{
 			goto PARSE_FINISH;
 		}
-		s_scaServing = 0;
 
 		sdata->bankCount = 0;
 		sdata->bankPodiumStage = 0;
@@ -417,10 +409,6 @@ u32 Music_AsyncParseBanks(void)
 		// any level you can drive on
 		else if (level < INTRO_RACE_TODAY)
 		{
-			if (CustomSca_SetSong())
-			{
-				break;
-			}
 			// Set Song ID depending on track
 			index = data.levBank_Song[level];
 		}
