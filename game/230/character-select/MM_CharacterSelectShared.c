@@ -91,7 +91,7 @@ static void MM_Characters_Confirm(int playerIndex)
 	}
 }
 
-// Cross/Circle confirms; Square/Triangle leaves the screen for player 1, or undoes
+// Cross/Circle confirms. Triangle leaves the screen for player 1, or undoes
 // a confirmation made before this input.
 static void MM_Characters_HandleButtons(int playerIndex, u32 button, bool selectedBefore)
 {
@@ -309,6 +309,7 @@ static bool MM_Characters_UpdateMenuState(void)
 		// if more than 12 frames
 		if (MM_CHARACTER_SELECT_TRANSITION_FRAME > MM_CHARACTER_SELECT_TRANSITION_FRAMES)
 		{
+			MM_Characters_ReleaseRoster();
 			if (MM_Characters_FinishPick())
 			{
 				return false;

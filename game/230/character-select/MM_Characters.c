@@ -47,9 +47,9 @@ enum
 	MM_CHARACTER_SELECT_LIMITED_TITLE_X = 0xfc,
 	MM_CHARACTER_SELECT_LIMITED_TITLE_Y = 10,
 	MM_CHARACTER_SELECT_INPUT_DPAD = BTN_RIGHT | BTN_LEFT | BTN_DOWN | BTN_UP,
-	MM_CHARACTER_SELECT_INPUT_MENU = BTN_TRIANGLE | BTN_CIRCLE | BTN_SQUARE_one | BTN_CROSS_one,
 	MM_CHARACTER_SELECT_INPUT_CONFIRM = BTN_CIRCLE | BTN_CROSS_one,
-	MM_CHARACTER_SELECT_INPUT_BACK = BTN_TRIANGLE | BTN_SQUARE_one,
+	MM_CHARACTER_SELECT_INPUT_BACK = BTN_TRIANGLE,
+	MM_CHARACTER_SELECT_INPUT_MENU = MM_CHARACTER_SELECT_INPUT_CONFIRM | MM_CHARACTER_SELECT_INPUT_BACK,
 	MM_CHARACTER_SELECT_ICON_DECAL_OFFSET_Y = 4,
 	MM_CHARACTER_SELECT_ICON_RECT_W = 0x34,
 	MM_CHARACTER_SELECT_ICON_RECT_H = 0x21,
@@ -151,12 +151,19 @@ static int MM_Characters_AppendCustomEntries(int count, bool skins, int written)
 	return written;
 }
 
-static void MM_Characters_PrepareCustomEntries(void)
+static void MM_CharactersExpanded_Release(void);
+
+static void MM_Characters_ReleaseRoster(void)
 {
+	MM_CharactersExpanded_Release();
 	free(s_characterSelectCustomEntries);
 	s_characterSelectCustomEntries = NULL;
 	s_characterSelectCustomCount = 0;
 	s_characterSelectSkinCount = 0;
+}
+
+static void MM_Characters_PrepareCustomEntries(void)
+{
 	int count = CustomCharacter_PrepareAvailableCount();
 	if (count == 0) { return; }
 	s_characterSelectCustomEntries = malloc((size_t)count * sizeof(*s_characterSelectCustomEntries));
@@ -209,7 +216,6 @@ static struct CharacterGrid *MM_Characters_ActiveGrid(void)
 static bool MM_CharactersExpanded_IsActive(void);
 static void MM_CharactersExpanded_Prepare(void);
 static void MM_CharactersExpanded_SetMenuLayout(void);
-static void MM_CharactersExpanded_ResetCursors(void);
 static void MM_CharactersExpanded_RestoreCursor(int playerIndex);
 static int MM_CharactersExpanded_HoveredEntry(int playerIndex);
 
@@ -869,8 +875,6 @@ static void MM_Characters_Open(void)
 		D230.nativeCharacterPreviewCurrent[playerIndex] = CRASH_BANDICOOT;
 		D230.nativeCharacterPreviewDesired[playerIndex] = CRASH_BANDICOOT;
 	}
-	MM_CharactersExpanded_ResetCursors();
-
 	for (playerIndex = 0; playerIndex < GAME_TRACKER->numPlyrNextGame; playerIndex++)
 	{
 		s16 characterID;
@@ -1157,6 +1161,7 @@ void MM_Characters_MenuProc(struct RectMenu *unused)
 		iconPerPlayer[playerIndex] = entry >= 0 ? entry : CRASH_BANDICOOT;
 	}
 
+	MM_CharacterSort_Update();
 	if (!MM_Characters_UpdateMenuState()) { return; }
 	if (MM_CharactersExpanded_IsActive())
 	{
@@ -1250,7 +1255,7 @@ dontDrawSelectCharacter:
 		MM_Characters_HandleEngineInput(playerIndex);
 
 		if ((MM_CHARACTER_SELECT_MENU_STATE == IN_MENU) &&
-		    // If you press the D-Pad, or Cross, Square, Triangle, Circle
+		    // D-pad, confirm or back.
 		    (((button = MM_GAME_BUTTON_TAPS[playerIndex]) & (MM_CHARACTER_SELECT_INPUT_DPAD | MM_CHARACTER_SELECT_INPUT_MENU)) != 0))
 		{
 			playerSelectedBeforeInput = (((int)(s16)MM_CHARACTER_SELECT_FLAGS >> playerIndex) & 1U) != 0;
@@ -1330,7 +1335,9 @@ outerPlayerLoopComplete:
 				break;
 			}
 		}
-		MM_Characters_DrawPortrait(icon, MM_Characters_CellRect(&icons, icon, meta), color, &icons);
+		RECT portraitCell = MM_Characters_CellRect(&icons, icon, meta);
+		MM_CharacterSort_DrawFavorite(icon, portraitCell);
+		MM_Characters_DrawPortrait(icon, portraitCell, color, &icons);
 	}
 
 	{

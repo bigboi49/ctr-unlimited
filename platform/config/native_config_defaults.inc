@@ -6,6 +6,7 @@
 .rememberCamera = false,
 .loadingScreen = LOADING_SCREEN_VANILLA,
 .menuAnimationSpeed = MENU_ANIMATION_SPEED_VANILLA,
+.characterSortOrder = CHARACTER_SORT_DEFAULT,
 .skipPodiumCeremonies = false,
 .rankList = RANK_LIST_VANILLA,
 .showReservesMeter = false,

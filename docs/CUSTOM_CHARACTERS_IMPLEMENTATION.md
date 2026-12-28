@@ -271,8 +271,15 @@ Retail icon geometry and preview sizes are preserved; with customs present,
 is included by `MM_Characters.c` after the helpers it shares with the retail
 grid in `MM_CharacterSelectShared.c`: menu state and exits, engine input,
 confirm/back, names and window frames. Its list holds the unlocked retail
-characters by ID, then the active customs in library order. Each player has a
-cursor and a scroll position over that list, below their own preview window.
+characters by ID, then the active customs in library order. Each player has an
+independent array of parent entries, cursor and scroll position. Family and
+skin lookup uses the parent entry, never the sorted position. `character_select_sort.h`
+prepares sort keys in shared scratch space at entry and when applying changes.
+`MM_CharacterSort.c` handles separate order and filter popups per player.
+Only P1's changed order is written to Config. Opening a popup leaves the
+classic grid in place until a different view is applied. The popup consumes
+its player's input before grid navigation and draws above the preview.
+Favorites use retail IDs or custom identities and remain shared across players.
 1P keeps the retail layout with 8 columns. 2P gives each half 5 columns at
 `FP(0.75)`. 3P/4P give each player a quadrant with 7 columns at `FP(0.5)`.
 `game/230/character-select/character_select_list.h` is the pure list model, with

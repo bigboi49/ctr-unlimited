@@ -1,6 +1,7 @@
 #include <shared/ctr_test.h>
 #include <common.h>
 #include <game/230/character-select/character_select_list.h>
+#include <game/230/character-select/character_select_sort.h>
 
 enum
 {
@@ -110,8 +111,104 @@ static void TestScroll(void)
 	CTR_TEST_CHECK(CharacterSelectList_ScrollTo(&shortList, 2, 4) == 0, "a list shorter than the window never scrolls");
 }
 
+static void TestCharacterSort(void)
+{
+	const struct CharacterSortItem items[] = {
+		{.entry = 0, .name = "Charlie", .engine = SPEED},
+		{.entry = 3, .name = "Beta", .engine = ACCEL, .favorite = true},
+		{.entry = 16, .name = "alpha", .identity = "z", .author = 1, .createdAt = 30},
+		{.entry = 17, .name = "Alpha", .identity = "a", .author = 2, .createdAt = 40, .favorite = true}
+	};
+	struct CharacterSortKey keys[len(items)];
+	struct CharacterFilter first = {.order = CHARACTER_SORT_NAME};
+	struct CharacterFilter second = first;
+	int entries[4][len(items)] = {{0}};
+	int cursors[4] = {0};
+	int initial = CharacterSort_Prepare(items, len(items), &first, keys);
+	for (int p = 0; p < 4; p++)
+	{
+		CharacterSort_UpdateEntries(entries[p], &cursors[p], keys, initial);
+	}
+	struct CharacterFilter changes[] = {
+		{.order = CHARACTER_SORT_CUSTOM}, {.order = CHARACTER_SORT_ENGINE}, {.author = 2}
+	};
+	for (int p = 2; p >= 0; p--)
+	{
+		int size = CharacterSort_Prepare(items, len(items), &changes[p], keys);
+		bool kept = CharacterSort_UpdateEntries(entries[p], &cursors[p], keys, size);
+		CTR_TEST_CHECK(kept == (p != 2), "only P3 loses the original selection to an author filter");
+	}
+	CTR_TEST_CHECK(entries[0][0] == 16 && entries[1][0] == 16 && entries[2][0] == 17 &&
+	               entries[3][0] == 17 && entries[3][1] == 16 && entries[3][cursors[3]] == 0,
+	               "P1 changing order preserves independent views and P4's initial alphabetical order");
+	CTR_TEST_CHECK(entries[0][cursors[0]] == 0 && entries[1][cursors[1]] == 0 && cursors[2] == 0,
+	               "reorder keeps identity, filtered cursors fall back to the first result");
+	int count = CharacterSort_Prepare(items, len(items), &first, keys);
+	CTR_TEST_CHECK(count == 4 && keys[0].item->entry == 17 && keys[1].item->entry == 16 &&
+	               keys[2].item->entry == 3, "alphabetical ties use identity, independent of case");
+	second.order = CHARACTER_SORT_ENGINE;
+	CharacterSort_Prepare(items, len(items), &second, keys);
+	CTR_TEST_CHECK(keys[0].item->entry == 16 && keys[1].item->entry == 17 && first.order == CHARACTER_SORT_NAME,
+	               "class sort preserves ties and leaves P1 alone");
+	second.order = CHARACTER_SORT_CUSTOM;
+	CharacterSort_Prepare(items, len(items), &second, keys);
+	CTR_TEST_CHECK(keys[0].item->entry == 16 && keys[2].item->entry == 0, "custom families first");
+	second.order = CHARACTER_SORT_RECENT;
+	CharacterSort_Prepare(items, len(items), &second, keys);
+	CTR_TEST_CHECK(keys[0].item->entry == 17 && keys[2].item->entry == 0, "newest first with stable unknown dates");
+	second.order = CHARACTER_SORT_FAVORITES;
+	CharacterSort_Prepare(items, len(items), &second, keys);
+	CTR_TEST_CHECK(keys[0].item->entry == 3 && keys[1].item->entry == 17, "favorite groups retain default order");
+	second = (struct CharacterFilter){.source = CHARACTER_SOURCE_CUSTOM, .engine = BALANCED + 1, .author = 2, .favorites = true};
+	count = CharacterSort_Prepare(items, len(items), &second, keys);
+	CTR_TEST_CHECK(count == 1 && keys[0].item->entry == 17, "filters intersect");
+	second.source = CHARACTER_SOURCE_RETAIL;
+	CTR_TEST_CHECK(!CharacterSort_Prepare(items, len(items), &second, keys), "empty intersections are safe");
+	second = (struct CharacterFilter){0};
+	CTR_TEST_CHECK(CharacterSort_Prepare(items, len(items), &second, keys) == 4 && keys[0].item->entry == 0,
+	               "reset restores default roster");
+}
+
+static void TestCharacterPickers(void)
+{
+	struct CharacterFilter filter = {.order = CHARACTER_SORT_CUSTOM, .engine = SPEED + 1, .author = 15};
+	struct CharacterPicker sort, filters;
+	CharacterPicker_Open(&sort, CHAR_PICK_ORDER, &filter);
+	CharacterPicker_Open(&filters, CHAR_PICK_FILTERS, &filter);
+	CTR_TEST_CHECK(sort.selected == CHARACTER_SORT_CUSTOM &&
+	               CharacterPicker_Count(sort.page, NUM_CLASSES, 20) == CHARACTER_SORT_COUNT,
+	               "sort opens directly on the selected order");
+	CTR_TEST_CHECK(filters.selected == 0 && CharacterPicker_Count(filters.page, NUM_CLASSES, 20) == 5,
+	               "filters starts with four categories and reset");
+	filters.selected = CHAR_PICK_AUTHOR - CHAR_PICK_SOURCE;
+	CTR_TEST_CHECK(!CharacterPicker_Choose(&filters, &filter) && filters.page == CHAR_PICK_AUTHOR &&
+	               filters.selected == 15 && CharacterPicker_Count(filters.page, NUM_CLASSES, 20) == 21,
+	               "opening authors selects the current author beyond the first page");
+	filters.selected = 0;
+	CharacterPicker_Back(&filters);
+	CTR_TEST_CHECK(filters.page == CHAR_PICK_FILTERS && filters.selected == CHAR_PICK_AUTHOR - CHAR_PICK_SOURCE &&
+	               filter.author == 15 && sort.selected == CHARACTER_SORT_CUSTOM, "back cancels one level independently");
+	filters.selected = CHAR_PICK_ENGINE - CHAR_PICK_SOURCE;
+	CTR_TEST_CHECK(!CharacterPicker_Choose(&filters, &filter) && filters.selected == SPEED + 1,
+	               "opening engine values restores the current class");
+	filters.selected = 0;
+	CTR_TEST_CHECK(CharacterPicker_Choose(&filters, &filter) && !filter.engine && filter.author == 15,
+	               "All clears only the chosen category");
+	CharacterPicker_Back(&filters);
+	filters.selected = CHAR_PICK_RESET - CHAR_PICK_SOURCE;
+	CTR_TEST_CHECK(CharacterPicker_Choose(&filters, &filter) && !filter.author && filter.order == CHARACTER_SORT_CUSTOM,
+	               "reset keeps the character order");
+	CharacterPicker_Back(&filters);
+	CTR_TEST_CHECK(filters.page == CHAR_PICK_CLOSED && sort.page == CHAR_PICK_ORDER, "closing P2 keeps P1 open");
+	sort.selected = CHARACTER_SORT_ENGINE;
+	CTR_TEST_CHECK(CharacterPicker_Choose(&sort, &filter) && filter.order == CHARACTER_SORT_ENGINE,
+	               "select an order without a second menu");
+}
+
 int main(void)
 {
+	TestCharacterPickers();
+	TestCharacterSort();
 	TestWrap();
 	TestBlocked();
 	TestNearest();
