@@ -1,4 +1,4 @@
-#include <shared/ctr_test_scratch.h>
+#include <shared/ctr_test_disc.h>
 #include <platform/native_external_file.h>
 #include <platform/custom-tracks/native_track_registry.h>
 #include <platform/music/xa/native_track_xa.h>
@@ -13,11 +13,10 @@
 #include <platform/music/native_music_library.c>
 static unsigned s_tracksGeneration;
 unsigned NativeTrackLibrary_Generation(void) { return s_tracksGeneration; }
+static const char *s_howlOverride;
 int NativeAssets_ResolvePath(const char *file, char *out, size_t size)
 {
-	(void)file;
-	(void)out;
-	(void)size;
+	if (s_howlOverride && !SDL_strcmp(file, s_howlFile)) { return SDL_strlcpy(out, s_howlOverride, size) < size; }
 	return 0;
 }
 void NativeAssets_FreeBytes(struct NativeAssetsByteBuffer *bytes) { free(bytes->data); }
@@ -301,11 +300,11 @@ static void TestImport(void)
 	MusicLibrary_Return(&menu);
 	MusicLibrary_Shutdown();
 	CTR_TEST_CHECK(catalog.count == 2 && !strcmp(catalog.songs[1].sources->name, "Title"), "snapshot owns metadata");
-	SDL_strlcpy(inputs.host, path, sizeof(inputs.host));
+	SDL_strlcpy(inputs.base, path, sizeof(inputs.base));
 	CTR_TEST_CHECK(LoadInputs(&catalog, sources, &inputs) &&
-	               catalog.count == 2 && catalog.rejected == 1, "bad HOWL leaves local files and tracks available");
+	               catalog.count == 2 && catalog.rejected == 1, "invalid disc leaves local files and tracks available");
 	MusicCatalog_FreeSources(sources);
-	inputs.host[0] = 0;
+	inputs.base[0] = 0;
 	SDL_RemovePath(path);
 	CTR_TEST_CHECK(!MusicFile_Delete(catalog.songs[1].sources) && !MusicFile_Save(catalog.songs[0].sources, "", "Artist"),
 	               "protect track resources and reject blank titles");
@@ -529,14 +528,46 @@ static void TestRetailThemes(void)
 	NativeBytes_WriteLE32(race, 64);
 	NativeBytes_WriteLE16(race + 22, 12);
 	NativeBytes_WriteLE16(race + 24, 24);
-	char root[1024], path[1100];
+	char root[1024 - sizeof("ctr.bin")], path[1024];
 	CtrTestScratch_Open(root, sizeof(root), "music-howl", NULL);
-	SDL_snprintf(path, sizeof(path), "%s/KART.HWL", root);
-	if (!SDL_SaveFile(path, bytes, sizeof(bytes)) ||
-	    !ReadRetail(&catalog, NULL, s_howlFile, path, false, MusicCatalog_AppendHowl)) { CtrTest_Bail("synthetic HOWL"); }
-	SDL_RemovePath(path);
+	TestDisc_Create(root, "ctr.bin", 18, 0, NULL);
+	SDL_snprintf(path, sizeof(path), "%sctr.bin", root);
+	FILE *disc = fopen(path, "r+b");
+	if (!disc) { CtrTest_Bail("open synthetic disc"); }
+	u8 dir[SECTOR] = {0};
+	dir[0] = 40;
+	dir[25] = 2;
+	dir[32] = 6;
+	memcpy(dir + 33, "SOUNDS", 6);
+	TestDisc_WriteLE32(dir + 2, 18);
+	TestDisc_WriteLE32(dir + 10, SECTOR);
+	TestDisc_Sector(disc, 17, dir);
+	memset(dir, 0, sizeof(dir));
+	dir[0] = 44;
+	dir[32] = 10;
+	memcpy(dir + 33, "KART.HWL;1", 10);
+	TestDisc_WriteLE32(dir + 2, 19);
+	TestDisc_WriteLE32(dir + 10, sizeof(bytes));
+	TestDisc_Sector(disc, 18, dir);
+	for (int i = 0; i < 6; i++) { TestDisc_Sector(disc, 19 + i, bytes + i * SECTOR); }
+	fclose(disc);
+	if (!NativeDiscImage_Mount(NATIVE_DISC_IMAGE_BASE, path)) { CtrTest_Bail("mount synthetic disc"); }
+	char override[1100];
+	SDL_snprintf(override, sizeof(override), "%sKART.HWL", root);
+	bytes[3 * SECTOR + 24]++;
+	if (!SDL_SaveFile(override, bytes, sizeof(bytes))) { CtrTest_Bail("write modified HOWL"); }
+	bytes[3 * SECTOR + 24]--;
+	s_howlOverride = override;
+	s_musicDirectory = root;
+	struct MusicInputs inputs = {0};
+	if (!CaptureInputs(&inputs) || !LoadInputs(&catalog, NULL, &inputs)) { CtrTest_Bail("load retail catalog"); }
 	CTR_TEST_CHECK(catalog.howlSize == sizeof(bytes) && !memcmp(catalog.howl, bytes, sizeof(bytes)),
-	               "retail banks share the catalog image after the source closes");
+	               "retail banks use the original disc despite a valid modified override");
+	s_howlOverride = NULL;
+	s_musicDirectory = NULL;
+	NativeDiscImage_Mount(NATIVE_DISC_IMAGE_BASE, NULL);
+	SDL_RemovePath(path);
+	SDL_RemovePath(override);
 	SDL_RemovePath(root);
 	unsigned hubs = 0, bosses = 0, levels = 0, masks = 0;
 	for (size_t i = 0; i < catalog.count; i++)

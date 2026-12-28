@@ -49,7 +49,6 @@ struct MusicCatalog
 	/* One retail image shared by songs and banks for the lifetime of this snapshot. */
 	unsigned char *howl;
 	size_t howlSize;
-	bool howlFromDisc;
 };
 
 struct MusicSelection;

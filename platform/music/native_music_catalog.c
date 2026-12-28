@@ -27,8 +27,7 @@ void MusicCatalog_Clear(struct MusicCatalog *catalog)
 	SDL_free(catalog->songs);
 	for (size_t i = 0; i < catalog->bankCount; i++) { SDL_free(catalog->banks[i].name); }
 	SDL_free(catalog->banks);
-	if (catalog->howlFromDisc) { free(catalog->howl); }
-	else { SDL_free(catalog->howl); }
+	free(catalog->howl);
 	*catalog = (struct MusicCatalog){0};
 }
 
