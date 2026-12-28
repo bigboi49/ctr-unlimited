@@ -2,8 +2,6 @@
 #include <game/adventure-rules/AdventureSession.h>
 #include <character_icon.h>
 
-extern struct RectMenu menuArcadeRaceEnd;
-
 enum RelicRaceEndMenuConstants
 {
 	RR_RACE_TIME_ONE_SECOND = 0x3c0,
@@ -637,7 +635,14 @@ skip_new_high_score:
 		if ((GAME_ANY_PLAYER_TAP & RR_CONFIRM_BUTTON_MASK) != 0)
 		{
 			RECTMENU_ClearInput();
-			RECTMENU_Show((GAME_TRACKER->gameMode1 & ARCADE_MODE) != 0 ? &menuArcadeRaceEnd : &data.menuRetryExit);
+			if (GAME_TRACKER->gameMode1 & ARCADE_MODE)
+			{
+				AA_EndEvent_ShowArcadeMenu();
+			}
+			else
+			{
+				RECTMENU_Show(&data.menuRetryExit);
+			}
 
 			// record that you have pressed X to continue
 			GAME_MENU_READY |= RR_MENU_READY_FLAG;

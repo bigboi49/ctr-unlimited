@@ -105,7 +105,6 @@ void UI_RenderFrame_Racing()
 	u32 *primMemCurr;
 	char *fmt;
 	POLY_G4 *TurboCounterBar;
-	s16 sVar17;
 	struct Driver *playerStruct;
 	struct UiElement2D *hudStructPtr;
 	struct UIMap *levPtrMap;
@@ -527,39 +526,26 @@ void UI_RenderFrame_Racing()
 			// partner crosses the line too.
 			coopFinishedRacer = MainGameEnd_IsCoopRace(gGT) && (playerStruct->actionsFlagSet & ACTION_RACE_FINISHED) != 0;
 
-			// If you are in Relic Race, and not in battle mode, and not in time trial
-			if ((partTimeVariable5 & 0x4020020) == 0)
+			if ((gameMode1 & (RELIC_RACE | BATTLE_MODE | TIME_TRIAL)) == 0)
 			{
-				if (((playerStruct->actionsFlagSet & ACTION_RACE_FINISHED) == 0) || (!coopFinishedRacer && (
-				                                                                        // if numPlyrCurrGame is 2
-				                                                                        numPlyr == '\x02' &&
-
-				                                                                        // AND
-
-				                                                                        // Not Arcade Mode (must be VS or Battle)
-				                                                                        ((partTimeVariable5 & 0x400000) == 0))))
+				s16 rankColor = ORANGE;
+				const bool finished = (playerStruct->actionsFlagSet & ACTION_RACE_FINISHED) != 0;
+				const bool twoPlayerVs = numPlyr == 2 && !coopFinishedRacer && !(gameMode1 & ARCADE_MODE);
+				if (finished && !twoPlayerVs)
 				{
-					sVar17 = 0;
-					partTimeVariable5 = 0;
-				}
-				else
-				{
-					// if numPlyrCurrGame is less than 3
 					if (numPlyr < 3)
 					{
 						goto LAB_80053af4;
 					}
 
-					bVar3 = (gGT->timer & 1) == 0;
-					sVar17 = (u16)bVar3 << 2;
-					partTimeVariable5 = ((u32)bVar3 << 0x12) >> 0x10;
+					rankColor = (gGT->timer & 1) ? ORANGE : WHITE;
 				}
 
 				sVar1 = hudStructPtr[UI_HUD_SLOT_RANK].x;
 				sVar2 = hudStructPtr[UI_HUD_SLOT_RANK].y;
-				if (!((numPlyr > 2) && ((gameMode1 & ARCADE_MODE) != 0) && ((playerStruct->actionsFlagSet & ACTION_RACE_FINISHED) != 0)))
+				if (!(numPlyr > 2 && (gameMode1 & ARCADE_MODE) && finished))
 				{
-					UI_DrawPosSuffix(sVar1, sVar2, playerStruct, (s16)partTimeVariable5);
+					UI_DrawPosSuffix(sVar1, sVar2, playerStruct, rankColor);
 				}
 
 				// Use the 2D rank icon only when the high-quality model is unavailable.
@@ -567,7 +553,7 @@ void UI_RenderFrame_Racing()
 				    (unsigned int)playerStruct->driverRank < RACE_FIELD_FULL_GRID_RACERS)
 				{
 					// Get Color Data
-					ptrColor = data.ptrColor[sVar17];
+					ptrColor = data.ptrColor[rankColor];
 
 					// icon pointer, specifically for the big rank icons that start at 0x19
 					iconPtr = gGT->ptrIcons[(int)playerStruct->driverRank + 0x19];

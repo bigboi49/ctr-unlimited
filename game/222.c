@@ -76,6 +76,11 @@ enum ArcadeAdventureEndMenuConstants
 extern struct RectMenu menuArcadeRaceEnd;
 extern struct RectMenu menuArcadeRaceEnd2P;
 
+static void AA_EndEvent_ShowArcadeMenu(void)
+{
+	RECTMENU_Show(GAME_TRACKER->numPlyrCurrGame == 1 ? &menuArcadeRaceEnd : &menuArcadeRaceEnd2P);
+}
+
 // NOTE(aalhendi): The matching build overrides these defaults through its
 // private retail-symbol header. Native code reaches the same state through the
 // canonical aggregates.
@@ -564,14 +569,7 @@ void AA_EndEvent_DrawMenu(void)
 			return;
 		}
 
-		if (GAME_TRACKER->numPlyrCurrGame == 1)
-		{
-			RECTMENU_Show(&menuArcadeRaceEnd);
-		}
-		else
-		{
-			RECTMENU_Show(&menuArcadeRaceEnd2P);
-		}
+		AA_EndEvent_ShowArcadeMenu();
 
 		// record that the menu is drawing
 		GAME_MENU_READY |= AA_MENU_READY_FLAG;

@@ -9,6 +9,7 @@
 #include "RenderFace.h"
 #include "RenderFaceOrder.h"
 #include "../ProjectionEye.h"
+#include "../UI/rank/UI_RankColor.h"
 #include <widescreen.h>
 
 
@@ -2738,20 +2739,29 @@ static int RenderBucket_OTEntryPassesDpctGate(const u32 *otEntry)
 	return (s32)(addr << 7) >= 0;
 }
 
-static bool RenderBucket_ReverseWarmRamp(const struct Instance *inst)
+static bool RenderBucket_IsRankModel(const struct Instance *inst)
 {
-	return (inst->flags & SCREENSPACE_INSTANCE) && inst->model->id == STATIC_BIG1 && inst->matrix.m[0][0] < 0;
+	return (inst->flags & SCREENSPACE_INSTANCE) && inst->model->id == STATIC_BIG1;
+}
+
+static inline u32 RenderBucket_RankColor(const struct Instance *inst, u32 color, bool allowRotation)
+{
+	if (inst->colorRGBA == UI_RANK_FLASH_WHITE)
+	{
+		return UI_RankFlashColor(color);
+	}
+	return allowRotation && inst->matrix.m[0][0] < 0 ? UI_PosSuffix_ReverseWarmRamp(color) : color;
 }
 
 static void RenderBucket_LoadPrimColors(struct RenderBucketDrawContext *ctx, const u32 *otEntry)
 {
 	s16 alpha = ctx->idpp->alphaScale;
 
-	const bool rotatedRank = RenderBucket_ReverseWarmRamp(ctx->inst);
+	const bool rank = RenderBucket_IsRankModel(ctx->inst);
 	for (int i = 1; i <= 3; i++)
 	{
 		const u32 color = (u32)ctx->tempColor[i];
-		MTC2(rotatedRank ? UI_PosSuffix_ReverseWarmRamp(color) : color, 19 + i);
+		MTC2(rank ? RenderBucket_RankColor(ctx->inst, color, true) : color, 19 + i);
 	}
 	MTC2(alpha, 8);
 
@@ -2871,14 +2881,14 @@ static bool RenderBucket_EmitModel(struct RenderBucketDrawContext *ctx, struct T
 	triangle->projectedDepth = ctx->projectedDepthScale > 0;
 
 	const bool fade = ctx->idpp->alphaScale && RenderBucket_OTEntryPassesDpctGate(otEntry);
-	const bool rotatedRank = (!ctx->transform || ctx->idpp->alphaScale) && RenderBucket_ReverseWarmRamp(ctx->inst);
+	const bool rank = RenderBucket_IsRankModel(ctx->inst);
 	cmd->code = NATIVE_MODEL_TRI;
 	for (int i = 0; i < 3; i++)
 	{
 		triangle->color[i] = (u32)ctx->tempColor[i + 1];
-		if (rotatedRank)
+		if (rank)
 		{
-			triangle->color[i] = UI_PosSuffix_ReverseWarmRamp(triangle->color[i]);
+			triangle->color[i] = RenderBucket_RankColor(ctx->inst, triangle->color[i], !ctx->transform || ctx->idpp->alphaScale);
 		}
 		if (fade)
 		{
