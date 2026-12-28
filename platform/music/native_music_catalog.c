@@ -4,6 +4,7 @@
 #include <platform/native_external_file.h>
 #include <platform/text/native_text_edit.h>
 #include "catalog_internal.h"
+#include <platform/music/music_stream.h>
 #include "../rom/rom_music.h"
 #include <platform/music/hwl/native_howl_file.h>
 #include <platform/custom-tracks/native_track_registry.h>
@@ -17,6 +18,7 @@ void MusicCatalog_FreeSources(struct MusicSource *item)
 		SDL_free(item->author);
 		SDL_free(item->path);
 		SDL_free(item->companion);
+		MusicStream_ReleaseIndex(item->mp3Index);
 		SDL_free(item);
 		item = next;
 	}
@@ -96,6 +98,7 @@ static struct MusicSource *CopySource(const struct MusicSource *source)
 	if (!copy) { return NULL; }
 	*copy = *source;
 	copy->next = NULL;
+	copy->mp3Index = NULL;
 	copy->name = SDL_strdup(source->name);
 	copy->author = source->author ? SDL_strdup(source->author) : NULL;
 	copy->path = SDL_strdup(source->path);
@@ -128,6 +131,11 @@ bool MusicCatalog_Add(struct MusicCatalog *catalog, enum MusicFormat format, enu
 	if (!MusicCatalog_Reserve(catalog, 1)) { return false; }
 	struct MusicSource *copy = CopySource(source);
 	if (!copy) { return false; }
+	if (format == MUSIC_MP3 && !MusicStream_IndexMp3(copy))
+	{
+		MusicCatalog_FreeSources(copy);
+		return false;
+	}
 	Insert(catalog, (struct MusicEntry){id, bank, format, category, copy, 0});
 	return true;
 }

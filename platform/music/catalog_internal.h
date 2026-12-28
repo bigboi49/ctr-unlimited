@@ -27,7 +27,7 @@ bool MusicCatalog_Add(struct MusicCatalog *catalog, enum MusicFormat format, enu
 bool MusicCatalog_Reserve(struct MusicCatalog *catalog, size_t extra);
 void MusicCatalog_Merge(struct MusicCatalog *catalog, struct MusicCatalog *prepared);
 bool MusicFile_Accepts(const char *extension, Sint64 size);
-struct MusicHashRecord { uint64_t stamp, id; uint32_t crc, version; };
+struct MusicHashRecord { uint64_t stamp, id, mp3Frames; uint32_t crc, version; };
 struct MusicHashCache
 {
 	struct MusicHashRecord *old, *records;

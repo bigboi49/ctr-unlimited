@@ -7,6 +7,71 @@
 
 enum { BLOCK_FRAMES = 1024, BLOCKS = 8, STEREO = 2 };
 
+struct MusicMp3Table
+{
+	drmp3_uint32 count;
+	drmp3_seek_point points[256];
+};
+
+// The catalog and any active decoders share one immutable seek table.
+struct MusicMp3Index
+{
+	SDL_AtomicInt refs;
+	void *table;
+};
+
+void MusicStream_ReleaseIndex(struct MusicMp3Index *index)
+{
+	if (index && SDL_AtomicDecRef(&index->refs))
+	{
+		SDL_free(index->table);
+		SDL_free(index);
+	}
+}
+
+static void BindIndex(drmp3 *decoder, struct MusicMp3Index *index)
+{
+	struct MusicMp3Table *table = SDL_GetAtomicPointer(&index->table);
+	if (!table)
+	{
+		table = SDL_calloc(1, sizeof(*table));
+		if (!table) { return; }
+		table->count = SDL_arraysize(table->points);
+		if (!drmp3_calculate_seek_points(decoder, &table->count, table->points))
+		{
+			SDL_free(table);
+			return;
+		}
+		if (!SDL_CompareAndSwapAtomicPointer(&index->table, NULL, table))
+		{
+			SDL_free(table);
+			table = SDL_GetAtomicPointer(&index->table);
+		}
+	}
+	drmp3_bind_seek_table(decoder, table->count, table->points);
+}
+
+static struct MusicMp3Index *NewIndex(void)
+{
+	struct MusicMp3Index *index = SDL_calloc(1, sizeof(*index));
+	if (index) { SDL_AtomicIncRef(&index->refs); }
+	return index;
+}
+
+// The catalog worker preloads the table only for songs starting mid-file.
+bool MusicStream_IndexMp3(struct MusicSource *source)
+{
+	source->mp3Index = NewIndex();
+	if (!source->mp3Index) { return false; }
+	if (source->mp3Frames && !source->loop.start) { return true; }
+	drmp3 decoder;
+	if (!drmp3_init_file(&decoder, source->path, NULL)) { return false; }
+	if (!source->mp3Frames) { source->mp3Frames = drmp3_get_pcm_frame_count(&decoder); }
+	if (source->loop.start) { BindIndex(&decoder, source->mp3Index); }
+	drmp3_uninit(&decoder);
+	return source->mp3Frames != 0;
+}
+
 struct MusicBlock
 {
 	Sint16 pcm[BLOCK_FRAMES * STEREO];
@@ -27,7 +92,7 @@ struct MusicStream
 	struct MusicLoopPoints loop, decodingLoop;
 	SDL_SpinLock requestLock;
 	uint64_t seek;
-	drmp3_seek_point *seekPoints;
+	struct MusicMp3Index *index;
 	bool started;
 };
 
@@ -50,16 +115,7 @@ static bool Seek(struct MusicStream *s, uint64_t frame)
 	switch (s->format)
 	{
 	case MUSIC_MP3:
-		if (frame && !s->seekPoints)
-		{
-			// Build an index on the producer only when a nonzero seek is needed.
-			drmp3_uint32 count = 256;
-			s->seekPoints = SDL_malloc(count * sizeof(*s->seekPoints));
-			if (s->seekPoints && drmp3_calculate_seek_points(&s->codec.mp3, &count, s->seekPoints))
-			{
-				drmp3_bind_seek_table(&s->codec.mp3, count, s->seekPoints);
-			}
-		}
+		if (frame && s->index && !s->codec.mp3.pSeekPoints) { BindIndex(&s->codec.mp3, s->index); }
 		return drmp3_seek_to_pcm_frame(&s->codec.mp3, frame) != 0;
 	case MUSIC_WAV: return drwav_seek_to_pcm_frame(&s->codec.wav, frame) != 0;
 	case MUSIC_OGG: return frame ? stb_vorbis_seek(s->codec.ogg, (unsigned)frame) != 0 : stb_vorbis_seek_start(s->codec.ogg) != 0;
@@ -194,7 +250,7 @@ void MusicStream_Close(struct MusicStream *s)
 	if (s->format == MUSIC_WAV) { drwav_uninit(&s->codec.wav); }
 	if (s->format == MUSIC_MP3) { drmp3_uninit(&s->codec.mp3); }
 	if (s->format == MUSIC_OGG) { stb_vorbis_close(s->codec.ogg); }
-	SDL_free(s->seekPoints);
+	MusicStream_ReleaseIndex(s->index);
 	SDL_free(s);
 }
 
@@ -262,7 +318,13 @@ struct MusicStream *MusicStream_Open(enum MusicFormat format, const struct Music
 	s->outputRate = rate;
 	if (format == MUSIC_WAV) { s->length = s->codec.wav.totalPCMFrameCount; }
 	else if (format == MUSIC_OGG) { s->length = stb_vorbis_stream_length_in_samples(s->codec.ogg); }
-	else { s->length = drmp3_get_pcm_frame_count(&s->codec.mp3); }
+	else
+	{
+		s->length = source->mp3Frames ? source->mp3Frames : drmp3_get_pcm_frame_count(&s->codec.mp3);
+		s->index = source->mp3Index;
+		if (s->index) { SDL_AtomicIncRef(&s->index->refs); }
+		else { s->index = NewIndex(); }
+	}
 	s->loop = s->decodingLoop = MusicLoop_Validate(source->loop, s->length);
 	s->seek = s->loop.start;
 	SDL_AudioSpec to = {.format = SDL_AUDIO_S16, .channels = STEREO, .freq = rate};

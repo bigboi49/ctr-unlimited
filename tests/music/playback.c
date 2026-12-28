@@ -50,6 +50,13 @@ static void TestMusicStreams(void)
 	for (size_t i = 0; i < SDL_arraysize(files); i++)
 	{
 		struct MusicSource source = {.path = (char *)files[i].path, .gainDb = -3, .loop = {100, 400}};
+		if (files[i].format == MUSIC_MP3)
+		{
+			if (!MusicStream_IndexMp3(&source)) { CtrTest_Bail("MP3 index"); }
+			struct MusicPlayback *preview = MusicPlayback_PreviewFile(1, MUSIC_MP3, source);
+			CTR_TEST_CHECK(source.mp3Frames && preview && preview->recording, "MP3 preview uses catalog duration and seek table");
+			MusicPlayback_Free(preview);
+		}
 		struct MusicEntry entry = {.id = 1, .format = files[i].format, .sources = &source};
 		struct MusicCatalog catalog = {.songs = &entry, .count = 1};
 		struct MusicSelection selection = {.song = 1, .bank = 2};
@@ -59,6 +66,8 @@ static void TestMusicStreams(void)
 		selection.bank = 0;
 		struct MusicPlayback *p = MusicPlayback_Prepare(&catalog, &selection);
 		if (!p || !p->recording) { CtrTest_Bail(files[i].path); }
+		MusicStream_ReleaseIndex(source.mp3Index);
+		source.mp3Index = NULL;
 		CTR_TEST_CHECK(p->gainDb == -3, "prepared recordings retain custom gain");
 		MusicRecording_Attach(p->recording, 255);
 		p->recording = NULL;

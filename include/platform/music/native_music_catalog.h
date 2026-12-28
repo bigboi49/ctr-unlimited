@@ -48,6 +48,8 @@ struct MusicSource
 	uint8_t hubMask; /* One retail hub mix, zero for ordinary songs. */
 	const char *game; /* Static game label for disc sources, NULL for custom files. */
 	struct MusicSource *next;
+	uint64_t mp3Frames;
+	struct MusicMp3Index *mp3Index;
 };
 
 struct MusicEntry

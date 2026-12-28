@@ -14,6 +14,8 @@ struct MusicStreamInfo
 	bool paused;
 };
 
+void MusicStream_ReleaseIndex(struct MusicMp3Index *index);
+bool MusicStream_IndexMp3(struct MusicSource *source);
 bool MusicStream_Probe(enum MusicFormat format, const char *path, struct MusicLoopPoints *loop);
 void MusicStream_GetInfo(struct MusicStream *stream, struct MusicStreamInfo *info);
 void MusicStream_Seek(struct MusicStream *stream, uint64_t position, struct MusicLoopPoints loop);

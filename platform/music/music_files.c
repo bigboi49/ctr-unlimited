@@ -73,7 +73,7 @@ static bool HashStream(SDL_IOStream *file, enum MusicFormat format, uint64_t *ha
 	return true;
 }
 
-// Persist only recording identities. Metadata and source ownership are rebuilt on every scan.
+// Persist recording identities and MP3 duration. Metadata and source ownership are rebuilt on every scan.
 static int SDLCALL CompareStamp(const void *a, const void *b)
 {
 	uint64_t x = ((const struct MusicHashRecord *)a)->stamp;
@@ -145,7 +145,7 @@ bool MusicCatalog_File(struct MusicCatalog *catalog, const char *path, const str
 	const struct MusicReader *reader = Reader(extension);
 	if (!reader) { return false; }
 	enum MusicFormat format = reader->format;
-	struct MusicHashRecord record = {.version = 1};
+	struct MusicHashRecord record = {.version = 2};
 	if (cache && format != MUSIC_CSEQ)
 	{
 		record.stamp = Stamp(MUSIC_HASH_START, path);
@@ -156,7 +156,9 @@ bool MusicCatalog_File(struct MusicCatalog *catalog, const char *path, const str
 			if (hit && hit->version == record.version && hit->crc == HashChecksum(hit))
 			{
 				Remember(cache, *hit);
-				return MusicCatalog_Add(catalog, format, MUSIC_CUSTOM, hit->id, 0, source);
+				struct MusicSource cached = *source;
+				cached.mp3Frames = hit->mp3Frames;
+				return MusicCatalog_Add(catalog, format, MUSIC_CUSTOM, hit->id, 0, &cached);
 			}
 		}
 	}
@@ -187,12 +189,13 @@ bool MusicCatalog_File(struct MusicCatalog *catalog, const char *path, const str
 			ok = final && HashStream(final, format, &hash, cancel);
 			if (final) { SDL_CloseIO(final); }
 		}
+		if (ok) { ok = MusicCatalog_Add(catalog, format, MUSIC_CUSTOM, hash, 0, source); }
 		if (ok && record.stamp)
 		{
 			record.id = hash;
+			if (format == MUSIC_MP3) { record.mp3Frames = MusicCatalog_Song(catalog, hash)->sources->mp3Frames; }
 			Remember(cache, record);
 		}
-		if (ok) { ok = MusicCatalog_Add(catalog, format, MUSIC_CUSTOM, hash, 0, source); }
 	}
 	SDL_CloseIO(file);
 	return ok;

@@ -433,6 +433,10 @@ static void TestFileChecks(void)
 	SDL_SaveFile(path, mp3, sizeof(mp3));
 	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) && catalog.count == 1 &&
 	               catalog.songs[0].format == MUSIC_MP3 && !catalog.bankCount, "MP3 frame after ID3 tag");
+	uint64_t frames = catalog.count ? catalog.songs[0].sources->mp3Frames : 0;
+	CTR_TEST_CHECK(frames && LoadInputs(&catalog, NULL, &inputs) && catalog.count == 1 &&
+	               catalog.songs[0].sources->mp3Frames == frames && catalog.songs[0].sources->mp3Index,
+	               "cached MP3 duration survives catalog refresh with a fresh index owner");
 	mp3[10] = 0;
 	SDL_SaveFile(path, mp3, sizeof(mp3));
 	CTR_TEST_CHECK(LoadInputs(&catalog, NULL, &inputs) && catalog.rejected == 1, "ID3 without frame");
