@@ -9,7 +9,7 @@
 enum MusicFilesPage
 {
 	FILES_CLOSED, FILES_SCAN, FILES_PICK, FILES_COPY, FILES_REVIEW, FILES_RESULT,
-	FILES_LIST, FILES_DETAIL, FILES_LOOP_EDITOR, FILES_DELETE, FILES_RELEASE
+	FILES_LIST, FILES_DETAIL, FILES_LOOP_WAIT, FILES_LOOP_EDITOR, FILES_DELETE, FILES_RELEASE
 };
 enum MusicFilesAction { FILES_CANCEL, FILES_ACCEPT, FILES_SAVE, FILES_REMOVE };
 enum MusicField { FILES_SONG, FILES_INCLUDE, FILES_NAME, FILES_AUTHOR, FILES_GAIN, FILES_FORMAT, FILES_LOOP, FILES_DELETE_ROW, FILES_SUBMIT };
@@ -147,6 +147,7 @@ static void MusicFiles_Preview(void)
 	{
 		MusicPlayback_Free(p);
 		if (s_musicFiles.preview) { MusicPreview_Restore(); }
+		s_musicFiles.preview = false;
 		s_musicFiles.message = LNG_EXPANDED_JB_FAILED;
 		return;
 	}
@@ -219,6 +220,7 @@ static void MusicFiles_Finish(void)
 		{
 			s_musicFiles.message = LNG_EXPANDED_JB_FAILED;
 			s_musicFiles.page = FILES_DETAIL;
+			MusicFiles_Preview();
 			return;
 		}
 		if (s_musicFiles.action != FILES_REMOVE)
@@ -463,7 +465,7 @@ static void MusicFiles_Draw(void)
 		                           LANG_GetString(LNG_EXPANDED_TRACKS_DELETE_PROMPT), g, ot);
 		return;
 	case FILES_CLOSED: return;
-	case FILES_SCAN: case FILES_PICK:
+	case FILES_LOOP_WAIT: case FILES_SCAN: case FILES_PICK:
 		message = LNG_LOADING;
 		break;
 	case FILES_COPY:
@@ -515,6 +517,10 @@ static bool MusicFiles_Update(u32 buttons, uint64_t *selected)
 		MusicFiles_Append(review, result == MUSIC_DUPLICATE);
 		break;
 	}
+	case FILES_LOOP_WAIT:
+		if (FullScreenMenu_Back(buttons)) { s_musicFiles.page = s_musicFiles.manage ? FILES_DETAIL : FILES_REVIEW; }
+		else { MusicLoop_Open(); }
+		break;
 	case FILES_LOOP_EDITOR: MusicLoop_Input(buttons); break;
 	case FILES_LIST: case FILES_DELETE: MusicFiles_Manage(buttons); break;
 	case FILES_DETAIL: case FILES_REVIEW: MusicFiles_Editor(buttons); break;

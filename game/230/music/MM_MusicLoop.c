@@ -3,9 +3,15 @@ enum MusicLoopRow { LOOP_POSITION, LOOP_START, LOOP_END, LOOP_PLAY, LOOP_TEST, L
 static void MusicLoop_Open(void)
 {
 	struct MusicStreamInfo *stream = &s_musicFiles.stream;
-	if (!s_musicFiles.preview || !MusicPreview_StreamReady() || !MusicPreview_LoopInfo(stream))
+	if (s_musicFiles.preview && !MusicPreview_StreamReady())
 	{
-		s_musicFiles.message = LNG_LOADING;
+		s_musicFiles.page = FILES_LOOP_WAIT;
+		return;
+	}
+	if (!s_musicFiles.preview || !MusicPreview_LoopInfo(stream))
+	{
+		s_musicFiles.page = s_musicFiles.manage ? FILES_DETAIL : FILES_REVIEW;
+		s_musicFiles.message = LNG_EXPANDED_JB_FAILED;
 		return;
 	}
 	s_musicFiles.points = stream->loop;

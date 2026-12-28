@@ -192,12 +192,14 @@ enum MusicScanResult MusicLibrary_Take(struct MusicCatalog *out, const struct Na
 void MusicLibrary_Return(struct MusicCatalog *catalog) { *catalog = (struct MusicCatalog){0}; }
 void MusicJob_Shutdown(void) {}
 int NativeFileDialog_Next(void) { if (!s_musicNext) { return 0; } s_musicNext--; return 1; }
-bool MusicPreview_StreamReady(void) { return true; }
+static bool s_delayPreview, s_failSave;
+bool MusicPreview_StreamReady(void) { return !s_delayPreview; }
 int MusicPreview_Busy(void) { return s_previewBusy; }
 bool MusicAssignments_Uses(uint64_t song, uint64_t bank) { (void)song; (void)bank; return true; }
 bool MusicFile_Save(struct MusicSource *source, struct MusicFileMetadata fields)
 {
 	(void)source;
+	if (s_failSave) { return false; }
 	s_musicRenames++;
 	return fields.loop.start == 49900 && fields.gainDb == -1 && !strcmp(fields.name, "Renamed song") && !strcmp(fields.author, "Composer");
 }
@@ -1226,7 +1228,11 @@ static void TestMusicFiles(void)
 	s_streamInfo = (struct MusicStreamInfo){.frames = 100000, .position = 20000, .rate = 10000};
 	MusicMenu_Tick(BTN_DOWN);
 	MusicMenu_Tick(BTN_DOWN);
+	s_delayPreview = true;
 	MusicMenu_Tick(BTN_CROSS);
+	CTR_TEST_CHECK(s_musicFiles.page == FILES_LOOP_WAIT, "wait for the selected preview");
+	s_delayPreview = false;
+	MusicMenu_Tick(0);
 	CTR_TEST_CHECK(s_musicFiles.page == FILES_LOOP_EDITOR, "open loop editor for WAV");
 	MusicMenu_Tick(BTN_SQUARE);
 	MusicMenu_Tick(BTN_DOWN | BTN_CROSS);
@@ -1252,8 +1258,16 @@ static void TestMusicFiles(void)
 	MusicMenu_Tick(BTN_LEFT);
 	MusicMenu_Tick(BTN_UP);
 	CTR_TEST_CHECK(!s_musicRenames, "edits remain pending until Save");
+	s_failSave = true;
 	MusicMenu_Tick(BTN_UP);
 	MusicMenu_Tick(BTN_UP | BTN_CROSS);
+	MusicMenu_Tick(0);
+	MusicMenu_Tick(0);
+	CTR_TEST_CHECK(s_musicFiles.page == FILES_DETAIL && s_musicFiles.preview && s_libraryPreviews == plays + 2,
+	               "failed save restores preview without losing pending edits");
+	s_failSave = false;
+	plays++;
+	MusicMenu_Tick(BTN_CROSS);
 	MusicMenu_Tick(0);
 	MusicMenu_Tick(0);
 	CTR_TEST_CHECK(s_musicRenames == 1 && s_musicFiles.page == FILES_LIST, "save name and author together");
