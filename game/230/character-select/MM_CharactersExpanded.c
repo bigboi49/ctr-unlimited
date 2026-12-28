@@ -126,19 +126,10 @@ static void MM_CharactersExpanded_AddEntry(int entry)
 		}
 	}
 	const struct NativeCharacterMetadata *custom = MM_Characters_CustomEntry(entry);
-	int author = 0;
-	if (custom && custom->author[0])
-	{
-		for (author = 1; author <= s_sortAuthorCount; author++)
-		{
-			if (!strcmp(s_sortAuthors[author], custom->author)) { break; }
-		}
-		if (author > s_sortAuthorCount) { s_sortAuthors[++s_sortAuthorCount] = custom->author; }
-	}
 	const char *identity = custom ? custom->identity : NULL;
 	s_expandedFamilies[entry].item = &s_sortItems[s_expandedCount];
 	s_sortItems[s_expandedCount++] = (struct CharacterSortItem){
-		.entry = entry, .identity = identity, .author = author,
+		.entry = entry, .identity = identity, .authorName = custom ? custom->author : NULL,
 		.name = custom ? custom->name : GAME_LANGUAGE_STRINGS[GAME_CHARACTER_METADATA[entry].name_LNG_long],
 		.engine = custom ? CustomCharacter_GetEngine(custom) : GAME_CHARACTER_METADATA[entry].engineID,
 		.createdAt = custom ? custom->createdAt : 0,
@@ -183,6 +174,7 @@ static void MM_CharactersExpanded_Prepare(void)
 	{
 		MM_CharactersExpanded_AddEntry(CHARACTER_SELECT_RETAIL_SLOT_COUNT + index);
 	}
+	s_sortAuthorCount = CharacterSort_IndexAuthors(s_sortItems, s_expandedCount, s_sortKeys, s_sortAuthors);
 	const struct CharacterFilter initial = {.order = g_config.characterSortOrder};
 	CharacterSort_Prepare(s_sortItems, s_expandedCount, &initial, s_sortKeys);
 	for (int i = 0; i < GAME_TRACKER->numPlyrNextGame; i++)

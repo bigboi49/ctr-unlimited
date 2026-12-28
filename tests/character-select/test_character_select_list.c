@@ -169,6 +169,25 @@ static void TestCharacterSort(void)
 	               "reset restores default roster");
 }
 
+static void TestAuthorIndex(void)
+{
+	struct CharacterSortItem items[] = {
+		{.entry = 0}, {.entry = 16, .authorName = "Zed"}, {.entry = 17, .authorName = ""},
+		{.entry = 18, .authorName = "Ada"}, {.entry = 19, .authorName = "Zed"},
+		{.entry = 20, .authorName = "Ada"}, {.entry = 21, .authorName = "ada"},
+	};
+	struct CharacterSortKey keys[len(items)];
+	const char *authors[len(items) + 1] = {0};
+	int total = CharacterSort_IndexAuthors(items, len(items), keys, authors);
+	CTR_TEST_CHECK(total == 3 && !strcmp(authors[1], "Zed") && !strcmp(authors[2], "Ada") && !strcmp(authors[3], "ada"),
+	               "authors retain first appearance and exact spelling");
+	CTR_TEST_CHECK(!items[0].author && !items[2].author && items[1].author == 1 && items[4].author == 1,
+	               "empty authors are skipped and duplicate authors share a row");
+	struct CharacterFilter filter = {.author = 2};
+	CTR_TEST_CHECK(CharacterSort_Prepare(items, len(items), &filter, keys) == 2 &&
+	               keys[0].item->entry == 18 && keys[1].item->entry == 20, "filter matches both nonadjacent entries");
+}
+
 static void TestCharacterPickers(void)
 {
 	struct CharacterFilter filter = {.order = CHARACTER_SORT_CUSTOM, .engine = SPEED + 1, .author = 15};
@@ -208,6 +227,7 @@ static void TestCharacterPickers(void)
 int main(void)
 {
 	TestCharacterPickers();
+	TestAuthorIndex();
 	TestCharacterSort();
 	TestWrap();
 	TestBlocked();

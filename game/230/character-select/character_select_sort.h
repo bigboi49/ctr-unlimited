@@ -107,6 +107,7 @@ struct CharacterSortItem
 	int entry;
 	const char *name;
 	const char *identity;
+	const char *authorName;
 	int engine;
 	int author;
 	int64_t createdAt;
@@ -119,6 +120,47 @@ struct CharacterSortKey
 	int64_t priority;
 	bool alphabetical;
 };
+
+static inline int CharacterSort_CompareAuthor(const void *a, const void *b)
+{
+	const struct CharacterSortKey *left = a, *right = b;
+	int order = strcmp(left->item->authorName, right->item->authorName);
+	return order ? order : (int)(left->priority - right->priority);
+}
+
+// Group equal names in the existing sort scratch space, then number authors
+// in roster order. Index zero is reserved for the unfiltered choice.
+static inline int CharacterSort_IndexAuthors(struct CharacterSortItem *items, int count,
+                                             struct CharacterSortKey *keys, const char **authors)
+{
+	int used = 0;
+	for (int i = 0; i < count; i++)
+	{
+		if (!items[i].authorName || !items[i].authorName[0]) { continue; }
+		keys[used++] = (struct CharacterSortKey){.item = &items[i], .priority = i};
+	}
+	if (!used) { return 0; }
+	qsort(keys, used, sizeof(*keys), CharacterSort_CompareAuthor);
+	int first = 0;
+	for (int i = 0; i < used; i++)
+	{
+		if (strcmp(keys[first].item->authorName, keys[i].item->authorName)) { first = i; }
+		items[keys[i].priority].author = (int)keys[first].priority;
+	}
+	int total = 0;
+	for (int i = 0; i < count; i++)
+	{
+		if (!items[i].authorName || !items[i].authorName[0]) { continue; }
+		int representative = items[i].author;
+		if (representative == i)
+		{
+			authors[++total] = items[i].authorName;
+			items[i].author = total;
+		}
+		else { items[i].author = items[representative].author; }
+	}
+	return total;
+}
 
 static inline bool CharacterFilter_Matches(const struct CharacterFilter *filter, const struct CharacterSortItem *item)
 {
