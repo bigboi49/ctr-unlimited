@@ -162,14 +162,10 @@ static const char *MM_CharacterSort_FilterValue(const void *context, int row)
 
 static void MM_CharacterSort_DrawFavorite(int entry, RECT cell, const struct MM_CharacterIconLayout *layout)
 {
-	const struct CharacterSortItem *item = s_expandedFamilies ? s_expandedFamilies[entry].item : NULL;
-	if (item && item->favorite)
-	{
-		MM_IconFrame_Inset(&cell, layout->side, layout->top);
-		DecalFont_DrawLine("+", cell.x + cell.w, cell.y, FONT_SMALL, JUSTIFY_RIGHT | ORANGE);
-	}
+	if (!s_expandedFamilies[entry].item->favorite) { return; }
+	MM_IconFrame_Inset(&cell, layout->side, layout->top);
+	DecalFont_DrawLine("+", cell.x + cell.w, cell.y, FONT_SMALL, JUSTIFY_RIGHT | ORANGE);
 }
-
 
 static void MM_CharacterSort_Draw(int index)
 {
@@ -220,12 +216,9 @@ static void MM_CharacterSort_Hints(void)
 		if (s_expandedPlayers[player].picker.page != CHAR_PICK_CLOSED) { continue; }
 		const SVec2 pos = MM_ACTIVE_CHARACTER_SELECT_WINDOW_POS[player];
 		const int buttonX = pos.x + MM_CHARACTER_SELECT_WINDOW_WIDTH - 4;
-		const int top = MM_Characters_WindowAtScreenBottom(player)
-		                    ? pos.y + MM_CHARACTER_SELECT_WINDOW_HEIGHT - 4 - rowStep * count
-		                    : pos.y + 4;
 		for (int i = 0; i < count; i++)
 		{
-			const int y = top + rowStep * i;
+			const int y = pos.y + 4 + rowStep * i;
 			DecalFont_DrawLineScaledOT(labels[i], buttonX - width, y, FONT_SMALL, ORANGE, scale, ot);
 			DecalFont_DrawLineScaledOT(hints[i].button, buttonX, y, FONT_SMALL, JUSTIFY_RIGHT | ORANGE, scale, ot);
 		}
