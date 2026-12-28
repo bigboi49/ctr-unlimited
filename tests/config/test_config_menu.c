@@ -280,8 +280,7 @@ void MusicPreview_LoopSeek(uint64_t position, struct MusicLoopPoints loop)
 	s_streamInfo.position = position;
 	s_streamInfo.loop = loop;
 }
-void CseqMusic_Pause(void) { s_streamInfo.paused = true; }
-void CseqMusic_Resume(void) { s_streamInfo.paused = false; }
+void MusicPreview_LoopPause(bool paused) { s_streamInfo.paused = paused; }
 static int s_previewGain;
 void MusicPreview_SetGain(int gainDb) { s_previewGain = gainDb; }
 bool MusicPreview_Play(struct MusicPlayback *p) { s_previewGain = p->gainDb; s_libraryPreviews++; return true; }

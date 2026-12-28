@@ -122,6 +122,16 @@ static void TestMusicBanks(void)
 	NativeAudio_VoiceStreamKeyOn(voice);
 	CTR_TEST_CHECK(voice->stream.decoded[0] == 4096 && NativeAudio_VoiceStreamAdvanceBlock(voice) &&
 	               voice->stream.currentAddr == CTR_SPU_BYTES, "decode and loop from borrowed samples");
+	voice->attr.pitch = 4096;
+	voice->adsrPhase = NATIVE_AUDIO_ADSR_ATTACK;
+	NativeAudio_PauseMusicSamples(true);
+	u32 cursor = voice->stream.pitchCounter;
+	s16 left, right;
+	NativeAudio_MixFrame(&left, &right);
+	CTR_TEST_CHECK(voice->stream.pitchCounter == cursor, "pause holds an active looping SCA voice");
+	NativeAudio_PauseMusicSamples(false);
+	NativeAudio_MixFrame(&left, &right);
+	CTR_TEST_CHECK(voice->stream.pitchCounter != cursor, "resume advances the same SCA voice");
 	struct NativeAudioVoiceState saved;
 	NativeAudio_CopyVoiceToState(&saved, voice);
 	NativeAudio_SetMusicSamples(CTR_SPU_BYTES, NULL, 0);

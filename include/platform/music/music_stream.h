@@ -17,6 +17,8 @@ struct MusicStreamInfo
 bool MusicStream_Probe(enum MusicFormat format, const char *path, struct MusicLoopPoints *loop);
 void MusicStream_GetInfo(struct MusicStream *stream, struct MusicStreamInfo *info);
 void MusicStream_Seek(struct MusicStream *stream, uint64_t position, struct MusicLoopPoints loop);
+void MusicPreview_LoopPause(bool paused);
+void NativeAudio_PauseMusicSamples(bool paused);
 bool MusicPreview_StreamReady(void);
 bool MusicPreview_LoopInfo(struct MusicStreamInfo *info);
 void MusicPreview_LoopSeek(uint64_t position, struct MusicLoopPoints loop);

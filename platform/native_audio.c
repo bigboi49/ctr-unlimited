@@ -282,6 +282,7 @@ struct NativeAudioState
 		const u8 *samples;
 		size_t bytes;
 	} musicBanks[2];
+	bool musicSamplesPaused;
 	b32 init;
 	b32 muted;
 	u32 pausedVoices;
@@ -2977,6 +2978,11 @@ internal void NativeAudio_MixFrame(s16 *outLeft, s16 *outRight)
 				continue;
 			}
 
+			if (s_audio.musicSamplesPaused && voice->stream.currentAddr - CTR_SPU_BYTES < s_audio.musicBanks[0].bytes)
+			{
+				continue;
+			}
+
 			if (voice->attr.pitch == 0)
 			{
 				NativeAudio_AdsrAdvance(voice);
@@ -3312,6 +3318,13 @@ u32 NativeAudio_SpuSetTransferStartAddr(u32 addr)
 	return result;
 }
 
+void NativeAudio_PauseMusicSamples(bool paused)
+{
+	NativeAudio_LockOutput();
+	s_audio.musicSamplesPaused = paused;
+	NativeAudio_UnlockOutput();
+}
+
 /* Key-off leaves release tails reading SPU RAM while a bank is replaced. */
 void NativeAudio_SetMusicSamples(u32 base, const u8 *samples, size_t size)
 {
@@ -3328,6 +3341,7 @@ void NativeAudio_SetMusicSamples(u32 base, const u8 *samples, size_t size)
 			}
 		}
 	}
+	if (!retail) { s_audio.musicSamplesPaused = false; }
 	s_audio.musicBanks[retail].samples = samples;
 	s_audio.musicBanks[retail].bytes = samples ? size : 0;
 	NativeAudio_UnlockOutput();

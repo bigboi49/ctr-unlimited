@@ -11,6 +11,24 @@ static struct Song *MusicLoop_ActiveSong(void)
 	return NULL;
 }
 
+void MusicPreview_LoopPause(bool paused)
+{
+	if (!s_levelSequence)
+	{
+		NativeMusicXa_Control(paused ? MUSIC_XA_PAUSE : MUSIC_XA_RESUME, 0);
+		return;
+	}
+	Smart_EnterCriticalSection();
+	struct Song *song = MusicLoop_ActiveSong();
+	if (song)
+	{
+		if (paused) { song->flags |= 2; }
+		else { song->flags &= ~2; }
+		NativeAudio_PauseMusicSamples(paused);
+	}
+	Smart_ExitCriticalSection();
+}
+
 bool MusicPreview_LoopInfo(struct MusicStreamInfo *info)
 {
 	const struct MusicSequence *seq = s_levelSequence;

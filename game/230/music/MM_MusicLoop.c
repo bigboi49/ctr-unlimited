@@ -27,7 +27,7 @@ static void MusicLoop_Close(bool save)
 	{
 		MusicPreview_LoopSeek(stream->position, edit->loop);
 	}
-	if (stream->paused) { CseqMusic_Resume(); }
+	if (stream->paused) { MusicPreview_LoopPause(false); }
 	s_musicFiles.page = s_musicFiles.manage ? FILES_DETAIL : FILES_REVIEW;
 }
 
@@ -56,12 +56,11 @@ static void MusicLoop_Input(u32 buttons)
 	{
 		uint64_t lead = 5u * stream->rate;
 		MusicPreview_LoopSeek(points->end - points->start > lead ? points->end - lead : points->start, *points);
-		CseqMusic_Resume();
+		MusicPreview_LoopPause(false);
 	}
 	else if ((buttons & BTN_SQUARE) || (confirm && (row == LOOP_PLAY || row == LOOP_POSITION)))
 	{
-		if (stream->paused) { CseqMusic_Resume(); }
-		else { CseqMusic_Pause(); }
+		MusicPreview_LoopPause(!stream->paused);
 	}
 	else if (row <= LOOP_END)
 	{
