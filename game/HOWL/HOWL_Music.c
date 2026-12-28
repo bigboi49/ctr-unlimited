@@ -36,6 +36,7 @@ void Music_SetIntro(void)
 	while (howl_LoadSong() == 0)
 	{
 	}
+	Music_ApplyAssignment(false);
 }
 
 void Music_LoadBanks(void)
@@ -477,7 +478,8 @@ u32 Music_AsyncParseBanks(void)
 		{
 			Bank_EnsureOtherFX(HOWL_SFX_SWISH);
 		}
-		if (!s_musicPreviewActive) { Music_ApplyAssignment(false); }
+		// The startup voice-over already drew the Naughty Dog theme.
+		if (!s_musicPreviewActive) { Music_ApplyAssignment(level == NAUGHTY_DOG_CRATE); }
 
 		// go to next stage
 		break;

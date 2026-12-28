@@ -253,6 +253,38 @@ int main(void)
 		CTR_TEST_CHECK(s_hubMask == 1 << (level - GEM_STONE_VALLEY), "original hub preview selects its retail mix");
 	}
 	MusicPreview_Shutdown();
+	CTR_TEST_SECTION("mask and result assignments");
+	tracker.levelID = CRASH_COVE;
+	s_choice = &first;
+	Music_OnRaceRestart();
+	draws = s_draws;
+	resumes = s_resumed;
+	s_choice = &next;
+	Music_AdjustMask(CSEQ_SONG_AKU, 0);
+	Music_AdjustMask(CSEQ_SONG_AKU, 20);
+	CTR_TEST_CHECK(s_target.event == MUSIC_EVENT_AKU && s_activeMusic == &next && s_draws == draws + 1,
+	               "one draw per mask activation even when tempo changes");
+	Music_AdjustMask(CSEQ_SONG_UKA, 0);
+	CTR_TEST_CHECK(s_target.event == MUSIC_EVENT_UKA && s_draws == draws + 2, "switch mask directly");
+	s_choice = &first;
+	Music_AdjustMask(CSEQ_SONG_LEVEL, 0);
+	CTR_TEST_CHECK(!s_musicEvent && s_activeMusic == &first && s_resumed == resumes + 1,
+	               "restore race selection without redrawing");
+	s_choice = NULL;
+	CTR_TEST_CHECK(!Music_PlayResult(MUSIC_XA_DEFEAT) && s_activeMusic == &first, "unassigned result keeps retail XA");
+	s_choice = &next;
+	s_cacheFull = true;
+	CTR_TEST_CHECK(!Music_PlayResult(MUSIC_XA_VICTORY) && s_activeMusic == &first, "reject oversized event bank before stopping");
+	s_cacheFull = false;
+	CTR_TEST_CHECK(!Music_PlayResult(0x43) && s_activeMusic == &first, "keep Tropy voice");
+	CTR_TEST_CHECK(Music_PlayResult(MUSIC_XA_VICTORY) && s_target.event == MUSIC_EVENT_VICTORY, "victory cue");
+	Music_AdjustMask(CSEQ_SONG_LEVEL, 0);
+	CTR_TEST_CHECK(s_activeMusic == &next && s_musicEvent == MUSIC_EVENT_VICTORY, "result survives idle XA tick");
+	s_choice = &first;
+	Music_OnRaceRestart();
+	CTR_TEST_CHECK(!s_musicEvent && s_activeMusic == &first, "restart clears result");
+	CTR_TEST_CHECK(Music_PlayResult(MUSIC_XA_DEFEAT) && s_target.event == MUSIC_EVENT_DEFEAT, "defeat cue");
+	MusicPreview_Shutdown();
 	CTR_TEST_SECTION("temporary race music");
 	tracker.levelID = CRASH_COVE;
 	s_choice = &first;

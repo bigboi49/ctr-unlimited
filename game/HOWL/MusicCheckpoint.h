@@ -6,6 +6,7 @@ struct MusicCheckpoint
 	uint64_t song, bank, previousSong, previousBank;
 	uint32_t songBase, songBytes, corrections;
 	bool temporary;
+	uint8_t event;
 	struct MusicCorrection mapping[MUSIC_TONES];
 };
 

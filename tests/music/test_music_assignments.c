@@ -144,6 +144,14 @@ int main(void)
 		               "each boss retains its mapping for the shared song");
 	}
 	MusicAssignments_Shutdown();
+	CTR_TEST_SECTION("event identity");
+	struct MusicTarget event = {.event = MUSIC_EVENT_AKU, .boss = -1};
+	CTR_TEST_CHECK(MusicAssignments_Save(event, &pool), "save mask pool");
+	MusicAssignments_Shutdown();
+	CTR_TEST_CHECK(MusicAssignments_Get(event).count == pool.count, "reload mask pool");
+	event.event = MUSIC_EVENT_UKA;
+	CTR_TEST_CHECK(!MusicAssignments_Get(event).count, "mask assignments are independent");
+	MusicAssignments_Shutdown();
 	char path[1024];
 	SDL_snprintf(path, sizeof(path), "%smusic.ini", s_base);
 	const char malformed[] = "[pool]\ntarget = level:3\nsong = bad\n";

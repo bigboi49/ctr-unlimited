@@ -28,7 +28,8 @@ static Uint64 s_random;
 static bool TargetKey(char key[TARGET_BYTES], struct MusicTarget target)
 {
 	int n;
-	if (target.boss >= 0) { n = snprintf(key, TARGET_BYTES, "boss:%d", target.boss); }
+	if (target.event) { n = snprintf(key, TARGET_BYTES, "event:%d", target.event); }
+	else if (target.boss >= 0) { n = snprintf(key, TARGET_BYTES, "boss:%d", target.boss); }
 	else if (target.track)
 	{
 		if (!*target.track) { return false; }

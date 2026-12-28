@@ -3,6 +3,9 @@
 #include <platform/music/music_assignments.h>
 #include <platform/music/xa/native_music_xa.h>
 
+static bool Music_PlayResult(unsigned index);
+static void Music_AdjustMask(unsigned song, int tempo);
+
 void Audio_SetState(u32 state)
 {
 	u8 XA_type;
@@ -104,6 +107,8 @@ void Audio_SetState(u32 state)
 		// set XA
 		XA_index = sdata->desiredXA_RaceEndIndex;
 
+		if (Music_PlayResult(XA_index)) { break; }
+
 		if (61 < XA_index)
 		{
 			XA_type = CDSYS_XA_TYPE_EXTRA;
@@ -145,54 +150,16 @@ void Audio_AdvHub_SwapSong(int levelID)
 void Audio_SetMaskSong(u32 tempo)
 {
 	s32 i;
-	u8 isMaskUsed;
-	u32 songID;
 	struct GameTracker *gGT = sdata->gGT;
-	u32 gameMode = gGT->gameMode1;
-
-	// Assume no player is using a mask
-	isMaskUsed = false;
-
 	for (i = 0; i < gGT->numPlyrCurrGame; i++)
 	{
-		if ((gGT->drivers[i]->actionsFlagSet & ACTION_MASK_WEAPON) != 0)
-		{
-			// There is at least one player using a mask
-			isMaskUsed = true;
-		}
+		if (!(gGT->drivers[i]->actionsFlagSet & ACTION_MASK_WEAPON)) { continue; }
+		if (gGT->gameMode1 & UKA_SONG) { Music_AdjustMask(CSEQ_SONG_UKA, tempo); }
+		else if (gGT->gameMode1 & AKU_SONG) { Music_AdjustMask(CSEQ_SONG_AKU, tempo); }
+		return;
 	}
-
-	// If any player is using a mask
-	if (isMaskUsed)
-	{
-		// Uka song is playing
-		songID = 2;
-
-		if (
-		    // If Uka song is playing
-		    ((gameMode & UKA_SONG) != 0) ||
-
-		    (
-		        // Aku song is playing
-		        songID = 1,
-
-		        // If Aku song is playing
-		        (gameMode & AKU_SONG) != 0))
-		{
-			Music_Adjust(songID, tempo, 0, 0);
-		}
-	}
-
-	// If no players are using mask
-	else
-	{
-		Music_Adjust(0, tempo, 0, 0);
-
-		if ((gameMode & (UKA_SONG | AKU_SONG)) != 0)
-		{
-			gGT->gameMode1 &= ~(UKA_SONG | AKU_SONG);
-		}
-	}
+	Music_AdjustMask(CSEQ_SONG_LEVEL, tempo);
+	gGT->gameMode1 &= ~(UKA_SONG | AKU_SONG);
 }
 
 // Retail starts the end-of-race sequence from AUDIO_LAST_LAP, a state it

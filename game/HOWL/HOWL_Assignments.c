@@ -40,10 +40,15 @@ static void Music_SaveOverride(struct MusicSelection selection)
 	s_musicOverride = selection;
 }
 
+static bool Music_Fits(const struct MusicPlayback *p)
+{
+	return !p->sequence || Bank_MusicAddress(p->sequence->sampleBytes);
+}
+
 static struct MusicPlayback *Music_PrepareSelection(const struct MusicSelection *selection)
 {
 	struct MusicPlayback *p = MusicPlayback_Prepare(MusicLibrary_Get(NativeTrackLibrary_Current()), selection);
-	if (p && p->sequence && !Bank_MusicAddress(p->sequence->sampleBytes))
+	if (p && !Music_Fits(p))
 	{
 		MusicPlayback_Free(p);
 		return NULL;
@@ -62,11 +67,8 @@ static bool Music_ChangeInPlace(enum MusicChange change, const struct MusicSelec
 	struct MusicPlayback *replacement = selection ? Music_PrepareSelection(selection) : NULL;
 	if (!replacement && (change == MUSIC_OVERRIDE || change == MUSIC_TEMPORARY)) { return false; }
 	if (!replacement && !s_activeMusic && !MusicAssignments_Get(target).count) { return false; }
-	Music_Stop();
-	CseqMusic_StopAll();
-	NativeAudio_SyncMusic(NULL);
 	bool wasAssigned = s_activeMusic != NULL;
-	MusicBinding_Release();
+	Music_ClearPlayback();
 	if (replacement)
 	{
 		if (Music_Admit(replacement))
@@ -95,6 +97,45 @@ static bool Music_SwitchSong(enum MusicChange change, const struct MusicSelectio
 	if (!Music_ChangeInPlace(change, selection)) { return false; }
 	if (sdata->audioState != AUDIO_RACE_END) { Music_Adjust(CSEQ_SONG_LEVEL, tempo, NULL, 0); }
 	return true;
+}
+
+static bool Music_AdmitEvent(struct MusicPlayback *p)
+{
+	if (!Music_Fits(p)) { return false; }
+	struct MusicSelection previous = s_musicOverride;
+	Music_ClearPlayback();
+	s_musicOverride = previous;
+	return Music_Admit(p);
+}
+
+static bool Music_PlayEvent(enum MusicEvent event)
+{
+	if (!sdata->boolAudioEnabled || MusicPreview_Busy()) { return false; }
+	struct MusicTarget target = {.event = event, .boss = -1};
+	if (!MusicAssignments_Play(target, NativeTrackLibrary_Current(), false, Music_AdmitEvent)) { return false; }
+	s_musicEvent = event;
+	return true;
+}
+
+static bool Music_PlayResult(unsigned index)
+{
+	if (index != MUSIC_XA_VICTORY && index != MUSIC_XA_DEFEAT) { return false; }
+	if (!Music_PlayEvent(index == MUSIC_XA_VICTORY ? MUSIC_EVENT_VICTORY : MUSIC_EVENT_DEFEAT)) { return false; }
+	Music_Adjust(CSEQ_SONG_LEVEL, 0, NULL, 0);
+	return true;
+}
+
+static void Music_AdjustMask(unsigned song, int tempo)
+{
+	if (s_musicEvent == MUSIC_EVENT_VICTORY || s_musicEvent == MUSIC_EVENT_DEFEAT) { return; }
+	enum MusicEvent event = song == CSEQ_SONG_AKU ? MUSIC_EVENT_AKU :
+	    song == CSEQ_SONG_UKA ? MUSIC_EVENT_UKA : MUSIC_EVENT_NONE;
+	if (event != s_musicEvent && !s_temporaryMusic)
+	{
+		bool switched = event && sdata->cseqHighestIndex != song && Music_PlayEvent(event);
+		if (!switched && s_musicEvent) { Music_ChangeInPlace(MUSIC_RESTORE, NULL); }
+	}
+	Music_Adjust(s_musicEvent ? CSEQ_SONG_LEVEL : song, tempo, NULL, 0);
 }
 
 static struct MusicSelection s_residentMusic;
@@ -136,20 +177,20 @@ static struct MusicSelection Music_CurrentSong(void)
 	return (struct MusicSelection){.song = s_activeMusic->songId, .bank = s_levelBank ? s_levelBank->bankId : 0};
 }
 
-static bool Music_CanShuffle(void)
+static bool Music_CanOverride(void)
 {
-	return sdata->boolAudioEnabled && !s_temporaryMusic && !MusicPreview_Busy();
+	return sdata->boolAudioEnabled && !s_musicEvent && !s_temporaryMusic && !MusicPreview_Busy();
 }
 
 bool Music_CanChangeBank(void)
 {
-	return Music_CanShuffle() && sdata->cseqBoolPlay && sdata->cseqHighestIndex == CSEQ_SONG_LEVEL &&
+	return Music_CanOverride() && sdata->cseqBoolPlay && sdata->cseqHighestIndex == CSEQ_SONG_LEVEL &&
 	       s_hasAlternateBank && Music_CurrentSong().bank;
 }
 
 bool Music_SetOverride(const struct MusicSelection *selection)
 {
-	if (!Music_CanShuffle() || !selection || !selection->song || selection->count > MUSIC_TONES) { return false; }
+	if (!Music_CanOverride() || !selection || !selection->song || selection->count > MUSIC_TONES) { return false; }
 	if (!selection->bank || selection->song != Music_CurrentSong().song || !Music_CanChangeBank())
 	{
 		return Music_SwitchSong(MUSIC_OVERRIDE, selection) && s_musicOverride.song != 0;
@@ -174,7 +215,7 @@ static uint64_t Music_ShuffleId(const struct MusicCatalog *catalog, enum MusicSh
 void Music_Shuffle(enum MusicShuffleTarget target, uint32_t random)
 {
 	bool bank = target == MUSIC_SHUFFLE_BANK;
-	if (bank ? !Music_CanChangeBank() : !Music_CanShuffle()) { return; }
+	if (bank ? !Music_CanChangeBank() : !Music_CanOverride()) { return; }
 	const struct MusicCatalog *catalog = MusicLibrary_Get(NativeTrackLibrary_Current());
 	if (!catalog) { return; }
 
@@ -196,7 +237,7 @@ void Music_Shuffle(enum MusicShuffleTarget target, uint32_t random)
 
 void Music_PlayTemporary(uint64_t song)
 {
-	if (!s_temporaryMusic) { Music_SwitchSong(MUSIC_TEMPORARY, &(struct MusicSelection){.song = song}); }
+	if (Music_CanOverride()) { Music_SwitchSong(MUSIC_TEMPORARY, &(struct MusicSelection){.song = song}); }
 }
 
 void Music_RestoreAssignment(void)
@@ -221,6 +262,7 @@ void MusicCheckpoint_Capture(struct MusicCheckpoint *state)
 	if (!s_activeMusic) { return; }
 	state->song = s_activeMusic->songId;
 	state->temporary = s_temporaryMusic;
+	state->event = s_musicEvent;
 	state->previousSong = s_musicOverride.song;
 	state->previousBank = s_musicOverride.bank;
 	if (s_levelSequence)
@@ -285,5 +327,6 @@ void MusicCheckpoint_Restore(const struct MusicCheckpoint *state)
 		NativeMusicXa_Control(MUSIC_XA_START, sdata->cseqTempo);
 	}
 	s_temporaryMusic = state->temporary;
+	s_musicEvent = state->event;
 	s_musicOverride = (struct MusicSelection){.song = state->previousSong, .bank = state->previousBank};
 }

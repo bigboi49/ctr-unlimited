@@ -9,8 +9,11 @@ struct MusicRule
 };
 
 struct NativeTrackRegistry;
+enum MusicEvent { MUSIC_EVENT_NONE, MUSIC_EVENT_AKU, MUSIC_EVENT_UKA, MUSIC_EVENT_VICTORY, MUSIC_EVENT_DEFEAT };
+
 struct MusicTarget
 {
+	enum MusicEvent event;
 	int level;
 	int boss; /* -1 outside boss events */
 	const char *track; /* custom identity overrides the transient level slot */

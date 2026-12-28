@@ -7,6 +7,7 @@
 
 static struct MusicPlayback *s_previewPending, *s_activeMusic;
 static bool s_temporaryMusic;
+static enum MusicEvent s_musicEvent;
 static struct MusicSelection s_musicOverride;
 static struct MusicCorrection s_overrideCorrections[MUSIC_TONES];
 
@@ -38,7 +39,16 @@ static void MusicBinding_Release(void)
 	MusicPlayback_Free(s_activeMusic);
 	s_activeMusic = NULL;
 	s_temporaryMusic = false;
+	s_musicEvent = MUSIC_EVENT_NONE;
 	s_musicOverride = (struct MusicSelection){0};
+}
+
+static void Music_ClearPlayback(void)
+{
+	Music_Stop();
+	CseqMusic_StopAll();
+	NativeAudio_SyncMusic(NULL);
+	MusicBinding_Release();
 }
 
 void MusicPreview_Shutdown(void)
@@ -230,10 +240,7 @@ void MusicPreview_Update(void)
 		if (s_musicPreviewCurrent != MUSIC_PREVIEW_MENU) { return; }
 		if (!s_menuAssignmentChanged) { s_musicPreviewActive = 0; return; }
 	}
-	Music_Stop();
-	CseqMusic_StopAll();
-	NativeAudio_SyncMusic(NULL);
-	MusicBinding_Release();
+	Music_ClearPlayback();
 	s_activeMusic = s_previewPending;
 	s_previewPending = NULL;
 	NativeTrackRegistry_Destroy(s_musicPreviewCurrentRegistry);

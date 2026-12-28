@@ -1,8 +1,51 @@
-enum JukeGroup { JB_MENUS, JB_LEVELS, JB_HUBS, JB_BOSSES, JB_CUSTOM_TRACKS };
+#include <platform/music/cseq_song.h>
+#include <platform/music/xa/native_music_xa.h>
+
+enum JukeGroup { JB_MENUS, JB_LEVELS, JB_HUBS, JB_BOSSES, JB_SCENES, JB_MASKS, JB_CUSTOM_TRACKS };
+
+struct JukeCue
+{
+	int level;
+	enum MusicEvent event;
+	unsigned cue;
+};
+
+static const struct JukeCue s_jukeScenes[] = {
+	{NAUGHTY_DOG_CRATE, MUSIC_EVENT_NONE, HOWL_SONG_ND_CRATE},
+	{INTRO_RACE_TODAY, MUSIC_EVENT_NONE, HOWL_SONG_INTRO_RACE},
+	{OXIDE_ENDING, MUSIC_EVENT_NONE, HOWL_SONG_OXIDE_END},
+	{OXIDE_TRUE_ENDING, MUSIC_EVENT_NONE, HOWL_SONG_OXIDE_TRUE},
+	{CREDITS_CRASH, MUSIC_EVENT_NONE, HOWL_SONG_CREDITS},
+	{0, MUSIC_EVENT_VICTORY, MUSIC_XA_VICTORY},
+	{0, MUSIC_EVENT_DEFEAT, MUSIC_XA_DEFEAT},
+};
+
+static const struct JukeCue s_jukeMasks[] = {
+	{0, MUSIC_EVENT_AKU, CSEQ_SONG_AKU},
+	{0, MUSIC_EVENT_UKA, CSEQ_SONG_UKA},
+};
+
+static const struct MusicEntry *Juke_OriginalCue(int index)
+{
+	unsigned cue = s_juke.group == JB_BOSSES ? HOWL_SONG_BOSS_RACE :
+	    s_juke.group == JB_MASKS ? s_jukeMasks[index].cue : s_jukeScenes[index].cue;
+	bool xa = s_juke.group == JB_SCENES && s_jukeScenes[index].event;
+	for (size_t i = 0; i < s_juke.catalog.count; i++)
+	{
+		const struct MusicEntry *song = &s_juke.catalog.songs[i];
+		for (const struct MusicSource *src = song->sources; src; src = src->next)
+		{
+			if (xa ? src->origin != MUSIC_DISC || song->format != MUSIC_XA : !src->howl) { continue; }
+			if ((s_juke.group == JB_MASKS ? src->section : src->song) == cue) { return song; }
+		}
+	}
+	return NULL;
+}
 
 static const int s_jukeGroups[] = {
 	LNG_EXPANDED_JB_MENUS, LNG_EXPANDED_JB_LEVEL,
-	LNG_EXPANDED_JB_HUBS, LNG_EXPANDED_ADVENTURE_RANDOMIZE_BOSSES, LNG_EXPANDED_ADVENTURE_RANDOMIZE_POOL_CUSTOM,
+	LNG_EXPANDED_JB_HUBS, LNG_EXPANDED_ADVENTURE_RANDOMIZE_BOSSES,
+	LNG_EXPANDED_JB_SCENE, LNG_EXPANDED_JB_INVINCIBILITY, LNG_EXPANDED_ADVENTURE_RANDOMIZE_POOL_CUSTOM,
 };
 
 static const struct
@@ -16,6 +59,8 @@ static const struct
 
 static int Juke_TargetCount(void)
 {
+	if (s_juke.group == JB_SCENES) { return len(s_jukeScenes); }
+	if (s_juke.group == JB_MASKS) { return len(s_jukeMasks); }
 	if (s_juke.group == JB_BOSSES) { return len(data.lng_challenge); }
 	if (s_juke.group == JB_CUSTOM_TRACKS) { return (int)NativeTrackRegistry_Count(NativeTrackLibrary_Current()); }
 	return s_jukeLevels[s_juke.group].last - s_jukeLevels[s_juke.group].first + 1;
@@ -31,7 +76,18 @@ static struct MusicTarget Juke_Target(int row, char *name)
 	int index = row - 1;
 	struct MusicTarget target = {.boss = -1};
 	const char *label = NULL;
-	if (s_juke.group == JB_BOSSES)
+	if (s_juke.group == JB_SCENES || s_juke.group == JB_MASKS)
+	{
+		const struct JukeCue *cue = s_juke.group == JB_MASKS ? &s_jukeMasks[index] : &s_jukeScenes[index];
+		target.level = cue->level;
+		target.event = cue->event;
+		if (name)
+		{
+			const struct MusicEntry *song = Juke_OriginalCue(index);
+			label = song ? song->sources->name : LANG_GetString(LNG_EXPANDED_ROM_MISSING);
+		}
+	}
+	else if (s_juke.group == JB_BOSSES)
 	{
 		target.boss = index;
 		label = LANG_GetString(data.lng_challenge[index]);
@@ -101,19 +157,12 @@ static bool Juke_PreviewTarget(int row)
 {
 	struct MusicTarget target = Juke_Target(row, NULL);
 	if (Juke_PreviewRule(&s_juke.catalog, MusicAssignments_Get(target), NULL)) { return true; }
-	if (target.boss >= 0)
+	if (target.boss >= 0 || s_juke.group == JB_SCENES || s_juke.group == JB_MASKS)
 	{
-		for (size_t i = 0; i < s_juke.catalog.count; i++)
-		{
-			const struct MusicEntry *song = &s_juke.catalog.songs[i];
-			for (const struct MusicSource *src = song->sources; src; src = src->next)
-			{
-				if (!src->howl || src->song != HOWL_SONG_BOSS_RACE) { continue; }
-				struct MusicSelection item = {.song = song->id};
-				return Juke_PreviewRule(&s_juke.catalog, (struct MusicRule){&item, 1}, NULL);
-			}
-		}
-		return false;
+		const struct MusicEntry *song = Juke_OriginalCue(row - 1);
+		if (!song) { return false; }
+		struct MusicSelection item = {.song = song->id};
+		return Juke_PreviewRule(&s_juke.catalog, (struct MusicRule){&item, 1}, NULL);
 	}
 	if (target.track) { Juke_PreviewLocal(Juke_CustomTarget(row)); }
 	else { MusicPreview_Request(target.level, NULL); }
