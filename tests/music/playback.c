@@ -201,6 +201,13 @@ static void TestMusicBanks(void)
 	CTR_TEST_CHECK(p && p->gainDb == 3 && p->sequence->ticks == 120 && p->sequence->range.start == 20 &&
 	               p->sequence->loops[0].resume == p->sequence->loops[0].end && p->sequence->loops[0].delay == 40,
 	               "SCA custom range starts mid-delay and excludes the event at its end");
+	struct MusicSource draft = second;
+	draft.loop.start = 30;
+	draft.next = &alias;
+	struct MusicPlayback *preview = MusicPlayback_PreviewFile(2, MUSIC_CSEQ, draft);
+	CTR_TEST_CHECK(preview && preview->sequence->range.start == 30 && preview->gainDb == 3 &&
+	               second.loop.start == 20, "preview uses unsaved file settings without editing the library");
+	MusicPlayback_Free(preview);
 	entries[1].sources = &second;
 	second.gainDb = 0;
 	second.loop = (struct MusicLoopPoints){0};
@@ -267,7 +274,7 @@ static void TestMusicBanks(void)
 	}
 	if (!SonySeq_SaveSca(a, &song)) { CtrTest_Bail("large SCA"); }
 	SDL_free(large);
-	p = MusicPlayback_PreviewSca(a);
+	p = MusicPlayback_PreviewFile(0, MUSIC_CSEQ, (struct MusicSource){.path = a, .origin = MUSIC_TRACK});
 	if (!p || p->sequence->sampleBytes != WAVES * WAVE_BYTES) { CtrTest_Bail("load large track bank"); }
 	unsigned slot = NativeBytes_ReadLE16(p->sequence->song + 8 + 12 * 3 + 6);
 	CTR_TEST_CHECK(slot == 3 && p->sequence->sampleOffsets[slot] == 3 * WAVE_BYTES, "keep full sample offset");

@@ -21,7 +21,8 @@ void NativeAudio_SetMusicSamples(u32 base, const u8 *samples, size_t size)
 	s_sampleBytes = size;
 }
 
-struct MusicPlayback *MusicPlayback_PreviewSca(const char *path) { (void)path; return NULL; }
+struct MusicPlayback *MusicPlayback_PreviewFile(uint64_t id, enum MusicFormat format, struct MusicSource source)
+{ (void)id; (void)format; (void)source; return NULL; }
 
 void howl_UnPauseChannel(struct ChannelStats *stats)
 {

@@ -136,20 +136,13 @@ static void MusicFiles_Start(void)
 
 static void MusicFiles_Preview(void)
 {
-	const struct MusicCatalog *catalog = s_musicFiles.manage ? s_musicFiles.catalog : MusicFiles_Edit()->review;
-	uint64_t id = s_musicFiles.manage ? s_musicFiles.rows[s_musicFiles.index].song : catalog->songs[0].id;
-	struct MusicEntry *song = MusicCatalog_Song(catalog, id);
-	if (!song) { return; }
-	struct MusicEntry entry = *song;
-	struct MusicSource source = s_musicFiles.manage ? *s_musicFiles.rows[s_musicFiles.index].source : *song->sources;
-	source.loop = MusicFiles_Edit()->loop;
-	source.next = NULL;
-	entry.sources = &source;
-	struct MusicCatalog preview = *catalog;
-	preview.songs = &entry;
-	preview.count = 1;
-	struct MusicPlayback *p = MusicPlayback_Prepare(&preview, &(struct MusicSelection){.song = id});
-	if (p) { p->gainDb = MusicFiles_Edit()->gainDb; }
+	const struct MusicEdit *edit = MusicFiles_Edit();
+	const struct MusicFileRow *row = s_musicFiles.manage ? &s_musicFiles.rows[s_musicFiles.index] : NULL;
+	const struct MusicEntry *song = row ? NULL : &edit->review->songs[0];
+	struct MusicSource source = row ? *row->source : *song->sources;
+	source.loop = edit->loop;
+	source.gainDb = edit->gainDb;
+	struct MusicPlayback *p = MusicPlayback_PreviewFile(row ? row->song : song->id, row ? row->format : song->format, source);
 	if (!p || !MusicPreview_Play(p))
 	{
 		MusicPlayback_Free(p);

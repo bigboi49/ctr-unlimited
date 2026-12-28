@@ -79,6 +79,7 @@ struct MusicCatalog
 };
 
 struct MusicSelection;
+struct MusicPlayback *MusicPlayback_PreviewFile(uint64_t id, enum MusicFormat format, struct MusicSource source);
 struct MusicEntry *MusicCatalog_Song(const struct MusicCatalog *catalog, uint64_t id);
 struct MusicBank *MusicCatalog_Bank(const struct MusicCatalog *catalog, uint64_t id);
 const struct MusicEntry *MusicCatalog_Resolve(const struct MusicCatalog *catalog, const struct MusicSelection *item);

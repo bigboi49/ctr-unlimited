@@ -266,6 +266,13 @@ struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *c, const 
 const struct MusicMapping *MusicPlayback_Mapping(const struct MusicPlayback *p, size_t *n)
 { (void)p; *n = 1; return &s_testMapping; }
 unsigned MusicPlayback_Tones(const struct MusicPlayback *p, bool drum) { (void)p; (void)drum; return 2; }
+struct MusicPlayback *MusicPlayback_PreviewFile(uint64_t id, enum MusicFormat format, struct MusicSource source)
+{
+	(void)format;
+	s_preparedSong = id;
+	s_testPlay.gainDb = source.gainDb;
+	return &s_testPlay;
+}
 static struct MusicStreamInfo s_streamInfo;
 bool MusicPreview_LoopInfo(struct MusicStreamInfo *info) { *info = s_streamInfo; return info->frames != 0; }
 void MusicPreview_LoopSeek(uint64_t position, struct MusicLoopPoints loop)

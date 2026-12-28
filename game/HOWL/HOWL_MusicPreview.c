@@ -201,7 +201,8 @@ void MusicPreview_Request(int retail, const struct NativeTrackMetadata *track)
 	struct NativeTrackRegistry *registry = NULL;
 	if (track && track->musicPath && !track->finalLapPath)
 	{
-		struct MusicPlayback *p = MusicPlayback_PreviewSca(path);
+		struct MusicPlayback *p = MusicPlayback_PreviewFile(0, MUSIC_CSEQ,
+		    (struct MusicSource){.path = (char *)path, .origin = MUSIC_TRACK});
 		if (p && !MusicPreview_Play(p)) { MusicPlayback_Free(p); }
 		return;
 	}

@@ -487,9 +487,9 @@ struct MusicPlayback *MusicPlayback_Prepare(const struct MusicCatalog *catalog, 
 	return song ? PrepareEntry(catalog, song, selection) : NULL;
 }
 
-struct MusicPlayback *MusicPlayback_PreviewSca(const char *path)
+struct MusicPlayback *MusicPlayback_PreviewFile(uint64_t id, enum MusicFormat format, struct MusicSource source)
 {
-	struct MusicSource source = {.path = (char *)path, .origin = MUSIC_TRACK};
-	struct MusicEntry song = {.sources = &source, .format = MUSIC_CSEQ};
+	source.next = NULL;
+	struct MusicEntry song = {.id = id, .sources = &source, .format = format};
 	return PrepareEntry(&(struct MusicCatalog){0}, &song, &(struct MusicSelection){0});
 }
