@@ -1,4 +1,5 @@
 #include <common.h>
+#include "UI_RankColor.h"
 
 enum
 {
@@ -270,6 +271,10 @@ void UI_DrawPosSuffix(s16 posX, s16 posY, struct Driver *d, s16 flags)
 	if (players >= UI_POS_SUFFIX_SPLIT_PLAYER_COUNT)
 	{
 		block.rightAligned = (d->driverID & 1) != 0;
+		if (d->instBigNum != NULL)
+		{
+			d->instBigNum->colorRGBA = flags == WHITE ? UI_RANK_FLASH_WHITE : 0;
+		}
 	}
 	else
 	{

@@ -92,7 +92,14 @@ int main(void)
 			bigNum.matrix.t[0] = 0x7fff;
 
 			s16 posX = players >= 3 && (id & 1) != 0 ? rightX : leftX;
-			UI_DrawPosSuffix(posX, y, &driver, 0);
+			if (players >= 3)
+			{
+				UI_DrawPosSuffix(posX, y, &driver, WHITE);
+				CTR_TEST_CHECK_EQ(bigNum.colorRGBA, 0xffffff0, "the 3D rank flashes toward white with the suffix");
+				CTR_TEST_CHECK_EQ(bigNum.alphaScale, 0, "the flash never fades the entire model");
+			}
+			UI_DrawPosSuffix(posX, y, &driver, ORANGE);
+			CTR_TEST_CHECK_EQ(bigNum.colorRGBA, 0, "the normal phase restores the original 3D rank colors");
 
 			CTR_TEST_CHECK(bigNum.matrix.t[2] == depth, "the rank number keeps its depth");
 			CTR_TEST_CHECK_EQ(s_suffixY, y, "the suffix keeps its vertical position");
@@ -377,6 +384,9 @@ int main(void)
 	driver.driverRank = 15;
 	UI_DrawPosSuffix(rightX, y, &driver, 0);
 	CTR_TEST_CHECK(bigNum.model == &retailDigits && bigNum.matrix.t[2] == 0x105, "sixteenth returns to the shared 1-8 model");
+	CTR_TEST_CHECK_EQ(UI_RankFlashColor(0x30000000), 0x30000000, "the flashing rank keeps its black outline and packet flags");
+	CTR_TEST_CHECK_EQ(UI_RankFlashColor(0x30004080), 0x30808080, "shaded orange retains its intensity");
+	CTR_TEST_CHECK_EQ(UI_RankFlashColor(0x3000ffff), 0x30ffffff, "yellow flashes white");
 	CTR_TEST_CHECK_EQ(UI_PosSuffix_ReverseWarmRamp(0x000000ff), 0x0000ffff, "the rotated model turns its upper red into yellow");
 	CTR_TEST_CHECK_EQ(UI_PosSuffix_ReverseWarmRamp(0x0000ffff), 0x000000ff, "the rotated model turns its lower yellow into red");
 	CTR_TEST_CHECK_EQ(UI_PosSuffix_ReverseWarmRamp(0x30000000), 0x30000000, "the black outline and packet flags remain unchanged");
