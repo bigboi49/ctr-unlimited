@@ -67,7 +67,7 @@ static void TestMusicBanks(void)
 {
 	CTR_TEST_SECTION("retired music samples");
 	u8 block[16] = {0, ADPCM_LOOP_START | ADPCM_LOOP_END | ADPCM_REPEAT, 0x11};
-	NativeAudio_SetMusicSamples(block, sizeof(block));
+	NativeAudio_SetMusicSamples(CTR_SPU_BYTES, block, sizeof(block));
 	struct NativeAudioVoice *voice = &s_audio.voices[1];
 	s_audio.voices[0].active = voice->active = 1;
 	voice->attr.addr = CTR_SPU_BYTES;
@@ -76,10 +76,29 @@ static void TestMusicBanks(void)
 	               voice->stream.currentAddr == CTR_SPU_BYTES, "decode and loop from borrowed samples");
 	struct NativeAudioVoiceState saved;
 	NativeAudio_CopyVoiceToState(&saved, voice);
-	NativeAudio_SetMusicSamples(NULL, 0);
+	NativeAudio_SetMusicSamples(CTR_SPU_BYTES, NULL, 0);
 	CTR_TEST_CHECK(NativeAudio_ValidateVoiceSnapshot(&saved), "bank-relative cursors survive snapshot validation");
 	CTR_TEST_CHECK(s_audio.voices[0].active && !voice->active, "detach music without stopping SPU voices");
 	s_audio.voices[0].active = 0;
+	CTR_TEST_SECTION("native retail samples and local replacements");
+	u8 residentSong[20] = {[4] = 1, [9] = 99, [14] = 1};
+	u8 replacement[16] = {0, ADPCM_LOOP_END, 0x22};
+	struct MusicWave waves[] = {{block, sizeof(block)}, {replacement, sizeof(replacement)}};
+	struct MusicPlayback *retail = MusicPlayback_Retail(residentSong, sizeof(residentSong), waves, SDL_arraysize(waves));
+	if (!retail) { CtrTest_Bail("resident music"); }
+	CTR_TEST_CHECK(retail->sequence->song[9] == 99 && retail->sequence->song[14] == 0 && residentSong[14] == 1,
+	               "remap only the private instrument table");
+	replacement[2] = 0;
+	NativeAudio_SetMusicSamples(CTR_MUSIC_RETAIL_BASE, retail->sequence->samples, retail->sequence->sampleBytes);
+	NativeAudio_SetMusicSamples(CTR_SPU_BYTES, block, sizeof(block));
+	voice->attr.addr = CTR_MUSIC_RETAIL_BASE;
+	NativeAudio_VoiceStreamKeyOn(voice);
+	voice->active = 1;
+	NativeAudio_SetMusicSamples(CTR_SPU_BYTES, NULL, 0);
+	CTR_TEST_CHECK(voice->active && voice->stream.decoded[0] == 8192, "resident override survives assignment release");
+	NativeAudio_SetMusicSamples(CTR_MUSIC_RETAIL_BASE, NULL, 0);
+	CTR_TEST_CHECK(!voice->active, "resident release stops its own voices");
+	MusicPlayback_Free(retail);
 	CTR_TEST_SECTION("owned soundfont selections");
 	char dir[900], a[1024], b[1024];
 	CtrTestScratch_Open(dir, sizeof(dir), "test-music-banks", "a.sca");
@@ -192,7 +211,7 @@ static void TestMusicBanks(void)
 	if (!p || p->sequence->sampleBytes != WAVES * WAVE_BYTES) { CtrTest_Bail("load large track bank"); }
 	unsigned slot = NativeBytes_ReadLE16(p->sequence->song + 8 + 12 * 3 + 6);
 	CTR_TEST_CHECK(slot == 3 && p->sequence->sampleOffsets[slot] == 3 * WAVE_BYTES, "keep full sample offset");
-	NativeAudio_SetMusicSamples(p->sequence->samples, p->sequence->sampleBytes);
+	NativeAudio_SetMusicSamples(CTR_SPU_BYTES, p->sequence->samples, p->sequence->sampleBytes);
 	b32 initialized = s_audio.init;
 	s_audio.init = 1;
 	SpuVoiceAttr attr = {.voice = SPU_VOICECH(1), .mask = SPU_VOICE_WDSA, .addr = CTR_SPU_BYTES + 3 * WAVE_BYTES};
@@ -204,7 +223,7 @@ static void TestMusicBanks(void)
 	NativeAudio_SpuSetKey(1, attr.voice);
 	CTR_TEST_CHECK(!voice->active, "out-of-bank addresses never wrap into resident samples");
 	s_audio.init = initialized;
-	NativeAudio_SetMusicSamples(NULL, 0);
+	NativeAudio_SetMusicSamples(CTR_SPU_BYTES, NULL, 0);
 	MusicPlayback_Free(p);
 	CtrTestScratch_Remove("test-music-banks", "a.sca");
 	CtrTestScratch_Remove("test-music-banks", NULL);

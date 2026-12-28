@@ -35,7 +35,7 @@ static void MusicPreview_ClearPending(void)
 
 static void MusicBinding_Release(void)
 {
-	if (s_levelBank) { NativeAudio_SetMusicSamples(NULL, 0); }
+	if (s_levelBank) { NativeAudio_SetMusicSamples(CTR_SPU_BYTES, NULL, 0); }
 	s_levelBank = s_levelSequence = NULL;
 	MusicPlayback_Free(s_activeMusic);
 	s_activeMusic = NULL;
@@ -56,6 +56,7 @@ void MusicPreview_Shutdown(void)
 {
 	MusicPreview_ClearPending();
 	MusicBinding_Release();
+	MusicRetail_Shutdown();
 	NativeTrackRegistry_Destroy(s_musicPreviewCurrentRegistry);
 	s_musicPreviewCurrentRegistry = NULL;
 	s_musicPreviewActive = s_musicPreviewLoading = 0;
@@ -82,7 +83,7 @@ static bool MusicBinding_ReplaceBank(struct MusicPlayback *playback)
 	}
 
 	Smart_EnterCriticalSection();
-	NativeAudio_SetMusicSamples(next->samples, next->sampleBytes);
+	NativeAudio_SetMusicSamples(CTR_SPU_BYTES, next->samples, next->sampleBytes);
 	if (active)
 	{
 		size_t bytes = active->song[4] * sizeof(struct SampleInstrument) + active->song[5] * sizeof(struct SampleDrums);
@@ -152,7 +153,7 @@ static void MusicBinding_Apply(struct MusicPlayback *playback)
 	}
 	struct MusicSequence *seq = playback->sequence;
 	Smart_EnterCriticalSection();
-	NativeAudio_SetMusicSamples(seq->samples, seq->sampleBytes);
+	NativeAudio_SetMusicSamples(CTR_SPU_BYTES, seq->samples, seq->sampleBytes);
 	s_levelBank = s_levelSequence = seq;
 	Smart_ExitCriticalSection();
 }

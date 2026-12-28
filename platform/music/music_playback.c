@@ -8,12 +8,6 @@
 #include <platform/native_assets.h>
 #include <platform/native_spu_memory.h>
 
-struct MusicWave
-{
-	const unsigned char *data;
-	size_t size;
-};
-
 struct MusicPack
 {
 	struct NativeAssetsByteBuffer image;
@@ -23,6 +17,8 @@ struct MusicPack
 	struct NativeSca sca;
 	struct PatchHowl howl;
 	struct PatchBank bank, common;
+	const struct MusicWave *resident;
+	size_t slots;
 };
 
 static void ReleasePack(struct MusicPack *p)
@@ -64,6 +60,7 @@ static bool ReadPack(struct MusicPack *p, const struct MusicSource *source)
 static struct MusicWave Wave(struct MusicPack *p, unsigned id)
 {
 	struct MusicWave wave = {0};
+	if (p->resident) { return id < p->slots ? p->resident[id] : wave; }
 	if (p->file)
 	{
 		size_t at = CUSTOM_SCA_SECTOR;
@@ -209,7 +206,7 @@ static bool MapTones(struct MusicSequence *seq, struct MusicPack *bank, const st
 		while (j < i && waves[j].data != waves[i].data) { j++; }
 		if (j == i)
 		{
-			if (waves[i].size > UINT32_MAX - CTR_SPU_BYTES - seq->sampleBytes) { return false; }
+			if (waves[i].size > CTR_MUSIC_RETAIL_BASE - CTR_SPU_BYTES - seq->sampleBytes) { return false; }
 			offsets[i] = seq->sampleBytes;
 			seq->sampleBytes += waves[i].size;
 		}
@@ -239,6 +236,30 @@ static bool MapTones(struct MusicSequence *seq, struct MusicPack *bank, const st
 		copied += waves[i].size;
 	}
 	return true;
+}
+
+// HOWL already owns the event cursors, including mask songs and hub layers.
+struct MusicPlayback *MusicPlayback_Retail(const unsigned char *song, size_t size,
+                                          const struct MusicWave *waves, size_t count)
+{
+	if (!waves || !song || size < 8 || 8u + song[4] * 12u + song[5] * 8u > size) { return NULL; }
+	struct MusicPack pack = {.song = song, .resident = waves, .slots = count};
+	struct MusicPlayback *p = SDL_calloc(1, sizeof(*p));
+	if (!p) { return NULL; }
+	struct MusicSequence *seq = p->sequence = SDL_calloc(1, sizeof(*seq));
+	if (seq)
+	{
+		seq->trim = MUSIC_GAIN_UNITY;
+		seq->songBytes = 8u + song[4] * 12u + song[5] * 8u;
+		seq->song = SDL_malloc(seq->songBytes);
+		if (seq->song)
+		{
+			memcpy(seq->song, song, seq->songBytes);
+			if (MapTones(seq, &pack, &(struct MusicSelection){0}, true, NULL)) { return p; }
+		}
+	}
+	MusicPlayback_Free(p);
+	return NULL;
 }
 
 /* Validate the event stream before HOWL traverses it without bounds checks.

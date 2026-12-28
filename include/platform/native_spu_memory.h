@@ -12,6 +12,8 @@ enum
 	CTR_SPU_SAMPLE_SIZE_SHIFT = 3,
 };
 
+// Offset namespaces for the two banks that can play concurrently.
+#define CTR_MUSIC_RETAIL_BASE 0x80000000u
 #define CTR_SPU_UNITS(bytes) ((bytes) >> CTR_SPU_ADDR_SHIFT)
 #define CTR_SPU_BYTES_AT(units) ((units) << CTR_SPU_ADDR_SHIFT)
 #define CTR_SPU_SIZE_UNITS(size) ((size) >> (CTR_SPU_ADDR_SHIFT - CTR_SPU_SAMPLE_SIZE_SHIFT))

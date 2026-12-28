@@ -157,6 +157,15 @@ int main(void)
 	song->id = 1;
 	CTR_TEST_CHECK(MusicBinding_Volume(&seq, 256) == 256 && MusicBinding_Instruments(&seq) == &resident &&
 	               MusicBinding_Address(&seq, 0) == (void *)CTR_SPU_BYTES_AT(10), "jingles retain the resident bank");
+	struct MusicSequence retail = {.song = privateSong.bytes, .trim = MUSIC_GAIN_UNITY};
+	struct MusicPlayback residentPlayback = {.sequence = &retail};
+	s_retailMusic = &residentPlayback;
+	CTR_TEST_CHECK(MusicBinding_Address(&seq, 0) == (void *)CTR_MUSIC_RETAIL_BASE &&
+	               MusicBinding_Instruments(&seq)->volume == 123, "mask songs use the original native bank");
+	song->id = CSEQ_SONG_LEVEL;
+	CTR_TEST_CHECK(MusicBinding_Bank(&seq) == &prepared, "assignment replaces only the level bank");
+	s_retailMusic = NULL;
+	song->id = CSEQ_SONG_AKU;
 	struct MusicLoop loop = {.program = 2, .pan = 80, .volume = 70, .bend = 128, .delay = 9, .resume = privateSong.bytes + 36};
 	MusicBinding_Loop(&seq, &loop);
 	CTR_TEST_CHECK(seq.currNote == loop.resume && seq.NoteLength == 9 && seq.instrumentID == 2 &&

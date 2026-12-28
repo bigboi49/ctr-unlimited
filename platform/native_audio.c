@@ -277,8 +277,11 @@ struct NativeAudioXaStream
 
 struct NativeAudioState
 {
-	const u8 *musicSamples;
-	size_t musicBytes;
+	struct
+	{
+		const u8 *samples;
+		size_t bytes;
+	} musicBanks[2];
 	b32 init;
 	b32 muted;
 	u32 pausedVoices;
@@ -1348,11 +1351,13 @@ internal u32 NativeAudio_WrapSpuAddr(u32 addr)
 	return addr & (u32)(NATIVE_AUDIO_SPU_MEMSIZE - 1);
 }
 
-static bool NativeAudio_MusicBlock(u32 addr)
+static const u8 *NativeAudio_MusicBlock(u32 addr)
 {
-	u32 offset = addr - NATIVE_AUDIO_SPU_MEMSIZE;
-	return s_audio.musicBytes >= NATIVE_AUDIO_ADPCM_BLOCK_BYTES &&
-	       offset <= s_audio.musicBytes - NATIVE_AUDIO_ADPCM_BLOCK_BYTES;
+	bool retail = addr >= CTR_MUSIC_RETAIL_BASE;
+	u32 offset = addr - (retail ? CTR_MUSIC_RETAIL_BASE : CTR_SPU_BYTES);
+	size_t bytes = s_audio.musicBanks[retail].bytes;
+	if (bytes < NATIVE_AUDIO_ADPCM_BLOCK_BYTES || offset > bytes - NATIVE_AUDIO_ADPCM_BLOCK_BYTES) { return NULL; }
+	return s_audio.musicBanks[retail].samples + offset;
 }
 
 internal void NativeAudio_DecodeVoiceBlock(struct NativeAudioVoiceStream *stream)
@@ -1362,13 +1367,13 @@ internal void NativeAudio_DecodeVoiceBlock(struct NativeAudioVoiceStream *stream
 	u8 wrapped[NATIVE_AUDIO_ADPCM_BLOCK_BYTES];
 	if (base >= NATIVE_AUDIO_SPU_MEMSIZE)
 	{
-		if (!NativeAudio_MusicBlock(base))
+		block = NativeAudio_MusicBlock(base);
+		if (!block)
 		{
 			memset(stream->decoded, 0, sizeof(stream->decoded));
 			stream->blockFlags = ADPCM_LOOP_END;
 			return;
 		}
-		block = s_audio.musicSamples + (base - NATIVE_AUDIO_SPU_MEMSIZE);
 	}
 	else if (base <= NATIVE_AUDIO_SPU_MEMSIZE - sizeof(wrapped)) { block = s_audio.spu.memory + base; }
 	else
@@ -3308,22 +3313,23 @@ u32 NativeAudio_SpuSetTransferStartAddr(u32 addr)
 }
 
 /* Key-off leaves release tails reading SPU RAM while a bank is replaced. */
-void NativeAudio_SetMusicSamples(const u8 *samples, size_t size)
+void NativeAudio_SetMusicSamples(u32 base, const u8 *samples, size_t size)
 {
+	bool retail = base == CTR_MUSIC_RETAIL_BASE;
 	NativeAudio_LockOutput();
-	if (s_audio.musicSamples)
+	if (s_audio.musicBanks[retail].samples)
 	{
 		for (int i = 0; i < NATIVE_AUDIO_SPU_VOICE_COUNT; i++)
 		{
 			struct NativeAudioVoice *voice = &s_audio.voices[i];
-			if (voice->active && voice->stream.currentAddr >= NATIVE_AUDIO_SPU_MEMSIZE)
+			if (voice->active && voice->stream.currentAddr - base < s_audio.musicBanks[retail].bytes)
 			{
 				NativeAudio_AdsrForceOff(voice);
 			}
 		}
 	}
-	s_audio.musicSamples = samples;
-	s_audio.musicBytes = samples ? size : 0;
+	s_audio.musicBanks[retail].samples = samples;
+	s_audio.musicBanks[retail].bytes = samples ? size : 0;
 	NativeAudio_UnlockOutput();
 }
 

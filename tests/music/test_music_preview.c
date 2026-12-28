@@ -3,6 +3,7 @@
 #include <common.h>
 #include <platform/music/music_sequence.h>
 #include <platform/native_audio.h>
+#include <platform/native_spu_memory.h>
 
 struct MusicRecording { int unused; };
 struct sData sdata_static;
@@ -13,8 +14,9 @@ static int s_rekeyed;
 static const u8 *s_samples;
 static size_t s_sampleBytes;
 
-void NativeAudio_SetMusicSamples(const u8 *samples, size_t size)
+void NativeAudio_SetMusicSamples(u32 base, const u8 *samples, size_t size)
 {
+	if (base == CTR_MUSIC_RETAIL_BASE) { return; }
 	s_samples = samples;
 	s_sampleBytes = size;
 }
@@ -30,6 +32,8 @@ void howl_UnPauseChannel(struct ChannelStats *stats)
 #include <platform/music/xa/native_music_xa.h>
 #include <platform/custom-tracks/native_track_library.h>
 #include <game/adventure-rules/AdventureSession.h>
+static void MusicRetail_Shutdown(void) {}
+static void MusicRetail_Restore(void) {}
 static void Music_ApplyAssignment(bool resume);
 #include <game/HOWL/HOWL_MusicPreview.c>
 #include <game/HOWL/HOWL_Assignments.c>

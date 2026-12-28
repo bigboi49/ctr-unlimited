@@ -4,6 +4,7 @@
 
 // A live bank change can leave the event cursors in the resident CSEQ.
 static struct MusicSequence *s_levelSequence, *s_levelBank;
+static struct MusicPlayback *s_retailMusic;
 
 static inline int MusicBinding_HubMask(int level)
 {
@@ -20,30 +21,37 @@ static inline bool MusicBinding_UsesBank(const struct SongSeq *seq)
 	return s_levelBank && sdata->songPool[seq->songPoolIndex].id == CSEQ_SONG_LEVEL;
 }
 
+static inline const struct MusicSequence *MusicBinding_Bank(const struct SongSeq *seq)
+{
+	if (MusicBinding_UsesBank(seq)) { return s_levelBank; }
+	return s_retailMusic ? s_retailMusic->sequence : NULL;
+}
+
 static inline int MusicBinding_Volume(const struct SongSeq *seq, int volume)
 {
-	if (!MusicBinding_UsesBank(seq)) { return volume; }
-	return volume * s_levelBank->trim / MUSIC_GAIN_UNITY;
+	const struct MusicSequence *bank = MusicBinding_Bank(seq);
+	return bank ? volume * bank->trim / MUSIC_GAIN_UNITY : volume;
 }
 
 static inline struct SampleInstrument *MusicBinding_Instruments(const struct SongSeq *seq)
 {
-	return MusicBinding_UsesBank(seq) ? (struct SampleInstrument *)(s_levelBank->song + 8) : sdata->ptrCseqLongSamples;
+	const struct MusicSequence *bank = MusicBinding_Bank(seq);
+	return bank ? (struct SampleInstrument *)(bank->song + 8) : sdata->ptrCseqLongSamples;
 }
 
 static inline struct SampleDrums *MusicBinding_Drums(const struct SongSeq *seq)
 {
-	if (!MusicBinding_UsesBank(seq)) { return sdata->ptrCseqShortSamples; }
-	return (struct SampleDrums *)(MusicBinding_Instruments(seq) + s_levelBank->song[4]);
+	const struct MusicSequence *bank = MusicBinding_Bank(seq);
+	if (!bank) { return sdata->ptrCseqShortSamples; }
+	return (struct SampleDrums *)((struct SampleInstrument *)(bank->song + 8) + bank->song[4]);
 }
 
 static inline void *MusicBinding_Address(const struct SongSeq *seq, u16 slot)
 {
-	if (MusicBinding_UsesBank(seq))
-	{
-		return (void *)(CTR_SPU_BYTES + s_levelBank->sampleOffsets[slot]);
-	}
-	return (void *)CTR_SPU_BYTES_AT((u32)sdata->howl_spuAddrs[slot].spuAddr);
+	const struct MusicSequence *bank = MusicBinding_Bank(seq);
+	if (!bank) { return (void *)CTR_SPU_BYTES_AT((u32)sdata->howl_spuAddrs[slot].spuAddr); }
+	u32 base = bank == s_levelBank ? CTR_SPU_BYTES : CTR_MUSIC_RETAIL_BASE;
+	return (void *)(base + bank->sampleOffsets[slot]);
 }
 
 static inline void MusicBinding_Loop(struct SongSeq *seq, const struct MusicLoop *loop)

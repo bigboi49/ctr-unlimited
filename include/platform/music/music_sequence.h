@@ -20,6 +20,15 @@ struct MusicLoop
 	uint8_t program, volume, pan, bend, reverb;
 };
 
+struct MusicWave
+{
+	const unsigned char *data;
+	size_t size;
+};
+
+struct MusicPlayback *MusicPlayback_Retail(const unsigned char *song, size_t size,
+                                          const struct MusicWave *waves, size_t count);
+
 struct MusicSequence
 {
 	uint64_t bankId;

@@ -16,6 +16,13 @@ static bool CustomMusic_ResolveXa(const char *identity, unsigned char *streams[2
 	return streams[0] && streams[1];
 }
 
+static void Music_LoadLevelBank(int id, struct Bank *bank)
+{
+	Bank_FreeSamples(&s_songSamples);
+	s_songSamples.id = id;
+	Bank_Load(id, bank);
+}
+
 void Music_SetIntro(void)
 {
 	struct Bank thisBank;
@@ -25,7 +32,7 @@ void Music_SetIntro(void)
 	*(u8 *)&sdata->audioDefaults[7] = 0;
 	CTR_PSX_MEMORY_BARRIER();
 
-	Bank_Load(bankID, &thisBank);
+	Music_LoadLevelBank(bankID, &thisBank);
 
 	while (Bank_AssignSpuAddrs() == 0)
 	{
@@ -103,7 +110,7 @@ void Music_LoadBanks(void)
 
 	arr[0] = 0;
 
-	Bank_Load(bankID, &thisBank);
+	Music_LoadLevelBank(bankID, &thisBank);
 
 	// loading state of song (one byte)
 	arr[1] = 3;
@@ -210,7 +217,7 @@ u32 Music_AsyncParseBanks(void)
 			break;
 		}
 
-		Bank_Load(index, &thisBank);
+		Music_LoadLevelBank(index, &thisBank);
 
 		// go to next stage
 		break;

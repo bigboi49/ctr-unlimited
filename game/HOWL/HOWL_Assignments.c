@@ -306,6 +306,7 @@ static bool MusicCheckpoint_Rebase(const struct MusicCheckpoint *state, const st
 
 void MusicCheckpoint_Restore(const struct MusicCheckpoint *state)
 {
+	MusicRetail_Restore();
 	if (!state->song) { return; }
 	struct MusicSelection selection = {state->song, state->bank, state->mapping, state->corrections};
 	struct MusicPlayback *p = state->corrections <= MUSIC_TONES ? Music_PrepareSelection(&selection) : NULL;
