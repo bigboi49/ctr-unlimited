@@ -448,6 +448,12 @@ int main(int argc, char **argv)
 	TestXaPeak(128);
 	CTR_TEST_CHECK(MusicPreview_StreamInfo(&info) && info.position >= clip.loop.start && info.position < clip.loop.end,
 	               "XA repeats across a sector boundary");
+	MusicPreview_StreamSeek(MUSIC_XA_FRAMES - 1, (struct MusicLoopPoints){MUSIC_XA_FRAMES - 1, MUSIC_XA_FRAMES + 1});
+	struct NativeAudioXaDecodeState decoderBefore = s_musicXa.decoder;
+	TestXaPeak(NATIVE_AUDIO_SAMPLE_RATE);
+	CTR_TEST_CHECK(s_xaCyclePhase && !memcmp(&decoderBefore, &s_musicXa.decoder, sizeof(decoderBefore)) &&
+	               MusicPreview_StreamInfo(&info) && info.position == MUSIC_XA_FRAMES - 1,
+	               "two-frame XA loop repeats from PCM without advancing the decoder");
 	MusicPreview_StreamSeek(0, (struct MusicLoopPoints){0});
 	CTR_TEST_CHECK(MusicPreview_StreamInfo(&info) && !info.loop.end && !info.position, "XA reset reaches intro");
 	NativeAudio_Shutdown();

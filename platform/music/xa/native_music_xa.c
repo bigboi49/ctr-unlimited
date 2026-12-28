@@ -43,10 +43,12 @@ static bool NativeMusicXa_Valid(const u8 *data, size_t size)
 
 enum { MUSIC_XA_FRAMES = XA_SECTOR_MAX_SAMPLES / 2 };
 static struct MusicLoopPoints s_xaLoop;
+static u32 s_xaCyclePhase;
 
 static void NativeMusicXa_ClearStreams(void)
 {
 	s_xaLoop = (struct MusicLoopPoints){0};
+	s_xaCyclePhase = 0;
 	for (int i = 0; i < 2; i++)
 	{
 		free(s_musicStream[i]);
@@ -229,12 +231,13 @@ static bool NativeMusicXa_PrepareRestore(const struct NativeMusicXaState *state)
 
 static uint64_t NativeMusicXa_Position(void)
 {
+	if (s_xaCyclePhase) { return s_xaLoop.start + s_musicXa.phase / NATIVE_AUDIO_SAMPLE_RATE; }
 	return s_musicXa.sector ? (uint64_t)(s_musicXa.sector - 1) * MUSIC_XA_FRAMES + s_musicXa.phase / NATIVE_AUDIO_SAMPLE_RATE : 0;
 }
 
-static bool NativeMusicXa_Decode(u32 index)
+static bool NativeMusicXa_Decode(u32 index, s16 *pcm)
 {
-	struct NativeAudioPcmBuffer out = {.samples = s_musicXa.samples, .capacity = XA_SECTOR_MAX_SAMPLES};
+	struct NativeAudioPcmBuffer out = {.samples = pcm, .capacity = XA_SECTOR_MAX_SAMPLES};
 	const u8 *src = s_musicStream[s_musicXa.fast] + index * TRACK_XA_SECTOR;
 	return NativeAudio_DecodeXASectorStereo(src, 0, &s_musicXa.decoder, &out);
 }
@@ -247,7 +250,36 @@ static void NativeMusicXa_Seek(uint64_t position)
 	s_musicXa.decoder = (struct NativeAudioXaDecodeState){0};
 	s_musicXa.sector = index + 1;
 	// Prime the ADPCM predictor before jumping into a sector.
-	if ((index && !NativeMusicXa_Decode(index - 1)) || !NativeMusicXa_Decode(index)) { s_musicXa.active = false; }
+	if ((index && !NativeMusicXa_Decode(index - 1, s_musicXa.samples)) || !NativeMusicXa_Decode(index, s_musicXa.samples))
+	{
+		s_musicXa.active = false;
+	}
+}
+
+// A short range crossing a sector boundary fits in the existing PCM buffer.
+// Decode it once on start/seek, never on every wrap in the mixer.
+static void NativeMusicXa_StartAt(uint64_t position)
+{
+	s_xaCyclePhase = 0;
+	s_musicXa.sector = 0;
+	if (!s_xaLoop.end || s_musicXa.fast)
+	{
+		if (position) { NativeMusicXa_Seek(position); }
+		return;
+	}
+	u32 length = (u32)(s_xaLoop.end - s_xaLoop.start);
+	u32 tail = MUSIC_XA_FRAMES - (u32)(s_xaLoop.start % MUSIC_XA_FRAMES);
+	if (length > MUSIC_XA_FRAMES || length <= tail) { NativeMusicXa_Seek(position); return; }
+
+	NativeMusicXa_Seek(s_xaLoop.start);
+	if (!s_musicXa.active) { return; }
+	s16 next[XA_SECTOR_MAX_SAMPLES];
+	if (!NativeMusicXa_Decode(s_musicXa.sector, next)) { s_musicXa.active = false; return; }
+	s16 *pcm = s_musicXa.samples;
+	memmove(pcm, pcm + XA_SECTOR_MAX_SAMPLES - 2 * tail, 2 * tail * sizeof(*pcm));
+	memcpy(pcm + 2 * tail, next, 2 * (length - tail) * sizeof(*pcm));
+	s_musicXa.phase = (u32)(position - s_xaLoop.start) * NATIVE_AUDIO_SAMPLE_RATE;
+	s_xaCyclePhase = length * NATIVE_AUDIO_SAMPLE_RATE;
 }
 
 bool MusicPreview_StreamInfo(struct MusicStreamInfo *info)
@@ -278,7 +310,7 @@ void MusicPreview_StreamSeek(uint64_t position, struct MusicLoopPoints loop)
 		uint64_t length = (uint64_t)s_musicCount[s_musicXa.fast] * MUSIC_XA_FRAMES;
 		s_xaLoop = MusicLoop_Validate(loop, length);
 		if (position < s_xaLoop.start || position >= (s_xaLoop.end ? s_xaLoop.end : length)) { position = s_xaLoop.start; }
-		NativeMusicXa_Seek(position);
+		NativeMusicXa_StartAt(position);
 	}
 	NativeAudio_UnlockOutput();
 }
@@ -299,8 +331,7 @@ bool NativeMusicXa_Control(enum NativeMusicXaCommand command, int value)
 			music->paused = false;
 			music->volume = MUSIC_XA_LEVEL_VOLUME;
 			music->fast = s_musicStream[1] && value > 0;
-			music->sector = 0;
-			if (s_xaLoop.end && !music->fast) { NativeMusicXa_Seek(s_xaLoop.start); }
+			NativeMusicXa_StartAt(music->fast ? 0 : s_xaLoop.start);
 			break;
 		case MUSIC_XA_STOP: music->active = false; break;
 		case MUSIC_XA_PAUSE: music->paused = true; break;
@@ -310,8 +341,7 @@ bool NativeMusicXa_Control(enum NativeMusicXaCommand command, int value)
 			if (s_musicStream[1] && music->fast != (value > 0))
 			{
 				music->fast = value > 0;
-				music->sector = 0;
-				if (s_xaLoop.end && !music->fast) { NativeMusicXa_Seek(s_xaLoop.start); }
+				NativeMusicXa_StartAt(music->fast ? 0 : s_xaLoop.start);
 			}
 			break;
 		case MUSIC_XA_VOLUME: music->volume = value & 255; break;
@@ -345,7 +375,11 @@ internal void NativeMusicXa_Mix(int *left, int *right, int fade)
 	}
 	else
 	{
-		if (s_xaLoop.end && !music->fast && NativeMusicXa_Position() >= s_xaLoop.end)
+		if (s_xaCyclePhase)
+		{
+			if (music->phase >= s_xaCyclePhase) { music->phase -= s_xaCyclePhase; }
+		}
+		else if (s_xaLoop.end && !music->fast && NativeMusicXa_Position() >= s_xaLoop.end)
 		{
 			u32 remainder = music->phase % NATIVE_AUDIO_SAMPLE_RATE;
 			NativeMusicXa_Seek(s_xaLoop.start);
@@ -357,7 +391,7 @@ internal void NativeMusicXa_Mix(int *left, int *right, int fade)
 			else
 			{
 				music->phase -= SECTOR_PHASE;
-				if (!NativeMusicXa_Decode(music->sector++)) { music->active = false; }
+				if (!NativeMusicXa_Decode(music->sector++, music->samples)) { music->active = false; }
 			}
 		}
 		if (!music->active) { return; }
