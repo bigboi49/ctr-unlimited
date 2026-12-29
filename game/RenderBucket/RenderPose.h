@@ -2,6 +2,7 @@
 
 #include <common.h>
 #include "../MAIN/PresentationPhase.h"
+#include "../MAIN/SceneRenderer.h"
 #include "RenderRotation.h"
 
 static inline bool RenderPose_IsTurboFrame(const struct Instance *inst)
@@ -76,12 +77,14 @@ static inline struct RenderPose RenderPose_Sample(const struct GameTracker *game
 	result.flags = to->flags;
 	if (phase > 0)
 	{
+		// Blending panel meshes across impacts exposes the solid backing.
+		const bool blend = !SceneRenderer_IsIntroPanel(game->levelID, to->flags) && from->animIndex == to->animIndex;
 		int step = to->animFrame - from->animFrame;
-		if (from->animIndex == to->animIndex && (step == 1 || step == -1))
+		if (blend && (step == 1 || step == -1))
 		{
 			result.animPhase = step * phase;
 		}
-		else if (from->animIndex == to->animIndex && to->animFrame == 0 && from->animFrame > 1 &&
+		else if (blend && to->animFrame == 0 && from->animFrame > 1 &&
 		         (from->flags & (ANIM_LOOP | ANIM_STOP_AT_END)) == ANIM_LOOP)
 		{
 			result.loopToStart = true;
