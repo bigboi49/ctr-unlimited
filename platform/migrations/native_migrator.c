@@ -8,10 +8,11 @@
 #include <string.h>
 #include "migration.h"
 
-#define CURRENT_RELEASE "4.0.0"
+#define CURRENT_RELEASE "4.4.0"
 
 static const struct Migration *const migrations[] = {
 	&Migration400,
+	&Migration440,
 };
 
 static bool future;
@@ -131,7 +132,7 @@ static bool DetectInstall(const char *base, const char *path, struct Version lat
 		return fclose(file) == 0 && valid;
 	}
 	if (errno != ENOENT) { return false; }
-	const char *secondary[] = {"profile.ini", "controls.ini", "camera.ini"};
+	const char *secondary[] = {"profile.ini", "controls.ini", "camera.ini", "music.ini"};
 	for (size_t i = 0; i < SDL_arraysize(secondary); i++)
 	{
 		char other[sizeof(pendingConfig)];
@@ -174,7 +175,7 @@ bool Migration_RunSteps(const char *base, const char *assets, const char *releas
 		if (!ParseVersion(step->release, &target)) { return false; }
 		if (!Earlier(saved, target)) { continue; }
 		if (exists && !BackupConfig(base, path)) { return false; }
-		if (!Migration_Apply(step, exists ? path : NULL, assets)) { return false; }
+		if (!Migration_Apply(step, base, exists ? path : NULL, assets)) { return false; }
 		if (!exists && !CreateConfig(path, step->release)) { return false; }
 		exists = true;
 		saved = target;

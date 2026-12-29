@@ -128,6 +128,44 @@ static void TestExport(struct ConvertedSong *song)
 	CtrTestScratch_Remove("music-export", NULL);
 }
 
+static void TestInitialPrograms(void)
+{
+	unsigned char vab[3104 + 512 + 16] = {0};
+	memcpy(vab, "pBAV", 4);
+	NativeBytes_WriteLE32(vab + 12, sizeof(vab));
+	vab[18] = vab[20] = 2;
+	vab[22] = vab[32] = vab[48] = 1;
+	unsigned char *tone = vab + 2080;
+	tone[4] = 60;
+	tone[7] = 60;
+	tone[22] = 1;
+	memcpy(tone + 512, tone, 32);
+	tone[512 + 7] = 127;
+	vab[2594 + 512] = 2;
+	unsigned char seq[] = {0,0,1,224,7,161,32,4,2,0,0,0,0,
+		0,0x91,61,90, 0,60,80, 0,0xc1,1, 0,0xc1,0, 0,0x91,60,70, 96,255,47,0};
+	seq[12] = sizeof(seq) - 13;
+	struct ConvertedSong *song = SDL_malloc(sizeof(*song));
+	if (!song) { CtrTest_Bail("CSEQ allocation"); }
+	const unsigned char attacks[] = {0,9,1, 0,7,0, 0,5,61,180, 0,5,60,160, 0,9,0, 0,7,0, 0,5,60,140};
+	CTR_TEST_CHECK(SonySeq_Convert(seq, sizeof(seq), vab, sizeof(vab), song) &&
+	               !memcmp(song->bytes + 46, attacks, sizeof(attacks)),
+	               "first program restores both opening notes, later changes stay ordered");
+	unsigned char standalone[sizeof(seq) + 2] = {'p','Q','E','S',0,0,0,1};
+	memcpy(standalone + 8, seq + 2, 7);
+	memcpy(standalone + 15, seq + 13, sizeof(seq) - 13);
+	CTR_TEST_CHECK(SonySeq_Convert(standalone, sizeof(standalone), vab, sizeof(vab), song) &&
+	               !memcmp(song->bytes + 46, attacks, sizeof(attacks)), "standalone SEQ shares initial program handling");
+	seq[20] = 1;
+	CTR_TEST_CHECK(SonySeq_Convert(seq, sizeof(seq), vab, sizeof(vab), song) &&
+	               song->bytes[48] == 0 && song->bytes[54] == 60, "positive source delta ends initial setup");
+	seq[20] = 0;
+	seq[21] = 0xc2;
+	CTR_TEST_CHECK(SonySeq_Convert(seq, sizeof(seq), vab, sizeof(vab), song) &&
+	               song->bytes[48] == 0 && song->bytes[54] == 60, "initial programs are channel-local");
+	SDL_free(song);
+}
+
 static void TestSequence(void)
 {
 	unsigned char vab[3104 + 16] = {0};
@@ -467,7 +505,7 @@ static void TestMusicNames(void)
 	               "retail song labels use the catalog ID");
 	source.game = "Crash 2";
 	source.name = "NSF";
-	if (!MusicCatalog_Add(&disc, MUSIC_CSEQ, MUSIC_LEVEL, UINT64_C(0x593c1ff662743617),
+	if (!MusicCatalog_Add(&disc, MUSIC_CSEQ, MUSIC_LEVEL, UINT64_C(0x47d8ce11cfcb24d9),
 	                      UINT64_C(0xf6a40032bbd2be99), &source)) { CtrTest_Bail("bonus entry"); }
 	MusicCatalog_ApplyNames(&disc, "Crash 2", "crash2.toml");
 	if (!MusicCatalog_Reserve(&catalog, disc.count)) { CtrTest_Bail("merge metadata"); }
@@ -483,7 +521,7 @@ static void TestMusicNames(void)
 	               !strcmp(catalog.banks[2].name, "Cortex Power") && catalog.banks[2].category == MUSIC_LEVEL,
 	               "Crash 1 mask shares a level bank");
 	source.game = g_crash3.name;
-	if (!MusicCatalog_Add(&catalog, MUSIC_CSEQ, MUSIC_LEVEL, UINT64_C(0x78fdb76282149b7c),
+	if (!MusicCatalog_Add(&catalog, MUSIC_CSEQ, MUSIC_LEVEL, UINT64_C(0xf0862869225d5d9d),
 	                      UINT64_C(0xde21c564838a4a41), &source)) { CtrTest_Bail("Warped entry"); }
 	MusicCatalog_ApplyNames(&catalog, g_crash3.name, g_crash3.metadata);
 	CTR_TEST_CHECK(RomMusic_Folder(g_crash3.folder) == RomMusic_Game(NATIVE_DISC_IMAGE_CRASH3_US) &&
@@ -639,6 +677,7 @@ int main(void)
 	TestMusicNames();
 	TestRaceResults();
 	TestRetailThemes();
+	TestInitialPrograms();
 	TestSequence();
 	TestImport();
 	TestFileChecks();
