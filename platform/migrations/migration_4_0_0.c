@@ -108,8 +108,9 @@ static bool MoveDisc(const char *assets, const char *directory, char **names, st
 	return true;
 }
 
-static bool MoveDiscs(const char *assets)
+static bool MoveDiscs(const char *base, const char *assets)
 {
+	(void)base;
 	SDL_PathInfo info;
 	if (!SDL_GetPathInfo(assets, &info))
 	{

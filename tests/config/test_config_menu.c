@@ -308,6 +308,12 @@ const char *NativeRom_Title(enum NativeDiscImageId id)
 	return id == NATIVE_DISC_IMAGE_EUROPE ? "PAL" : "Crash 2";
 }
 const char *NativeRom_Filename(const struct NativeRomFile *file) { return file->path; }
+bool NativeRom_Scan(struct NativeRomCatalog *catalog, const char *assets)
+{
+	(void)assets;
+	*catalog = (struct NativeRomCatalog){0};
+	return true;
+}
 const struct NativeRomFile *NativeRomLibrary_Get(enum NativeDiscImageId id) { return &s_romFiles[id]; }
 static enum NativeDiscImageId s_installedId = NATIVE_DISC_IMAGE_EUROPE;
 static enum MusicDiscImport s_importMode;

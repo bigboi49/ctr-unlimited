@@ -1,6 +1,7 @@
+#include <SDL3/SDL.h>
+#include <stdio.h>
 #include <platform/native_rom_catalog.h>
 #include <platform/native_path.h>
-#include <SDL3/SDL.h>
 #include <string.h>
 
 // Redump, Sony PlayStation: CRC32 of the entire raw BIN, including sector headers.

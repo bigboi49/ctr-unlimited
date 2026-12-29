@@ -849,7 +849,7 @@ static void TestVersionedSettings(void)
 	saved = SDL_LoadFile(path, NULL);
 	CTR_TEST_CHECK(saved && strstr(saved, "audio = Italian"), "intentional language changes still persist");
 	SDL_free(saved);
-	const char duplicate[] = "[Meta]\nversion = 4.0.0\n[Unknown]\nextra = keep\n[Meta]\nversion = 4.1.0\n";
+	const char duplicate[] = "[Meta]\nversion = 4.4.0\n[Unknown]\nextra = keep\n[Meta]\nversion = 4.5.0\n";
 	CTR_TEST_CHECK(SDL_SaveFile(path, duplicate, strlen(duplicate)) && NativeMigrator_Run(s_testBaseDir, s_testBaseDir) &&
 	               NativeConfig_Load() == CONFIG_LOAD_INVALID && !NativeConfig_CanSave(),
 	               "the normal reader protects a later duplicate missed by the fast path");

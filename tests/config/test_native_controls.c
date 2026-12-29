@@ -1729,7 +1729,7 @@ int main(void)
 	ResetModule();
 	NativeControls_Save();
 	char *metadata = SDL_LoadFile(configPath, NULL);
-	CTR_TEST_CHECK(metadata && strstr(metadata, "version = 4.0.0") && !strstr(metadata, "renderer") &&
+	CTR_TEST_CHECK(metadata && strstr(metadata, "version = 4.4.0") && !strstr(metadata, "renderer") &&
 	               NativeMigrator_Run(s_testBaseDir, s_testBaseDir), "saving controls first records only version metadata");
 	SDL_free(metadata);
 	SDL_RemovePath(configPath);

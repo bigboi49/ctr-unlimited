@@ -7,6 +7,7 @@
 #include <platform/migrations/native_migrator.h>
 #include <platform/native_external_file.h>
 #include <platform/migrations/migration.h>
+#include <platform/migrations/migration_4_4_0.c>
 
 static char root[512], assets[640];
 
@@ -43,7 +44,7 @@ static void Reset(void)
 
 static void TestDetection(void)
 {
-	const char *files[] = {"config.ini", "controls.ini", "camera.ini", "profile.ini"};
+	const char *files[] = {"config.ini", "controls.ini", "camera.ini", "profile.ini", "music.ini"};
 	for (unsigned int combination = 0; combination < (1u << SDL_arraysize(files)); combination++)
 	{
 		Reset();
@@ -54,11 +55,37 @@ static void TestDetection(void)
 		Write("assets/ctr-u.bin", "disc");
 		CTR_TEST_CHECK(NativeMigrator_Run(root, assets), "all combinations of user INIs are supported");
 		CTR_TEST_CHECK(Exists("assets/ctr-u.bin") == !combination, "only a fresh install skips the legacy move");
-		CTR_TEST_CHECK(Exists("config.ini.bak") == !!(combination & 1), "only existing configs are backed up");
 		CTR_TEST_CHECK(Exists("config.ini") == !!combination, "first startup alone does not write settings");
-		CTR_TEST_CHECK(NativeMigrator_EnsureVersion() && Contains("config.ini", "version = 4.0.0"), "secondary save stamps fresh install");
-		CTR_TEST_CHECK(NativeMigrator_Run(root, assets) && !Exists("config.ini.bak-2"), "repeat startup skips migration");
+		CTR_TEST_CHECK(NativeMigrator_EnsureVersion() && Contains("config.ini", "version = 4.4.0"), "secondary save stamps fresh install");
+		CTR_TEST_CHECK(Exists("config.ini.bak") == !!combination && Exists("config.ini.bak-2") == !!(combination & 1),
+		               "each step backs up an existing config");
+		CTR_TEST_CHECK(NativeMigrator_Run(root, assets) && !Exists("config.ini.bak-3"), "repeat startup skips migration");
 	}
+}
+
+static void TestMusicUpgrade(void)
+{
+	Reset();
+	Write("config.ini", "[Meta]\nversion = 4.3.0\n");
+	const char rules[] = "[pool]\r\ntarget = boss:1\r\n"
+	                     "song = E7BF6A7654A0B4BA e7bf6a7654a0b4ba\r\nmap = m01 d02\r\n"
+	                     "final_lap = 38f68e6d3577ee24 0000000000000000\r\n"
+	                     "song = 1b9b2338f071bae1 0000000000000000";
+	Write("music.ini", rules);
+	SDL_CreateDirectory(Path("assets/music/crash2-scus94154"));
+	Write("assets/music/crash2-scus94154/NSF-02-6CC00161-1.sca", "unchanged");
+	CTR_TEST_CHECK(NativeMigrator_Run(root, assets) && Contains("config.ini", "version = 4.4.0") &&
+	               Contains("music.ini", rules) && Contains("assets/music/crash2-scus94154/NSF-02-6CC00161-1.sca", "unchanged"),
+	               "missing ROM leaves music intact and advances the version");
+	bool ready[SDL_arraysize(updates)] = {0};
+	for (size_t i = 0; i < SDL_arraysize(updates); i++)
+	{
+		ready[i] = updates[i].game == &g_crash2;
+	}
+	CTR_TEST_CHECK(UpdateAssignments(root, ready) && UpdateAssignments(root, ready) &&
+	               Contains("music.ini", "song = 6ccaa6976a166dcc e7bf6a7654a0b4ba\r\nmap = m01 d02\r\n"
+	                        "final_lap = 66d9a4a6da145c8e 0000000000000000\r\nsong = 1b9b2338f071bae1 0000000000000000"),
+	               "only available songs and final laps migrate, preserving banks, maps and other ROMs");
 }
 
 static void TestVersionFastPath(void)
@@ -69,7 +96,7 @@ static void TestVersionFastPath(void)
 	memset(tail, 'x', sizeof(tail) - 1);
 	tail[sizeof(tail) - 1] = '\0';
 	char ini[sizeof(tail) + 128];
-	snprintf(ini, sizeof(ini), "[Meta]\nversion = 4.0.0\n[Extra]\ntext = %s\n", tail);
+	snprintf(ini, sizeof(ini), "[Meta]\nversion = 4.4.0\n[Extra]\ntext = %s\n", tail);
 	Write("config.ini", ini);
 	Write("assets/ctr-u.bin", "leave in place");
 	CTR_TEST_CHECK(NativeMigrator_Run(root, assets) && !Exists("config.ini.bak") && Exists("assets/ctr-u.bin"),
@@ -163,7 +190,7 @@ static void TestAssetErrors(void)
 	CTR_TEST_CHECK(!NativeMigrator_Run(root, assets) && Contains("config.ini", "3.12.0"),
 	               "an unusable assets path does not advance the version");
 	SDL_RemovePath(assets);
-	CTR_TEST_CHECK(NativeMigrator_Run(root, assets) && Contains("config.ini", "4.0.0"),
+	CTR_TEST_CHECK(NativeMigrator_Run(root, assets) && Contains("config.ini", "4.4.0"),
 	               "a genuinely missing assets directory needs no moves");
 }
 
@@ -253,6 +280,7 @@ int main(void)
 	CtrTestScratch_Open(root, sizeof(root), "migration-tests", NULL);
 	snprintf(assets, sizeof(assets), "%sassets", root);
 	TestDetection();
+	TestMusicUpgrade();
 	TestVersionFastPath();
 	TestOptions();
 	TestReusableRules();
