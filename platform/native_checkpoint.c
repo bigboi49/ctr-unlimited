@@ -2384,6 +2384,7 @@ int NativeCheckpoint_Restore(const void *src, int srcSize)
 	CS_ExpandedCredits_RestoreResources();
 	if (sdata->gGT != NULL)
 	{
+		MM_Characters_RestoreResources();
 		if ((sdata->gGT->gameMode1 & MAIN_MENU) != 0)
 		{
 			LOAD_RefreshCharacterIcons();

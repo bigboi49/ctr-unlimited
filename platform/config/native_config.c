@@ -68,6 +68,15 @@ static const ConfigEnumValue kMenuAnimationSpeedValues[] = {
 };
 #define NUM_MENU_ANIMATION_SPEEDS (sizeof(kMenuAnimationSpeedValues) / sizeof(kMenuAnimationSpeedValues[0]))
 
+const ConfigEnumValue g_characterSortValues[CHARACTER_SORT_COUNT] = {
+    {"Default", CHARACTER_SORT_DEFAULT, LNG_EXPANDED_CHARACTERS_COLOR_DEFAULT},
+    {"Alphabetical", CHARACTER_SORT_NAME, LNG_EXPANDED_SORT_NAME},
+    {"Custom First", CHARACTER_SORT_CUSTOM, LNG_EXPANDED_SORT_CUSTOM},
+    {"Engine Class", CHARACTER_SORT_ENGINE, LNG_EXPANDED_SORT_ENGINE},
+    {"Favorites First", CHARACTER_SORT_FAVORITES, LNG_EXPANDED_SORT_FAVORITES},
+    {"Recently Added", CHARACTER_SORT_RECENT, LNG_EXPANDED_SORT_RECENT},
+};
+
 static const ConfigEnumValue kBossCutsceneValues[] = {
     {"Unskippable", BOSS_CUTSCENES_UNSKIPPABLE, LNG_EXPANDED_CONFIG_UNSKIPPABLE},
     {"Skippable", BOSS_CUTSCENES_SKIPPABLE, LNG_EXPANDED_CONFIG_SKIPPABLE},
@@ -362,6 +371,23 @@ const ConfigEntry g_configEntries[] = {
         .valuePtr = &g_config.menuAnimationSpeed,
         .enumValues = kMenuAnimationSpeedValues,
         .numEnumValues = NUM_MENU_ANIMATION_SPEEDS,
+    },
+    {
+        .section = CONFIG_SECTION_INTERFACE,
+        .key = "character_selection_tools",
+        .lngKey = LNG_EXPANDED_CONFIG_CHARACTER_SELECTION_TOOLS,
+        .type = CFG_BOOL,
+        .valuePtr = &g_config.characterSelectionTools,
+    },
+    {
+        .section = CONFIG_SECTION_INTERFACE,
+        .key = "character_sort_order",
+        .validateEnum = true,
+        .lngKey = LNG_EXPANDED_CONFIG_CHARACTER_SORT,
+        .type = CFG_ENUM,
+        .valuePtr = &g_config.characterSortOrder,
+        .enumValues = g_characterSortValues,
+        .numEnumValues = CHARACTER_SORT_COUNT,
     },
     {
         .section = CONFIG_SECTION_INTERFACE,

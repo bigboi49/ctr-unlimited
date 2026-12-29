@@ -15,6 +15,7 @@
 
 # Runtime state.
 /music.ini
+/character-favorites.txt
 /memcards/
 /chaos/
 *.log

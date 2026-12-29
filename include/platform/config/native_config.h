@@ -30,6 +30,18 @@ typedef struct {
     int lngKey; // display text; name remains the stable INI representation
 } ConfigEnumValue;
 
+enum CharacterSortOrder
+{
+    CHARACTER_SORT_DEFAULT,
+    CHARACTER_SORT_NAME,
+    CHARACTER_SORT_CUSTOM,
+    CHARACTER_SORT_ENGINE,
+    CHARACTER_SORT_FAVORITES,
+    CHARACTER_SORT_RECENT,
+    CHARACTER_SORT_COUNT
+};
+extern const ConfigEnumValue g_characterSortValues[CHARACTER_SORT_COUNT];
+
 typedef struct {
     int textLanguage;
     int voiceLanguage;
@@ -38,6 +50,8 @@ typedef struct {
     bool rememberCamera;
     int loadingScreen;          // LOADING_SCREEN_VANILLA, NO_TEXT, or FADE
     int menuAnimationSpeed;     // MENU_ANIMATION_SPEED_VANILLA (default), FAST, EXTRA_FAST, or INSTANT
+    bool characterSelectionTools;
+    int characterSortOrder;
     bool skipPodiumCeremonies;  // false = off (default), true = automatically leave post-event podiums
     int rankList;
     bool showReservesMeter;     // true = show the in-game reserves meter (default = false)

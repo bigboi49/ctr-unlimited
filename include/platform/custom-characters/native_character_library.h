@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdbool.h>
+#include <stdint.h>
 
 /* Model roles: racing details, then podium poses for each hub VRAM variant. */
 enum NativeCharacterModelDetail
@@ -46,6 +47,7 @@ enum { NATIVE_CHARACTER_TEXT_BYTES = 256, NATIVE_CHARACTER_PATH_BYTES = 1024,
 
 struct NativeCharacterMetadata
 {
+	int64_t createdAt; // Directory creation time, zero when unavailable.
 	char identity[NATIVE_CHARACTER_TEXT_BYTES];
 	char name[NATIVE_CHARACTER_TEXT_BYTES];
 	char shortName[NATIVE_CHARACTER_TEXT_BYTES];

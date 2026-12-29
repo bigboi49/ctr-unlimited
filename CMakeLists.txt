@@ -151,6 +151,7 @@ add_executable(crash_team_racing_expanded
     platform/config/native_config_ini.c
     platform/config/native_config.c
     platform/config/native_camera_preferences.c
+    platform/config/native_character_favorites.c
     platform/config/native_profile.c
     platform/config/native_controls.c
     platform/native_glad.c

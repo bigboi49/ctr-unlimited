@@ -1,11 +1,10 @@
-// Expanded character select. With more standalone custom characters than the retail
-// grid has slots, or with skins, every player browses their own scrolling list of the
-// unlocked retail characters, then the standalone custom ones, below their own preview
-// window. Confirming a character with skins opens that player's skin table in the same
-// place: the character, then its skins.
+// Each player browses a scrolling list below their preview window.
+// Confirming a character with skins opens its family in the same space.
 // Included by MM_Characters.c after the shared helpers.
 
 #include "character_select_list.h"
+#include "character_select_sort.h"
+#include <platform/config/native_character_favorites.h>
 
 // A character confirmed by another player: dimmed and not selectable.
 static const Color s_expandedTakenColor = COLOR_CODE_PACKED_INIT(0x404040);
@@ -48,6 +47,7 @@ static struct MM_CharactersExpandedLayout s_expandedLayouts[MM_CHARACTER_SELECT_
 // A roster position's family: its entry, then the entries of its skins.
 struct MM_CharactersExpandedFamily
 {
+	struct CharacterSortItem *item;
 	// Index into s_expandedMembers.
 	int firstMember;
 	int memberCount;
@@ -55,7 +55,10 @@ struct MM_CharactersExpandedFamily
 
 struct MM_CharactersExpandedPlayer
 {
-	// Index into s_expandedEntries.
+	int *entries;
+	int count;
+	struct CharacterFilter filter;
+	struct CharacterPicker picker;
 	int cursor;
 	int firstRow;
 	// The skin table of the family under the cursor, and its position in it.
@@ -64,11 +67,14 @@ struct MM_CharactersExpandedPlayer
 	int skinFirstRow;
 };
 
-static bool s_expandedActive;
-// Roster entries in list order: unlocked retail characters by ID, then standalone custom ones.
+// One shared default order, or one independently editable slice per player.
 static int *s_expandedEntries;
+static struct CharacterSortItem *s_sortItems;
+static struct CharacterSortKey *s_sortKeys;
+static const char **s_sortAuthors;
+static int s_sortAuthorCount;
 static int s_expandedCount;
-// Indexed by list position.
+// Indexed by parent entry, independent of each player's list position.
 static struct MM_CharactersExpandedFamily *s_expandedFamilies;
 static int *s_expandedMembers;
 static int s_expandedMemberCount;
@@ -77,20 +83,33 @@ static int s_expandedPlayerIDs[MM_CHARACTER_SELECT_MAX_PLAYERS] = {0, 1, 2, 3};
 
 static bool MM_CharactersExpanded_IsActive(void)
 {
-	return s_expandedActive;
+	return s_expandedCount > 0;
+}
+
+static bool MM_CharactersExpanded_ToolsActive(void)
+{
+	return s_sortItems != NULL;
 }
 
 static void MM_CharactersExpanded_Release(void)
 {
 	free(s_expandedEntries);
+	s_expandedEntries = NULL;
+	memset(s_expandedPlayers, 0, sizeof(s_expandedPlayers));
+	free(s_sortItems);
+	free(s_sortKeys);
+	free(s_sortAuthors);
+	s_sortItems = NULL;
+	s_sortKeys = NULL;
+	s_sortAuthors = NULL;
+	s_sortAuthorCount = 0;
 	free(s_expandedFamilies);
 	free(s_expandedMembers);
-	s_expandedEntries = NULL;
+
 	s_expandedFamilies = NULL;
 	s_expandedMembers = NULL;
 	s_expandedCount = 0;
 	s_expandedMemberCount = 0;
-	s_expandedActive = false;
 }
 
 // Appends a list position for entry, with the skins of its family.
@@ -98,30 +117,71 @@ static void MM_CharactersExpanded_AddEntry(int entry)
 {
 	const int family = MM_Characters_EntryFamily(entry);
 	const int firstSkin = CHARACTER_SELECT_RETAIL_SLOT_COUNT + s_characterSelectCustomCount;
-	s_expandedFamilies[s_expandedCount] = (struct MM_CharactersExpandedFamily){.firstMember = s_expandedMemberCount, .memberCount = 1};
+	s_expandedFamilies[entry] = (struct MM_CharactersExpandedFamily){.firstMember = s_expandedMemberCount, .memberCount = 1};
 	s_expandedMembers[s_expandedMemberCount++] = entry;
 	for (int skin = firstSkin; skin < firstSkin + s_characterSelectSkinCount; skin++)
 	{
 		if (MM_Characters_EntryFamily(skin) == family)
 		{
 			s_expandedMembers[s_expandedMemberCount++] = skin;
-			s_expandedFamilies[s_expandedCount].memberCount++;
+			s_expandedFamilies[entry].memberCount++;
 		}
 	}
 	s_expandedEntries[s_expandedCount++] = entry;
 }
 
-// Built when the screen is entered, after the custom roster snapshot. Skins of a
-// locked retail character stay hidden with it.
+static bool MM_CharactersExpanded_Required(bool tools)
+{
+	if (tools || s_characterSelectCustomCount > CHARACTER_SELECT_EXTRA_SLOT_CAPACITY) { return true; }
+	// Locked retail parents hide their skins.
+	const int firstSkin = CHARACTER_SELECT_RETAIL_SLOT_COUNT + s_characterSelectCustomCount;
+	for (int i = 0; i < s_characterSelectSkinCount; i++)
+	{
+		const int family = MM_Characters_EntryFamily(firstSkin + i);
+		if (family >= GAME_CHARACTER_COUNT || MM_Characters_IsCharacterUnlocked((s16)family)) { return true; }
+	}
+	return false;
+}
+
+static bool MM_CharactersExpanded_PrepareTools(void)
+{
+	const size_t count = (size_t)s_expandedCount;
+	s_sortItems = malloc(count * sizeof(*s_sortItems));
+	s_sortKeys = malloc(count * sizeof(*s_sortKeys));
+	s_sortAuthors = calloc(count + 1, sizeof(*s_sortAuthors));
+	if (!s_sortItems || !s_sortKeys || !s_sortAuthors) { return false; }
+	NativeCharacterFavorites_Prepare();
+	for (int position = 0; position < s_expandedCount; position++)
+	{
+		const int entry = s_expandedEntries[position];
+		const struct NativeCharacterMetadata *custom = MM_Characters_CustomEntry(entry);
+		const char *identity = custom ? custom->identity : NULL;
+		s_expandedFamilies[entry].item = &s_sortItems[position];
+		s_sortItems[position] = (struct CharacterSortItem){
+			.entry = entry, .identity = identity, .authorName = custom ? custom->author : NULL,
+			.name = custom ? custom->name : GAME_LANGUAGE_STRINGS[GAME_CHARACTER_METADATA[entry].name_LNG_long],
+			.engine = custom ? CustomCharacter_GetEngine(custom) : GAME_CHARACTER_METADATA[entry].engineID,
+			.createdAt = custom ? custom->createdAt : 0,
+			.favorite = NativeCharacterFavorites_Has(entry, identity),
+		};
+	}
+	s_sortAuthorCount = CharacterSort_IndexAuthors(s_sortItems, s_expandedCount, s_sortKeys, s_sortAuthors);
+	const struct CharacterFilter initial = {.order = g_config.characterSortOrder};
+	CharacterSort_Prepare(s_sortItems, s_expandedCount, &initial, s_sortKeys);
+	for (int i = 0; i < s_expandedCount; i++) { s_expandedEntries[i] = s_sortKeys[i].item->entry; }
+	return true;
+}
+
 static void MM_CharactersExpanded_Prepare(void)
 {
-	MM_CharactersExpanded_Release();
-	if (s_characterSelectCustomCount <= CHARACTER_SELECT_EXTRA_SLOT_CAPACITY && s_characterSelectSkinCount == 0) { return; }
+	const bool tools = g_config.characterSelectionTools;
+	if (!MM_CharactersExpanded_Required(tools)) { return; }
 	const size_t positions = (size_t)(CHARACTER_SELECT_RETAIL_SLOT_COUNT + s_characterSelectCustomCount);
-	s_expandedEntries = malloc(positions * sizeof(*s_expandedEntries));
-	s_expandedFamilies = malloc(positions * sizeof(*s_expandedFamilies));
+	const int players = GAME_TRACKER->numPlyrNextGame;
+	s_expandedEntries = calloc(positions, sizeof(*s_expandedEntries) * (tools ? players : 1));
+	s_expandedFamilies = calloc(positions, sizeof(*s_expandedFamilies));
 	s_expandedMembers = malloc((positions + (size_t)s_characterSelectSkinCount) * sizeof(*s_expandedMembers));
-	if (s_expandedEntries == NULL || s_expandedFamilies == NULL || s_expandedMembers == NULL)
+	if (!s_expandedEntries || !s_expandedFamilies || !s_expandedMembers)
 	{
 		// The retail grid still offers the first custom characters.
 		MM_CharactersExpanded_Release();
@@ -135,13 +195,18 @@ static void MM_CharactersExpanded_Prepare(void)
 	{
 		MM_CharactersExpanded_AddEntry(CHARACTER_SELECT_RETAIL_SLOT_COUNT + index);
 	}
-	s_expandedActive = s_characterSelectCustomCount > CHARACTER_SELECT_EXTRA_SLOT_CAPACITY || s_expandedMemberCount > s_expandedCount;
-	if (!s_expandedActive) { MM_CharactersExpanded_Release(); }
-}
-
-static void MM_CharactersExpanded_ResetCursors(void)
-{
-	memset(s_expandedPlayers, 0, sizeof(s_expandedPlayers));
+	if (tools && !MM_CharactersExpanded_PrepareTools()) { MM_CharactersExpanded_Release(); return; }
+	for (int i = 0; i < players; i++)
+	{
+		struct MM_CharactersExpandedPlayer *player = &s_expandedPlayers[i];
+		player->count = s_expandedCount;
+		player->entries = s_expandedEntries + (tools ? i * positions : 0);
+		if (tools)
+		{
+			player->filter.order = g_config.characterSortOrder;
+			if (i > 0) { memcpy(player->entries, s_expandedEntries, s_expandedCount * sizeof(*player->entries)); }
+		}
+	}
 }
 
 static struct MM_CharactersExpandedLayout *MM_CharactersExpanded_Layout(void)
@@ -166,14 +231,14 @@ static struct MM_CharactersExpandedView MM_CharactersExpanded_View(int playerInd
 	const struct MM_CharactersExpandedPlayer *player = &s_expandedPlayers[playerIndex];
 	if (player->skinsOpen)
 	{
-		const struct MM_CharactersExpandedFamily *family = &s_expandedFamilies[player->cursor];
+		const struct MM_CharactersExpandedFamily *family = &s_expandedFamilies[player->entries[player->cursor]];
 		return (struct MM_CharactersExpandedView){
 			.entries = &s_expandedMembers[family->firstMember], .count = family->memberCount,
 			.cursor = player->skinCursor, .firstRow = player->skinFirstRow,
 		};
 	}
 	return (struct MM_CharactersExpandedView){
-		.entries = s_expandedEntries, .count = s_expandedCount, .cursor = player->cursor, .firstRow = player->firstRow,
+		.entries = player->entries, .count = player->count, .cursor = player->cursor, .firstRow = player->firstRow,
 	};
 }
 
@@ -204,7 +269,7 @@ static bool MM_CharactersExpanded_IsTaken(int position, int playerIndex)
 	{
 		return MM_CharactersExpanded_IsEntryTaken(MM_CharactersExpanded_View(playerIndex).entries[position], playerIndex);
 	}
-	const struct MM_CharactersExpandedFamily *family = &s_expandedFamilies[position];
+	const struct MM_CharactersExpandedFamily *family = &s_expandedFamilies[s_expandedPlayers[playerIndex].entries[position]];
 	for (int member = 0; member < family->memberCount; member++)
 	{
 		if (!MM_CharactersExpanded_IsEntryTaken(s_expandedMembers[family->firstMember + member], playerIndex)) { return false; }
@@ -274,37 +339,26 @@ static void MM_CharactersExpanded_SetMenuLayout(void)
 	MM_CHARACTER_SELECT_TRANSITION_META = MM_CHARACTER_SELECT_TRANSITION_BY_PLAYER_COUNT[layoutIndex];
 }
 
-// The list position of the family entry belongs to, or the first position.
-static int MM_CharactersExpanded_FamilyPosition(int entry)
+static void MM_CharactersExpanded_RestoreCursor(int playerIndex, int entry, bool restoreSkin)
 {
-	for (int position = 0; position < s_expandedCount; position++)
+	struct MM_CharactersExpandedPlayer *player = &s_expandedPlayers[playerIndex];
+	for (int position = 0; position < player->count; position++)
 	{
-		const struct MM_CharactersExpandedFamily *family = &s_expandedFamilies[position];
+		const struct MM_CharactersExpandedFamily *family = &s_expandedFamilies[player->entries[position]];
 		for (int member = 0; member < family->memberCount; member++)
 		{
-			if (s_expandedMembers[family->firstMember + member] == entry) { return position; }
-		}
-	}
-	return 0;
-}
-
-// Places the cursor on the family of the player's current character, or the first entry.
-static void MM_CharactersExpanded_RestoreCursor(int playerIndex)
-{
-	int entry = GAME_CHARACTER_IDS[playerIndex];
-	if (CustomCharacter_IsSelected(playerIndex))
-	{
-		for (int index = 0; index < s_characterSelectCustomCount + s_characterSelectSkinCount; index++)
-		{
-			if (strcmp(sdata->customCharacters[playerIndex].identity, s_characterSelectCustomEntries[index]->identity) == 0)
+			if (s_expandedMembers[family->firstMember + member] != entry) { continue; }
+			// Restoring the same driver must not reset its explicit engine class.
+			player->cursor = position;
+			MM_CharactersExpanded_SetCursor(playerIndex, position);
+			if (restoreSkin && member > 0)
 			{
-				entry = CHARACTER_SELECT_RETAIL_SLOT_COUNT + index;
-				break;
+				player->skinsOpen = true;
+				MM_CharactersExpanded_SetCursor(playerIndex, member);
 			}
+			return;
 		}
 	}
-	s_expandedPlayers[playerIndex].firstRow = 0;
-	MM_CharactersExpanded_SetCursor(playerIndex, MM_CharactersExpanded_FamilyPosition(entry));
 }
 
 // Back closes an unconfirmed player's skin table, and confirming a family with skins
@@ -319,7 +373,7 @@ static bool MM_CharactersExpanded_HandleSkinButtons(int playerIndex, u32 button)
 		return true;
 	}
 	if (!player->skinsOpen && (button & MM_CHARACTER_SELECT_INPUT_CONFIRM) != 0 &&
-	    s_expandedFamilies[player->cursor].memberCount > 1)
+	    s_expandedFamilies[player->entries[player->cursor]].memberCount > 1)
 	{
 		OtherFX_Play(1, 1);
 		MM_CharactersExpanded_OpenSkins(playerIndex);
@@ -328,10 +382,12 @@ static bool MM_CharactersExpanded_HandleSkinButtons(int playerIndex, u32 button)
 	return false;
 }
 
+#include "MM_CharacterSort.c"
+
 static void MM_CharactersExpanded_HandleInput(int playerIndex)
 {
 	MM_Characters_HandleEngineInput(playerIndex);
-	u32 button = MM_GAME_BUTTON_TAPS[playerIndex];
+	u32 button = MM_Characters_MenuButtons(playerIndex);
 	if (MM_CHARACTER_SELECT_MENU_STATE != IN_MENU || (button & (MM_CHARACTER_SELECT_INPUT_DPAD | MM_CHARACTER_SELECT_INPUT_MENU)) == 0)
 	{
 		return;
@@ -463,6 +519,10 @@ static void MM_CharactersExpanded_DrawIcons(int playerIndex, const struct MM_Cha
 	{
 		RECT cell = MM_CharactersExpanded_CellRect(grid, position, view->firstRow);
 		const Color color = MM_CharactersExpanded_IsTaken(position, playerIndex) ? s_expandedTakenColor : MM_CHARACTER_SELECT_NEUTRAL_COLOR;
+		if (MM_CharactersExpanded_ToolsActive() && !s_expandedPlayers[playerIndex].skinsOpen)
+		{
+			MM_CharacterSort_DrawFavorite(view->entries[position], cell, &grid->icons);
+		}
 		MM_Characters_DrawPortrait(view->entries[position], cell, color, &grid->icons);
 	}
 }

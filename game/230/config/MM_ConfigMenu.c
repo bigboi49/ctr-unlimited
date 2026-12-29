@@ -197,6 +197,7 @@ static bool Config_IsLanguageEntry(const ConfigEntry *entry)
 
 static bool Config_CanEdit(const ConfigEntry *entry)
 {
+	if (entry->valuePtr == &g_config.characterSortOrder && !g_config.characterSelectionTools) { return false; }
 	if (entry->valuePtr == &g_config.retailTextPriority && !NativeLanguageDisc_HasAnyText())
 	{
 		return false;

@@ -1,0 +1,10 @@
+#ifndef CTR_RECT_MENU_FRAME_H
+#define CTR_RECT_MENU_FRAME_H
+
+enum
+{
+	RECTMENU_FRAME_SIDE = 3,
+	RECTMENU_FRAME_TOP = 2,
+};
+
+#endif

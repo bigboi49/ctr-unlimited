@@ -374,6 +374,7 @@ static SDL_EnumerationResult SDLCALL NativeCharacterLibrary_Visit(void *userdata
 	}
 	struct NativeCharacterEntry item;
 	if (!NativeCharacterLibrary_Read(path, &item.metadata, &item.activationKnown)) { return SDL_ENUM_CONTINUE; }
+	item.metadata.createdAt = info.create_time;
 	for (size_t i = 0; i < scan->count; i++)
 	{
 		if (strcmp(scan->items[i].metadata.identity, item.metadata.identity) == 0) { return SDL_ENUM_CONTINUE; }

@@ -760,7 +760,9 @@ static void TestAdventureReview(void)
 
 int main(void)
 {
+	static struct GameTracker tracker;
 	static char *language[] = {"localized crash", "localized blizzard"};
+	sdata->gGT = &tracker;
 	sdata->lngStrings = language;
 	data.metaDataLEV[CRASH_COVE].name_LNG = 0;
 	data.metaDataLEV[BLIZZARD_BLUFF].name_LNG = 1;
@@ -950,6 +952,12 @@ int main(void)
 	MM_ContentImport_Update(0);
 	CTR_TEST_CHECK(s_contentImportState == CONTENT_IMPORT_RESULT && strcmp(MM_ContentImport_Message(), "IMPORTED C:/source") == 0,
 	               "it goes to the adventure library, which says what came of it");
+	snprintf(s_contentImportAdventureText, sizeof(s_contentImportAdventureText), "IMPORTED %s",
+	         "a-very-long-adventure-file-name-that-exceeds-the-width-of-the-import-notice.toml");
+	CTR_TEST_CHECK(!strncmp(MM_ContentImport_Message(), "IMPORTED ", 9), "a long adventure notice starts at the first glyph");
+	tracker.timer = CONTENT_TEXT_SCROLL_PAUSE_FRAMES + CONTENT_TEXT_SCROLL_STEP_FRAMES;
+	CTR_TEST_CHECK(!strncmp(MM_ContentImport_Message(), "MPORTED ", 8), "the adventure notice scrolls with the game timer");
+	tracker.timer = 0;
 	MM_ContentImport_Update(BTN_CROSS);
 	CTR_TEST_CHECK(s_contentImportState == CONTENT_IMPORT_CLOSED, "with nothing to review");
 	CTR_TEST_SECTION("patch review and confirmation");

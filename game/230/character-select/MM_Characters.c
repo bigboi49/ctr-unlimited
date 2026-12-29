@@ -47,9 +47,9 @@ enum
 	MM_CHARACTER_SELECT_LIMITED_TITLE_X = 0xfc,
 	MM_CHARACTER_SELECT_LIMITED_TITLE_Y = 10,
 	MM_CHARACTER_SELECT_INPUT_DPAD = BTN_RIGHT | BTN_LEFT | BTN_DOWN | BTN_UP,
-	MM_CHARACTER_SELECT_INPUT_MENU = BTN_TRIANGLE | BTN_CIRCLE | BTN_SQUARE_one | BTN_CROSS_one,
 	MM_CHARACTER_SELECT_INPUT_CONFIRM = BTN_CIRCLE | BTN_CROSS_one,
-	MM_CHARACTER_SELECT_INPUT_BACK = BTN_TRIANGLE | BTN_SQUARE_one,
+	MM_CHARACTER_SELECT_INPUT_BACK = BTN_TRIANGLE,
+	MM_CHARACTER_SELECT_INPUT_MENU = MM_CHARACTER_SELECT_INPUT_CONFIRM | MM_CHARACTER_SELECT_INPUT_BACK,
 	MM_CHARACTER_SELECT_ICON_DECAL_OFFSET_Y = 4,
 	MM_CHARACTER_SELECT_ICON_RECT_W = 0x34,
 	MM_CHARACTER_SELECT_ICON_RECT_H = 0x21,
@@ -151,12 +151,19 @@ static int MM_Characters_AppendCustomEntries(int count, bool skins, int written)
 	return written;
 }
 
-static void MM_Characters_PrepareCustomEntries(void)
+static void MM_CharactersExpanded_Release(void);
+
+static void MM_Characters_ReleaseRoster(void)
 {
+	MM_CharactersExpanded_Release();
 	free(s_characterSelectCustomEntries);
 	s_characterSelectCustomEntries = NULL;
 	s_characterSelectCustomCount = 0;
 	s_characterSelectSkinCount = 0;
+}
+
+static void MM_Characters_PrepareCustomEntries(void)
+{
 	int count = CustomCharacter_PrepareAvailableCount();
 	if (count == 0) { return; }
 	s_characterSelectCustomEntries = malloc((size_t)count * sizeof(*s_characterSelectCustomEntries));
@@ -204,13 +211,12 @@ static struct CharacterGrid *MM_Characters_ActiveGrid(void)
 	return &D230.characterSelectGrids[grid];
 }
 
-// The expanded list replaces the retail grid when there are more standalone custom
-// characters than its slots, or skins to choose from; see MM_CharactersExpanded.c.
+// MM_CharactersExpanded.c chooses the layout once on entry.
 static bool MM_CharactersExpanded_IsActive(void);
+static bool MM_CharactersExpanded_ToolsActive(void);
 static void MM_CharactersExpanded_Prepare(void);
 static void MM_CharactersExpanded_SetMenuLayout(void);
-static void MM_CharactersExpanded_ResetCursors(void);
-static void MM_CharactersExpanded_RestoreCursor(int playerIndex);
+static void MM_CharactersExpanded_RestoreCursor(int playerIndex, int entry, bool restoreSkin);
 static int MM_CharactersExpanded_HoveredEntry(int playerIndex);
 
 // The roster entry under the player's cursor; negative for a grid cell without one.
@@ -788,6 +794,56 @@ void MM_Characters_PreventOverlap(void)
 	return;
 }
 
+static void MM_Characters_PrepareRoster(void)
+{
+	MM_Characters_PrepareCustomEntries();
+	MM_CharactersExpanded_Prepare();
+	MM_Characters_SetMenuLayout();
+}
+
+static void MM_Characters_RestoreCursor(int playerIndex, bool restoreSkin)
+{
+	int entry = GAME_CHARACTER_IDS[playerIndex];
+	const bool expanded = MM_CharactersExpanded_IsActive();
+	if (CustomCharacter_IsSelected(playerIndex))
+	{
+		int count = expanded ? s_characterSelectCustomCount + s_characterSelectSkinCount : MM_Characters_GridCustomCount();
+		for (int index = 0; index < count; index++)
+		{
+			if (strcmp(sdata->customCharacters[playerIndex].identity, s_characterSelectCustomEntries[index]->identity) == 0)
+			{
+				entry = CHARACTER_SELECT_RETAIL_SLOT_COUNT + index;
+				break;
+			}
+		}
+	}
+	if (expanded) { MM_CharactersExpanded_RestoreCursor(playerIndex, entry, restoreSkin); }
+	else
+	{
+		D230.nativeCharacterCursor[playerIndex] = CharacterSelectGrid_Find(MM_Characters_ActiveGrid(), entry);
+	}
+	int hovered = MM_Characters_HoveredEntry(playerIndex);
+	D230.nativeCharacterPreviewCurrent[playerIndex] = hovered;
+	D230.nativeCharacterPreviewDesired[playerIndex] = hovered;
+}
+
+// Checkpoints restore D230 and the drivers, but not the heap-backed menu views.
+void MM_Characters_RestoreResources(void)
+{
+	MM_Characters_ReleaseRoster();
+	if (!(GAME_TRACKER->gameMode1 & MAIN_MENU) ||
+	    (MM_DESIRED_MENU ? MM_DESIRED_MENU : MM_ACTIVE_MENU) != &MM_MENU_CHARACTER_SELECT)
+	{
+		s_characterPick.picked = NULL;
+		return;
+	}
+	MM_Characters_PrepareRoster();
+	for (int i = 0; i < GAME_TRACKER->numPlyrNextGame; i++)
+	{
+		MM_Characters_RestoreCursor(i, true);
+	}
+}
+
 static void MM_Characters_Open(void)
 {
 	s16 playerIndex;
@@ -795,8 +851,6 @@ static void MM_Characters_Open(void)
 	// here would stall the menu's slide-in.
 	MM_ACTIVE_CHARACTER_SELECT_META = NULL;
 	LOAD_PrepareCharacterIcons();
-	MM_Characters_PrepareCustomEntries();
-	MM_CharactersExpanded_Prepare();
 
 	memset(sdata->selectedEngineClass, 0, sizeof(sdata->selectedEngineClass));
 
@@ -812,7 +866,7 @@ static void MM_Characters_Open(void)
 		CustomCharacter_Select(0, CustomCharacter_FindPlayable(s_characterPick.current.identity));
 	}
 
-	MM_Characters_SetMenuLayout();
+	MM_Characters_PrepareRoster();
 
 	{
 		struct CharacterSelectMeta *activeMeta;
@@ -869,8 +923,6 @@ static void MM_Characters_Open(void)
 		D230.nativeCharacterPreviewCurrent[playerIndex] = CRASH_BANDICOOT;
 		D230.nativeCharacterPreviewDesired[playerIndex] = CRASH_BANDICOOT;
 	}
-	MM_CharactersExpanded_ResetCursors();
-
 	for (playerIndex = 0; playerIndex < GAME_TRACKER->numPlyrNextGame; playerIndex++)
 	{
 		s16 characterID;
@@ -885,25 +937,7 @@ static void MM_Characters_Open(void)
 
 		// rotation of each driver, 90 degrees difference
 		MM_CHARACTER_SELECT_ANGLE[playerIndex] = (playerIndex * MM_CHARACTER_SELECT_ANGLE_STEP) + MM_CHARACTER_SELECT_ANGLE_OFFSET;
-		D230.nativeCharacterCursor[playerIndex] = CharacterSelectGrid_Find(MM_Characters_ActiveGrid(), GAME_CHARACTER_IDS[playerIndex]);
-		if (MM_CharactersExpanded_IsActive())
-		{
-			MM_CharactersExpanded_RestoreCursor(playerIndex);
-		}
-		else if (CustomCharacter_IsSelected(playerIndex))
-		{
-			for (int index = 0; index < MM_Characters_GridCustomCount(); index++)
-			{
-				if (strcmp(sdata->customCharacters[playerIndex].identity, s_characterSelectCustomEntries[index]->identity) == 0)
-				{
-					D230.nativeCharacterCursor[playerIndex] = CharacterSelectGrid_Find(MM_Characters_ActiveGrid(), CHARACTER_SELECT_RETAIL_SLOT_COUNT + index);
-					break;
-				}
-			}
-		}
-		int entry = MM_Characters_HoveredEntry(playerIndex);
-		D230.nativeCharacterPreviewCurrent[playerIndex] = entry;
-		D230.nativeCharacterPreviewDesired[playerIndex] = entry;
+		MM_Characters_RestoreCursor(playerIndex, false);
 	}
 
 	MM_Characters_DrawWindows(0);
@@ -1157,6 +1191,11 @@ void MM_Characters_MenuProc(struct RectMenu *unused)
 		iconPerPlayer[playerIndex] = entry >= 0 ? entry : CRASH_BANDICOOT;
 	}
 
+	if (MM_CHARACTER_SELECT_MENU_STATE == IN_MENU)
+	{
+		if (MM_CharactersExpanded_ToolsActive()) { MM_CharacterSort_Update(); }
+		MM_Characters_DrawHints();
+	}
 	if (!MM_Characters_UpdateMenuState()) { return; }
 	if (MM_CharactersExpanded_IsActive())
 	{
@@ -1249,9 +1288,9 @@ dontDrawSelectCharacter:
 		preInputCharacterMeta = &MM_ACTIVE_CHARACTER_SELECT_META[(s16)candidateIcon];
 		MM_Characters_HandleEngineInput(playerIndex);
 
-		if ((MM_CHARACTER_SELECT_MENU_STATE == IN_MENU) &&
-		    // If you press the D-Pad, or Cross, Square, Triangle, Circle
-		    (((button = MM_GAME_BUTTON_TAPS[playerIndex]) & (MM_CHARACTER_SELECT_INPUT_DPAD | MM_CHARACTER_SELECT_INPUT_MENU)) != 0))
+		button = MM_Characters_MenuButtons(playerIndex);
+		if (MM_CHARACTER_SELECT_MENU_STATE == IN_MENU &&
+		    (button & (MM_CHARACTER_SELECT_INPUT_DPAD | MM_CHARACTER_SELECT_INPUT_MENU)) != 0)
 		{
 			playerSelectedBeforeInput = (((int)(s16)MM_CHARACTER_SELECT_FLAGS >> playerIndex) & 1U) != 0;
 
