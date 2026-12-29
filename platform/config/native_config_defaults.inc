@@ -74,7 +74,7 @@
 .developerHacksEnabled = false,
 .omniController = false,
 .oneLapRaces = false,
-.towPlayer2 = false,
+.towPlayers = false,
 .quickRace = false,
 .chaosQuickRace = false,
 .skipStartCountdown = false,
