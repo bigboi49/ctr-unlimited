@@ -111,6 +111,7 @@ if(NOT WIN32)
 endif()
 
 add_library(ctr_native_io STATIC platform/native_ini.c platform/native_external_file.c
+    platform/native_disc_image.c platform/native_rom_catalog.c
     platform/rom/nsf/nsf_disc.c platform/rom/rom_music.c platform/rom/crashbash/crashbash.c
     platform/rom/crash1/crash1.c platform/rom/crash2/crash2.c platform/rom/crash3/crash3.c
     platform/music/seq/sony_seq.c platform/music/sca/sca_writer.c
@@ -129,6 +130,7 @@ add_library(ctr_migrations STATIC
     platform/migrations/native_migrator.c
     platform/migrations/migration.c
     platform/migrations/migration_4_0_0.c
+    platform/migrations/migration_4_4_0.c
 )
 target_link_libraries(ctr_migrations PUBLIC ctr_native_io)
 set_target_properties(ctr_migrations PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)

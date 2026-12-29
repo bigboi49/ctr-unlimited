@@ -1,9 +1,9 @@
+#include <SDL3/SDL.h>
 #include "platform/native_disc_image.h"
 
 #include <platform/native_path.h>
 
 #include <limits.h>
-#include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

@@ -27,11 +27,12 @@ struct Migration
 	size_t renameCount;
 	const struct Remap *remaps;
 	size_t remapCount;
-	bool (*moveFiles)(const char *assets);
+	bool (*moveFiles)(const char *base, const char *assets);
 };
 
 extern const struct Migration Migration400;
+extern const struct Migration Migration440;
 
-bool Migration_Apply(const struct Migration *step, const char *path, const char *assets);
+bool Migration_Apply(const struct Migration *step, const char *base, const char *path, const char *assets);
 bool Migration_RunSteps(const char *base, const char *assets, const char *release,
                         const struct Migration *const *steps, size_t count);

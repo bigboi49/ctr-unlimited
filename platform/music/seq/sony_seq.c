@@ -152,8 +152,9 @@ static bool Event(struct ChannelWriter *w, const struct ToneMap *map, struct Con
 /* Sony SEQ pack section, starting at its two-byte section ID. Fold tempo
  * changes into absolute output ticks before rounding, to avoid drift. */
 static bool Decode(const unsigned char *s, size_t length, struct ChannelWriter *channels,
-                   const struct ToneMap *map, struct ConvertedSong *song)
+                   const struct ToneMap *map, struct ConvertedSong *song, bool setup)
 {
+	bool initialized[CHANNELS] = {0};
 	bool standalone = map->standalone;
 	const unsigned char *timing = s + (standalone ? 8 : 2);
 	unsigned ppqn = timing[0] * 256u + timing[1], tempo = timing[2] * 65536u + timing[3] * 256u + timing[4];
@@ -169,6 +170,7 @@ static bool Decode(const unsigned char *s, size_t length, struct ChannelWriter *
 			if (i >= length || ++bytes > 4) { return false; }
 			delta = delta * 128 + (s[i++] & 127);
 		} while (s[i - 1] & 128);
+		if (setup && delta) { return true; }
 		time += (double)delta * tempo * OUTPUT_PPQN * OUTPUT_BPM / (60000000.0 * ppqn);
 		if (time >= 0x0fffffff || i >= length) { return false; }
 		unsigned tick = (unsigned)SDL_round(time);
@@ -195,8 +197,18 @@ static bool Decode(const unsigned char *s, size_t length, struct ChannelWriter *
 		unsigned type = status >> 4;
 		if (type != 12 && i >= length) { return false; }
 		unsigned b = type == 12 ? 0 : s[i++];
-		struct ChannelWriter *w = &channels[status & 15];
-		if (a >= 128 || b >= 128 || !Event(w, map, song, tick, type, a, b)) { return false; }
+		unsigned channel = status & 15;
+		if (a >= 128 || b >= 128) { return false; }
+		if (setup)
+		{
+			// A channel's first program can follow its attacks at the same initial tick.
+			if (type == 12 && !initialized[channel])
+			{
+				channels[channel].program = a;
+				initialized[channel] = true;
+			}
+		}
+		else if (!Event(&channels[channel], map, song, tick, type, a, b)) { return false; }
 	}
 	return false;
 }
@@ -222,7 +234,8 @@ bool SonySeq_Convert(const unsigned char *seq, size_t length, const unsigned cha
 		channels[i].capacity = sizeof(song->bytes);
 		channels[i].last = MAX_TONES;
 	}
-	bool ok = Decode(seq, length, channels, &map, song);
+	bool ok = Decode(seq, length, channels, &map, song, true) &&
+	          Decode(seq, length, channels, &map, song, false);
 	unsigned count = 0;
 	for (int i = 0; i < CHANNELS; i++) { count += channels[i].used != 0; }
 	song->bytes[4] = (unsigned char)map.count;

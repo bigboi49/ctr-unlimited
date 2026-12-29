@@ -1,39 +1,39 @@
 # Catalog IDs are lowercase, 16-digit hexadecimal values.
 [songs]
-"e7bf6a7654a0b4ba" = { name = "Warp Room", category = "hub" }
-"38f68e6d3577ee24" = { name = "Tiny Tiger", category = "boss" }
-"dc9847f0a926bbda" = { name = "Ripper Roo", category = "boss" }
-"1b59249583889dae" = { name = "Dr. Neo Cortex", category = "boss" }
-"70a6231df45229da" = { name = "Komodo Bros.", category = "boss" }
-"c5a37cc1007f023b" = { name = "N. Gin", category = "boss" }
-"7f580ec8d7b1134a" = { name = "Sewer", category = "level" }
+"6ccaa6976a166dcc" = { name = "Warp Room", category = "hub" }
+"66d9a4a6da145c8e" = { name = "Tiny Tiger", category = "boss" }
+"76858f8cba72c047" = { name = "Ripper Roo", category = "boss" }
+"e6e17c3fb93c8f9b" = { name = "Dr. Neo Cortex", category = "boss" }
+"e08bedb6bc4d0ec3" = { name = "Komodo Bros.", category = "boss" }
+"618b78fa0664d7e8" = { name = "N. Gin", category = "boss" }
+"fd2f6f08edecb906" = { name = "Sewer", category = "level" }
 "83af206fe9d355b7" = { name = "Invincibility", category = "invincibility" }
-"c5fba759d369615a" = { name = "Sewer - Bonus", category = "bonus" }
-"8a43b52a77818f7e" = { name = "Sewer - Death Route", category = "death_route" }
-"9a79f6414198baf7" = { name = "Jungle", category = "level" }
+"d3df33516dde6c55" = { name = "Sewer - Bonus", category = "bonus" }
+"8e947d0bea0ad3a9" = { name = "Sewer - Death Route", category = "death_route" }
+"26690a7603750b49" = { name = "Jungle", category = "level" }
 "548aada0466b4d10" = { name = "Jungle - Bonus", category = "bonus" }
-"474b48986321f874" = { name = "Jungle - Death Route", category = "death_route" }
-"3e92f315a45de260" = { name = "Snow", category = "level" }
-"593c1ff662743617" = { name = "Snow - Bonus", category = "bonus" }
-"c5e8ace58d7ff59c" = { name = "Snow - Death Route", category = "death_route" }
-"8b362ee02a583b91" = { name = "Ruins", category = "level" }
-"844b7351f224b65a" = { name = "Ruins - Bonus", category = "bonus" }
-"dad76069241a7308" = { name = "Ruins - Death Route", category = "death_route" }
-"d2e11811c74c7dc0" = { name = "Space Station", category = "level" }
-"a26297d75b87f600" = { name = "Space Station - Bonus", category = "bonus" }
-"950db19c41d579e9" = { name = "Space Station - Death Route", category = "death_route" }
-"2ffb564dd1ae35e2" = { name = "Jet Pack", category = "level" }
-"5b86330f3785b82c" = { name = "Beehive", category = "level" }
-"ca8b9dd5189a28da" = { name = "Beehive - Bonus", category = "bonus" }
-"d2782f488d54ad7f" = { name = "Beehive - Death Route", category = "death_route" }
-"b6cab55a12322f1e" = { name = "Boulder Chase", category = "level" }
-"418c4f904959973a" = { name = "Boulder Chase - Bonus", category = "bonus" }
-"47f565f3fb68f82f" = { name = "Boulder Chase - Death Route", category = "death_route" }
-"7809c150de31619b" = { name = "River", category = "level" }
-"8b35980814c19f50" = { name = "River - Bonus", category = "bonus" }
-"e5e42cf3229fe68e" = { name = "River - Death Route", category = "death_route" }
-"1fdd23fde4b49d27" = { name = "Polar Bear", category = "level" }
-"582778519595b3a1" = { name = "Title Screen", category = "menu" }
+"7b34e3421ae3fb32" = { name = "Jungle - Death Route", category = "death_route" }
+"6435edeceb5d3b13" = { name = "Snow", category = "level" }
+"47d8ce11cfcb24d9" = { name = "Snow - Bonus", category = "bonus" }
+"1a48b9fb23788436" = { name = "Snow - Death Route", category = "death_route" }
+"47ecd9a7c3b963b2" = { name = "Ruins", category = "level" }
+"e8b412ae33f57c3b" = { name = "Ruins - Bonus", category = "bonus" }
+"ac9c3c63116849e8" = { name = "Ruins - Death Route", category = "death_route" }
+"882999e3b695921b" = { name = "Space Station", category = "level" }
+"16ca2d4a8ea8f129" = { name = "Space Station - Bonus", category = "bonus" }
+"261477710f9b5e8f" = { name = "Space Station - Death Route", category = "death_route" }
+"db6d3751c343a841" = { name = "Jet Pack", category = "level" }
+"6cfc7272c43b7483" = { name = "Beehive", category = "level" }
+"69268fa06f836859" = { name = "Beehive - Bonus", category = "bonus" }
+"e112d3da54cf084b" = { name = "Beehive - Death Route", category = "death_route" }
+"a3193259d652a2d9" = { name = "Boulder Chase", category = "level" }
+"21fe69d862605f1c" = { name = "Boulder Chase - Bonus", category = "bonus" }
+"dabdea5eaade82cd" = { name = "Boulder Chase - Death Route", category = "death_route" }
+"4fae5cbcf69a570f" = { name = "River", category = "level" }
+"8a3d05548d4de967" = { name = "River - Bonus", category = "bonus" }
+"12cc04444a83ea67" = { name = "River - Death Route", category = "death_route" }
+"756e159b071bce40" = { name = "Polar Bear", category = "level" }
+"d833128090cd4c9a" = { name = "Title Screen", category = "menu" }
 
 [soundfonts]
 "fac17f79c40eea36" = { name = "Warp Room", category = "hub" }

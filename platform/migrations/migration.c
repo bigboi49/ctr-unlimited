@@ -86,7 +86,7 @@ static bool WriteFields(const char *path, const struct Migration *step, const st
 	return ok;
 }
 
-bool Migration_Apply(const struct Migration *step, const char *path, const char *assets)
+bool Migration_Apply(const struct Migration *step, const char *base, const char *path, const char *assets)
 {
 	size_t total = step->renameCount + step->remapCount;
 	struct FieldState *fields = NULL;
@@ -102,7 +102,7 @@ bool Migration_Apply(const struct Migration *step, const char *path, const char 
 		ok = file && ReadFields(file, step, fields);
 		if (file && fclose(file) != 0) { ok = false; }
 	}
-	if (ok && step->moveFiles) { ok = step->moveFiles(assets); }
+	if (ok && step->moveFiles) { ok = step->moveFiles(base, assets); }
 	if (ok && path) { ok = WriteFields(path, step, fields); }
 	if (fields)
 	{

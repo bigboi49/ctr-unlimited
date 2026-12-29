@@ -45,8 +45,6 @@
 
 #undef RECT
 
-#include "platform/native_disc_image.c"
-#include "platform/native_rom_catalog.c"
 #include "platform/native_rom_startup.c"
 #include <platform/music/music_job.h>
 #include "platform/text/native_language_disc.c"
