@@ -432,7 +432,12 @@ managed rosters.
 
 Assignment snapshots custom resources per driver, including expanded-grid AI
 slots, using the same model, icon and voice resolvers as humans. Retail fallback
-models are queued once per base. Later cup rounds retain eligible opponents.
+models are queued once per base. The driver batch fits up to 16 model requests
+and one final pack alongside seven pending files. If the queue is already over
+that budget, `LOAD_QueueExtraCharacterModels` reserves the final pack slot and
+`LOAD_QueueRaceBotModels` stops the field before the first missing model.
+This capacity limit applies after selection. Changing the bot pool would not
+free queue slots. Later cup rounds retain eligible opponents.
 `LOAD_RosterFinalize` publishes the admitted field and prunes unused snapshots
 once, after driver requests are queued; managed rosters retain only human custom
 resources. The existing menu backup/restore entry

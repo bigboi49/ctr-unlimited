@@ -8,8 +8,8 @@
 struct LOAD_RosterEntry
 {
 	s16 baseID;
-	const struct NativeCharacterMetadata *custom;
 	bool skinsOnly;
+	const struct NativeCharacterMetadata *custom;
 };
 
 // Prepared with LOAD_RosterPrepareAvailable and freed with LOAD_RosterRelease.
@@ -36,10 +36,9 @@ static inline void LOAD_RosterAddAvailable(struct LOAD_Roster *roster, struct LO
 	roster->entries[roster->count++] = entry;
 }
 
-// One entry per family, for its parent. Retail unlock rules never apply to custom
-// parents, and a locked retail family hides its skins too. Exclusion is by family,
-// so a custom and its compatibility base remain independent candidates, while a
-// skin excludes its parent. An allocation failure leaves the roster empty.
+// Random Unlocked excludes locked retail families. Custom only admits their
+// active custom skins without the retail parent. A standalone custom and its
+// compatibility base are independent families. Allocation failure leaves no entries.
 static inline void LOAD_RosterPrepareAvailable(struct LOAD_Roster *roster, int occupiedDrivers,
                                                int mode, b32 (*isUnlocked)(s16))
 {

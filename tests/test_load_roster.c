@@ -29,6 +29,7 @@ static b32 IsUnlocked(s16 characterID)
 
 static const struct NativeCharacterMetadata *s_active[len(s_characters)];
 static size_t s_activeCount;
+static size_t s_activeReads;
 void NativeCharacterLibrary_PrepareActive(int (*resolveBase)(const char *))
 {
 	s_activeCount = 0;
@@ -38,7 +39,11 @@ void NativeCharacterLibrary_PrepareActive(int (*resolveBase)(const char *))
 	}
 }
 size_t NativeCharacterLibrary_ActiveCount(void) { return s_activeCount; }
-const struct NativeCharacterMetadata *NativeCharacterLibrary_GetActive(size_t index) { return s_active[index]; }
+const struct NativeCharacterMetadata *NativeCharacterLibrary_GetActive(size_t index)
+{
+	s_activeReads++;
+	return s_active[index];
+}
 const struct NativeCharacterMetadata *NativeCharacterLibrary_Find(const char *identity)
 {
 	for (size_t i = 0; identity != NULL && i < s_characterCount; i++)
@@ -93,6 +98,8 @@ static int FindEntry(const struct LOAD_Roster *roster, int baseID, const char *i
 	return -1;
 }
 
+_Static_assert(sizeof(struct LOAD_RosterEntry) == 8, "roster entries should fit in two 32-bit words");
+
 static void TestRetailRoster(void)
 {
 	CTR_TEST_SECTION("retail roster availability and field prediction");
@@ -128,13 +135,13 @@ static void TestRetailRoster(void)
 	LOAD_RosterRelease(&roster);
 }
 
-static void TestCustomRoster(void)
+static void PrepareCharacters(size_t count)
 {
-	CTR_TEST_SECTION("shared active roster and identity-aware random pools");
+	memset(s_characters, 0, sizeof(s_characters));
 	memset(sdata->customCharacters, 0, sizeof(sdata->customCharacters));
 	data.MetaDataCharacters[POLAR].name_Debug = "polar";
 	data.MetaDataCharacters[PAPU_PAPU].name_Debug = "papu";
-	s_characterCount = len(s_characters);
+	s_characterCount = count;
 	for (size_t i = 0; i < s_characterCount; i++)
 	{
 		snprintf(s_characters[i].identity, sizeof(s_characters[i].identity), "custom-%u", (unsigned)i);
@@ -144,6 +151,12 @@ static void TestCustomRoster(void)
 		s_characters[i].active = true;
 	}
 	strcpy(s_characters[0].base, "invalid");
+}
+
+static void TestCustomRoster(void)
+{
+	CTR_TEST_SECTION("shared active roster and identity-aware random pools");
+	PrepareCharacters(len(s_characters));
 	const struct NativeCharacterMetadata *active[len(s_characters) - 1];
 	CTR_TEST_CHECK_EQ(CustomCharacter_PrepareAvailableCount(), len(active), "invalid bases are skipped from the active roster");
 	for (size_t i = 0; i < len(active); i++) { active[i] = CustomCharacter_AvailableEntry((int)i); }
@@ -226,7 +239,7 @@ static void TestCustomRoster(void)
 static void TestSkinRoster(void)
 {
 	CTR_TEST_SECTION("skins join their parent's family");
-	memset(sdata->customCharacters, 0, sizeof(sdata->customCharacters));
+	PrepareCharacters(len(s_characters));
 	struct NativeCharacterMetadata *polarSkin = &s_characters[2], *customSkin = &s_characters[3];
 	struct NativeCharacterMetadata *chained = &s_characters[4], *parent = &s_characters[1];
 	struct NativeCharacterMetadata *secondPolarSkin = &s_characters[5];
@@ -251,7 +264,8 @@ static void TestSkinRoster(void)
 	               CustomCharacter_FamilySkin(POLAR, 2) == NULL,
 	               "family members follow the parent in active library order");
 	int custom = FindEntry(&roster, PAPU_PAPU, parent->identity);
-	CTR_TEST_CHECK(custom >= 0 && LOAD_RosterMember(&roster.entries[custom], 1).custom == customSkin,
+	CTR_TEST_CHECK(custom >= 0 && LOAD_RosterMemberCount(&roster.entries[custom]) == 2 &&
+	               LOAD_RosterMember(&roster.entries[custom], 1).custom == customSkin,
 	               "a custom family lists its skin");
 
 	data.characterIDs[0] = PAPU_PAPU;
@@ -312,20 +326,28 @@ static void TestCustomOnly(void)
 	struct GameTracker tracker = {0};
 	sdata->gGT = &tracker;
 	tracker.gameMode1 = ARCADE_MODE;
-	g_config.botSelectionMode = BOT_SELECTION_RANDOM_CUSTOM;
+	g_config.botSelectionMode = BOT_SELECTION_DEFAULT;
 	g_config.raceKartCount = RACE_FIELD_CONFIG_MAX_RACERS;
 	memset(sdata->customCharacters, 0, sizeof(sdata->customCharacters));
 	data.characterIDs[0] = POLAR;
 	s_characterCount = 0;
 	s_randomCalls = 0;
+	int defaultCount = LOAD_SelectRaceBots(1, 0);
+	int defaultDraws = s_randomCalls;
+	s16 defaultIDs[RACE_FIELD_CONFIG_MAX_RACERS];
+	memcpy(defaultIDs, data.characterIDs, sizeof(defaultIDs));
+	memset(&data.characterIDs[1], -1, sizeof(data.characterIDs) - sizeof(data.characterIDs[0]));
+	g_config.botSelectionMode = BOT_SELECTION_RANDOM_CUSTOM;
+	s_randomCalls = 0;
 	int predicted = LOAD_PredictRaceFieldSize(ARCADE_MODE, 0, 1);
-	CTR_TEST_CHECK_EQ(predicted, RACE_FIELD_CONFIG_MAX_RACERS, "empty library predicts the default field");
+	CTR_TEST_CHECK_EQ(predicted, defaultCount, "empty library predicts the default field");
 	CTR_TEST_CHECK_EQ(LOAD_SelectRaceBots(1, 0), predicted, "default selection matches prediction");
-	CTR_TEST_CHECK(s_randomCalls == 0 && data.characterIDs[1] == 0 && !CustomCharacter_IsSelected(1),
-	               "fallback uses the default selection order");
+	CTR_TEST_CHECK(s_randomCalls == defaultDraws && memcmp(defaultIDs, data.characterIDs, defaultCount * sizeof(*defaultIDs)) == 0,
+	               "fallback uses the same draws and order as the built-in default");
+	s_randomCalls = 0;
 	CTR_TEST_CHECK_EQ(g_config.botSelectionMode, BOT_SELECTION_RANDOM_CUSTOM, "fallback leaves the option unchanged");
 
-	s_characterCount = 6;
+	PrepareCharacters(6);
 	struct NativeCharacterMetadata *human = &s_characters[1];
 	strcpy(s_characters[2].skinOf, "polar");
 	strcpy(s_characters[5].skinOf, "polar");
@@ -340,7 +362,10 @@ static void TestCustomOnly(void)
 	CTR_TEST_CHECK_EQ(LOAD_PredictRaceFieldSize(ADVENTURE_MODE, 0, 1), 2,
 	                  "two custom skins on a free retail family should supply one bot");
 	PrepareRoster(&roster, 1, BOT_SELECTION_RANDOM_CUSTOM);
-	CTR_TEST_CHECK(roster.count == 1 && LOAD_RosterMemberCount(&roster.entries[0]) == 2 &&
+	s_activeReads = 0;
+	CTR_TEST_CHECK(roster.count == 1 && LOAD_RosterMemberCount(&roster.entries[0]) == 2 && s_activeReads <= s_activeCount,
+	               "counting custom skins takes at most one pass over the active library");
+	CTR_TEST_CHECK(roster.count == 1 &&
 	               LOAD_RosterMember(&roster.entries[0], 0).custom == &s_characters[2] &&
 	               LOAD_RosterMember(&roster.entries[0], 1).custom == &s_characters[5],
 	               "both custom skins qualify without the retail parent");
@@ -352,7 +377,10 @@ static void TestCustomOnly(void)
 	               "a custom skin alone prevents fallback");
 	s_characters[2].active = false;
 	s_characters[5].active = false;
-	CTR_TEST_CHECK_EQ(LOAD_PredictRaceFieldSize(ADVENTURE_MODE, 0, 1), predicted,
+	g_config.botSelectionMode = BOT_SELECTION_DEFAULT;
+	int adventureDefault = LOAD_PredictRaceFieldSize(ADVENTURE_MODE, 0, 1);
+	g_config.botSelectionMode = BOT_SELECTION_RANDOM_CUSTOM;
+	CTR_TEST_CHECK_EQ(LOAD_PredictRaceFieldSize(ADVENTURE_MODE, 0, 1), adventureDefault,
 	                  "disabled skins and occupied families leave no custom bots");
 	s_characters[4].active = true;
 	CTR_TEST_CHECK_EQ(LOAD_PredictRaceFieldSize(ARCADE_MODE, 0, 1), 2, "one free family prevents fallback");
@@ -372,8 +400,8 @@ static void TestCustomOnly(void)
 int main(void)
 {
 	TestRetailRoster();
+	TestCustomOnly();
 	TestCustomRoster();
 	TestSkinRoster();
-	TestCustomOnly();
 	return CtrTest_Summary();
 }

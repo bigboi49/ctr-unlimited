@@ -115,6 +115,18 @@ static void TestStandaloneBotModels(void)
 	                  "the caller is told how many requests survived queue pressure");
 	CTR_TEST_CHECK_EQ(s_botAllocationSize, sizeof(*s_botModelArena), "a crowded queue allocates only the slot it can use");
 	CTR_TEST_CHECK_EQ(sdata->queueLength, LOAD_QUEUE_SLOT_COUNT - 1, "the pack retains its place even when bot requests have to be capped");
+
+	LOAD_ResetExtraCharacterModels();
+	s_botAllocationSize = 0;
+	CTR_TEST_CHECK_EQ(LOAD_QueueExtraCharacterModels(NULL, ids, len(ids), BI_RACERMODELHI), 0,
+	                  "the last slot cannot be used for a standalone bot");
+	CTR_TEST_CHECK(s_botAllocationSize == 0 && sdata->standaloneBotModelCount == 0,
+	               "a rejected batch leaves no bot allocation");
+	LOAD_AppendQueue(NULL, LT_GETADDR, BI_1PARCADEPACK, NULL, QueueCallback);
+	CTR_TEST_CHECK(sdata->queueLength == LOAD_QUEUE_SLOT_COUNT &&
+	               sdata->queueSlots[LOAD_QUEUE_SLOT_COUNT - 1].callbackFuncPtr == QueueCallback &&
+	               sdata->queueSlots[LOAD_QUEUE_SLOT_COUNT - 1].subfileIndex == BI_1PARCADEPACK,
+	               "the final pack can still complete the driver load");
 }
 
 static void TestImmediateVramFinish(void)
