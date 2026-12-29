@@ -565,6 +565,8 @@ static void TestShippedPresets(void)
 {
 	CTR_TEST_SECTION("shipped presets");
 	const NativeConfig initial = g_config;
+	g_config.characterSelectionTools = false;
+	g_config.characterSortOrder = CHARACTER_SORT_FAVORITES;
 	g_config.skipIntro = true;
 	g_config.raceKartCount = 8;
 	g_config.requestedRenderer = RENDERER_PGXP;
@@ -573,6 +575,8 @@ static void TestShippedPresets(void)
 	CTR_TEST_CHECK(NativeConfig_ApplyPresetFile(CTR_PRESET_SOURCE_DIR "/expanded.ini") == CONFIG_LOAD_OK,
 	               "shipped Expanded preset is valid");
 	CTR_TEST_CHECK_EQ(g_config.rankList, RANK_LIST_EXPANDED, "Expanded preset selects its rank list");
+	CTR_TEST_CHECK(g_config.characterSelectionTools && g_config.characterSortOrder == CHARACTER_SORT_FAVORITES,
+	               "Expanded enables character tools without replacing the saved order");
 	CTR_TEST_CHECK(g_config.fxaa && g_config.expandedModes && g_config.unlockNitrosOxide &&
 	               g_config.botSelectionMode == BOT_SELECTION_RANDOM_UNLOCKED &&
 	               g_config.bossCutscenes == BOSS_CUTSCENES_SKIPPABLE && g_config.loadingScreen == LOADING_SCREEN_FADE,
@@ -583,6 +587,8 @@ static void TestShippedPresets(void)
 	CTR_TEST_CHECK(NativeConfig_ApplyPresetFile(CTR_PRESET_SOURCE_DIR "/vanilla.ini") == CONFIG_LOAD_OK,
 	               "shipped Vanilla preset is valid");
 	CTR_TEST_CHECK_EQ(g_config.rankList, RANK_LIST_VANILLA, "Vanilla preset selects its rank list");
+	CTR_TEST_CHECK(!g_config.characterSelectionTools && g_config.characterSortOrder == CHARACTER_SORT_FAVORITES,
+	               "Vanilla disables character tools without losing the saved order");
 	CTR_TEST_CHECK(!g_config.fxaa && !g_config.expandedModes && !g_config.unlockNitrosOxide &&
 	               g_config.botSelectionMode == BOT_SELECTION_PREDETERMINED &&
 	               g_config.bossCutscenes == BOSS_CUTSCENES_UNSKIPPABLE && g_config.loadingScreen == LOADING_SCREEN_VANILLA,

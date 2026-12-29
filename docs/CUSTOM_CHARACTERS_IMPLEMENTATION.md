@@ -273,8 +273,11 @@ Retail icon geometry and preview sizes are preserved; with customs present,
 is included by `MM_Characters.c` after the helpers it shares with the retail
 grid in `MM_CharacterSelectShared.c`: menu state and exits, engine input,
 confirm/back, names and window frames. Its list holds the unlocked retail
-characters by ID, then the active customs in library order. Each player has an
-independent array of parent entries, cursor and scroll position. Family and
+characters by ID, then the active customs in library order. With
+`character_selection_tools` off, all players share that order while retaining
+independent cursors, skin menus and scroll positions. The selector skips the
+sort tables, author index and favorites file. With tools on, each player gets
+an editable slice of the roster and a copy of the saved sort order. Family and
 skin lookup uses the parent entry, never the sorted position. `character_select_sort.h`
 prepares sort keys in shared scratch space at entry and when applying changes.
 `MM_CharacterSort.c` handles separate order and filter popups per player.

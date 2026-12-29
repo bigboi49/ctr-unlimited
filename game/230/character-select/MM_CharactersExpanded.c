@@ -70,6 +70,8 @@ struct MM_CharactersExpandedPlayer
 	int skinFirstRow;
 };
 
+// One shared default order, or one independently editable slice per player.
+static int *s_expandedEntries;
 static struct CharacterSortItem *s_sortItems;
 static struct CharacterSortKey *s_sortKeys;
 static const char **s_sortAuthors;
@@ -87,12 +89,15 @@ static bool MM_CharactersExpanded_IsActive(void)
 	return s_expandedCount > 0;
 }
 
+static bool MM_CharactersExpanded_ToolsActive(void)
+{
+	return s_sortItems != NULL;
+}
+
 static void MM_CharactersExpanded_Release(void)
 {
-	for (int i = 0; i < MM_CHARACTER_SELECT_MAX_PLAYERS; i++)
-	{
-		free(s_expandedPlayers[i].entries);
-	}
+	free(s_expandedEntries);
+	s_expandedEntries = NULL;
 	memset(s_expandedPlayers, 0, sizeof(s_expandedPlayers));
 	free(s_sortItems);
 	free(s_sortKeys);
@@ -125,16 +130,7 @@ static void MM_CharactersExpanded_AddEntry(int entry)
 			s_expandedFamilies[entry].memberCount++;
 		}
 	}
-	const struct NativeCharacterMetadata *custom = MM_Characters_CustomEntry(entry);
-	const char *identity = custom ? custom->identity : NULL;
-	s_expandedFamilies[entry].item = &s_sortItems[s_expandedCount];
-	s_sortItems[s_expandedCount++] = (struct CharacterSortItem){
-		.entry = entry, .identity = identity, .authorName = custom ? custom->author : NULL,
-		.name = custom ? custom->name : GAME_LANGUAGE_STRINGS[GAME_CHARACTER_METADATA[entry].name_LNG_long],
-		.engine = custom ? CustomCharacter_GetEngine(custom) : GAME_CHARACTER_METADATA[entry].engineID,
-		.createdAt = custom ? custom->createdAt : 0,
-		.favorite = NativeCharacterFavorites_Has(entry, identity),
-	};
+	s_expandedEntries[s_expandedCount++] = entry;
 }
 
 // Only selectable skins require a family picker. Locked retail parents hide their skins.
@@ -150,22 +146,50 @@ static bool MM_CharactersExpanded_Required(void)
 	return false;
 }
 
+static bool MM_CharactersExpanded_PrepareTools(void)
+{
+	const size_t count = (size_t)s_expandedCount;
+	s_sortItems = malloc(count * sizeof(*s_sortItems));
+	s_sortKeys = malloc(count * sizeof(*s_sortKeys));
+	s_sortAuthors = calloc(count + 1, sizeof(*s_sortAuthors));
+	if (!s_sortItems || !s_sortKeys || !s_sortAuthors) { return false; }
+	NativeCharacterFavorites_Prepare();
+	for (int position = 0; position < s_expandedCount; position++)
+	{
+		const int entry = s_expandedEntries[position];
+		const struct NativeCharacterMetadata *custom = MM_Characters_CustomEntry(entry);
+		const char *identity = custom ? custom->identity : NULL;
+		s_expandedFamilies[entry].item = &s_sortItems[position];
+		s_sortItems[position] = (struct CharacterSortItem){
+			.entry = entry, .identity = identity, .authorName = custom ? custom->author : NULL,
+			.name = custom ? custom->name : GAME_LANGUAGE_STRINGS[GAME_CHARACTER_METADATA[entry].name_LNG_long],
+			.engine = custom ? CustomCharacter_GetEngine(custom) : GAME_CHARACTER_METADATA[entry].engineID,
+			.createdAt = custom ? custom->createdAt : 0,
+			.favorite = NativeCharacterFavorites_Has(entry, identity),
+		};
+	}
+	s_sortAuthorCount = CharacterSort_IndexAuthors(s_sortItems, s_expandedCount, s_sortKeys, s_sortAuthors);
+	const struct CharacterFilter initial = {.order = g_config.characterSortOrder};
+	CharacterSort_Prepare(s_sortItems, s_expandedCount, &initial, s_sortKeys);
+	for (int i = 0; i < s_expandedCount; i++) { s_expandedEntries[i] = s_sortKeys[i].item->entry; }
+	return true;
+}
+
 static void MM_CharactersExpanded_Prepare(void)
 {
 	if (!MM_CharactersExpanded_Required()) { return; }
 	const size_t positions = (size_t)(CHARACTER_SELECT_RETAIL_SLOT_COUNT + s_characterSelectCustomCount);
-	s_sortItems = malloc(positions * sizeof(*s_sortItems));
-	s_sortKeys = malloc(positions * sizeof(*s_sortKeys));
-	s_sortAuthors = calloc(positions + 1, sizeof(*s_sortAuthors));
+	const bool tools = g_config.characterSelectionTools;
+	const int players = GAME_TRACKER->numPlyrNextGame;
+	s_expandedEntries = calloc(positions, sizeof(*s_expandedEntries) * (tools ? players : 1));
 	s_expandedFamilies = calloc(positions, sizeof(*s_expandedFamilies));
 	s_expandedMembers = malloc((positions + (size_t)s_characterSelectSkinCount) * sizeof(*s_expandedMembers));
-	if (!s_sortItems || !s_sortKeys || !s_sortAuthors || !s_expandedFamilies || !s_expandedMembers)
+	if (!s_expandedEntries || !s_expandedFamilies || !s_expandedMembers)
 	{
 		// The retail grid still offers the first custom characters.
 		MM_CharactersExpanded_Release();
 		return;
 	}
-	NativeCharacterFavorites_Prepare();
 	for (int id = 0; id < CHARACTER_SELECT_RETAIL_SLOT_COUNT; id++)
 	{
 		if (MM_Characters_IsCharacterUnlocked((s16)id)) { MM_CharactersExpanded_AddEntry(id); }
@@ -174,17 +198,17 @@ static void MM_CharactersExpanded_Prepare(void)
 	{
 		MM_CharactersExpanded_AddEntry(CHARACTER_SELECT_RETAIL_SLOT_COUNT + index);
 	}
-	s_sortAuthorCount = CharacterSort_IndexAuthors(s_sortItems, s_expandedCount, s_sortKeys, s_sortAuthors);
-	const struct CharacterFilter initial = {.order = g_config.characterSortOrder};
-	CharacterSort_Prepare(s_sortItems, s_expandedCount, &initial, s_sortKeys);
-	for (int i = 0; i < GAME_TRACKER->numPlyrNextGame; i++)
+	if (tools && !MM_CharactersExpanded_PrepareTools()) { MM_CharactersExpanded_Release(); return; }
+	for (int i = 0; i < players; i++)
 	{
 		struct MM_CharactersExpandedPlayer *player = &s_expandedPlayers[i];
-		player->entries = malloc(positions * sizeof(*player->entries));
-		if (!player->entries) { MM_CharactersExpanded_Release(); return; }
 		player->count = s_expandedCount;
-		player->filter = initial;
-		for (int j = 0; j < player->count; j++) { player->entries[j] = s_sortKeys[j].item->entry; }
+		player->entries = s_expandedEntries + (tools ? i * positions : 0);
+		if (tools)
+		{
+			player->filter.order = g_config.characterSortOrder;
+			if (i > 0) { memcpy(player->entries, s_expandedEntries, s_expandedCount * sizeof(*player->entries)); }
+		}
 	}
 }
 
@@ -366,7 +390,7 @@ static bool MM_CharactersExpanded_HandleSkinButtons(int playerIndex, u32 button)
 static void MM_CharactersExpanded_HandleInput(int playerIndex)
 {
 	MM_Characters_HandleEngineInput(playerIndex);
-	u32 button = MM_GAME_BUTTON_TAPS[playerIndex];
+	u32 button = MM_Characters_MenuButtons(playerIndex);
 	if (MM_CHARACTER_SELECT_MENU_STATE != IN_MENU || (button & (MM_CHARACTER_SELECT_INPUT_DPAD | MM_CHARACTER_SELECT_INPUT_MENU)) == 0)
 	{
 		return;
@@ -498,7 +522,7 @@ static void MM_CharactersExpanded_DrawIcons(int playerIndex, const struct MM_Cha
 	{
 		RECT cell = MM_CharactersExpanded_CellRect(grid, position, view->firstRow);
 		const Color color = MM_CharactersExpanded_IsTaken(position, playerIndex) ? s_expandedTakenColor : MM_CHARACTER_SELECT_NEUTRAL_COLOR;
-		if (!s_expandedPlayers[playerIndex].skinsOpen)
+		if (MM_CharactersExpanded_ToolsActive() && !s_expandedPlayers[playerIndex].skinsOpen)
 		{
 			MM_CharacterSort_DrawFavorite(view->entries[position], cell, &grid->icons);
 		}

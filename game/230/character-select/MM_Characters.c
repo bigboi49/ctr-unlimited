@@ -214,6 +214,7 @@ static struct CharacterGrid *MM_Characters_ActiveGrid(void)
 // The expanded list replaces the retail grid when there are more standalone custom
 // characters than its slots, or skins to choose from; see MM_CharactersExpanded.c.
 static bool MM_CharactersExpanded_IsActive(void);
+static bool MM_CharactersExpanded_ToolsActive(void);
 static void MM_CharactersExpanded_Prepare(void);
 static void MM_CharactersExpanded_SetMenuLayout(void);
 static void MM_CharactersExpanded_RestoreCursor(int playerIndex, int entry, bool restoreSkin);
@@ -1191,7 +1192,11 @@ void MM_Characters_MenuProc(struct RectMenu *unused)
 		iconPerPlayer[playerIndex] = entry >= 0 ? entry : CRASH_BANDICOOT;
 	}
 
-	if (MM_CharactersExpanded_IsActive()) { MM_CharacterSort_Update(); }
+	if (MM_CHARACTER_SELECT_MENU_STATE == IN_MENU)
+	{
+		if (MM_CharactersExpanded_ToolsActive()) { MM_CharacterSort_Update(); }
+		MM_Characters_DrawHints();
+	}
 	if (!MM_Characters_UpdateMenuState()) { return; }
 	if (MM_CharactersExpanded_IsActive())
 	{
@@ -1284,8 +1289,7 @@ dontDrawSelectCharacter:
 		preInputCharacterMeta = &MM_ACTIVE_CHARACTER_SELECT_META[(s16)candidateIcon];
 		MM_Characters_HandleEngineInput(playerIndex);
 
-		button = MM_GAME_BUTTON_TAPS[playerIndex];
-		if (button & BTN_SQUARE_one) { button |= MM_CHARACTER_SELECT_INPUT_BACK; }
+		button = MM_Characters_MenuButtons(playerIndex);
 		if (MM_CHARACTER_SELECT_MENU_STATE == IN_MENU &&
 		    (button & (MM_CHARACTER_SELECT_INPUT_DPAD | MM_CHARACTER_SELECT_INPUT_MENU)) != 0)
 		{

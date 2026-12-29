@@ -186,9 +186,12 @@ static void MM_CharacterSort_Draw(int index)
 	                      MM_CharacterSort_Label, &s_expandedPlayers[index], GAME_TRACKER, GAME_TRACKER->pushBuffer_UI.ptrOT);
 }
 
-static void MM_CharacterSort_Hints(void)
+static void MM_Characters_DrawHints(void)
 {
-	const int factor = MM_Characters_CompactPreview() ? FP(0.75) : FP_ONE;
+	const bool tools = MM_CharactersExpanded_ToolsActive();
+	const bool engine = MM_Characters_ChoosesEngine();
+	if (!tools && !engine) { return; }
+	const int factor = GAME_TRACKER->numPlyrNextGame >= 3 ? FP(0.75) : FP_ONE;
 	const int scale = FP_MULT(FP(0.5), factor);
 	const int rowStep = FP_MULT(8, factor);
 	const int gap = FP_MULT(4, factor);
@@ -198,10 +201,12 @@ static void MM_CharacterSort_Hints(void)
 		{LNG_EXPANDED_FAVORITE_HINT, "["},
 		{LNG_EXPANDED_CHARACTERS_ENGINE, "L1/R1"},
 	};
-	const int count = len(hints) - (MM_Characters_ChoosesEngine() ? 0 : 1);
+	const int engineRow = len(hints) - 1;
+	const int first = tools ? 0 : engineRow;
+	const int end = engineRow + engine;
 	char *labels[len(hints)];
 	int labelWidth = 0, buttonWidth = 0;
-	for (int i = 0; i < count; i++)
+	for (int i = first; i < end; i++)
 	{
 		labels[i] = (char *)LANG_GetString(hints[i].label);
 		int width = DecalFont_GetLineWidth(labels[i], FONT_SMALL);
@@ -213,12 +218,13 @@ static void MM_CharacterSort_Hints(void)
 	u32 *ot = GAME_TRACKER->pushBuffer_UI.ptrOT;
 	for (int player = 0; player < GAME_TRACKER->numPlyrNextGame; player++)
 	{
-		if (s_expandedPlayers[player].picker.page != CHAR_PICK_CLOSED) { continue; }
+		if (tools && s_expandedPlayers[player].picker.page != CHAR_PICK_CLOSED) { continue; }
 		const SVec2 pos = MM_ACTIVE_CHARACTER_SELECT_WINDOW_POS[player];
 		const int buttonX = pos.x + MM_CHARACTER_SELECT_WINDOW_WIDTH - 4;
-		for (int i = 0; i < count; i++)
+		const int top = MM_Characters_WindowAtScreenBottom(player) ? pos.y + MM_CHARACTER_SELECT_WINDOW_HEIGHT - 4 - rowStep : pos.y + 4;
+		for (int i = first; i < end; i++)
 		{
-			const int y = pos.y + 4 + rowStep * i;
+			const int y = top + rowStep * (i - first);
 			DecalFont_DrawLineScaledOT(labels[i], buttonX - width, y, FONT_SMALL, ORANGE, scale, ot);
 			DecalFont_DrawLineScaledOT(hints[i].button, buttonX, y, FONT_SMALL, JUSTIFY_RIGHT | ORANGE, scale, ot);
 		}
@@ -227,7 +233,6 @@ static void MM_CharacterSort_Hints(void)
 
 static void MM_CharacterSort_Update(void)
 {
-	if (MM_CHARACTER_SELECT_MENU_STATE != IN_MENU) { return; }
 	for (int i = 0; i < GAME_TRACKER->numPlyrNextGame; i++)
 	{
 		MM_CharacterSort_Input(i);
@@ -236,5 +241,4 @@ static void MM_CharacterSort_Update(void)
 	{
 		if (s_expandedPlayers[i].picker.page != CHAR_PICK_CLOSED) { MM_CharacterSort_Draw(i); }
 	}
-	MM_CharacterSort_Hints();
 }

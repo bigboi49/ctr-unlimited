@@ -32,7 +32,17 @@ static bool MM_Characters_WindowAtScreenBottom(int playerIndex)
 
 static bool MM_Characters_CompactPreview(void)
 {
-	return MM_CharactersExpanded_IsActive() && GAME_TRACKER->numPlyrNextGame >= 3;
+	return MM_CharactersExpanded_ToolsActive() && GAME_TRACKER->numPlyrNextGame >= 3;
+}
+
+static u32 MM_Characters_MenuButtons(int playerIndex)
+{
+	u32 button = MM_GAME_BUTTON_TAPS[playerIndex];
+	if ((button & BTN_SQUARE_one) && !MM_CharactersExpanded_ToolsActive())
+	{
+		button |= MM_CHARACTER_SELECT_INPUT_BACK;
+	}
+	return button;
 }
 
 static bool MM_Characters_ChoosesEngine(void)

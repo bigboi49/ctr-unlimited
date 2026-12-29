@@ -50,6 +50,7 @@ typedef struct {
     bool rememberCamera;
     int loadingScreen;          // LOADING_SCREEN_VANILLA, NO_TEXT, or FADE
     int menuAnimationSpeed;     // MENU_ANIMATION_SPEED_VANILLA (default), FAST, EXTRA_FAST, or INSTANT
+    bool characterSelectionTools;
     int characterSortOrder;
     bool skipPodiumCeremonies;  // false = off (default), true = automatically leave post-event podiums
     int rankList;

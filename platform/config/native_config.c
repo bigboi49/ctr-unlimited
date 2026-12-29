@@ -374,6 +374,13 @@ const ConfigEntry g_configEntries[] = {
     },
     {
         .section = CONFIG_SECTION_INTERFACE,
+        .key = "character_selection_tools",
+        .lngKey = LNG_EXPANDED_CONFIG_CHARACTER_SELECTION_TOOLS,
+        .type = CFG_BOOL,
+        .valuePtr = &g_config.characterSelectionTools,
+    },
+    {
+        .section = CONFIG_SECTION_INTERFACE,
         .key = "character_sort_order",
         .validateEnum = true,
         .lngKey = LNG_EXPANDED_CONFIG_CHARACTER_SORT,
