@@ -88,7 +88,7 @@ static inline bool RenderRotation_Read(const MATRIX *matrix, struct RenderRotati
 }
 
 // The destination starts as the previous pose. Preserve it for discontinuities.
-static inline void RenderRotation_Sample(MATRIX *result, const MATRIX *from, const MATRIX *to, int phase)
+static inline void RenderRotation_Sample(MATRIX *result, const MATRIX *from, const MATRIX *to, int phase, bool restart)
 {
 	if (memcmp(from->m, to->m, sizeof(from->m)) == 0)
 	{
@@ -104,6 +104,13 @@ static inline void RenderRotation_Sample(MATRIX *result, const MATRIX *from, con
 	for (int i = 0; i < 4; i++)
 	{
 		dot += a.q[i] * b.q[i];
+	}
+	// Podium dances reverse the model's facing when the mesh restarts.
+	// Keep that half-turn paired with frame zero, allowing for Q12 rounding.
+	const double halfTurnTolerance = 2.0 / FP_ONE;
+	if (restart && fabs(dot) <= halfTurnTolerance)
+	{
+		return;
 	}
 	const double t = (double)phase / FP_ONE;
 	double left = 1 - t, right = t;

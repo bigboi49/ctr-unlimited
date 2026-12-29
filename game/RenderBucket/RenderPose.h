@@ -87,7 +87,8 @@ static inline struct RenderPose RenderPose_Sample(const struct GameTracker *game
 			result.loopToStart = true;
 			result.animPhase = phase;
 		}
-		RenderRotation_Sample(&result.matrix, &from->matrix, &to->matrix, phase);
+		const bool restart = to->animFrame == 0 && from->animFrame > 1 && !result.loopToStart;
+		RenderRotation_Sample(&result.matrix, &from->matrix, &to->matrix, phase, restart);
 		for (int axis = 0; axis < 3; axis++)
 		{
 			s64 offset = ((s64)to->matrix.t[axis] - from->matrix.t[axis]) * phase;

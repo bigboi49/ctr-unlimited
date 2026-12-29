@@ -773,6 +773,27 @@ static void CheckOrientation(const struct RenderPose *actual, const struct Rende
 static void TestRotations(void)
 {
 	static struct GameTracker game;
+	struct RenderPose last = AxisPose(1, 180, FP_ONE);
+	struct RenderPose restart = AxisPose(1, 0, FP_ONE);
+	last.animFrame = 219;
+	for (int phase = FP_ONE / 4; phase < FP_ONE; phase += FP_ONE / 4)
+	{
+		struct RenderPose held = RenderPose_Sample(&game, &last, &restart, phase);
+		CTR_TEST_CHECK_EQ(held.animFrame, last.animFrame, "the final dance pose lasts until the restart");
+		CheckOrientation(&held, &last);
+	}
+	struct RenderPose first = RenderPose_Sample(&game, &last, &restart, FP_ONE);
+	CTR_TEST_CHECK_EQ(first.animFrame, 0, "the dance restarts on frame zero");
+	CheckOrientation(&first, &restart);
+	struct RenderPose turn = AxisPose(1, 90, FP_ONE);
+	struct RenderPose moving = RenderPose_Sample(&game, &last, &turn, FP_ONE / 2);
+	struct RenderPose halfway = AxisPose(1, 135, FP_ONE);
+	CheckOrientation(&moving, &halfway);
+	last.flags = ANIM_LOOP;
+	struct RenderPose looping = RenderPose_Sample(&game, &last, &restart, FP_ONE / 2);
+	CTR_TEST_CHECK(looping.loopToStart, "a continuous mesh loop still blends across frame zero");
+	CheckOrientation(&looping, &turn);
+
 	for (int axis = 0; axis < 3; axis++)
 	{
 		const struct RenderPose start = AxisPose(axis, 0, FP_ONE);
