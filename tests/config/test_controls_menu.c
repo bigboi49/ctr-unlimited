@@ -120,7 +120,39 @@ void DecalFont_DrawLineOT(char *text, s16 x, s16 y, s16 font, s16 flags, u32 *ot
 		}
 	}
 }
-void RECTMENU_DrawInnerRect(RECT *rect, int inset, u32 *ot) { (void)rect; (void)inset; (void)ot; }
+static int s_pickerTextY[4], s_pickerLines, s_pickerLayers;
+static int s_pickerValues, s_pickerRight, s_pickerValueLeft;
+static int s_pickerLabelWidth;
+static char s_pickerValueFirst, s_pickerLabelFirst;
+static RECT s_pickerHighlight, s_pickerBox;
+
+void DecalFont_DrawLineScaledOT(char *text, s16 x, s16 y, s16 font, s16 flags, s32 scale, u32 *ot)
+{
+	if (flags & JUSTIFY_RIGHT)
+	{
+		s_pickerValues++;
+		s_pickerRight = x;
+		s_pickerValueLeft = x - FP_MULT(DecalFont_GetLineWidth(text, font), scale);
+		s_pickerValueFirst = text[0];
+	}
+	else if (!(flags & JUSTIFY_CENTER))
+	{
+		s_pickerLabelWidth = FP_MULT(DecalFont_GetLineWidth(text, font), scale);
+		s_pickerLabelFirst = text[0];
+	}
+	if (s_pickerLines < (int)len(s_pickerTextY)) { s_pickerTextY[s_pickerLines++] = y; }
+	DecalFont_DrawLineOT(text, x, y, font, flags, ot);
+}
+
+void RECTMENU_DrawInnerRect(RECT *rect, int inset, u32 *ot)
+{
+	(void)ot;
+	s_pickerBox = *rect;
+	if (inset == FULLSCREEN_MENU_DRAW_STYLE_FLAT || inset == (FULLSCREEN_MENU_DRAW_STYLE_FLAT | CHOICE_PICKER_BORDERLESS))
+	{
+		s_pickerLayers++;
+	}
+}
 void RECTMENU_DrawOuterRect_Edge(RECT *rect, const Color *color, u32 flags, u32 *ot)
 {
 	(void)rect; (void)color; (void)flags; (void)ot;
@@ -138,7 +170,8 @@ void CTR_Box_DrawSolidBox(RECT *rect, const Color *color, u32 *ot, struct PrimMe
 
 void CTR_Box_DrawClearBox(const RECT *rect, const Color *color, s32 transparency, u32 *ot, struct PrimMem *prims)
 {
-	(void)rect; (void)color; (void)transparency; (void)ot; (void)prims;
+	(void)transparency; (void)ot; (void)prims;
+	if (color == &sdata->menuRowHighlight_Normal) { s_pickerHighlight = *rect; }
 }
 
 static void Press(int buttons)
@@ -270,6 +303,78 @@ static void TestUnavailableDevices(void)
 	}
 }
 
+static const char *PickerLabel(const void *context, int index)
+{
+	(void)context; (void)index;
+	return "OPTION";
+}
+
+static const char *PickerValue(const void *context, int index)
+{
+	(void)context;
+	return index == 0 ? "A VERY LONG CUSTOM CHARACTER AUTHOR NAME" : NULL;
+}
+
+static const char *EncodedPickerText(const void *context, int index)
+{
+	(void)context; (void)index;
+	return "\x03" "N";
+}
+
+static void TestPickerGeometry(void)
+{
+	const int scales[] = {FP_ONE, FP(0.625), FP(0.5)};
+	for (int i = 0; i < (int)len(scales); i++)
+	{
+		struct ChoicePickerLayout layout = {
+			.centerX = 120, .centerY = 60, .width = 152, .scale = scales[i], .maxHeight = 60,
+		};
+		s_pickerLines = s_pickerLayers = 0;
+		ChoicePicker_DrawList(&layout, "TITLE", 3, 1, PickerLabel, NULL, &s_tracker, s_buffer.otMem.uiOT);
+		const int textHeight = FP_MULT(data.font_charPixHeight[FONT_SMALL], layout.scale);
+		const int spacing = s_pickerTextY[2] - s_pickerTextY[1];
+		CTR_TEST_CHECK(s_pickerLines == 4 && spacing == textHeight + 2 && s_pickerTextY[3] - s_pickerTextY[2] == spacing,
+		               "picker rows follow the scaled font with two pixels between labels");
+		CTR_TEST_CHECK(s_pickerHighlight.h == spacing && s_pickerTextY[2] - s_pickerHighlight.y == 1,
+		               "selected label is vertically centered in its highlight");
+		CTR_TEST_CHECK(s_pickerLayers == 2 && s_pickerBox.y + s_pickerBox.h / 2 == layout.centerY,
+		               "both background layers fit the centered picker");
+		layout.value = PickerValue;
+		s_pickerValues = 0;
+		ChoicePicker_DrawList(&layout, "TITLE", 2, 0, PickerLabel, NULL, &s_tracker, s_buffer.otMem.uiOT);
+		CTR_TEST_CHECK(s_pickerValues == 1 && s_pickerRight == s_pickerBox.x + s_pickerBox.w - 2 * CHOICE_PICKER_MARGIN,
+		               "only rows with a value draw a right-aligned column");
+		CTR_TEST_CHECK(s_pickerValueLeft > s_pickerBox.x + 2 * CHOICE_PICKER_MARGIN +
+		               FP_MULT(DecalFont_GetLineWidth("OPTION", FONT_SMALL), layout.scale),
+		               "long values leave space for the label");
+		s_tracker.timer = 0;
+		ChoicePicker_DrawList(&layout, "TITLE", 1, 0, PickerValue, NULL, &s_tracker, s_buffer.otMem.uiOT);
+		const int columns = layout.width - 5 * CHOICE_PICKER_MARGIN;
+		const int valueWidth = s_pickerRight - s_pickerValueLeft;
+		CTR_TEST_CHECK(valueWidth <= columns / 3 && valueWidth > columns / 3 - 8 &&
+		               s_pickerLabelWidth <= columns - columns / 3 && s_pickerLabelWidth > columns - columns / 3 - 8,
+		               "long labels and values fill their two-thirds and one-third columns");
+		CTR_TEST_CHECK(s_pickerValueFirst == 'A', "author starts at the beginning during the pause");
+		s_tracker.timer = CONTENT_TEXT_SCROLL_PAUSE_FRAMES + 2 * CONTENT_TEXT_SCROLL_STEP_FRAMES;
+		ChoicePicker_DrawList(&layout, "TITLE", 1, 0, PickerValue, NULL, &s_tracker, s_buffer.otMem.uiOT);
+		CTR_TEST_CHECK(s_pickerValueFirst == 'V' && s_pickerLabelFirst == 'A', "author scrolls independently of its label");
+		layout.value = NULL;
+		layout.scrollLabels = true;
+		ChoicePicker_DrawList(&layout, "TITLE", 1, 0, PickerValue, NULL, &s_tracker, s_buffer.otMem.uiOT);
+		CTR_TEST_CHECK(s_pickerLabelFirst == 'V', "long author also scrolls in the full-width list");
+		s_tracker.timer = 0;
+		layout.value = EncodedPickerText;
+		ChoicePicker_DrawList(&layout, "TITLE", 1, 0, EncodedPickerText, NULL, &s_tracker, s_buffer.otMem.uiOT);
+		CTR_TEST_CHECK(s_pickerLabelFirst == 3 && s_pickerValueFirst == 3,
+		               "picker labels and values preserve encoded accent glyphs");
+		layout.value = NULL;
+		ChoicePicker_DrawList(&layout, "TITLE", 20, 19, PickerLabel, NULL, &s_tracker, s_buffer.otMem.uiOT);
+		CTR_TEST_CHECK(s_pickerBox.h <= layout.maxHeight && s_pickerBox.h + spacing > layout.maxHeight &&
+		               s_pickerHighlight.y + spacing == s_pickerBox.y + s_pickerBox.h - CHOICE_PICKER_PADDING_Y,
+		               "long lists use the available height and scroll the last choice into view");
+	}
+}
+
 static void TestDeviceChanges(void)
 {
 	s_player = 0;
@@ -363,6 +468,8 @@ static void TestScroll(void)
 
 int main(void)
 {
+	static u32 scrollbarGradient[4];
+	data.ptrColor[ORANGE] = scrollbarGradient;
 	(void)FullScreenMenu_RowAdjust;
 	(void)FullScreenMenu_DrawRowValue;
 	(void)FullScreenMenu_DrawScreen;
@@ -371,6 +478,8 @@ int main(void)
 	sdata->gGT = &s_tracker;
 	sdata->gGamepads = &sdata->gamepadSystem;
 	s_tracker.backBuffer = &s_buffer;
+	data.font_charPixHeight[FONT_SMALL] = 8;
+	TestPickerGeometry();
 	CTR_TEST_SECTION("Localized controls labels");
 	TestLocalizedLabels();
 	CTR_TEST_SECTION("Device name scrolling");

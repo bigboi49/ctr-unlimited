@@ -27,12 +27,30 @@ static inline void ContentText_Copy(char *destination, size_t capacity, const ch
 	destination[length] = '\0';
 }
 
+// For overlong plain text, find the longest fitting prefix or suffix. Measure
+// whole spans so widescreen rounding and variable-width glyphs stay intact.
+static inline size_t ContentText_FittingLength(char *text, size_t length, int width, s16 font, bool suffix)
+{
+	size_t fits = 0, tooLong = length;
+	while (tooLong > fits + 1)
+	{
+		size_t size = fits + (tooLong - fits) / 2;
+		char *span = suffix ? text + length - size : text;
+		char saved = span[size];
+		span[size] = '\0';
+		int pixels = DecalFont_GetLineWidth(span, font);
+		span[size] = saved;
+		if (pixels <= width) { fits = size; }
+		else { tooLong = size; }
+	}
+	return fits;
+}
+
 static inline void ContentText_Trim(char *text, int width, s16 font)
 {
-	size_t length = strlen(text);
-	while (length > 0 && DecalFont_GetLineWidth(text, font) > width)
+	if (DecalFont_GetLineWidth(text, font) > width)
 	{
-		text[--length] = '\0';
+		text[ContentText_FittingLength(text, strlen(text), width, font, false)] = '\0';
 	}
 }
 
@@ -57,11 +75,7 @@ static inline void ContentText_Scroll(char *text, int available, s16 font, u32 f
 		return;
 	}
 	size_t length = strlen(text);
-	size_t lastStart = 0;
-	while (lastStart < length && DecalFont_GetLineWidth(text + lastStart, font) > available)
-	{
-		lastStart++;
-	}
+	size_t lastStart = length - ContentText_FittingLength(text, length, available, font, true);
 	u32 travelFrames = (u32)lastStart * CONTENT_TEXT_SCROLL_STEP_FRAMES;
 	u32 cycle = travelFrames + 2 * CONTENT_TEXT_SCROLL_PAUSE_FRAMES;
 	u32 position = frame % cycle;

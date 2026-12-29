@@ -30,6 +30,21 @@ static bool MM_Characters_WindowAtScreenBottom(int playerIndex)
 	return !MM_CharactersExpanded_IsActive() && GAME_TRACKER->numPlyrNextGame == 4 && playerIndex >= 2;
 }
 
+static bool MM_Characters_CompactPreview(void)
+{
+	return MM_CharactersExpanded_ToolsActive() && GAME_TRACKER->numPlyrNextGame >= 3;
+}
+
+static u32 MM_Characters_MenuButtons(int playerIndex)
+{
+	u32 button = MM_GAME_BUTTON_TAPS[playerIndex];
+	if ((button & BTN_SQUARE_one) && !MM_CharactersExpanded_ToolsActive())
+	{
+		button |= MM_CHARACTER_SELECT_INPUT_BACK;
+	}
+	return button;
+}
+
 static bool MM_Characters_ChoosesEngine(void)
 {
 	return g_config.engineSelection && !MM_Characters_IsPicking() && MM_CHARACTER_SELECT_MENU_STATE == IN_MENU;
@@ -91,7 +106,7 @@ static void MM_Characters_Confirm(int playerIndex)
 	}
 }
 
-// Cross/Circle confirms; Square/Triangle leaves the screen for player 1, or undoes
+// Cross/Circle confirms. Triangle leaves the screen for player 1, or undoes
 // a confirmation made before this input.
 static void MM_Characters_HandleButtons(int playerIndex, u32 button, bool selectedBefore)
 {
@@ -235,7 +250,8 @@ static void MM_Characters_DrawWindowFrames(void)
 				const int overlayY = MM_Characters_WindowAtScreenBottom(playerIndex)
 				                         ? windowRect.y + windowRect.h - 36
 				                         : windowRect.y + 2;
-				UI_EngineStats_Draw(windowRect.x + 4, overlayY, engine, ENGINE_STATS_SMALL, false);
+				const enum EngineStatsFormat format = MM_Characters_CompactPreview() ? ENGINE_STATS_COMPACT : ENGINE_STATS_SMALL;
+				UI_EngineStats_Draw(windowRect.x + 4, overlayY, engine, format, false);
 			}
 		}
 
@@ -309,6 +325,7 @@ static bool MM_Characters_UpdateMenuState(void)
 		// if more than 12 frames
 		if (MM_CHARACTER_SELECT_TRANSITION_FRAME > MM_CHARACTER_SELECT_TRANSITION_FRAMES)
 		{
+			MM_Characters_ReleaseRoster();
 			if (MM_Characters_FinishPick())
 			{
 				return false;

@@ -82,10 +82,15 @@ static void FullScreenMenu_DrawFrame(int numRows)
 	RECTMENU_DrawFullRect(&frame, &bounds);
 }
 
+static void FullScreenMenu_DrawHighlightRect(struct GameTracker *gGT, uint32_t *ot, const RECT *rect)
+{
+	CTR_Box_DrawClearBox(rect, &sdata->menuRowHighlight_Normal, TRANS_50_DECAL, ot, &gGT->backBuffer->primMem);
+}
+
 static void FullScreenMenu_DrawRowHighlight(struct GameTracker *gGT, uint32_t *ot, int y, int lines)
 {
 	RECT sel = {FULLSCREEN_MENU_CONTENT_X, y - 2, FULLSCREEN_MENU_CONTENT_W, lines * FULLSCREEN_MENU_ROW_SPACING - 2};
-	CTR_Box_DrawClearBox(&sel, &sdata->menuRowHighlight_Normal, TRANS_50_DECAL, ot, &gGT->backBuffer->primMem);
+	FullScreenMenu_DrawHighlightRect(gGT, ot, &sel);
 }
 
 // The screen's title, centred above the rows. Every screen draws one, so the font, the
@@ -886,7 +891,7 @@ static inline void FullScreenMenu_DrawSectionScreenMarked(const char *title, con
 		if (row == selected)
 		{
 			RECT highlight = {columnX - width / 2, y - 1, width, rowHeight - 3};
-			CTR_Box_DrawClearBox(&highlight, &sdata->menuRowHighlight_Normal, TRANS_50_DECAL, ot, &gGT->backBuffer->primMem);
+			FullScreenMenu_DrawHighlightRect(gGT, ot, &highlight);
 		}
 	}
 	struct RectMenu frame = {.stringIndexTitle = LNG_OPTIONS, .drawStyle = s_frameDrawStyle};
@@ -932,7 +937,7 @@ static inline void FullScreenMenu_DrawGroupedScreenSized(const char *title, int 
 		if (item == selected)
 		{
 			RECT highlight = {FULLSCREEN_MENU_CONTENT_X, y - 2, FULLSCREEN_MENU_CONTENT_W, itemHeight};
-			CTR_Box_DrawClearBox(&highlight, &sdata->menuRowHighlight_Normal, TRANS_50_DECAL, ot, &gGT->backBuffer->primMem);
+			FullScreenMenu_DrawHighlightRect(gGT, ot, &highlight);
 		}
 	}
 	FullScreenMenu_DrawFrame(visibleRows);

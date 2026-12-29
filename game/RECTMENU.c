@@ -2,6 +2,7 @@
 #include "RenderBucket/ScreenElements.h"
 #include <common.h>
 #include <widescreen.h>
+#include "RectMenuFrame.h"
 #include "RECTMENU_Text.c"
 
 #ifndef RECTMENU_TIME_BUFFER
@@ -171,7 +172,7 @@ void RECTMENU_DrawOuterRect_LowLevel(RECT *p, s16 xOffset, u16 yOffset, const Co
 
 void RECTMENU_DrawOuterRect_HighLevel(RECT *r, const Color *color, s16 param_3, u32 *otMem)
 {
-	RECTMENU_DrawOuterRect_LowLevel(r, 3, 2, color, param_3, otMem);
+	RECTMENU_DrawOuterRect_LowLevel(r, RECTMENU_FRAME_SIDE, RECTMENU_FRAME_TOP, color, param_3, otMem);
 	return;
 }
 
@@ -316,7 +317,7 @@ void RECTMENU_DrawInnerRectWithBorder(RECT *r, int type, u32 *ot, int sideWidth,
 
 void RECTMENU_DrawInnerRectWithGaps(RECT *r, int type, u32 *ot, int topGap, int bottomGap, int rightGap)
 {
-	RECTMENU_DrawInnerRectImpl(r, type, ot, 3, 2, topGap, bottomGap, rightGap);
+	RECTMENU_DrawInnerRectImpl(r, type, ot, RECTMENU_FRAME_SIDE, RECTMENU_FRAME_TOP, topGap, bottomGap, rightGap);
 }
 
 void RECTMENU_DrawInnerRect(RECT *r, int type, u32 *ot)

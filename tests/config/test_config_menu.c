@@ -1663,6 +1663,7 @@ static void OpenEntry(int index, enum ConfigMenuContext context)
 
 static void TestAvailability(void)
 {
+	bool foundSort = false;
 	const char *const allowedKeys[] = {
 		"audio", "fx_volume", "music_volume", "voice_volume", "stereo", "text", "retail_priority", "export_active_language", "controls", "custom_tracks", "skip_intro", "remember_camera", "skip_podium_ceremonies", "loading_screen", "rank_list", "show_reserves_meter",
 		"skip_hints", "boss_cutscenes", "increase_draw_distance", "live_pause_background", "dithering",
@@ -1678,6 +1679,22 @@ static void TestAvailability(void)
 		const ConfigEntry *entry = &g_configEntries[i];
 		CTR_TEST_CHECK(entry->lngKey >= LNG_EXPANDED_STRING_BASE && entry->lngKey < LNG_EXPANDED_STRING_END,
 		               "every configuration entry has a catalog label");
+		if (!strcmp(entry->key, "character_sort_order"))
+		{
+			foundSort = true;
+			CTR_TEST_CHECK(!strcmp(entry->section, CONFIG_SECTION_INTERFACE) &&
+			               entry->valuePtr == &g_config.characterSortOrder && entry->numEnumValues == CHARACTER_SORT_COUNT,
+			               "character sort is the shared Interface option");
+			int value = CHARACTER_SORT_DEFAULT;
+			NativeConfig_ParseValue(entry, "999", &value, CONFIG_PARSE_COMPATIBLE, NULL);
+			CTR_TEST_CHECK(value == CHARACTER_SORT_DEFAULT, "invalid sort cannot index beyond menu choices");
+			for (int order = 0; order < CHARACTER_SORT_COUNT; order++)
+			{
+				const char *name = NativeConfig_EnumName(entry, order);
+				CTR_TEST_CHECK(name && NativeConfig_ParseValue(entry, name, &value, CONFIG_PARSE_STRICT, NULL) &&
+				               value == order, "character order round trips through its stable INI name");
+			}
+		}
 		bool allowed = strcmp(entry->section, CONFIG_SECTION_DEVELOPER_HACKS) == 0;
 		for (int k = 0; k < (int)len(allowedKeys); k++)
 		{
@@ -1685,6 +1702,7 @@ static void TestAvailability(void)
 		}
 		CTR_TEST_CHECK(entry->availableDuringPause == allowed, entry->key);
 	}
+	CTR_TEST_CHECK(foundSort, "character sorting is available in Config");
 }
 
 static void TestEditing(enum ConfigMenuContext context)
@@ -1699,6 +1717,7 @@ static void TestEditing(enum ConfigMenuContext context)
 		}
 		g_config = s_initialConfig;
 		g_config.developerHacksEnabled = true;
+		g_config.characterSelectionTools = true;
 		// Non-default values prove disabled rows display the current value, not a placeholder.
 		char expectedBuffer[64];
 		const char *expectedText;
@@ -1915,6 +1934,42 @@ static void TestExportActiveLanguage(void)
 		return;
 	}
 	CtrTest_Bail("export action must be present");
+}
+
+static void TestCharacterSelectionTools(void)
+{
+	g_config = s_initialConfig;
+	CTR_TEST_CHECK(!g_config.characterSelectionTools, "character tools default to off");
+	for (int i = 1; i < g_numConfigEntries; i++)
+	{
+		const ConfigEntry *order = &g_configEntries[i];
+		if (order->valuePtr != &g_config.characterSortOrder) { continue; }
+		CTR_TEST_CHECK(g_configEntries[i - 1].valuePtr == &g_config.characterSelectionTools &&
+		               !strcmp(g_configEntries[i - 1].section, CONFIG_SECTION_INTERFACE),
+		               "the tools toggle immediately precedes the Interface sort order");
+		g_config.characterSortOrder = CHARACTER_SORT_CUSTOM;
+		OpenEntry(i, CONFIG_MENU_MAIN);
+		s_observedLabel = LANG_GetString(order->lngKey);
+		s_valueDrawn = false;
+		SetInput(BTN_RIGHT, 0);
+		UpdateMenu();
+		CTR_TEST_CHECK(s_valueDrawn && s_valueFlags == (JUSTIFY_RIGHT | GRAY) &&
+		               g_config.characterSortOrder == CHARACTER_SORT_CUSTOM, "disabled order stays visible and ignores edits");
+		SetInput(BTN_UP, 0);
+		UpdateMenu();
+		SetInput(BTN_CROSS, 0);
+		UpdateMenu();
+		CTR_TEST_CHECK(g_config.characterSelectionTools && Config_CanEdit(order) &&
+		               g_config.characterSortOrder == CHARACTER_SORT_CUSTOM, "enabling tools restores the previous order");
+		SetInput(BTN_CROSS, 0);
+		UpdateMenu();
+		CTR_TEST_CHECK(!Config_CanEdit(order) && g_config.characterSortOrder == CHARACTER_SORT_CUSTOM,
+		               "turning tools off again preserves the order");
+		s_observedLabel = NULL;
+		g_config = s_initialConfig;
+		return;
+	}
+	CtrTest_Bail("missing Character Sort Order");
 }
 
 static void TestDeveloperGate(void)
@@ -2844,6 +2899,7 @@ int main(void)
 	TestExportActiveLanguage();
 	CTR_TEST_SECTION("Main-menu editing and values");
 	TestEditing(CONFIG_MENU_MAIN);
+	TestCharacterSelectionTools();
 	CTR_TEST_SECTION("Paused editing, disabled values and colors");
 	TestEditing(CONFIG_MENU_PAUSE);
 	CTR_TEST_SECTION("Disabling Developer Hacks while paused");
