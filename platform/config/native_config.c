@@ -750,11 +750,11 @@ const ConfigEntry g_configEntries[] = {
     },
     {
         .section = CONFIG_SECTION_DEVELOPER_HACKS,
-        .key = "tow_player_2",
+        .key = "tow_players",
         .availableDuringPause = true,
         .lngKey = LNG_EXPANDED_CONFIG_TOW_PLAYER,
         .type = CFG_BOOL,
-        .valuePtr = &g_config.towPlayer2,
+        .valuePtr = &g_config.towPlayers,
     },
     {
         .section = CONFIG_SECTION_DEVELOPER_HACKS,

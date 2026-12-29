@@ -1,26 +1,8 @@
 #include <common.h>
 
-// ---------------------------------------------------------------------------
-// Development aid hack. Enabled by the "Tow Player 2" option in the Developer
-// Hacks section;
-//
-// Adventure co-op is won by the pair taking first and second, which is hard to
-// reproduce with a single controller because the partner kart just sits on the
-// grid. While enabled, select toggles a tow that holds the partner racer right
-// behind the lead racer, so one player can produce the podium finish that the
-// co-op result is built on.
-// ---------------------------------------------------------------------------
-
 enum MainFrameTowConstants
 {
-	// Driver slots the tow connects: the racer being followed, and the towed one.
-	MAINFRAME_TOW_LEAD_SLOT = 0,
-	MAINFRAME_TOW_TOWED_SLOT = 1,
-
-	// How far behind the lead kart the towed kart is held, in position units (world
-	// unit << FRACTIONAL_BITS_8). Kart-against-kart contact happens inside 0x19
-	// world units, so this reads as one kart directly behind the other while keeping
-	// the two clear of each other.
+	// One kart length between consecutive human drivers.
 	MAINFRAME_TOW_TRAIL_DISTANCE = 0x50 << FRACTIONAL_BITS_8,
 };
 
@@ -67,7 +49,7 @@ void MainFrame_Tow_Update(struct GameTracker *gGT, struct GamepadSystem *gGamepa
 {
 	// The option is off, so the aid is off. Drop the toggle as well, so turning the
 	// option back on does not silently re-arm a tow the player had engaged earlier.
-	if (!g_config.towPlayer2)
+	if (!g_config.towPlayers)
 	{
 		s_towEngaged = 0;
 		return;
@@ -89,13 +71,19 @@ void MainFrame_Tow_Update(struct GameTracker *gGT, struct GamepadSystem *gGamepa
 		return;
 	}
 
-	struct Driver *lead = gGT->drivers[MAINFRAME_TOW_LEAD_SLOT];
-	struct Driver *towed = gGT->drivers[MAINFRAME_TOW_TOWED_SLOT];
-
-	if (lead == NULL || towed == NULL || (towed->actionsFlagSet & ACTION_BOT) != 0)
+	struct Driver *previous = NULL;
+	for (int slot = 0; slot < gGT->numPlyrCurrGame; slot++)
 	{
-		return;
-	}
+		struct Driver *driver = gGT->drivers[slot];
+		if (driver == NULL || (driver->actionsFlagSet & ACTION_BOT) != 0)
+		{
+			continue;
+		}
 
-	MainFrame_Tow_ParkBehindLead(lead, towed);
+		if (previous != NULL)
+		{
+			MainFrame_Tow_ParkBehindLead(previous, driver);
+		}
+		previous = driver;
+	}
 }
