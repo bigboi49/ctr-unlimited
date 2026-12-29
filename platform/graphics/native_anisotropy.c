@@ -310,7 +310,7 @@ internal inline void NativeFilter_AveragePair(u8 dst[][4], __m128i top, __m128i 
 
 // GCC 12 on i386 drops the larger mip levels when it partially inlines
 // this function around the final 2x2 case. Keep the two paths together.
-SDL_FORCE_INLINE void NativeFilter_ReduceLevel(u8 pixels[][4], int size)
+SDL_FORCE_INLINE void NativeFilter_ReduceLevel(u8 pixels[][4], int size, int layers)
 {
 	if (size == 2)
 	{
@@ -323,7 +323,7 @@ SDL_FORCE_INLINE void NativeFilter_ReduceLevel(u8 pixels[][4], int size)
 	}
 
 	int dst = 0;
-	for (int y = 0; y < 2 * size; y += 2)
+	for (int y = 0; y < layers * size; y += 2)
 	{
 		for (int x = 0; x < size; x += 4, dst += 2)
 		{
@@ -336,19 +336,19 @@ SDL_FORCE_INLINE void NativeFilter_ReduceLevel(u8 pixels[][4], int size)
 	}
 }
 
-// Reduce both layers in place. Only update the changed pair of mip chains.
-internal void NativeFilter_UploadLevels(u8 pixels[][4], int size, int layer)
+// Only mixed regions need a separate STP layer. The shader derives the rest from coverage.
+internal void NativeFilter_UploadLevels(u8 pixels[][4], int size, int layer, int layers)
 {
 	for (int level = 0; ; level++)
 	{
 		const u64 detailStart = NativePerf_DetailStart();
-		glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, layer, size, size, 2, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+		glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, layer, size, size, layers, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
 		NativePerf_DetailEnd(NATIVE_DETAIL_GL_MIP, detailStart);
 		if (size == 1 || s_filterMode != FILTER_ANISOTROPIC)
 		{
 			return;
 		}
-		NativeFilter_ReduceLevel(pixels, size);
+		NativeFilter_ReduceLevel(pixels, size, layers);
 		size /= 2;
 	}
 }
@@ -414,7 +414,7 @@ internal bool NativeFilter_Upload(FilterAtlas *atlas, int slot, FilterRegion r)
 		memcpy(stp + v * size, stp + lastRow, size * sizeof(*stp));
 	}
 
-	NativeFilter_UploadLevels(pixels, size, slot * 2);
+	NativeFilter_UploadLevels(pixels, size, slot * 2, opaque && blended ? 2 : 1);
 #if defined(CTR_DIAGNOSTICS)
 	s_filterUploads++;
 #endif

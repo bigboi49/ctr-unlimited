@@ -61,17 +61,19 @@ static void RecordFilter(GLenum key, GLint value)
 #define glGetTexLevelParameteriv(target, level, key, dst) (*(dst) = allocatedLayers)
 #define glGetError() GL_INVALID_VALUE
 #define Platform_LogWarn(...) ((void)0)
-#define glTexSubImage3D(target, level, x, y, z, w, h, depth, type, size, data) ((void)(z), RecordLevel(level, w, data))
+#define glTexSubImage3D(target, level, x, y, z, w, h, depth, type, size, data) ((void)(z), RecordLevel(level, w, depth, data))
 #define glDeleteTextures(n, ptr) ((void)(*(ptr) && ++deletions))
 static GLenum activeTexture;
 static int activations;
 #define glActiveTexture(unit) (activations++, activeTexture = (unit))
 #define NATIVE_RENDERER_LOG(...) ((void)0)
 
-static void RecordLevel(int level, int w, const u8 data[][4])
+static int uploadedLayers;
+static void RecordLevel(int level, int w, int depth, const u8 data[][4])
 {
 	if (level > 0)
 	{
+		CTR_TEST_CHECK(depth == uploadedLayers, "every mip uses the same layers as its base");
 		mipUploads++;
 	}
 	if (checkEdges)
@@ -86,10 +88,14 @@ static void RecordLevel(int level, int w, const u8 data[][4])
 	if (!level)
 	{
 		uploads++;
+		uploadedLayers = depth;
 		memcpy(base, data, sizeof(base) / 2);
-		memcpy(base + 4, data + w * w, sizeof(base) / 2);
+		if (depth == 2)
+		{
+			memcpy(base + 4, data + w * w, sizeof(base) / 2);
+		}
 	}
-	else if (level == 2)
+	else if (level == 2 && depth == 2)
 	{
 		memcpy(mip, data, 4);
 		memcpy(mip + 1, data + w * w, 4);
@@ -130,7 +136,7 @@ static void TestAllocationFallback(void)
 	NativeFilter_Shutdown();
 }
 
-static void TestMipChain(void)
+static void TestMipChain(int layers)
 {
 	static u8 actual[2 * FILTER_PAGE_SIZE * FILTER_PAGE_SIZE][4];
 	static u8 expected[2 * FILTER_PAGE_SIZE * FILTER_PAGE_SIZE][4];
@@ -143,9 +149,9 @@ static void TestMipChain(void)
 	memcpy(expected, actual, sizeof(actual));
 	for (int size = FILTER_PAGE_SIZE; size > 1; size /= 2)
 	{
-		NativeFilter_ReduceLevel(actual, size);
+		NativeFilter_ReduceLevel(actual, size, layers);
 		int dst = 0;
-		for (int y = 0; y < 2 * size; y += 2)
+		for (int y = 0; y < layers * size; y += 2)
 		{
 			for (int x = 0; x < size; x += 2, dst++)
 			{
@@ -158,7 +164,7 @@ static void TestMipChain(void)
 				}
 			}
 		}
-		CTR_TEST_CHECK(!memcmp(actual, expected, dst * sizeof(*actual)), "both mip layers match the scalar average at every pixel");
+		CTR_TEST_CHECK(!memcmp(actual, expected, dst * sizeof(*actual)), "uploaded mip layers match the scalar average at every pixel");
 	}
 }
 
@@ -183,7 +189,8 @@ static void TestClampedEdges(void)
 
 int main(void)
 {
-	TestMipChain();
+	TestMipChain(1);
+	TestMipChain(2);
 	g_config.anisotropicFiltering = true;
 	NativeFilter_Init();
 	GrVertex triangle[3] = {{.page = 0, .clut = 1}, {.u = 3}, {.u = 1}};
@@ -203,7 +210,7 @@ int main(void)
 	s_vram.cpuPixels[19] = 0x8001;
 	rgLUT[4] = 248;
 	CTR_TEST_CHECK(NativeFilter_Lookup(0, r) >= 0 && requested == 16, "hardware filtering respects the 16x cap");
-	CTR_TEST_CHECK(!base[0][3] && base[1][0] == 248 && base[2][3] && base[6][0], "4-bit nibbles preserve transparent and STP black");
+	CTR_TEST_CHECK(uploadedLayers == 2 && !base[0][3] && base[1][0] == 248 && base[2][3] && base[6][0], "4-bit nibbles preserve transparent and STP black");
 	CTR_TEST_CHECK(mip[0][3] == 192 && mip[1][0] == 128, "mips average coverage and STP independently");
 	NativeFilter_Invalidate((RECT16){32, 0, 1, 1});
 	CTR_TEST_CHECK(NativeFilter_Lookup(0, r) >= 0 && uploads == 1, "an unrelated write preserves a cache hit");
@@ -220,11 +227,14 @@ int main(void)
 	r.format = TF_8_BIT;
 	r.left = 1;
 	s_vram.cpuPixels[0] = 0x0300;
-	CTR_TEST_CHECK(NativeFilter_Lookup(0, r) >= 0 && base[0][3] && base[4][0], "an odd 8-bit origin starts with the high byte");
+	const int slot = NativeFilter_Lookup(0, r);
+	CTR_TEST_CHECK(slot >= 0 && base[0][3] && s_atlases[0].entries[slot].blend == NATIVE_CLUT_BLENDED,
+	               "an odd 8-bit origin starts with the high byte");
+	CTR_TEST_CHECK(uploadedLayers == 1, "fully blended colors reuse coverage without uploading STP");
 	r.format = TF_16_BIT;
 	r.page = 32;
 	s_vram.cpuPixels[VRAM_EXTENSION_Y * VRAM_WIDTH + 1] = 1;
-	CTR_TEST_CHECK(NativeFilter_Lookup(0, r) >= 0 && base[0][0] == 248, "direct colors can use the extended VRAM page");
+	CTR_TEST_CHECK(NativeFilter_Lookup(0, r) >= 0 && base[0][0] == 248 && uploadedLayers == 1, "direct colors can use the extended VRAM page");
 	NativeFilter_Shutdown();
 	CTR_TEST_CHECK(NativeFilter_Lookup(0, r) >= 0 && uploads == 5, "shutdown retires cached textures");
 	s_filterLevel = 1;
