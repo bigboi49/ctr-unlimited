@@ -211,8 +211,7 @@ static struct CharacterGrid *MM_Characters_ActiveGrid(void)
 	return &D230.characterSelectGrids[grid];
 }
 
-// The expanded list replaces the retail grid when there are more standalone custom
-// characters than its slots, or skins to choose from; see MM_CharactersExpanded.c.
+// MM_CharactersExpanded.c chooses the layout once on entry.
 static bool MM_CharactersExpanded_IsActive(void);
 static bool MM_CharactersExpanded_ToolsActive(void);
 static void MM_CharactersExpanded_Prepare(void);

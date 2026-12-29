@@ -166,53 +166,11 @@ See the [language player guide](LANGUAGE.md) for setup and custom translations.
 | `remember_camera`       | `true` / `false`                              | Remember each player's L2 camera choice between races and game sessions, in `camera.ini`.                                            |
 | `loading_screen`        | `Vanilla` / `No text` / `Fade`                | Choose the checkered flag with or without loading text, or a fade to black for loading transitions.                                  |
 | `menu_animation_speed`  | `Vanilla` / `Fast` / `Extra Fast` / `Instant` | Speed of menu slide and fly-in transitions: `Fast` is 200% and `Extra Fast` is 400% of vanilla; `Instant` turns menu animations off. |
-| `character_selection_tools` | `true` / `false` | Enable sorting, filters, favorites and control hints in [expanded character selection](#expanded-character-selection). Off by default and in Vanilla, on in Expanded. |
+| `character_selection_tools` | `true` / `false` | Enable sorting, filters and favorites on the character selection screen. Off by default and in Vanilla, on in Expanded. |
 | `character_sort_order` | `Default` / `Alphabetical` / `Custom First` / `Engine Class` / `Favorites First` / `Recently Added` | Starting order for all players when Character Selection Tools is on. Defaults to `Default`. |
 | `rank_list`             | `Vanilla` / `Saphi-like` / `Expanded`         | 1P standings. Vanilla shows the top four. Saphi-like shows everyone in one column up to four karts, then two staggered columns. Expanded marks you with an arrow and shows up to eight racers. Above eight, it keeps the top three and five positions around you. Both new layouts dim distant rivals. Boss races keep the original layout. |
 | `show_reserves_meter`   | `true` / `false`                              | Show the in-game reserves meter                                                                                                      |
 | `live_pause_background` | `true` / `false`                              | Renders the paused 3D scene instead of the original static pause image                                                               |
-
-### Expanded character selection
-
-The game chooses the layout each time you enter character selection.
-With up to **eight active standalone custom characters** and no selectable
-[skins](CUSTOM_CHARACTERS.md#skins), you get the classic grid. Square still
-goes back or cancels a confirmed choice. A ninth standalone character or
-even one selectable skin opens the expanded layout with a list for each player.
-A skin of a locked original character stays hidden until you unlock the parent.
-
-**Options > Game > Interface > Character Selection Tools** controls the extra
-commands in the expanded layout. Turning it off keeps all characters and skins
-available in their default order. Square goes back again, favorite markers and
-tool hints disappear, and engine stats return to their original size in 3P
-and 4P. **Engine Selection** controls the L1/R1 hint independently in both layouts.
-
-**Character Sort Order** stays visible but grayed out while the tools are off.
-Your saved order and favorites return when you enable the tools again.
-Neither option changes which layout opens.
-
-| Expanded roster control with tools on | Action |
-|---|---|
-| L2 | Choose a sort order. P1 saves the choice. P2–P4 change only their own list for this visit. |
-| R2 | Choose a filter, then a value. The current values appear on the right. **Reset Filters** keeps your sort order. |
-| Square | Add or remove a shared favorite. A plus marks the parent character. |
-| Cross or Circle | Confirm a menu choice or character. For a character with skins, choose the variant next. |
-| Triangle | Go back one level or undo a confirmation. |
-
-Everyone starts with the saved order and no filters. If P1 changes the order
-while you are browsing, your list stays as it is until you leave and reenter.
-Filters are temporary for everyone, including P1. Combine source, engine class,
-author and favorites to narrow your list. If the title shows **(0)**, the
-combination has no matches and your previous filters remain active.
-
-Sorting and filtering use the parent character's author and default engine
-class. L1/R1 changes your racing class when **Engine Selection** is enabled.
-**Newest First** uses package folder creation dates where available. Undated
-entries follow in default order.
-
-Favorites are stored in `character-favorites.txt` and survive reinstalling a
-character with the same identity. Removing a favorite under someone's cursor
-turns off **Favorites Only** for that player so they keep their selection.
 
 ## Race
 

@@ -1,8 +1,5 @@
-// Expanded character select. With more standalone custom characters than the retail
-// grid has slots, or with skins, every player browses their own scrolling list of the
-// unlocked retail characters, then the standalone custom ones, below their own preview
-// window. Confirming a character with skins opens that player's skin table in the same
-// place: the character, then its skins.
+// Each player browses a scrolling list below their preview window.
+// Confirming a character with skins opens its family in the same space.
 // Included by MM_Characters.c after the shared helpers.
 
 #include "character_select_list.h"
@@ -133,10 +130,10 @@ static void MM_CharactersExpanded_AddEntry(int entry)
 	s_expandedEntries[s_expandedCount++] = entry;
 }
 
-// Only selectable skins require a family picker. Locked retail parents hide their skins.
-static bool MM_CharactersExpanded_Required(void)
+static bool MM_CharactersExpanded_Required(bool tools)
 {
-	if (s_characterSelectCustomCount > CHARACTER_SELECT_EXTRA_SLOT_CAPACITY) { return true; }
+	if (tools || s_characterSelectCustomCount > CHARACTER_SELECT_EXTRA_SLOT_CAPACITY) { return true; }
+	// Locked retail parents hide their skins.
 	const int firstSkin = CHARACTER_SELECT_RETAIL_SLOT_COUNT + s_characterSelectCustomCount;
 	for (int i = 0; i < s_characterSelectSkinCount; i++)
 	{
@@ -177,9 +174,9 @@ static bool MM_CharactersExpanded_PrepareTools(void)
 
 static void MM_CharactersExpanded_Prepare(void)
 {
-	if (!MM_CharactersExpanded_Required()) { return; }
-	const size_t positions = (size_t)(CHARACTER_SELECT_RETAIL_SLOT_COUNT + s_characterSelectCustomCount);
 	const bool tools = g_config.characterSelectionTools;
+	if (!MM_CharactersExpanded_Required(tools)) { return; }
+	const size_t positions = (size_t)(CHARACTER_SELECT_RETAIL_SLOT_COUNT + s_characterSelectCustomCount);
 	const int players = GAME_TRACKER->numPlyrNextGame;
 	s_expandedEntries = calloc(positions, sizeof(*s_expandedEntries) * (tools ? players : 1));
 	s_expandedFamilies = calloc(positions, sizeof(*s_expandedFamilies));

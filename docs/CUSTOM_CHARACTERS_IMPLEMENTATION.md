@@ -255,7 +255,8 @@ and opponent preparation. Character selection snapshots it into an array it
 allocates on entry; `LOAD_RosterPrepareAvailable` allocates the opponent pool,
 which `LOAD_RosterRelease` frees. `MM_CharactersExpanded_Required` chooses the
 layout once per entry, after the snapshot and before allocating sort tables.
-The expanded screen opens when the active standalone count exceeds
+Enabling `character_selection_tools` always selects the expanded screen.
+With tools off, it opens when the active standalone count exceeds
 `CHARACTER_SELECT_EXTRA_SLOT_CAPACITY` (8) or a skin has a selectable parent.
 Otherwise the retail grid keeps its original controls and ignores the saved
 order. `MM_Characters_GetReference` converts a roster entry to a character on
