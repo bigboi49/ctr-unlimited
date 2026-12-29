@@ -104,17 +104,6 @@ static b32 LOAD_IsCharacterUsedByPlayer(s16 characterID)
 	return false;
 }
 
-int LOAD_PredictRaceFieldSize(int gameMode1, s32 cupID, int playerCount)
-{
-	struct LOAD_Roster roster;
-	LOAD_RosterPrepareAvailable(&roster, playerCount, LOAD_IsRandomBotSelectionEnabled(),
-	                            g_config.botSelectionMode == BOT_SELECTION_RANDOM_UNLOCKED, MM_Characters_IsCharacterUnlocked);
-	int racers = RaceField_ConfiguredRacerCount(gameMode1, cupID, playerCount, g_config.extendedMultiplayer,
-	                                            g_config.raceKartCount, roster.count);
-	LOAD_RosterRelease(&roster);
-	return racers;
-}
-
 // The 1P arcade MPK carries eight driver models: the player plus a fixed
 // seven-racer AI set drawn from the base roster. When the player is a base racer
 // that set is the other seven base racers, so the pack covers all eight. When
@@ -266,8 +255,7 @@ static int LOAD_QueueDriverMPK(struct BigHeader *bigfile, int levelLOD, void (*c
 	LOAD_ResetModels();
 	if (configuredGrid)
 	{
-		racerCount = LOAD_PredictRaceFieldSize(gameMode1, gGT->cup.cupID, players);
-		racerCount = LOAD_SelectRaceBots(players, racerCount, previousCount);
+		racerCount = LOAD_SelectRaceBots(players, previousCount);
 	}
 
 	int lastFileIndexMPK;

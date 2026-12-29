@@ -61,7 +61,7 @@ typedef struct {
     int startingPosition;
     int crateRespawnHalfSeconds;
     int raceKartCount;          // total requested karts, including players
-    int botSelectionMode;         // BOT_SELECTION_PREDETERMINED (default), RANDOM_UNLOCKED, or RANDOM_ALL
+    int botSelectionMode;         // BOT_SELECTION_*
     bool skipHints;             // false = off (default), true = skip all mask hints in adventure mode
     int bossCutscenes;          // BOSS_CUTSCENES_UNSKIPPABLE (default), SKIPPABLE, or SKIP
     bool expandedAdventureOptions; // expose the additional new-Adventure choices
@@ -162,6 +162,8 @@ enum
     BOT_SELECTION_PREDETERMINED = 0,
     BOT_SELECTION_RANDOM_UNLOCKED = 1,
     BOT_SELECTION_RANDOM_ALL = 2,
+    BOT_SELECTION_RANDOM_CUSTOM = 3,
+    BOT_SELECTION_DEFAULT = BOT_SELECTION_PREDETERMINED,
 };
 
 enum

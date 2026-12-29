@@ -52,13 +52,21 @@ static inline const struct NativeCharacterMetadata *CustomCharacter_FamilyParent
 	return family >= GAME_CHARACTER_COUNT ? NativeCharacterLibrary_Get((size_t)(family - GAME_CHARACTER_COUNT)) : NULL;
 }
 
+static inline bool CustomCharacter_IsFamilySkin(const struct NativeCharacterMetadata *entry, int family)
+{
+	int retailID;
+	const struct NativeCharacterMetadata *parent;
+	if (!NativeCharacterLibrary_SkinParent(entry, &retailID, &parent)) { return false; }
+	return parent == NULL ? retailID == family : parent == CustomCharacter_FamilyParent(family);
+}
+
 // The family's index-th skin in library order, or NULL past its last.
 static inline const struct NativeCharacterMetadata *CustomCharacter_FamilySkin(int family, int index)
 {
 	for (int active = 0; active < CustomCharacter_ActiveCount(); active++)
 	{
 		const struct NativeCharacterMetadata *entry = CustomCharacter_AvailableEntry(active);
-		if (CustomCharacter_IsSkin(entry) && CustomCharacter_CustomFamily(entry) == family && index-- == 0) { return entry; }
+		if (CustomCharacter_IsFamilySkin(entry, family) && index-- == 0) { return entry; }
 	}
 	return NULL;
 }
@@ -67,7 +75,12 @@ static inline const struct NativeCharacterMetadata *CustomCharacter_FamilySkin(i
 static inline int CustomCharacter_FamilyMemberCount(int family)
 {
 	int count = 1;
-	while (CustomCharacter_FamilySkin(family, count - 1) != NULL) { count++; }
+	const int activeCount = CustomCharacter_ActiveCount();
+	for (int i = 0; i < activeCount; i++)
+	{
+		const struct NativeCharacterMetadata *entry = CustomCharacter_AvailableEntry(i);
+		if (CustomCharacter_IsFamilySkin(entry, family)) { count++; }
+	}
 	return count;
 }
 

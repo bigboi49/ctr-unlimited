@@ -423,13 +423,21 @@ holds its last frame for two seconds, plays it back and pauses briefly. Previews
 `game/LOAD/LOAD_Roster.h` prepares eligible entries for both field-size prediction
 and AI selection. Random All includes retail and active custom characters;
 Random Unlocked filters retail unlocks but treats customs as always unlocked.
+Custom only draws from custom families and the custom skins of retail families. If none remain after player selection,
+`LOAD_PrepareRaceField` retries with `BOT_SELECTION_DEFAULT` for both prediction
+and loading. The prepared mode also controls shuffling and cup retention.
 Human selections and retained cup opponents are excluded by identity, not base.
 Vanilla uses retail candidates; boss races and the Purple Gem Cup retain their
 managed rosters.
 
 Assignment snapshots custom resources per driver, including expanded-grid AI
 slots, using the same model, icon and voice resolvers as humans. Retail fallback
-models are queued once per base. Later cup rounds retain eligible opponents.
+models are queued once per base. The driver batch fits up to 16 model requests
+and one final pack alongside seven pending files. If the queue is already over
+that budget, `LOAD_QueueExtraCharacterModels` reserves the final pack slot and
+`LOAD_QueueRaceBotModels` stops the field before the first missing model.
+This capacity limit applies after selection. Changing the bot pool would not
+free queue slots. Later cup rounds retain eligible opponents.
 `LOAD_RosterFinalize` publishes the admitted field and prunes unused snapshots
 once, after driver requests are queued; managed rosters retain only human custom
 resources. The existing menu backup/restore entry

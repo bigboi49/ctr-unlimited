@@ -17,7 +17,7 @@
 .raceKartCount = RACE_FIELD_CONFIG_DEFAULT_RACERS,
 .startingPosition = 1,
 .crateRespawnHalfSeconds = CRATE_RESPAWN_DEFAULT,
-.botSelectionMode = BOT_SELECTION_PREDETERMINED,
+.botSelectionMode = BOT_SELECTION_DEFAULT,
 .skipHints = false,
 .bossCutscenes = BOSS_CUTSCENES_UNSKIPPABLE,
 .expandedAdventureOptions = false,
