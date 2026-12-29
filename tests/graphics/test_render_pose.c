@@ -642,6 +642,19 @@ static void TestVertexSampling(void)
 	struct RenderPoseFrames frames = RenderPose_Resolve(&sample, &header);
 	CTR_TEST_CHECK(frames.current == clip.frames && frames.next == clip.frames + 1, "ordinary adjacent samples share a vertex pair");
 	CTR_TEST_CHECK_EQ(frames.vertexBlend, FP_ONE / 4, "ordinary forward interpolation");
+	struct RenderPose panel = {.flags = USE_OT_DEPTH_ONLY};
+	struct RenderPose impact = panel;
+	impact.animFrame = 1;
+	impact.matrix.t[0] = 100;
+	game.levelID = NAUGHTY_DOG_CRATE;
+	sample = RenderPose_Sample(&game, &panel, &impact, FP_ONE / 2);
+	frames = RenderPose_Resolve(&sample, &header);
+	CTR_TEST_CHECK(frames.current == clip.frames && !frames.next && sample.matrix.t[0] == 50,
+	               "intro panels hold their mesh while the transform moves");
+	CTR_TEST_CHECK_EQ(RenderPose_Sample(&game, &panel, &impact, FP_ONE).animFrame, 1, "impact reaches its authored mesh");
+	CTR_TEST_CHECK_EQ(RenderPose_Sample(&game, &a, &b, FP_ONE / 2).animPhase, FP_ONE / 2, "other intro models still blend");
+	game.levelID = CRASH_COVE;
+	CTR_TEST_CHECK_EQ(RenderPose_Sample(&game, &panel, &impact, FP_ONE / 2).animPhase, FP_ONE / 2, "other OT models still blend");
 	sample = RenderPose_Sample(&game, &b, &a, FP_ONE / 4);
 	frames = RenderPose_Resolve(&sample, &header);
 	CTR_TEST_CHECK(frames.current == clip.frames && frames.vertexBlend == FP_ONE * 3 / 4, "reverse chooses the preceding pair");
