@@ -1,10 +1,25 @@
 // Selection and cup retention share the prepared family roster with prediction.
 // Included by LOAD_Assets.c and by the focused roster test.
 
-static b32 LOAD_IsRandomBotSelectionEnabled(void)
+static int LOAD_PrepareRaceField(struct LOAD_Roster *roster, int gameMode1, s32 cupID, int playerCount)
 {
 	int mode = g_config.botSelectionMode;
-	return mode == BOT_SELECTION_RANDOM_UNLOCKED || mode == BOT_SELECTION_RANDOM_ALL;
+	LOAD_RosterPrepareAvailable(roster, playerCount, mode, MM_Characters_IsCharacterUnlocked);
+	if (mode == BOT_SELECTION_RANDOM_CUSTOM && roster->count == 0)
+	{
+		LOAD_RosterRelease(roster);
+		LOAD_RosterPrepareAvailable(roster, playerCount, BOT_SELECTION_DEFAULT, MM_Characters_IsCharacterUnlocked);
+	}
+	return RaceField_ConfiguredRacerCount(gameMode1, cupID, playerCount, g_config.extendedMultiplayer,
+	                                      g_config.raceKartCount, roster->count);
+}
+
+int LOAD_PredictRaceFieldSize(int gameMode1, s32 cupID, int playerCount)
+{
+	struct LOAD_Roster roster;
+	int racers = LOAD_PrepareRaceField(&roster, gameMode1, cupID, playerCount);
+	LOAD_RosterRelease(&roster);
+	return racers;
 }
 
 static void LOAD_ShuffleRoster(struct LOAD_Roster *roster)
@@ -26,12 +41,12 @@ static b32 LOAD_ShouldPreserveRandomBotRoster(void)
 	return cupRace && gGT->cup.trackIndex > 0;
 }
 
-static int LOAD_SelectRaceBots(int playerCount, int racerCount, int previousCount)
+static int LOAD_SelectRaceBots(int playerCount, int previousCount)
 {
+	struct GameTracker *gGT = sdata->gGT;
 	struct LOAD_Roster roster;
-	const b32 random = LOAD_IsRandomBotSelectionEnabled();
-	const b32 unlockedOnly = g_config.botSelectionMode == BOT_SELECTION_RANDOM_UNLOCKED;
-	LOAD_RosterPrepareAvailable(&roster, playerCount, random, unlockedOnly, MM_Characters_IsCharacterUnlocked);
+	int racerCount = LOAD_PrepareRaceField(&roster, gGT->gameMode1, gGT->cup.cupID, playerCount);
+	const b32 random = roster.mode != BOT_SELECTION_PREDETERMINED;
 	int next = playerCount;
 	// Keep the eligible prefix in later cup rounds so points remain attached to
 	// the same racers. A restart reuses the loaded models without selecting again.

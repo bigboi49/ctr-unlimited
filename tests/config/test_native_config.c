@@ -523,6 +523,13 @@ static void TestRaceKartCount(void)
 	char path[512];
 	NativePath_Join(path, sizeof(path), NativeStr8_FromCString(s_testBaseDir), NATIVE_STR8_LIT("config.ini"));
 	CTR_TEST_CHECK(initial.startingPosition == 1 && initial.crateRespawnHalfSeconds == 2, "retail grid and one second delay by default");
+	CTR_TEST_CHECK_EQ(g_config.botSelectionMode, BOT_SELECTION_DEFAULT, "bot fallback follows the built-in default");
+	g_config.botSelectionMode = BOT_SELECTION_RANDOM_CUSTOM;
+	NativeConfig_Save();
+	g_config.botSelectionMode = BOT_SELECTION_DEFAULT;
+	CTR_TEST_CHECK(NativeConfig_Load() == CONFIG_LOAD_OK && g_config.botSelectionMode == BOT_SELECTION_RANDOM_CUSTOM,
+	               "custom-only bot selection round trip");
+	g_config = initial;
 	const char ini[] = "[Race]\nstarting_position = 12\nkart_count = 5\ncrate_respawn = Never\n";
 	CTR_TEST_CHECK(SDL_SaveFile(path, ini, strlen(ini)) && NativeConfig_Load() == CONFIG_LOAD_OK &&
 	               g_config.startingPosition == 5 && g_config.crateRespawnHalfSeconds == CRATE_RESPAWN_NEVER,

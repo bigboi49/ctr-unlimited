@@ -423,6 +423,9 @@ holds its last frame for two seconds, plays it back and pauses briefly. Previews
 `game/LOAD/LOAD_Roster.h` prepares eligible entries for both field-size prediction
 and AI selection. Random All includes retail and active custom characters;
 Random Unlocked filters retail unlocks but treats customs as always unlocked.
+Custom only draws from custom families and the custom skins of retail families. If none remain after player selection,
+`LOAD_PrepareRaceField` retries with `BOT_SELECTION_DEFAULT` for both prediction
+and loading. The prepared mode also controls shuffling and cup retention.
 Human selections and retained cup opponents are excluded by identity, not base.
 Vanilla uses retail candidates; boss races and the Purple Gem Cup retain their
 managed rosters.

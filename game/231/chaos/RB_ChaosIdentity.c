@@ -30,7 +30,7 @@ static void Chaos_DrawIdentityTargets(void)
 	struct ChaosIdentityTargets *targets = &sdata->chaosIdentityTargets;
 	memset(targets, 0, sizeof(*targets));
 	struct LOAD_Roster roster;
-	LOAD_RosterPrepareAvailable(&roster, MainInit_ConfiguredDriverCount(sdata->gGT), true, false, NULL);
+	LOAD_RosterPrepareAvailable(&roster, MainInit_ConfiguredDriverCount(sdata->gGT), BOT_SELECTION_RANDOM_ALL, NULL);
 	u32 rng = sdata->chaosRng ^ CHAOS_IDENTITY_DRAW_SALT;
 	for (int i = 0; i < roster.count && targets->count < CHAOS_IDENTITY_TARGET_COUNT; i++)
 	{
