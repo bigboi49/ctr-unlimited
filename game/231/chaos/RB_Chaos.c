@@ -11,6 +11,7 @@
 #include "RB_ChaosVacuum.h"
 #include "RB_ChaosGhost.h"
 #include "RB_ChaosControls.h"
+#include "RB_ChaosDemoCamera.h"
 #include "RB_ChaosEffects.h"
 #include "RB_ChaosIdentity.h"
 #include "RB_ChaosItems.h"
@@ -131,6 +132,7 @@ static bool Chaos_HasActivation(ChaosEffectId effect);
 
 bool Chaos_IsEffectReady(ChaosEffectId effect, int player)
 {
+	if (effect == CHAOS_EFFECT_DEMO_CAMERA && !Chaos_HasDemoShots()) { return false; }
 	if (effect == CHAOS_EFFECT_WRONG_ORCHESTRA && !Music_CanChangeBank()) { return false; }
 	if (effect == CHAOS_EFFECT_EARLY_VERDICT && sdata->numPlayersFinishedRace) { return false; }
 	if (effect == CHAOS_EFFECT_TILT_PANIC || effect == CHAOS_EFFECT_EARLY_VERDICT || effect == CHAOS_EFFECT_SHUFFLE_HAPPENS)
@@ -289,6 +291,13 @@ void Chaos_Reset(void)
 	{
 		if (Chaos_HasActivation(CHAOS_EFFECT_EARLY_VERDICT)) { Chaos_EndMusic(CHAOS_EFFECT_EARLY_VERDICT); }
 		else if (Chaos_HasActivation(CHAOS_EFFECT_TILT_PANIC)) { Chaos_EndMusic(CHAOS_EFFECT_TILT_PANIC); }
+		for (int i = 0; i < (int)len(sdata->chaosRuntime.demoCameraActive); i++)
+		{
+			if (sdata->chaosRuntime.demoCameraActive[i])
+			{
+				Chaos_EndDemoCamera(&sdata->gGT->cameraDC[i]);
+			}
+		}
 		for (int i = 0; i < (int)len(sdata->gGT->drivers); i++)
 		{
 			struct Driver *driver = sdata->gGT->drivers[i];
@@ -346,11 +355,15 @@ void Chaos_LoadCustomCharacterModels(struct GameTracker *gGT)
 void Chaos_BeginRace(struct GameTracker *gGT)
 {
 	Chaos_Reset();
-	Chaos_PublishEffects();
 	// Initialization may precede unpausing; GO gates updates, not race setup.
-	if (!sdata->chaosSettings.armed || gGT->boolDemoMode ||
-	    !ChaosGate_IsRaceEligible(gGT->gameMode1 & ~(PAUSE_ALL | LOADING),
-	                             gGT->overlayIndex_Threads, true))
+	const bool eligible = sdata->chaosSettings.armed && !gGT->boolDemoMode &&
+	    ChaosGate_IsRaceEligible(gGT->gameMode1 & ~(PAUSE_ALL | LOADING), gGT->overlayIndex_Threads, true);
+	if (eligible && sdata->chaosSettings.effects[CHAOS_EFFECT_DEMO_CAMERA] && (gGT->gameMode1 & (BATTLE_MODE | CRYSTAL_CHALLENGE)) == 0)
+	{
+		Chaos_PrepareDemoCamera(gGT->level1);
+	}
+	Chaos_PublishEffects();
+	if (!eligible)
 	{
 		return;
 	}
@@ -460,6 +473,7 @@ static void Chaos_RemoveReplacedEffects(ChaosEffectId effect, int player)
 		{CHAOS_EFFECT_ARENA_CHAMPIONS, CHAOS_EFFECT_ARENA_CHUMPS},
 		{CHAOS_EFFECT_ZA_WARUDO, CHAOS_EFFECT_KING_CRIMSON},
 		{CHAOS_EFFECT_FAIR_MODE, CHAOS_EFFECT_BOTTOMLESS_BAG},
+		{CHAOS_EFFECT_CLASSIC_GTA, CHAOS_EFFECT_DEMO_CAMERA},
 	};
 	for (int i = 0; i < (int)len(opposites); i++)
 	{

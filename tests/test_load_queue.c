@@ -204,6 +204,40 @@ static void TestTrackCamera(void)
 	CTR_TEST_CHECK(!file.level.ptr_skybox && !(file.level.configFlags & TRACK_SKY_GLOW),
 	               "leaving the area restores the local background");
 
+	CTR_TEST_SECTION("the end-of-race camera slot must hold a valid list");
+	file.slots[ST1_CAMERA_EOR] = (void *)0x74736574;
+	LOAD_CheckEndCameras(&file.level, sizeof(file));
+	CTR_TEST_CHECK(file.level.configFlags & TRACK_NO_END_CAMERAS, "map text over the slot is ignored");
+	const struct { int slot; s16 value; const char *name; } damage[] = {
+		{0, INT16_MAX, "more cameras than the file holds"}, {1, 8, "a checkpoint past the end"}, {2, 90, "a mode past the table"},
+	};
+	s16 *cameras = (s16 *)file.values;
+	s16 savedValues[16];
+	memcpy(savedValues, cameras, sizeof(savedValues));
+	data.EndOfRace_Camera_Size[4] = 6;
+	const int savedCheckpoints = file.level.cnt_restart_points;
+	struct CheckpointNode *savedNodes = file.level.ptr_restart_points;
+	// Any part of the file large enough for eight nodes.
+	file.level.ptr_restart_points = (void *)file.blocks;
+	file.level.cnt_restart_points = 8;
+	file.slots[ST1_CAMERA_EOR] = file.values;
+	memcpy(cameras, (const s16[]){2, 7, 4, 100, 200, 300, 0, 0}, 8 * sizeof(s16));
+	LOAD_CheckEndCameras(&file.level, sizeof(file));
+	CTR_TEST_CHECK(!(file.level.configFlags & TRACK_NO_END_CAMERAS), "a valid list is kept");
+	for (int i = 0; i < (int)len(damage); i++)
+	{
+		const s16 original = cameras[damage[i].slot];
+		cameras[damage[i].slot] = damage[i].value;
+		LOAD_CheckEndCameras(&file.level, sizeof(file));
+		CTR_TEST_CHECK(file.level.configFlags & TRACK_NO_END_CAMERAS, damage[i].name);
+		cameras[damage[i].slot] = original;
+	}
+	file.level.ptr_restart_points = savedNodes;
+	memcpy(cameras, savedValues, sizeof(savedValues));
+	file.level.cnt_restart_points = savedCheckpoints;
+	file.slots[ST1_CAMERA_EOR] = NULL;
+	file.level.configFlags &= ~TRACK_NO_END_CAMERAS;
+
 	CTR_TEST_SECTION("Native visibility follows the area table for each driver");
 	const struct TrackSkyTable *table = TrackSky_Table(&file.level);
 	if (!table) { CtrTest_Bail("missing validated area table"); }

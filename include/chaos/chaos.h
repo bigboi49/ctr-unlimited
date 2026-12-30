@@ -75,6 +75,11 @@ bool Chaos_OverridesWrongWayWarning(const struct Driver *driver);
 bool Chaos_PlayWrongWayVoice(void);
 bool Chaos_ApplyCameraRules(struct CameraDC *camera);
 void Chaos_ApplyTiltPanicRoll(struct CameraDC *camera);
+// Hands the player's camera to Demo Camera or back, following the effect.
+void Chaos_UpdateDemoCamera(struct CameraDC *camera);
+void Chaos_EndDemoCamera(struct CameraDC *camera);
+// False unless Demo Camera runs; the shot is NULL where the current one stays.
+bool Chaos_FindDemoCamera(const struct CameraDC *camera, s16 **shot);
 // Around the driver's collision stage.
 void Chaos_PushDriver(struct Driver *driver);
 void Chaos_ReleaseDriver(struct Driver *driver);

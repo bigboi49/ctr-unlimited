@@ -595,6 +595,9 @@ enum ST1
 	ST1_CREDITS
 };
 
+// Set on load when a custom level's end-of-race camera slot holds other data, such as map text.
+enum { TRACK_NO_END_CAMERAS = 1 << 28 };
+
 struct SpawnType1
 {
 	int count;

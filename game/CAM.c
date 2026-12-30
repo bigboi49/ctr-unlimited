@@ -1752,11 +1752,9 @@ void CAM_ThTick(struct Thread *t)
 	s32 *piVar12;
 	struct Instance **ppsVar13;
 	struct CheckpointNode *psVar15;
-	u32 uVar16;
 	s32 iVar17;
 	s32 iVar18;
 	s16 *psVar19;
-	s16 *psVar20;
 	s16 *psVar21;
 	u32 uVar22;
 	struct CameraDC *cDC;
@@ -1779,11 +1777,14 @@ void CAM_ThTick(struct Thread *t)
 	{
 		return;
 	}
+	Chaos_UpdateDemoCamera(cDC);
 
-	if (((((gGT->gameMode1 & (PAUSE_ALL | START_OF_RACE | MAIN_MENU | GAME_CUTSCENE)) == 0) && (d->instSelf->thread->funcThTick == 0 && !MM_TrackPreviewCapture_SceneOnly())) &&
+	// Changing the zoom would drop a cinematic shot.
+	if ((cDC->flags & CAMERA_FLAG_ARCADE_END_OF_RACE_REQUESTED) == 0 &&
+	    (((((gGT->gameMode1 & (PAUSE_ALL | START_OF_RACE | MAIN_MENU | GAME_CUTSCENE)) == 0) && (d->instSelf->thread->funcThTick == 0 && !MM_TrackPreviewCapture_SceneOnly())) &&
 	     ((d->actionsFlagSet & ACTION_BOT) == 0)) &&
 	    (((d->kartState != KS_WARP_PAD && (d->kartState != KS_FREEZE)) &&
-	      (((gGT->gameMode2 & 4) == 0 && ((sdata->gGamepads->gamepad[cDC->cameraID].buttonsTapped & BTN_L2_one) != 0))))))
+	      (((gGT->gameMode2 & 4) == 0 && ((sdata->gGamepads->gamepad[cDC->cameraID].buttonsTapped & BTN_L2_one) != 0)))))))
 	{
 		uVar4 = cDC->zoomToggleState + 1;
 		cDC->zoomToggleState = uVar4;
@@ -1821,50 +1822,14 @@ void CAM_ThTick(struct Thread *t)
 		goto SkipNewCameraEOR;
 	}
 
-	psVar21 = 0;
-	psVar19 = CAM_EndOfRace_Cameras(gGT->level1);
-	if (psVar19 == NULL)
+	if (!Chaos_FindDemoCamera(cDC, &psVar21))
 	{
-		goto SkipNewCameraEOR;
-	}
-
-	// number of EOR cameras
-	sVar6 = *psVar19;
-
-	// advance to first EOR
-	psVar20 = psVar19 + 1;
-
-	if (sVar6 != 0)
-	{
-		uVar22 = (u32)d->checkpoint.currentIndex;
-
-		// pointer to modeID in EOR camera
-		psVar19 += 2;
-
-		for (; sVar6 != 0; sVar6--)
+		psVar19 = CAM_EndOfRace_Cameras(gGT->level1);
+		if (psVar19 == NULL)
 		{
-			// camera mode
-			iVar7 = (s32)*psVar19;
-			if (iVar7 < 0)
-			{
-				iVar7 = -iVar7;
-			}
-
-			// respawnPoint
-			uVar16 = (u32)*psVar20;
-
-			// +2 to include respawnPoint and modeID
-			psVar20 = (s16 *)((s32)psVar19 + data.EndOfRace_Camera_Size[iVar7] + 2);
-
-			psVar15 = &gGT->level1->ptr_restart_points[uVar16];
-
-			if ((uVar22 == uVar16) || (uVar22 == psVar15->nextIndex_forward) || (uVar22 == psVar15->nextIndex_left) ||
-			    (uVar22 == psVar15->nextIndex_backward) || (uVar22 == psVar15->nextIndex_right))
-			{
-				psVar21 = psVar19;
-			}
-			psVar19 = psVar20 + 1;
+			goto SkipNewCameraEOR;
 		}
+		psVar21 = CAM_EndOfRace_FindCamera(gGT->level1, psVar19, d->checkpoint.currentIndex);
 	}
 
 	// if no EOR found, or EOR is already in-use

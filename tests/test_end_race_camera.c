@@ -11,6 +11,11 @@ int ratan2(int y, int x)
 	return 0;
 }
 
+void Chaos_EndDemoCamera(struct CameraDC *camera)
+{
+	(void)camera;
+}
+
 #include <game/CAM/CAM_EndOfRace.c>
 
 int main(void)
@@ -55,5 +60,10 @@ int main(void)
 	camera.flags = 0;
 	CAM_EndOfRace(&camera, &driver);
 	CTR_TEST_CHECK((camera.flags & CAMERA_FLAG_BATTLE_END_OF_RACE) != 0, "three-player races retain their fallback camera");
+	tracker.numPlyrCurrGame = 1;
+	level.configFlags = TRACK_NO_END_CAMERAS;
+	camera.flags = 0;
+	CAM_EndOfRace(&camera, &driver);
+	CTR_TEST_CHECK((camera.flags & CAMERA_FLAG_BATTLE_END_OF_RACE) != 0, "a slot that holds other data uses the fallback camera");
 	return CtrTest_Summary();
 }
