@@ -1696,6 +1696,7 @@ static void OpenEntry(int index, enum ConfigMenuContext context)
 static void TestAvailability(void)
 {
 	bool foundSort = false;
+	bool foundVerticalSplit = false;
 	const char *const allowedKeys[] = {
 		"audio", "fx_volume", "music_volume", "voice_volume", "stereo", "text", "retail_priority", "export_active_language", "controls", "custom_tracks", "skip_intro", "remember_camera", "skip_podium_ceremonies", "loading_screen", "rank_list", "show_reserves_meter",
 		"skip_hints", "boss_cutscenes", "increase_draw_distance", "live_pause_background", "dithering",
@@ -1727,6 +1728,11 @@ static void TestAvailability(void)
 				               value == order, "character order round trips through its stable INI name");
 			}
 		}
+		if (!strcmp(entry->key, "vertical_split_screen_2p"))
+		{
+			foundVerticalSplit = !strcmp(entry->section, CONFIG_SECTION_MULTIPLAYER) &&
+			                     entry->type == CFG_BOOL && entry->valuePtr == &g_config.verticalSplitScreen2P;
+		}
 		bool allowed = strcmp(entry->section, CONFIG_SECTION_DEVELOPER_HACKS) == 0;
 		for (int k = 0; k < (int)len(allowedKeys); k++)
 		{
@@ -1735,6 +1741,7 @@ static void TestAvailability(void)
 		CTR_TEST_CHECK(entry->availableDuringPause == allowed, entry->key);
 	}
 	CTR_TEST_CHECK(foundSort, "character sorting is available in Config");
+	CTR_TEST_CHECK(foundVerticalSplit, "vertical 2P is a Multiplayer toggle");
 }
 
 static void TestEditing(enum ConfigMenuContext context)

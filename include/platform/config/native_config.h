@@ -58,6 +58,7 @@ typedef struct {
     bool allowOxideStationMultiplayer; // false = retail 1P-only restriction, true = allow multiplayer
     bool allowRaceTracksInBattle; // false = battle arenas only, true = select race tracks in battle mode
     bool extendedMultiplayer; // allow 3P/4P Arcade races and the configured field in multiplayer
+    bool verticalSplitScreen2P;
     int startingPosition;
     int crateRespawnHalfSeconds;
     int raceKartCount;          // total requested karts, including players
