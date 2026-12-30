@@ -86,8 +86,10 @@ and may increase geometry and rendering cost.
 
 ## Manage and play tracks
 
-Open **Options > Custom Content > Manage > Tracks** and select a track to open
-its details. **Music track** works as in [import review](#review-the-import).
+Open **Options > Custom Content > Manage > Tracks**. Press Left or Right to
+turn the highlighted track on or off without opening its details.
+
+Select a track to open its details. **Music track** works as in [import review](#review-the-import).
 You can also change **Active**, edit the name, author and relic times,
 change its [preview image](#preview-images) and [minimap](#minimaps),
 or delete the track after confirmation. Disabling a track does not delete its
