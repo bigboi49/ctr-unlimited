@@ -540,7 +540,7 @@ void COLL_FIXED_BSPLEAF_TestInstance(struct BSP *node, struct ScratchpadStruct *
 	{
 		struct BoundingBox *bbox = &bspArray->box;
 
-		if (Coll_AlreadyHit(sps, bspArray))
+		if (Coll_ShouldSkipHitbox(sps, bspArray))
 		{
 			continue;
 		}

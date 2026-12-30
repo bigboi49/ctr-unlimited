@@ -6,7 +6,7 @@ struct sData sdata_static;
 static u8 scratchpad[CTR_SCRATCHPAD_SIZE];
 u8 *gCTRNativeScratchpadBase = scratchpad;
 
-enum { COPY_COUNT = 20 };
+enum { COPY_COUNT = COLL_HITBOX_CAPACITY + 5 };
 static struct BSP boxes[COPY_COUNT];
 static struct Instance crate;
 static struct InstDef definition;
@@ -14,7 +14,8 @@ static struct QuadBlock ground;
 static struct Driver driver;
 static int boxCount, response, callbacks, impacts;
 static s32 fraction, contactX;
-static bool withGround, relocate;
+static bool withGround, relocate, redirect;
+static const Vec3 redirectedVelocity = {.x = 0, .y = 25600, .z = 12800};
 static u32 surface;
 
 static int Touch(struct Instance *inst, struct Thread *thread, struct ScratchpadStruct *sps)
@@ -24,6 +25,10 @@ static int Touch(struct Instance *inst, struct Thread *thread, struct Scratchpad
 	(void)sps;
 	callbacks++;
 	contactX = driver.posCurr.x;
+	if (redirect)
+	{
+		driver.velocity = redirectedVelocity;
+	}
 	if (relocate)
 	{
 		driver.posCurr.z = 0;
@@ -53,7 +58,7 @@ void COLL_SearchBSP_CallbackPARAM(struct BSP *root, struct BoundingBox *bbox, Co
 	}
 	for (int i = 0; i < boxCount; i++)
 	{
-		if (!Coll_AlreadyHit(sps, &boxes[i]))
+		if (!Coll_ShouldSkipHitbox(sps, &boxes[i]))
 		{
 			sps->boolDidTouchHitbox = 1;
 			sps->bspHitbox = &boxes[i];
@@ -169,8 +174,62 @@ int main(void)
 	CTR_TEST_CHECK_EQ(callbacks, 2, "distinct hitboxes both processed");
 	CTR_TEST_CHECK_EQ(driver.posCurr.x, baseline.x, "multiple pickups do not accumulate travel");
 
-	CTR_TEST_SECTION("Surface and solid contacts");
+	CTR_TEST_SECTION("Full hit history still permits movement and impacts");
+	const int capacity = COLL_HITBOX_CAPACITY;
+	for (int i = 0; i < COPY_COUNT; i++)
+	{
+		boxes[i].data.hitbox.center.x = (s16)i;
+	}
+	boxCount = capacity;
+	RunStep();
+	CTR_TEST_CHECK_EQ(callbacks, capacity, "all available hit slots can be used");
+	CTR_TEST_CHECK_EQ(driver.posCurr.x, baseline.x, "last pickup leaves room for movement");
+	boxCount = COPY_COUNT;
+	RunStep();
+	CTR_TEST_CHECK_EQ(callbacks, capacity, "excess touches cannot overflow the hit history");
+	CTR_TEST_CHECK_EQ(driver.posCurr.x, baseline.x, "dense pickups do not stop the kart");
+	withGround = true;
+	RunStep();
+	CTR_TEST_CHECK_EQ(impacts, 1, "ground still tested when hit history is full");
+	CTR_TEST_CHECK_EQ(driver.posCurr.x, baseline.x / 2, "ground limits travel after dense pickups");
+	withGround = false;
+	boxes[capacity].flag = BSP_HITBOX_COLLIDABLE;
+	RunStep();
+	CTR_TEST_CHECK_EQ(impacts, 1, "solid obstacle still blocks after dense pickups");
+	CTR_TEST_CHECK_EQ(driver.posCurr.x, baseline.x / 4, "solid contact position preserved");
+
+	CTR_TEST_SECTION("Pickup changes velocity at the contact point");
 	boxCount = 1;
+	redirect = true;
+	for (int quarter = 0; quarter <= 4; quarter++)
+	{
+		fraction = quarter * COLL_FRACTION_ONE / 4;
+		RunStep();
+		CTR_TEST_CHECK_EQ(callbacks, 1, "redirecting pickup runs once");
+		CTR_TEST_CHECK_EQ(driver.posCurr.x, baseline.x * quarter / 4, "keep travel up to contact");
+		CTR_TEST_CHECK_EQ(driver.posCurr.y, (baseline.y * quarter + redirectedVelocity.y * (4 - quarter)) / 4,
+		                  "apply launch only for the remaining time");
+		CTR_TEST_CHECK_EQ(driver.posCurr.z, (baseline.z * quarter + redirectedVelocity.z * (4 - quarter)) / 4,
+		                  "direction reversal starts at contact");
+	}
+	fraction = COLL_FRACTION_ONE / 2;
+	boxCount = 2;
+	RunStep();
+	CTR_TEST_CHECK_EQ(callbacks, 2, "second pickup reached after launch");
+	CTR_TEST_CHECK_EQ(driver.posCurr.y, (baseline.y + redirectedVelocity.y) / 2, "second pickup keeps remaining time");
+	boxCount = 1;
+	withGround = true;
+	RunStep();
+	CTR_TEST_CHECK_EQ(impacts, 1, "surface tested along redirected trajectory");
+	CTR_TEST_CHECK_EQ(driver.posCurr.y, baseline.y / 2 + redirectedVelocity.y / 4, "surface halfway through remaining travel");
+	withGround = false;
+	fraction = -COLL_FRACTION_ONE / 4;
+	RunStep();
+	CTR_TEST_CHECK_EQ(driver.posCurr.y, redirectedVelocity.y, "initial overlap cannot add movement time");
+	redirect = false;
+	fraction = COLL_FRACTION_ONE / 4;
+
+	CTR_TEST_SECTION("Surface and solid contacts");
 	relocate = true;
 	RunStep();
 	CTR_TEST_CHECK_EQ(driver.posCurr.x, baseline.x / 4, "pickup relocation preserves the new origin");

@@ -73,10 +73,28 @@ internal int CollMoved_PlayerSearch_RunHitboxLInC(struct ScratchpadStruct *sps, 
 	return 1;
 }
 
-internal void CollMoved_PlayerSearch_StoreHitbox(struct ScratchpadStruct *sps)
+internal bool CollMoved_PlayerSearch_StoreHitbox(struct ScratchpadStruct *sps)
 {
-	sps->bspHitboxesHit[sps->numBspHitboxesHit] = sps->bspHitbox;
-	sps->numBspHitboxesHit++;
+	if (sps->numBspHitboxesHit >= COLL_HITBOX_CAPACITY)
+	{
+		return false;
+	}
+	sps->bspHitboxesHit[sps->numBspHitboxesHit++] = sps->bspHitbox;
+	return true;
+}
+
+internal s32 CollMoved_RemainingStep(s32 multiplier, s32 fraction)
+{
+	if (fraction <= 0)
+	{
+		return multiplier;
+	}
+	return CTR_MipsSubLo(multiplier, CTR_MipsSra(CTR_MipsMulLo(multiplier, fraction), 12));
+}
+
+internal bool CollMoved_SameVector(Vec3 a, Vec3 b)
+{
+	return a.x == b.x && a.y == b.y && a.z == b.z;
 }
 
 void COLL_MOVED_PlayerSearch(struct Thread *t, struct Driver *d)
@@ -103,7 +121,10 @@ void COLL_MOVED_PlayerSearch(struct Thread *t, struct Driver *d)
 
 	COLL_MOVED_FindScrub(NULL, 0, sps);
 
-	for (s32 iterations = 15; iterations != 0; iterations--)
+	// A callback can reuse the scratchpad, so bound retries independently of its hit count.
+	enum { MAX_IMPACTS = 15, MAX_SWEEPS = MAX_IMPACTS + COLL_HITBOX_CAPACITY };
+	int impacts = 0;
+	for (int sweep = 0; sweep < MAX_SWEEPS && impacts < MAX_IMPACTS; sweep++)
 	{
 		Vec3 velocity = {
 		    .x = CollMoved_PlayerSearch_StepVelocity(d->velocity.x, gGT->elapsedTimeMS, multiplier),
@@ -172,6 +193,8 @@ void COLL_MOVED_PlayerSearch(struct Thread *t, struct Driver *d)
 			d->collisionFlags &= ~DRIVER_COLL_FLAG_SURFACE_PUSHBACK;
 
 			const Vec3 contact = d->posCurr;
+			const Vec3 incoming = d->velocity;
+			const s32 fraction = sps->hitFraction;
 			s32 hitboxResult = CollMoved_PlayerSearch_RunHitboxLInC(sps, t);
 			// LInC can replace the selected hitbox before impact dispatch.
 			struct BSP *bspHitbox = sps->bspHitbox;
@@ -180,13 +203,26 @@ void COLL_MOVED_PlayerSearch(struct Thread *t, struct Driver *d)
 			const bool handled = hitboxResult == COLL_HITBOX_HANDLED;
 			if (handled || (hitboxId == BSP_HITBOX_CLASS_TOUCH && hitboxResult != COLL_HITBOX_FORCE_SOLID))
 			{
-				// Retry the sweep without counting the approach to a pickup twice.
-				// Keep any relocation performed by the callback (e.g. a Chaos teleport).
-				if (!handled && d->posCurr.x == contact.x && d->posCurr.y == contact.y && d->posCurr.z == contact.z)
+				if (!CollMoved_PlayerSearch_StoreHitbox(sps))
+				{
+					break;
+				}
+				if (handled)
+				{
+					impacts++;
+					continue;
+				}
+				// A launch changes the trajectory at contact. Ordinary pickups can
+				// retry the original sweep exactly, unless the callback teleported us.
+				if (!CollMoved_SameVector(d->velocity, incoming))
+				{
+					multiplier = CollMoved_RemainingStep(multiplier, fraction);
+				}
+				else if (CollMoved_SameVector(d->posCurr, contact))
 				{
 					d->posCurr = stepStart;
 				}
-				CollMoved_PlayerSearch_StoreHitbox(sps);
+				continue;
 			}
 			else
 			{
@@ -196,9 +232,9 @@ void COLL_MOVED_PlayerSearch(struct Thread *t, struct Driver *d)
 				struct Scrub *scrub = VehAfterColl_GetSurface(hitboxResult == COLL_HITBOX_FORCE_SOLID ? COLL_SCRUB_SOLID : hitboxId);
 				hitboxResult = COLL_MOVED_ScrubImpact(d, t, sps, scrub, &d->velocity);
 
-				if (hitboxResult == 0)
+				if (hitboxResult == 0 && !CollMoved_PlayerSearch_StoreHitbox(sps))
 				{
-					CollMoved_PlayerSearch_StoreHitbox(sps);
+					break;
 				}
 
 				if (hitboxResult == 2)
@@ -255,7 +291,7 @@ void COLL_MOVED_PlayerSearch(struct Thread *t, struct Driver *d)
 
 			if (sps->hitFraction > 0)
 			{
-				multiplier = CTR_MipsSubLo(multiplier, CTR_MipsSra(CTR_MipsMulLo(multiplier, sps->hitFraction), 12));
+				multiplier = CollMoved_RemainingStep(multiplier, sps->hitFraction);
 				if (multiplier < 100)
 				{
 					break;
@@ -264,6 +300,7 @@ void COLL_MOVED_PlayerSearch(struct Thread *t, struct Driver *d)
 
 			sps->Union.QuadBlockColl.searchFlags |= COLL_SEARCH_REUSE_NORMALS;
 		}
+		impacts++;
 	}
 
 	d->stepFlagSet = sps->collision.stepFlags;
