@@ -424,8 +424,17 @@ bool Chaos_HasDemoShots(void)
 	return runtime->demoUsesLevelCameras || runtime->demoShots.count > 1;
 }
 
+bool Chaos_FilmsDemoRace(void)
+{
+	return sdata->gGT->boolDemoMode && !sdata->chaosRuntime.demoUsesLevelCameras && Chaos_HasDemoShots();
+}
+
 static bool Chaos_WantsDemoCamera(const struct CameraDC *camera)
 {
+	if (Chaos_FilmsDemoRace())
+	{
+		return sdata->gGT->trafficLightsTimer <= 0;
+	}
 	const struct Driver *driver = camera->driverToFollow;
 	return sdata->chaosRuntime.raceInitialized && driver != NULL && (driver->actionsFlagSet & ACTION_BOT) == 0 &&
 	       Chaos_HasEffectForDriver(CHAOS_EFFECT_DIRECTORS_CUT, driver);
@@ -460,8 +469,8 @@ void Chaos_UpdateDemoCamera(struct CameraDC *camera)
 {
 	if (!Chaos_WantsDemoCamera(camera))
 	{
-		// The chase camera cannot leave the shot's position during a mask grab.
-		if (!Chaos_HoldsDemoShot(camera))
+		// The chase camera cannot leave the shot's position during a mask grab, and a title demo keeps its shot while it unloads.
+		if (sdata->chaosRuntime.raceInitialized && !Chaos_HoldsDemoShot(camera))
 		{
 			Chaos_EndDemoCamera(camera);
 		}

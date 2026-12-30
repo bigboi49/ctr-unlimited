@@ -78,7 +78,9 @@ void Chaos_ApplyTiltPanicRoll(struct CameraDC *camera);
 // Hands the player's camera to Director's Cut or back, following the effect.
 void Chaos_UpdateDemoCamera(struct CameraDC *camera);
 void Chaos_EndDemoCamera(struct CameraDC *camera);
-// False unless Director's Cut runs; the shot is NULL where the current one stays.
+// Title screen demos on custom tracks without cameras of their own use the placed shots too.
+bool Chaos_FilmsDemoRace(void);
+// False unless Director's Cut or a title demo uses placed shots. NULL keeps the current shot.
 bool Chaos_FindDemoCamera(const struct CameraDC *camera, s16 **shot);
 // Around the driver's collision stage.
 void Chaos_PushDriver(struct Driver *driver);

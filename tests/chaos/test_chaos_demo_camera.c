@@ -246,11 +246,26 @@ static void TestHandover(void)
 	CTR_TEST_CHECK(HasNormalCamera(camera) && (camera->flags & CAMERA_FLAG_BATTLE_END_OF_RACE), "finishing shows the ordinary finish camera");
 }
 
+static void TestTitleDemos(void)
+{
+	CTR_TEST_SECTION("Title screen demos on custom tracks follow the option");
+	SetupWorld();
+	sdata->chaosSettings.armed = false;
+	s_tracker.boolDemoMode = 1;
+	s_tracker.levelID = NATIVE_TRACK_CUSTOM_ID_BASE;
+	Chaos_BeginRace(&s_tracker);
+	CTR_TEST_CHECK(!Chaos_FilmsDemoRace(), "off by default");
+	g_config.customTrackDemos = true;
+	Chaos_BeginRace(&s_tracker);
+	CTR_TEST_CHECK(Chaos_FilmsDemoRace(), "a custom track without cameras is filmed");
+}
+
 int main(void)
 {
 	TestPlacedShots();
 	TestBrokenMeshes();
 	TestLevelCameras();
 	TestHandover();
+	TestTitleDemos();
 	return CtrTest_Summary();
 }

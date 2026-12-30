@@ -1118,7 +1118,10 @@ UpdateTireColorTimer:
 		if ((gGT->boolDemoMode != 0) && ((botDriver->botData.botFlags & BOT_FLAG_DEMO_CAMERA_STARTED) == 0) && (botThread->modelIndex == DYNAMIC_PLAYER))
 		{
 			botDriver->botData.botFlags |= BOT_FLAG_DEMO_CAMERA_STARTED;
-			CAM_EndOfRace(&gGT->cameraDC[botDriver->driverID], botDriver);
+			if (!Chaos_FilmsDemoRace())
+			{
+				CAM_EndOfRace(&gGT->cameraDC[botDriver->driverID], botDriver);
+			}
 		}
 
 		if ((botDriver->botData.botFlags & BOT_FLAG_STARTLINE_INIT_DONE) == 0)

@@ -41,6 +41,7 @@ void *MEMPACK_ReallocMem(s32 size) { (void)size; return NULL; }
 void LOAD_DramFileCallback(struct LoadQueueSlot *slot) { (void)slot; }
 void LOAD_VramFileCallback(struct LoadQueueSlot *slot) { (void)slot; }
 void MainRaceTrack_RequestLoad(s16 levelID) { (void)levelID; }
+bool NativeBench_Active(void) { return false; }
 void *LOAD_ReadFile_ex(struct BigHeader *bigfile, u32 type, int index, void *destination, u32 *size,
                        void (*callback)(struct LoadQueueSlot *))
 {
@@ -349,6 +350,17 @@ int main(void)
 	CTR_TEST_CHECK_EQ(sdata->queueLength, 0, "all requests can be removed");
 	LOAD_AppendQueue(NULL, LT_GETADDR, 123, NULL, QueueCallback);
 	CTR_TEST_CHECK_EQ(sdata->queueSlots[0].subfileIndex, 123, "a drained queue can be reused");
+
+	CTR_TEST_SECTION("a demo on a custom track that fails to load ends");
+	static struct GameTracker tracker;
+	sdata->gGT = &tracker;
+	sdata->queueLength = 0;
+	sdata->queueReady = 1;
+	sdata->load_inProgress = 0;
+	tracker.boolDemoMode = 1;
+	LOAD_AppendQueue(NULL, LT_NATIVE_TRACK_LEV, 0, NULL, NULL);
+	LOAD_NextQueuedFile();
+	CTR_TEST_CHECK(sdata->mainMenuState == MAIN_MENU_TITLE && !tracker.boolDemoMode, "the title screen takes over from the demo");
 	TestStandaloneBotModels();
 	TestImmediateVramFinish();
 	TestTrackCamera();

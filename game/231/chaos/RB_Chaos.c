@@ -3,6 +3,7 @@
 #include <game/Vehicle/VehPickupItem.h>
 #include <game/Vehicle/VehTalkMask.h>
 #include <chaos/chaos_gate.h>
+#include <platform/custom-tracks/native_track_registry.h>
 #include <chaos/chaos_event.h>
 #include <game/custom-characters/character_skins.h>
 #include <platform/native_audio.h>
@@ -364,6 +365,10 @@ void Chaos_BeginRace(struct GameTracker *gGT)
 	const bool eligible = sdata->chaosSettings.armed && !gGT->boolDemoMode &&
 	    ChaosGate_IsRaceEligible(gGT->gameMode1 & ~(PAUSE_ALL | LOADING), gGT->overlayIndex_Threads, true);
 	if (eligible && sdata->chaosSettings.effects[CHAOS_EFFECT_DIRECTORS_CUT] && Chaos_EffectFitsRace(gGT, CHAOS_EFFECT_DIRECTORS_CUT))
+	{
+		Chaos_PrepareDemoCamera(gGT->level1);
+	}
+	else if (gGT->boolDemoMode && g_config.customTrackDemos && gGT->levelID >= NATIVE_TRACK_CUSTOM_ID_BASE)
 	{
 		Chaos_PrepareDemoCamera(gGT->level1);
 	}

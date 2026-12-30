@@ -319,6 +319,13 @@ const ConfigEntry g_configEntries[] = {
     },
     {
         .section = CONFIG_SECTION_GENERAL,
+        .key = "custom_track_demos",
+        .lngKey = LNG_EXPANDED_CONFIG_CUSTOM_TRACK_DEMOS,
+        .type = CFG_BOOL,
+        .valuePtr = &g_config.customTrackDemos
+    },
+    {
+        .section = CONFIG_SECTION_GENERAL,
         .key = "expanded_modes",
         .lngKey = LNG_EXPANDED_CONFIG_EXPANDED_MODES,
         .type = CFG_BOOL,

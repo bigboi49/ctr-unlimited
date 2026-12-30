@@ -74,6 +74,8 @@ static inline int NativeTrackLibrary_IsOffered(const struct NativeTrackMetadata 
 {
 	return NativeTrackLibrary_IsEnabled(track) && NativeTrackLibrary_AllowsDetectedMode(track, mode);
 }
+// Goes round the tracks offered for a mode; -1 when there are none.
+int NativeTrackLibrary_PickOffered(const struct NativeTrackRegistry *registry, unsigned int mode, unsigned int turn);
 void NativeTrackLibrary_Shutdown(void);
 
 #endif

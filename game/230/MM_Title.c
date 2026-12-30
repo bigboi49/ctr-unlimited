@@ -2,6 +2,27 @@
 #include "TitleTrophy.h"
 #include <platform/native_bench.h>
 #include <platform/native_build_info.h>
+#include <platform/custom-tracks/native_track_library.h>
+
+enum
+{
+	// With custom track demos on, every other demo runs on one.
+	TITLE_DEMO_KINDS = 2,
+};
+
+static s32 MM_Title_DemoLevel(int demo)
+{
+	if (g_config.customTrackDemos)
+	{
+		const int turn = demo / TITLE_DEMO_KINDS;
+		const int custom = NativeTrackLibrary_PickOffered(NativeTrackLibrary_Current(), NATIVE_TRACK_DETECTED_ARCADE, (unsigned)turn);
+		if (custom >= 0)
+		{
+			return demo % TITLE_DEMO_KINDS == 0 ? custom : MM_ARCADE_TRACKS[turn & TITLE_DEMO_INDEX_MASK].levID;
+		}
+	}
+	return MM_ARCADE_TRACKS[demo & TITLE_DEMO_INDEX_MASK].levID;
+}
 
 void MM_Title_DrawBranding(void)
 {
@@ -219,7 +240,7 @@ HANDLE_EXITING:
 
 			// get trackID from demo mode index,
 			// in order of Single Race track selection
-			cutsceneLev = NativeBench_Active() ? NativeBench_LevelID() : MM_ARCADE_TRACKS[MM_DEMO_MODE_INDEX & TITLE_DEMO_INDEX_MASK].levID;
+			cutsceneLev = NativeBench_Active() ? NativeBench_LevelID() : MM_Title_DemoLevel(MM_DEMO_MODE_INDEX);
 
 			// increment counter
 			MM_DEMO_MODE_INDEX += 1;

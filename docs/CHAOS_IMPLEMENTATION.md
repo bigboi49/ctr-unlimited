@@ -653,7 +653,8 @@ level, because the ground-level PVS does not cover their positions. Expiry, race
 and `Chaos_Reset` call `Chaos_EndDemoCamera`, which returns to the chase camera without
 a blend. A shot on screen during a mask grab outlasts the effect until the grab ends.
 `LOAD_CheckEndCameras` marks custom levels whose camera slot does not hold a valid list,
-which also protects the ordinary end of race.
+which also protects the ordinary end of race. Title screen demos on custom tracks
+(`custom_track_demos`) use the same placed shots through `Chaos_FilmsDemoRace`, without Chaos.
 
 Arena Champions (ID 30, `arena-champions`) uses bots-only scope. Normal
 rank/distance/leader-stat rubber-banding, boost, terrain and damage rules still
