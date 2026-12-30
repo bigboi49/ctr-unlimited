@@ -170,7 +170,7 @@ void MM_CustomCharacters_Open(struct RectMenu *menu, b32 allowEditing)
 	LOAD_PrepareCharacterIcons();
 }
 
-static void CustomCharacters_ToggleActive(const struct NativeCharacterMetadata *entry)
+static void CustomCharacters_ToggleActive(const struct NativeCharacterMetadata *entry, bool playSound)
 {
 	bool active = CustomCharacter_IsActive(entry);
 	if (!CustomCharacter_SetActive(entry, !active))
@@ -180,6 +180,7 @@ static void CustomCharacters_ToggleActive(const struct NativeCharacterMetadata *
 		return;
 	}
 	s_customCharactersMessage = NULL;
+	if (playSound) { OtherFX_Play(0, 1); }
 }
 
 static void CustomCharacters_Save(const struct NativeCharacterMetadata *edited)
@@ -252,6 +253,10 @@ static void CustomCharacters_UpdateList(struct RectMenu *menu, struct GamepadBuf
 		s_customCharactersDetailScroll = (struct FullScreenMenu_Scroll){0};
 		menu->rowSelected = CUSTOM_CHARACTERS_ROW_ACTIVE;
 		return;
+	}
+	if (entry != NULL && (pad->buttonsTapped & (BTN_LEFT | BTN_RIGHT)) != 0)
+	{
+		CustomCharacters_ToggleActive(entry, true);
 	}
 	char active[16], prompt[CUSTOM_CHARACTERS_MESSAGE_BYTES];
 	snprintf(active, sizeof(active), "%d", CustomCharacter_ActiveCount());
@@ -348,8 +353,7 @@ static void CustomCharacters_HandleDetailInput(struct RectMenu *menu, const stru
 	switch (row)
 	{
 	case CUSTOM_CHARACTERS_ROW_ACTIVE:
-		CustomCharacters_ToggleActive(entry);
-		if (!confirm && s_customCharactersMessage == NULL) { OtherFX_Play(0, 1); }
+		CustomCharacters_ToggleActive(entry, !confirm);
 		break;
 	case CUSTOM_CHARACTERS_ROW_BASE:
 	case CUSTOM_CHARACTERS_ROW_MASK:

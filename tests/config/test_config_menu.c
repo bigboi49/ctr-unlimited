@@ -145,6 +145,7 @@ static int s_lastMenuSound = -1;
 static int s_sectionFont = -1;
 static int s_trackFixtureCount;
 static int s_trackFixtureEnabled = 1;
+static bool s_trackToggleFails;
 static int s_trackDeleteSuccess;
 static struct NativeTrackMetadata s_trackFixture = {.identity = "test:track", .title = "Test Track", .author = "Test Author", .detectedModes = NATIVE_TRACK_DETECTED_TIME_TRIAL, .detectionKnown = 1};
 static enum NativeTextEditResult s_editResult;
@@ -607,7 +608,13 @@ const struct NativeTrackMetadata *NativeTrackRegistry_Get(const struct NativeTra
 	(void)registry; return s_trackFixtureCount && levelID == NATIVE_TRACK_CUSTOM_ID_BASE ? &s_trackFixture : NULL;
 }
 int NativeTrackLibrary_IsEnabled(const struct NativeTrackMetadata *track) { (void)track; return s_trackFixtureEnabled; }
-int NativeTrackLibrary_SetEnabled(const struct NativeTrackMetadata *track, int enabled) { (void)track; s_trackFixtureEnabled = enabled; return 1; }
+int NativeTrackLibrary_SetEnabled(const struct NativeTrackMetadata *track, int enabled)
+{
+	(void)track;
+	if (s_trackToggleFails) { return 0; }
+	s_trackFixtureEnabled = enabled;
+	return 1;
+}
 b32 MM_Controls_IsPickerOpen(void) { return s_pickerOpen; }
 u32 MM_Controls_MenuTapped(void) { return (u32)sdata->gGamepads->gamepad[0].buttonsTapped; }
 void MM_Controls_ResetNavigation(void)
@@ -1363,11 +1370,30 @@ static void TestTrackImportMenu(void)
 	UpdateMenu();
 	CTR_TEST_CHECK(s_allModesY == s_trackDetailRows[1], "all detected modes fit on the same visible row");
 	s_trackFixture.detectedModes = NATIVE_TRACK_DETECTED_TIME_TRIAL;
+	s_trackToggleFails = true;
+	s_lastPrompt[0] = 0;
+	SetInput(BTN_RIGHT, 0);
+	UpdateMenu();
+	CTR_TEST_CHECK(s_trackFixtureEnabled && !strcmp(s_lastPrompt, LANG_GetString(LNG_EXPANDED_TRACKS_STATUS_FAILED)),
+	               "a failed toggle leaves the track enabled and shows the error in the list");
+	s_trackToggleFails = false;
+	int promptsBeforeRetry = s_promptDraws;
+	SetInput(BTN_RIGHT, BTN_RIGHT);
+	UpdateMenu();
+	CTR_TEST_CHECK(s_customContentPage == CUSTOM_TRACKS_AVAILABLE && !s_trackFixtureEnabled && s_promptDraws == promptsBeforeRetry,
+	               "Right disables the highlighted track and clears the error after retry");
+	SetInput(0, BTN_RIGHT);
+	UpdateMenu();
+	CTR_TEST_CHECK(!s_trackFixtureEnabled, "holding Right does not toggle the track again");
+	SetInput(BTN_LEFT, 0);
+	UpdateMenu();
+	CTR_TEST_CHECK(s_customContentPage == CUSTOM_TRACKS_AVAILABLE && s_trackFixtureEnabled,
+	               "Left on the track list enables the highlighted track again");
 	s_trackFixture.musicPath = "fixture.sca";
 	s_lastMenuSound = -1;
-	SetInput(BTN_CROSS, 0);
+	SetInput(BTN_CROSS | BTN_RIGHT, 0);
 	UpdateMenu();
-	CTR_TEST_CHECK(s_customContentPage == CUSTOM_TRACKS_DETAIL && s_trackFixtureEnabled, "confirm opens details without changing the track");
+	CTR_TEST_CHECK(s_customContentPage == CUSTOM_TRACKS_DETAIL && s_trackFixtureEnabled, "confirm takes priority over Right without changing the track");
 	CTR_TEST_CHECK(s_lastMenuSound == 1, "opening track details uses the shared confirmation sound");
 	CTR_TEST_CHECK(s_musicPreviewRequests == 1 && s_previewRetail == -1 && s_previewTrack == &s_trackFixture,
 	               "opening track details previews the selected custom music");
@@ -2654,7 +2680,14 @@ static void TestCharacterManagementMenu(void)
 	UpdateCharacterMenu(&menu, 0);
 	CTR_TEST_CHECK(s_characterIconDraws == 1 && CUSTOM_CHARACTERS_LIST_ITEM_HEIGHT == NATIVE_CHARACTER_ICON_HEIGHT + 5,
 	               "each installed character has a full-sized portrait in a taller list item");
-	UpdateCharacterMenu(&menu, BTN_CROSS);
+	UpdateCharacterMenu(&menu, BTN_RIGHT);
+	CTR_TEST_CHECK(s_customCharactersPage == CUSTOM_CHARACTERS_LIST && !s_characterFixture.active,
+	               "Right on the character list deactivates the highlighted character without opening it");
+	UpdateCharacterMenu(&menu, BTN_LEFT);
+	CTR_TEST_CHECK(s_customCharactersPage == CUSTOM_CHARACTERS_LIST && s_characterFixture.active,
+	               "Left on the character list activates the highlighted character again");
+	UpdateCharacterMenu(&menu, BTN_CROSS | BTN_LEFT);
+	CTR_TEST_CHECK(s_characterFixture.active, "confirm takes priority over Left without changing the character");
 	CTR_TEST_CHECK(s_customCharactersPage == CUSTOM_CHARACTERS_DETAIL && menu.rowSelected == (CHARACTER_MENU_STATUS - CHARACTER_MENU_INSTALLED_OFFSET),
 	               "details open with Active selected after removing the ID row");
 	CTR_TEST_CHECK(s_characterIconOT == &s_buffer.otMem.uiOT[0], "detail portrait is above the frame fill");
