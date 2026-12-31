@@ -7983,7 +7983,8 @@ static bool DrawLevelOvr1P_GridTextures(const struct QuadBlock *block, struct Te
 static bool DrawLevelOvr1P_SubmitFarGrid(struct PushBuffer *pb, struct PrimMem *memory, const struct QuadBlock *block, size_t number)
 {
 	const struct LevelFarGrid *grid = preparedSurfaces[number].dynamicGrid;
-	const bool shared = grid == &residentMesh.farGrids[number];
+	const size_t index = residentMesh.surfaces[number].gridIndex - 1;
+	const bool shared = grid == &residentMesh.farGrids[index];
 	const struct LevelSurface *surface = &residentMesh.surfaces[number];
 	const struct LevelSectorResult *result = &preparedSurfaces[number];
 	struct TextureLayout *textures[4];
@@ -7996,7 +7997,7 @@ static bool DrawLevelOvr1P_SubmitFarGrid(struct PushBuffer *pb, struct PrimMem *
 	u32 *slots = extended ? levelOrder[nativeLevelFaces.currentView].slots : pb->ptrOT;
 	const bool exterior = extended && surface->structuralWall;
 	const struct LevelPriority priority = LevelFaces_Priority(block);
-	u32 farBase = shared && residentMesh.farBases ? residentMesh.farBases[number] : UINT32_MAX;
+	u32 farBase = shared && residentMesh.farBases ? residentMesh.farBases[index] : UINT32_MAX;
 	// Resolve the faces before emitting commands so allocation failure can
 	// still fall back without submitting any face twice.
 	bool generated[len(result->faces)] = {false};
@@ -8015,7 +8016,7 @@ static bool DrawLevelOvr1P_SubmitFarGrid(struct PushBuffer *pb, struct PrimMem *
 		struct NativeLevelPoint *points = NativeLevelFaces_AppendPoints(&nativeLevelFaces, len(grid->points));
 		if (!points) { return false; }
 		memcpy(points, grid->points, sizeof(grid->points));
-		if (shared && residentMesh.farBases) { residentMesh.farBases[number] = farBase; }
+		if (shared && residentMesh.farBases) { residentMesh.farBases[index] = farBase; }
 	}
 	for (int face = 0; face < (int)len(result->faces); face++)
 	{
@@ -8660,7 +8661,7 @@ static bool DrawLevelOvr1P_SubmitGrid(struct PushBuffer *pb, struct PrimMem *mem
 		    : LevelSectors_Face(surface, face, vertices, indices, residentMesh.surfaceView.eye, depth, both);
 		bool first = both || visible.first;
 		bool second = both || visible.second;
-		if (visible.outside || (!first && !second))
+		if (!first && !second)
 		{
 			continue;
 		}

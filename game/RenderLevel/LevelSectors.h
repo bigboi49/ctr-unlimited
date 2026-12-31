@@ -129,14 +129,15 @@ static inline struct LevelSurfaceResult LevelSectors_Project(const struct LevelS
 	// A BSP request for the original grid can still use the authored depths.
 	const bool faded = grid->minimum >= job->fadeEnd;
 	if ((faded || (job->transitions && grid->minimum >= job->transitionMin)) &&
-	    job->mesh->farGrids && job->mesh->farGrids[number].enabled && job->projection.source &&
+	    job->mesh->farGrids && surface->gridIndex && job->projection.source &&
 	    LevelSectors_NeedsGrid(result, surface->repeat))
 	{
-		const struct LevelFarGrid *pose = &job->mesh->farGrids[number];
+		const size_t index = surface->gridIndex - 1;
+		const struct LevelFarGrid *pose = &job->mesh->farGrids[index];
 		if (!faded)
 		{
-			LevelMesh_Transition(&job->transitions[number], pose, job->vertices, indices, grid->depth, job->fadeEnd);
-			pose = &job->transitions[number];
+			LevelMesh_Transition(&job->transitions[index], pose, job->vertices, indices, grid->depth, job->fadeEnd);
+			pose = &job->transitions[index];
 		}
 		if (LevelSectors_FarGrid(job, pose, grid, surface->doubleSided))
 		{

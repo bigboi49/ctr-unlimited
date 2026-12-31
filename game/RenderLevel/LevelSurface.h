@@ -140,6 +140,7 @@ struct LevelSurface
 	float gridNormal[4][2][3];
 	s16 bounds[2][3];
 	enum LevelRepeat repeat;
+	u32 gridIndex; // One-based index into the prepared grids, zero for overlay-only surfaces.
 	bool doubleSided, directGrid, animatedTexture, nearGrid, behindOverlay, turboPad, structuralWall;
 };
 

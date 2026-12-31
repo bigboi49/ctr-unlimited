@@ -17,7 +17,6 @@ struct LevelFarGrid
 	struct NativeLevelPoint points[len(((struct QuadBlock *)0)->index)];
 	SVec3 integer[len(((struct QuadBlock *)0)->index)];
 	bool changed[len(((struct QuadBlock *)0)->index)];
-	bool enabled;
 };
 
 // Fully faded edges use the low color and the exact midpoint of the two
@@ -45,7 +44,6 @@ static inline void LevelMesh_BuildFarGrid(struct LevelFarGrid *grid, const struc
 		grid->changed[4 + i] = memcmp(&grid->integer[4 + i], &v->pos, sizeof(v->pos)) ||
 		                       memcmp(mid->rgb, v->color_hi, sizeof(mid->rgb));
 	}
-	grid->enabled = true;
 }
 
 // A view can be partway through the fade on just one edge. Match the
@@ -81,6 +79,7 @@ struct LevelMesh
 {
 	struct NativeLevelTexture pages[NATIVE_LEVEL_PAGES];
 	LevelBlockIndices *indices;
+	size_t gridCount;
 	struct LevelFarGrid *farGrids;
 	u32 *farBases;
 	int *extendedFaces;

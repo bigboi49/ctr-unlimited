@@ -295,29 +295,37 @@ static void RenderLevel_PrepareWorkers(const struct LevelView *view, const struc
 			if (!sectorViewCount) { return; }
 			break;
 		}
-		if (view->players > 1)
-		{
-			job->transitions = malloc(job->count * sizeof(*job->transitions));
-		}
 		sectorViewCount++;
 	}
-	residentMesh.farGrids = calloc(source->numQuadBlock, sizeof(*residentMesh.farGrids));
-	if (residentMesh.farGrids)
+	for (int i = 0; i < source->numQuadBlock; i++)
 	{
-		residentMesh.farBases = malloc(source->numQuadBlock * sizeof(*residentMesh.farBases));
-		for (int i = 0; i < source->numQuadBlock; i++)
+		struct LevelSurface *surface = &residentMesh.surfaces[i];
+		const struct QuadBlock *block = &source->ptrQuadBlockArray[i];
+		bool standard = surface->directGrid && !residentMesh.animated[i] && surface->repeat != LEVEL_REPEAT_NONE;
+		for (int face = 0; standard && face < (int)len(block->ptr_texture_mid); face++)
 		{
-			const struct LevelSurface *s = &residentMesh.surfaces[i];
-			const struct QuadBlock *block = &source->ptrQuadBlockArray[i];
-			bool standard = s->directGrid && !residentMesh.animated[i] && s->repeat != LEVEL_REPEAT_NONE;
-			for (int face = 0; standard && face < (int)len(block->ptr_texture_mid); face++)
-			{
-				standard = DrawLevelOvr1P_GridMode(block, face) == 0;
-			}
-			if (standard)
-			{
-				LevelMesh_BuildFarGrid(&residentMesh.farGrids[i], residentVertices, residentMesh.indices[i]);
-			}
+			standard = DrawLevelOvr1P_GridMode(block, face) == 0;
+		}
+		if (standard) { surface->gridIndex = ++residentMesh.gridCount; }
+	}
+	const size_t count = residentMesh.gridCount;
+	if (!count) { return; }
+	residentMesh.farGrids = calloc(count, sizeof(*residentMesh.farGrids));
+	if (!residentMesh.farGrids) { return; }
+	for (int i = 0; i < source->numQuadBlock; i++)
+	{
+		const size_t index = residentMesh.surfaces[i].gridIndex;
+		if (index)
+		{
+			LevelMesh_BuildFarGrid(&residentMesh.farGrids[index - 1], residentVertices, residentMesh.indices[i]);
+		}
+	}
+	residentMesh.farBases = malloc(count * sizeof(*residentMesh.farBases));
+	if (view->players > 1)
+	{
+		for (size_t i = 0; i < sectorViewCount; i++)
+		{
+			sectorViews[i].transitions = malloc(count * sizeof(*sectorViews[i].transitions));
 		}
 	}
 }
@@ -498,7 +506,7 @@ static void RenderLevel_DrawMesh(const struct LevelView *view)
 	NativeLevelFaces_Begin(&nativeLevelFaces);
 	if (residentMesh.farBases)
 	{
-		memset(residentMesh.farBases, 0xff, view->mesh->numQuadBlock * sizeof(*residentMesh.farBases));
+		memset(residentMesh.farBases, 0xff, residentMesh.gridCount * sizeof(*residentMesh.farBases));
 	}
 	if (view->game->levelID >= NATIVE_TRACK_CUSTOM_ID_BASE)
 	{

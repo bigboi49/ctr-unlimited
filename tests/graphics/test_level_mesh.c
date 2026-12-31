@@ -189,6 +189,7 @@ static void TestSurfaceVisibility(void)
 	vertices[0].color_lo[0] = 77;
 	LevelMesh_BuildFarGrid(&farGrid, vertices, indices);
 	mesh.farGrids = &farGrid;
+	mesh.gridCount = surface.gridIndex = 1;
 	job.projection.source = &camera;
 	job.projection.rotation[0] = job.projection.rotation[4] = job.projection.rotation[8] = FP_ONE;
 	job.width = 100;
@@ -211,6 +212,10 @@ static void TestSurfaceVisibility(void)
 	CTR_TEST_CHECK(results[0].dynamicGrid == &transition && transition.points[4].rgb[0] == 38 &&
 	               transition.points[4].pos[0] == -10 && transition.integer[4].x == -10 &&
 	               farGrid.points[4].rgb[0] == 77, "half fade is private to the view");
+	surface.gridIndex = 0;
+	LevelSectors_Prepare(&job);
+	CTR_TEST_CHECK(!results[0].dynamicGrid, "an ineligible surface uses no transition storage");
+	surface.gridIndex = 1;
 	job.transitionMin++;
 	LevelSectors_Prepare(&job);
 	CTR_TEST_CHECK(!results[0].dynamicGrid, "near subdivision stays on the overlay path");
