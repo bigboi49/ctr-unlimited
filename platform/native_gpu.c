@@ -1797,6 +1797,13 @@ static void NativeGpu_BindScreenTexture(const DR_PSYX_TEX *command)
 	s_gpu.overrideTextureHeight = (command->code[1] >> 16) & 0xfff;
 }
 
+static inline bool NativeGpu_LevelPacket(int words, u8 code)
+{
+	const int shape = code & ~(NATIVE_LEVEL_BLEND | NATIVE_LEVEL_VIEW_MASK);
+	return words == NATIVE_LEVEL_WORDS && nativeLevelFaces.viewCount &&
+	       (shape == NATIVE_LEVEL_TRI || shape == NATIVE_LEVEL_QUAD);
+}
+
 static inline bool NativeGpu_TryPacket(const void *tag, int words, bool *opaqueRun)
 {
 	// Native streams share an eight-byte prefix. The first three bytes
@@ -1804,14 +1811,10 @@ static inline bool NativeGpu_TryPacket(const void *tag, int words, bool *opaqueR
 	const u8 code = ((const u8 *)tag)[offsetof(struct NativeLevelCommand, code)];
 	const bool append = *opaqueRun;
 	*opaqueRun = false;
-	if (words == NATIVE_LEVEL_WORDS && nativeLevelFaces.viewCount)
+	if (NativeGpu_LevelPacket(words, code))
 	{
-		const int shape = code & ~(NATIVE_LEVEL_BLEND | NATIVE_LEVEL_VIEW_MASK);
-		if (shape == NATIVE_LEVEL_TRI || shape == NATIVE_LEVEL_QUAD)
-		{
-			*opaqueRun = NativeGpu_DrawLevelCommand(tag, append);
-			return true;
-		}
+		*opaqueRun = NativeGpu_DrawLevelCommand(tag, append);
+		return true;
 	}
 	if ((words == NATIVE_MODEL_WORDS || (words == NATIVE_GHOST_WORDS && (code & NATIVE_MODEL_BLEND))) &&
 	    (code & ~(NATIVE_MODEL_TEXTURE | NATIVE_MODEL_BLEND)) == NATIVE_MODEL_TRI)
@@ -2051,12 +2054,21 @@ static bool NativeGpu_DecodeList(u32 *const *items, size_t count)
 			break;
 		}
 		const int words = native ? NativeCommand_Words(header) : header >> 24;
+		// In the direct list all view markers are OT slots. Level commands
+		// only advance the triangle stream and never need screen motion.
+		if (native && sceneOrder.root && NativeGpu_LevelPacket(words, ((const struct NativeLevelCommand *)item)->code))
+		{
+			opaqueRun = NativeGpu_DrawLevelCommand((const struct NativeLevelCommand *)item, opaqueRun);
+			continue;
+		}
 		if (!NativeGpu_DecodeCommand((u8 *)item, words, native, &opaqueRun))
 		{
 			valid = false;
 			break;
 		}
 	}
+	GPUDrawSplit *last = &s_gpu.splits[s_gpu.splitIndex];
+	last->numVerts = NativeGpu_StreamEnd(last) - last->startVertex;
 	NativeGpu_EndCommands();
 	return valid;
 }
