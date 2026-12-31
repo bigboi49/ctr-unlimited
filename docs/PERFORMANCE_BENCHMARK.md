@@ -244,3 +244,17 @@ python scripts/perf/analyze.py profile.json <exe> 40
 Analyze with the exact binary that was sampled; a rebuild moves every address.
 Time outside the executable is the GL driver, SDL and the system. Both scripts are
 Windows-only (32-bit process sampled from 64-bit Python) and need MSYS2's `nm`.
+
+## Cross-build equivalence on Windows
+
+Place both diagnostics executables in one isolated game directory with the same
+assets and configuration. From that directory, use a fresh output directory per run.
+
+```powershell
+pwsh -File <repo>/scripts/perf/compare_builds.ps1 -Before old.exe -After new.exe -Output run1 -Level local:cortex-vortex -Players 4 -Frames 1550 -Capture 1500
+```
+
+The script ignores physical controllers and fails on differences in tick traces,
+reference image, VRAM or first redraw. Use compare_ticks.py on the two .trace
+files to inspect simulation differences. Capture uses the absolute frame index
+including startup. Measure pacing separately with --bench-present-60.
