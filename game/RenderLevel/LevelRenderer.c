@@ -294,6 +294,10 @@ static void RenderLevel_PrepareWorkers(const struct LevelView *view, const struc
 			if (!sectorViewCount) { return; }
 			break;
 		}
+		if (view->players > 1)
+		{
+			job->transitions = malloc(job->count * sizeof(*job->transitions));
+		}
 		sectorViewCount++;
 	}
 	residentMesh.farGrids = calloc(source->numQuadBlock, sizeof(*residentMesh.farGrids));
@@ -457,6 +461,7 @@ static bool RenderLevel_StartSectors(struct GameTracker *game, struct Level *lev
 		job->threshold = lod.depthScale;
 		job->bspThreshold = lod.bspLodDistanceThreshold;
 		job->fadeEnd = LevelSurface_FadeEnd(&lod);
+		job->transitionMin = lod.topLevelNearDepthThreshold;
 		const struct CameraProjection *projection = CameraView_Projection(camera);
 		job->projection = projection ? *projection : (struct CameraProjection){0};
 		job->width = camera->rect.w;
@@ -572,6 +577,7 @@ static void RenderLevel_ReleaseMesh(void)
 	}
 	for (size_t i = 0; i < sectorViewCount; i++)
 	{
+		free(sectorViews[i].transitions);
 		free(sectorViews[i].results);
 		sectorViews[i] = (struct LevelSectorJob){0};
 		preparedViews[i].results = NULL;

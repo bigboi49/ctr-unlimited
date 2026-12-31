@@ -7978,11 +7978,12 @@ static inline void DrawLevelOvr1P_QueueGridFace(struct PrimMem *memory, u32 *slo
 
 static bool DrawLevelOvr1P_GridTextures(const struct QuadBlock *block, struct TextureLayout **textures, bool *inlineDetail);
 
-// Only static, unrotated geometry reaches this path. All four faces are beyond
-// the fade and texture thresholds, so no tile selection or clipping remains.
+// Workers resolve unrotated faces beyond the subdivision threshold.
+// Texture animation and LOD selection still use this draw's active layouts.
 static bool DrawLevelOvr1P_SubmitFarGrid(struct PushBuffer *pb, struct PrimMem *memory, const struct QuadBlock *block, size_t number)
 {
-	const struct LevelFarGrid *grid = &residentMesh.farGrids[number];
+	const struct LevelFarGrid *grid = preparedSurfaces[number].dynamicGrid;
+	const bool shared = grid == &residentMesh.farGrids[number];
 	const struct LevelSurface *surface = &residentMesh.surfaces[number];
 	const struct LevelSectorResult *result = &preparedSurfaces[number];
 	struct TextureLayout *textures[4];
@@ -7995,7 +7996,7 @@ static bool DrawLevelOvr1P_SubmitFarGrid(struct PushBuffer *pb, struct PrimMem *
 	u32 *slots = extended ? levelOrder[nativeLevelFaces.currentView].slots : pb->ptrOT;
 	const bool exterior = extended && surface->structuralWall;
 	const struct LevelPriority priority = LevelFaces_Priority(block);
-	u32 farBase = residentMesh.farBases ? residentMesh.farBases[number] : UINT32_MAX;
+	u32 farBase = shared && residentMesh.farBases ? residentMesh.farBases[number] : UINT32_MAX;
 	// Resolve the faces before emitting commands so allocation failure can
 	// still fall back without submitting any face twice.
 	bool generated[len(result->faces)] = {false};
@@ -8014,7 +8015,7 @@ static bool DrawLevelOvr1P_SubmitFarGrid(struct PushBuffer *pb, struct PrimMem *
 		struct NativeLevelPoint *points = NativeLevelFaces_AppendPoints(&nativeLevelFaces, len(grid->points));
 		if (!points) { return false; }
 		memcpy(points, grid->points, sizeof(grid->points));
-		if (residentMesh.farBases) { residentMesh.farBases[number] = farBase; }
+		if (shared && residentMesh.farBases) { residentMesh.farBases[number] = farBase; }
 	}
 	for (int face = 0; face < (int)len(result->faces); face++)
 	{
@@ -8023,6 +8024,10 @@ static bool DrawLevelOvr1P_SubmitFarGrid(struct PushBuffer *pb, struct PrimMem *
 		const int *corners = sDrawLevelOvr1PGridFaceIndices[face];
 		const u32 base = generated[face] ? farBase : number * len(block->index);
 		const struct TextureLayout *texture = surface->animatedTexture ? textures[face] : block->ptr_texture_mid[face];
+		if (!shared)
+		{
+			texture += LevelSurface_MidLod(DrawLevelOvr1P_RenderScratch(), f.farthest, false);
+		}
 		struct NativeLevelCommand *cmd = memory->cursor;
 		LevelFaces_GridCommand(cmd, base, corners, texture, exterior || f.first, exterior || f.second, false, DrawLevelOvr1P_SurfaceBlend(texture));
 		DrawLevelOvr1P_QueueGridFace(memory, slots, block, face, f.farthest, cmd, priority, generated[face]);
@@ -8046,7 +8051,7 @@ static bool DrawLevelOvr1P_SubmitSurface(struct PushBuffer *pb, struct PrimMem *
 	const enum LevelRepeat repeat = residentMesh.surfaces[number].repeat;
 	if (LevelSectors_NeedsGrid(result, repeat))
 	{
-		if (preparedSurfaces && preparedSurfaces[number].farPrepared &&
+		if (preparedSurfaces && preparedSurfaces[number].dynamicGrid &&
 		    DrawLevelOvr1P_SubmitFarGrid(pb, memory, block, number))
 		{
 			return true;
@@ -8650,7 +8655,7 @@ static bool DrawLevelOvr1P_SubmitGrid(struct PushBuffer *pb, struct PrimMem *mem
 	for (int face = 0; face < 4; face++)
 	{
 		const int *corners = sDrawLevelOvr1PGridFaceIndices[face];
-		const struct LevelSurfaceResult visible = preparedGrid && !preparedSurfaces[number].farPrepared
+		const struct LevelSurfaceResult visible = preparedGrid && !preparedSurfaces[number].dynamicGrid
 		    ? preparedSurfaces[number].faces[face]
 		    : LevelSectors_Face(surface, face, vertices, indices, residentMesh.surfaceView.eye, depth, both);
 		bool first = both || visible.first;

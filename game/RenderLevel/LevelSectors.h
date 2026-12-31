@@ -18,7 +18,7 @@ struct LevelSectorResult
 	u16 depth[len(((struct QuadBlock *)0)->index)];
 	u16 minimum;
 	bool gridPrepared;
-	bool farPrepared;
+	const struct LevelFarGrid *dynamicGrid;
 };
 
 struct LevelSectorJob
@@ -29,7 +29,8 @@ struct LevelSectorJob
 	const struct LevVertex *vertices;
 	MATRIX matrix;
 	int threshold, bspThreshold;
-	int fadeEnd;
+	int fadeEnd, transitionMin;
+	struct LevelFarGrid *transitions;
 	struct CameraProjection projection;
 	int width, height, lens;
 	struct LevelSectorResult *results;
@@ -127,11 +128,22 @@ static inline struct LevelSurfaceResult LevelSectors_Project(const struct LevelS
 	}
 	// A block drawn through the full-dynamic list only consumes one pose.
 	// A BSP request for the original grid can still use the authored depths.
-	if (job->mesh->farGrids && LevelSectors_NeedsGrid(result, surface->repeat) &&
-	    LevelSectors_FarGrid(job, &job->mesh->farGrids[number], grid, surface->doubleSided))
+	const bool faded = grid->minimum >= job->fadeEnd;
+	if ((faded || (job->transitions && grid->minimum >= job->transitionMin)) &&
+	    job->mesh->farGrids && job->mesh->farGrids[number].enabled && job->projection.source &&
+	    LevelSectors_NeedsGrid(result, surface->repeat))
 	{
-		grid->farPrepared = true;
-		return result;
+		const struct LevelFarGrid *pose = &job->mesh->farGrids[number];
+		if (!faded)
+		{
+			LevelMesh_Transition(&job->transitions[number], pose, job->vertices, indices, grid->depth, job->fadeEnd);
+			pose = &job->transitions[number];
+		}
+		if (LevelSectors_FarGrid(job, pose, grid, surface->doubleSided))
+		{
+			grid->dynamicGrid = pose;
+			return result;
+		}
 	}
 	for (int i = 0; i < (int)len(grid->faces); i++)
 	{
@@ -170,17 +182,14 @@ static inline bool LevelSectors_PackedOutside(const struct LevelSectorJob *job, 
 static inline bool LevelSectors_FarGrid(const struct LevelSectorJob *job, const struct LevelFarGrid *grid,
                                        struct LevelSectorResult *result, bool both)
 {
-	if (!grid->enabled || !result->gridPrepared || result->minimum < job->fadeEnd || !job->projection.source)
-	{
-		return false;
-	}
+	const int minimum = result->minimum < job->fadeEnd ? job->transitionMin : job->fadeEnd;
 	NativeProjectionVertex screen[len(grid->points)];
 	u16 depth[len(grid->points)];
 	for (size_t i = 0; i < len(grid->points); i++)
 	{
 		const float *p = grid->points[i].pos;
 		depth[i] = i < 4 ? result->depth[i] : LevelSectors_GridDepth(LevelSectors_Depth(&job->matrix, &grid->integer[i]));
-		if (depth[i] < job->fadeEnd) { return false; }
+		if (depth[i] * 2 <= job->lens || depth[i] < minimum) { return false; }
 		double eye[3];
 		for (int axis = 0; axis < 3; axis++)
 		{
@@ -191,6 +200,7 @@ static inline bool LevelSectors_FarGrid(const struct LevelSectorJob *job, const 
 		const double scale = job->lens / eye[2];
 		screen[i].x = ViewProjection_Axis(job->width, eye[0], scale);
 		screen[i].y = ViewProjection_Axis(job->height, eye[1], scale);
+		if (fabsf(screen[i].x) > 16384 || fabsf(screen[i].y) > 16384) { return false; }
 	}
 	for (size_t face = 0; face < len(result->faces); face++)
 	{
@@ -227,7 +237,7 @@ static inline void LevelSectors_PrepareRange(const struct LevelSectorJob *job, s
 		{
 			struct LevelSectorResult *result = &job->results[number];
 			result->gridPrepared = false;
-			result->farPrepared = false;
+			result->dynamicGrid = NULL;
 			result->surface = LevelSectors_Project(job, number, result);
 		}
 	}
@@ -236,8 +246,8 @@ static inline void LevelSectors_PrepareRange(const struct LevelSectorJob *job, s
 static inline bool LevelSectors_Matches(const struct LevelSectorJob *job, const struct LevelSurfaceView *view,
                                         const MATRIX *matrix, int threshold)
 {
-	return job->threshold == threshold && job->matrix.t[2] == matrix->t[2] &&
-	       !memcmp(job->matrix.m[2], matrix->m[2], sizeof(matrix->m[2])) &&
+	return job->threshold == threshold && !memcmp(job->matrix.t, matrix->t, sizeof(matrix->t)) &&
+	       !memcmp(job->matrix.m, matrix->m, sizeof(matrix->m)) &&
 	       !memcmp(&job->view, view, sizeof(*view));
 }
 

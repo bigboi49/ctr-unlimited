@@ -48,6 +48,35 @@ static inline void LevelMesh_BuildFarGrid(struct LevelFarGrid *grid, const struc
 	grid->enabled = true;
 }
 
+// A view can be partway through the fade on just one edge. Match the
+// overlay's fixed-point depth bins and fractional raster positions separately.
+static inline void LevelMesh_Transition(struct LevelFarGrid *out, const struct LevelFarGrid *farGrid,
+                                        const struct LevVertex *vertices, const u16 *indices, const u16 *depth, int fadeEnd)
+{
+	*out = *farGrid;
+	for (size_t i = 4; i < len(out->points); i++)
+	{
+		if (depth[i] >= fadeEnd) { continue; }
+		const struct LevVertex *v = &vertices[indices[i]];
+		const int factor = FP_ONE - (fadeEnd - depth[i]) * LEVEL_FADE_RATE;
+		const int amount = factor > 0 ? factor : 0;
+		struct NativeLevelPoint *point = &out->points[i];
+		const s16 *source = CTR_VECTOR_DATA(&v->pos);
+		s16 *integer = CTR_VECTOR_DATA(&out->integer[i]);
+		for (int axis = 0; axis < 3; axis++)
+		{
+			const int from = source[axis];
+			const int color = v->color_hi[axis];
+			const s16 delta = integer[axis] - from;
+			integer[axis] = from + ((delta * amount) >> 12);
+			point->pos[axis] = from + (point->pos[axis] - from) * ((float)amount / FP_ONE);
+			point->rgb[axis] = color + (((v->color_lo[axis] - color) * amount) >> 12);
+		}
+		out->changed[i] = memcmp(&out->integer[i], &v->pos, sizeof(v->pos)) ||
+		                  memcmp(point->rgb, v->color_hi, sizeof(point->rgb));
+	}
+}
+
 struct LevelMesh
 {
 	struct NativeLevelTexture pages[NATIVE_LEVEL_PAGES];

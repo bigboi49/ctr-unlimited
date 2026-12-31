@@ -149,6 +149,9 @@ static void TestSurfaceVisibility(void)
 	job.matrix.m[2][2] = FP_ONE;
 	CTR_TEST_CHECK(LevelSectors_Matches(&job, &view, &job.matrix, 100), "same camera and LOD");
 	MATRIX moved = job.matrix;
+	moved.t[0]++;
+	CTR_TEST_CHECK(!LevelSectors_Matches(&job, &view, &moved, 100), "packed edge checks require the same horizontal translation");
+	moved = job.matrix;
 	moved.t[2]++;
 	CTR_TEST_CHECK(!LevelSectors_Matches(&job, &view, &moved, 100), "changed depth translation");
 	CTR_TEST_CHECK(!LevelSectors_Matches(&job, &view, &job.matrix, 101), "changed LOD");
@@ -193,13 +196,24 @@ static void TestSurfaceVisibility(void)
 	job.lens = 100;
 	job.fadeEnd = 100;
 	LevelSectors_Prepare(&job);
-	CTR_TEST_CHECK(results[0].farPrepared && results[0].faces[0].first && results[0].faces[0].second &&
+	CTR_TEST_CHECK(results[0].dynamicGrid && results[0].faces[0].first && results[0].faces[0].second &&
 	               results[0].faces[0].farthest == 100, "fully faded repeated faces retain winding and ordering depth");
 	CTR_TEST_CHECK(farGrid.points[4].pos[0] == 0 && farGrid.points[4].rgb[0] == 77 && farGrid.changed[4],
 	               "far edges use the endpoint midpoint and low color");
 	job.fadeEnd++;
 	LevelSectors_Prepare(&job);
-	CTR_TEST_CHECK(!results[0].farPrepared, "partial fades retain the original transition path");
+	CTR_TEST_CHECK(!results[0].dynamicGrid, "without scratch storage partial fades retain the original transition path");
+	struct LevelFarGrid transition;
+	job.transitions = &transition;
+	job.transitionMin = 100;
+	job.fadeEnd = 100 + FP_ONE / LEVEL_FADE_RATE / 2;
+	LevelSectors_Prepare(&job);
+	CTR_TEST_CHECK(results[0].dynamicGrid == &transition && transition.points[4].rgb[0] == 38 &&
+	               transition.points[4].pos[0] == -10 && transition.integer[4].x == -10 &&
+	               farGrid.points[4].rgb[0] == 77, "half fade is private to the view");
+	job.transitionMin++;
+	LevelSectors_Prepare(&job);
+	CTR_TEST_CHECK(!results[0].dynamicGrid, "near subdivision stays on the overlay path");
 	job.matrix.t[2] = UINT16_MAX;
 	LevelSectors_Prepare(&job);
 	CTR_TEST_CHECK(results[0].surface.farthest == UINT16_MAX, "saturated ordering depth");
