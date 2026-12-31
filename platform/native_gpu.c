@@ -1026,7 +1026,8 @@ static inline bool NativeGpu_HasPrimitiveSpace(void)
 	       s_gpu.levelCount + 2 <= (int)len(s_gpu.levelTriangles);
 }
 
-internal void NativeGpu_AddSplit(bool semiTrans, bool textured, bool framebufferFeedback, int clut, enum NativeGeometry geometry)
+internal void NativeGpu_AddSplit(bool semiTrans, bool textured, bool framebufferFeedback, int clut, enum NativeGeometry geometry,
+                                 const enum NativeClutBlend *resolved)
 {
 	int tpage = activeDrawEnv.tpage;
 
@@ -1053,7 +1054,7 @@ internal void NativeGpu_AddSplit(bool semiTrans, bool textured, bool framebuffer
 	bool psxTexturedSemiTrans = false;
 	if (semiTrans && textured)
 	{
-		enum NativeClutBlend blend = NativeGpu_TextureBlend(texFormat, clut);
+		enum NativeClutBlend blend = resolved ? *resolved : NativeGpu_TextureBlend(texFormat, clut);
 		semiTrans = blend != NATIVE_CLUT_OPAQUE;
 		psxTexturedSemiTrans = blend == NATIVE_CLUT_MIXED;
 	}
@@ -1121,7 +1122,7 @@ internal void NativeGpu_AddSplit(bool semiTrans, bool textured, bool framebuffer
 
 internal void AddSplit(bool semiTrans, bool textured, bool framebufferFeedback, int clut)
 {
-	NativeGpu_AddSplit(semiTrans, textured, framebufferFeedback, clut, NATIVE_GEOMETRY_FLAT);
+	NativeGpu_AddSplit(semiTrans, textured, framebufferFeedback, clut, NATIVE_GEOMETRY_FLAT, NULL);
 }
 
 internal void AddSpriteSplit(bool semiTrans, bool framebufferFeedback)
@@ -1557,7 +1558,7 @@ static void NativeGpu_DrawProjectedFace(const struct NativeProjectedQuad *cmd, c
 	const bool perspective = p[0].w > 0 && p[1].w > 0 && p[2].w > 0 && (triangle || p[3].w > 0);
 	const bool depth = !colors && perspective && (cmd->code & NATIVE_QUAD_DEPTH);
 	NativeGpu_AddSplit(cmd->code & NATIVE_QUAD_BLEND, true, NativeGpu_TPageOverlapsActiveDrawPage(cmd->page), cmd->clut,
-	                   depth ? NATIVE_GEOMETRY_MODEL : NATIVE_GEOMETRY_FLAT);
+	                   depth ? NATIVE_GEOMETRY_MODEL : NATIVE_GEOMETRY_FLAT, NULL);
 	GrVertex *vertices = &s_gpu.vertexBuffer[s_gpu.vertexIndex];
 	float x, y;
 	DrawEnvOffset(&x, &y);
@@ -2491,10 +2492,12 @@ static inline bool NativeGpu_WorldSplit(bool append, enum NativeGeometry geometr
 	const bool feedback = textured && NativeGpu_TPageOverlapsActiveDrawPage(activeDrawEnv.tpage);
 	// A PSX blend flag on an all-opaque track palette still belongs to
 	// the current opaque run. Resolve it before constructing a new split.
-	if (geometry == NATIVE_GEOMETRY_LEVEL && blended && !feedback && NativeGpu_HasPrimitiveSpace() &&
-	    NativeGpu_TextureBlend(GetTPageFormat(activeDrawEnv.tpage), clut) == NATIVE_CLUT_OPAQUE)
+	enum NativeClutBlend palette;
+	const bool resolve = geometry == NATIVE_GEOMETRY_LEVEL && blended && !feedback && NativeGpu_HasPrimitiveSpace();
+	if (resolve)
 	{
-		blended = false;
+		palette = NativeGpu_TextureBlend(GetTPageFormat(activeDrawEnv.tpage), clut);
+		blended = palette != NATIVE_CLUT_OPAQUE;
 	}
 	const bool opaque = !blended && !feedback && !s_gpu.overrideTexture && !s_gpu.viewStyle.textureless && activeDrawEnv.dfe;
 	if (append && opaque && s_gpu.splits[s_gpu.splitIndex].geometry == geometry && NativeGpu_HasPrimitiveSpace())
@@ -2503,7 +2506,7 @@ static inline bool NativeGpu_WorldSplit(bool append, enum NativeGeometry geometr
 	}
 	else
 	{
-		NativeGpu_AddSplit(blended, textured || opaque, feedback, clut, geometry);
+		NativeGpu_AddSplit(blended, textured || opaque, feedback, clut, geometry, resolve ? &palette : NULL);
 	}
 	return opaque;
 }
