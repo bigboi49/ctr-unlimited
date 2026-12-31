@@ -103,9 +103,10 @@ GPU execution directly.
 Add `--bench-4p` to run a four-camera demo. Use `--bench-present-60` and
 inspect `present_times.csv` for both confirmed and intermediate swaps.
 
-Use `--bench-parallel-sectors` with `renderer = Native` to test one
-worker per view on tracks with more than 3,072 blocks. Custom tracks above
-that threshold already enable these workers. Each worker prepares depths
+Use `--bench-parallel-sectors` with `renderer = Native` to test parallel
+projection on tracks with more than 3,072 blocks. Custom tracks above
+that threshold already enable it. Workers divide the mesh into ranges
+and prepare depths for all cameras in each range
 while the main thread draws models. Each interpolated camera gets a separate
 job. Check the log for parallel batches and compare `sector_wait_ms` and
 `work_ms` against the same run without the flag. Geometry time alone excludes

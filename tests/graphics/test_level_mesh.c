@@ -102,6 +102,11 @@ static void TestSurfaceRepeat(void)
 	CTR_TEST_CHECK(!LevelSurface_NeedsGrid(&block), "an incomplete grid cannot replace the low layout");
 }
 
+static void LevelSectors_Prepare(const struct LevelSectorJob *job)
+{
+	LevelSectors_PrepareRange(job, 0, job->count);
+}
+
 static void TestSurfaceVisibility(void)
 {
 	struct LevVertex vertices[] = {
@@ -131,6 +136,9 @@ static void TestSurfaceVisibility(void)
 	rotated.sides[0][0] += 1;
 	CTR_TEST_CHECK(!LevelSectors_Matches(&job, &rotated, &job.matrix, 100), "changed projection");
 	results[1].surface.farthest = 42;
+	results[0].surface.farthest = 17;
+	LevelSectors_PrepareRange(&job, 1, 2);
+	CTR_TEST_CHECK(results[0].surface.farthest == 17, "a worker leaves other slices untouched");
 	LevelSectors_Prepare(&job);
 	CTR_TEST_CHECK(results[0].surface.farthest == 100 && results[0].surface.first && results[0].surface.second, "static sector at LOD boundary");
 	CTR_TEST_CHECK(results[1].surface.farthest == 42, "animated block left to main thread");

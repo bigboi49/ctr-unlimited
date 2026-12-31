@@ -204,10 +204,9 @@ static inline bool LevelSectors_FarGrid(const struct LevelSectorJob *job, const 
 	return true;
 }
 
-static void LevelSectors_Prepare(void *context)
+static inline void LevelSectors_PrepareRange(const struct LevelSectorJob *job, size_t start, size_t end)
 {
-	const struct LevelSectorJob *job = context;
-	for (size_t number = 0; number < job->count; number++)
+	for (size_t number = start; number < end; number++)
 	{
 		if (!job->mesh->animated[number])
 		{
