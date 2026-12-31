@@ -13,6 +13,26 @@ int NativePgxp_GetPosition(const void *key, const s16 *vector, float *out)
 	return 1;
 }
 
+static void TestPackedProjection(void)
+{
+	const double scales[] = {0.5, 131071.0 / 65536, 256.0 / 317, 0.0, 1.0};
+	for (size_t i = 0; i < len(scales); i++)
+	{
+		bool matches = true;
+		for (int axis = INT16_MIN - 1; axis <= INT16_MAX + 1; axis++)
+		{
+			const double x = 127.5 + ViewProjection_ClampAxis(axis) * scales[i];
+			const int expected = x < -1024 ? -1024 : x > 1023 ? 1023 : (int)floor(x);
+			if (LevelProjection_Pixel(axis, 255, scales[i]) != expected)
+			{
+				matches = false;
+				break;
+			}
+		}
+		CTR_TEST_CHECK(matches, "packed coordinates retain floor and saturation across the viewport");
+	}
+}
+
 static void TestGridTextureLod(void)
 {
 	const struct MainRenderLevelGeometryScratch lod = {
@@ -833,6 +853,7 @@ int main(void)
 	CTR_TEST_CHECK(!wall.corners[0] && !wall.corners[1], "a low-detail order alone does not move the hub wall");
 	sdata->gGT = NULL;
 	TestProjectedFaces();
+	TestPackedProjection();
 	TestGridTextureLod();
 	TestSurfaceUvSeams();
 	TestSurfaceRepeat();

@@ -34,7 +34,11 @@ static inline int LevelProjection_Pixel(int axis, int extent, double scale)
 {
 	const int value = ViewProjection_ClampAxis(axis);
 	const double pixel = extent * 0.5 + value * scale;
-	return pixel < -1024 ? -1024 : pixel > 1023 ? 1023 : (int)floor(pixel);
+	if (pixel <= -1024) { return -1024; }
+	if (pixel >= 1023) { return 1023; }
+	// Truncation differs from floor only for negative fractional pixels.
+	const int whole = (int)pixel;
+	return whole - (pixel < whole);
 }
 
 static inline double ViewProjection_Axis(int extent, double value, double scale)
