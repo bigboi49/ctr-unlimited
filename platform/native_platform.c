@@ -453,7 +453,7 @@ void Platform_BeginFrame(void)
 
 static bool s_skipPresentation;
 static u64 s_confirmedAt;
-static bool s_deferSwap, s_evenPair;
+static bool s_deferSwap, s_evenPair, s_previousSkipped;
 static void NativeScene_FlushSwap(void);
 static void NativeScene_Finish(bool present, bool deferSwap);
 
@@ -462,6 +462,7 @@ void Platform_EndFrame(void)
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_PLATFORM_END_FRAME);
 	NativeGpu_SkipScreenRaster(false);
 	NativeScene_Finish(!s_skipPresentation, s_deferSwap);
+	s_previousSkipped = s_skipPresentation;
 	s_confirmedAt = s_skipPresentation || s_deferSwap ? 0 : SDL_GetPerformanceCounter();
 	s_deferSwap = false;
 	s_skipPresentation = false;
@@ -666,7 +667,7 @@ uint32_t Platform_GetTicksMS(void)
 void Platform_RebaseVBlanks(void)
 {
 	NativeScene_FlushSwap();
-	s_deferSwap = s_evenPair = false;
+	s_deferSwap = s_evenPair = s_previousSkipped = false;
 	s_vblankClock = (struct NativeFrameClock){0};
 	s_sampleBudget = 0;
 	s_confirmedAt = 0;
@@ -1030,7 +1031,8 @@ static int Native_VSync(int mode, struct GameTracker *game, int remaining, Platf
 	NativeReplayScheduler_RecordVSyncPacket(emittedVBlanks);
 #endif
 
-	if (pacedFlip && draw && remaining == 1 && (!s_tickFrames.count || NativeFrameClock_TickDue(s_vblankClock, SDL_GetPerformanceCounter())) &&
+	if (pacedFlip && draw && remaining == 1 &&
+	    NativeFrameClock_SkipFlip(s_vblankClock, SDL_GetPerformanceCounter(), s_tickFrames.count, s_previousSkipped) &&
 	    Platform_CanDrawSample() && !NativeGpu_HasPendingSplits() && !g_dbg_emulatorPaused)
 	{
 		s_skipPresentation = true;

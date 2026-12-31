@@ -247,6 +247,9 @@ int main(void)
 	NativeFrameClock_Advance(&late);
 	CTR_TEST_CHECK(!NativeFrameClock_TickDue(late, 32), "one late VBlank still permits presentation");
 	CTR_TEST_CHECK(NativeFrameClock_TickDue(late, 33), "a full overdue tick skips presentation");
+	CTR_TEST_CHECK(NativeFrameClock_SkipFlip(late, 33, 2, false) && !NativeFrameClock_SkipFlip(late, 64, 2, true),
+	               "a sustained overrun still presents every other confirmed tick");
+	CTR_TEST_CHECK(NativeFrameClock_SkipFlip(late, 32, 0, true), "zero earned slots still skip the swap");
 	CTR_TEST_CHECK(late.next == 16, "checking backlog consumes no callbacks");
 	NativeFrameClock_Advance(&late);
 	NativeFrameClock_Advance(&late);

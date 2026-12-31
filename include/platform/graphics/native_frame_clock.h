@@ -111,6 +111,13 @@ struct NativeRefreshRate
 	uint32_t numerator, denominator;
 };
 
+// Keep zero-slot ticks on slow displays, but avoid consecutive catch-up
+// skips when rendering alone takes longer than a simulation tick.
+static inline bool NativeFrameClock_SkipFlip(struct NativeFrameClock clock, uint64_t now, unsigned slots, bool skipped)
+{
+	return !slots || (!skipped && NativeFrameClock_TickDue(clock, now));
+}
+
 static inline struct NativeRefreshRate NativeFrameClock_Refresh(int numerator, int denominator, float hz)
 {
 	if (numerator > 0 && denominator > 0)
