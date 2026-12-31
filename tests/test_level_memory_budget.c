@@ -83,7 +83,8 @@ static int MempackUsedByLevel(u32 gameMode1, int numPlyrCurrGame, u32 levelID)
 	const int primMem = TEST_PRIM_MEM_RETAIL_MAX * NATIVE_DRAW_DISTANCE_SCALE;
 	const int swapChain = ((numPlyrCurrGame << 12) | 0x18);
 
-	return (2 * primMem) + (2 * MainDB_GetOTMemSize(gameMode1, numPlyrCurrGame)) + (2 * swapChain) + MainDB_GetClipSize(levelID, numPlyrCurrGame);
+	const int clips = numPlyrCurrGame * MainDB_GetClipSize(levelID, numPlyrCurrGame) * sizeof(u32);
+	return (2 * primMem) + (2 * MainDB_GetOTMemSize(gameMode1, numPlyrCurrGame)) + (2 * swapChain) + clips;
 }
 
 // The mode bits that pick an arena size, as a walkable set.
@@ -100,7 +101,7 @@ static void TestEveryLevelFitsTheMempack(void)
 	CTR_TEST_SECTION("every level's arenas fit the mempack arena together");
 	sdata->highDetailSplitScreenLevel = 0;
 
-	const int arenaBytes = Platform_GetMempackBackingSize();
+	const int arenaBytes = Platform_GetMempackArena()->size;
 
 	for (u32 m = 0; m < len(k_gameModes); m++)
 	{
@@ -134,7 +135,7 @@ static void TestTheBudgetLeavesRoomForTheLevel(void)
 	CTR_TEST_SECTION("the arenas leave most of the mempack for the level itself");
 	sdata->highDetailSplitScreenLevel = 0;
 
-	const int arenaBytes = Platform_GetMempackBackingSize();
+	const int arenaBytes = Platform_GetMempackArena()->size;
 	const int used = MempackUsedByLevel(0, 1, 0);
 
 	// The arenas are a floor, not the whole cost: meshes, instances, particles and
@@ -217,14 +218,42 @@ static void TestPoolLayoutsRemainUnchanged(void)
 	}
 }
 
+static void TestLargeCustomTrack(void)
+{
+	CTR_TEST_SECTION("Coco's Lagoon fits with all four full-detail views");
+	enum { LAGOON_RESIDENT_BYTES = 0x61be18 + 4, LAGOON_INSTANCES = 556 };
+	static struct Level level = {.numInstances = LAGOON_INSTANCES};
+	static struct GameTracker game;
+	game.level1 = &level;
+	game.levelID = NATIVE_TRACK_CUSTOM_ID_BASE;
+	game.gameMode1 = ARCADE_MODE;
+	game.numPlyrCurrGame = 4;
+	sdata->gGT = &game;
+	sdata->loadedRaceFieldSize = 4;
+	sdata->highDetailSplitScreenLevel = 1;
+	s_customTrack = true;
+	s_allocatedBytes = 0;
+	MainInit_JitPoolsNew(&game);
+	const int views = game.numPlyrCurrGame;
+	const int tables = 2 * (MainDB_GetOTMemSize(game.gameMode1, views) + ((views << 12) | 0x18));
+	const struct PlatformMempackArena *arena = Platform_GetMempackArena();
+	CTR_TEST_CHECK(LAGOON_RESIDENT_BYTES + tables + s_allocatedBytes <= arena->size,
+	               "resident track, ordering tables and actual race pools fit the allocator window");
+	int primBytes;
+	CTR_TEST_CHECK(Platform_GetPrimArena(0, &primBytes) == arena->endOfMemory && primBytes > 0,
+	               "the dedicated primitive buffers remain outside the pack");
+}
+
 int main(void)
 {
+	Platform_ConfigureMempackArena();
 	TestEveryLevelFitsTheMempack();
 	TestSplitScreenDoesNotChangeTheClipSize();
 	TestTheBudgetLeavesRoomForTheLevel();
 	TestEveryArenaIsScaledFromRetail();
 	TestTheScaleDoesNotOverflow();
 	TestPoolLayoutsRemainUnchanged();
+	TestLargeCustomTrack();
 
 	return CtrTest_Summary();
 }

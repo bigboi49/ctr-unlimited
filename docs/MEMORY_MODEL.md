@@ -102,12 +102,17 @@ The split is intentional:
 | Platform, `Platform_InitMempackArena` | Creates and clears the host backing storage, reports the exposed arena |
 | Game, `MEMPACK_Init` | Keeps the retail allocator lifecycle and initializes `sdata->PtrMempack` from the platform-provided arena |
 
-Native retains the retail `0xba9f0` start offset and `0x800` end guard, but
-extends the backing storage by 6 MiB. The usable allocation window is derived from those values rather than hard-coded:
+Native retains the retail `0xba9f0` start offset and `0x800` end guard.
+The allocator uses the 16 MiB address space of a 24-bit offset so large
+custom levels leave room for per-player pools, visibility and clipping.
 
 | Backing Buffer   | Exposed Mempack Window | Usable Size |
 |------------------|------------------------|-------------|
-| `0x800000` bytes | `0xba9f0`-`0x27f800` | `0x1c4e10` bytes |
+| `0x1000000` bytes | `0xba9f0`-`0xfff800` (exclusive) | `0xf44e10` bytes |
+
+Two dedicated 4 MiB primitive buffers follow the allocator. Checkpoints
+capture all 24 MiB together. Checkpoint version 25 rejects older snapshots
+because the primitive buffer offsets have changed.
 
 The PS1 path does not call the platform arena hook; it computes the allocator window from retail overlay symbols.
 

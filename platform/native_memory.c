@@ -13,8 +13,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define CTR_NATIVE_MEMPACK_EXTRA_SIZE    0x600000u
-#define CTR_NATIVE_MEMPACK_BUFFER_SIZE  (0x200000u + CTR_NATIVE_MEMPACK_EXTRA_SIZE)
+// Large custom LEVs share the pack with per-view instance, visibility and
+// clipping storage. Use the full addressable window for PS1-shaped offsets.
+#define CTR_NATIVE_MEMPACK_BUFFER_SIZE  (MEMPACK_PS1_RAM_ADDRESS_MASK + 1u)
 #define CTR_NATIVE_MEMPACK_START_OFFSET 0xba9f0u
 #define CTR_NATIVE_MEMPACK_SIZE         (CTR_NATIVE_MEMPACK_BUFFER_SIZE - CTR_NATIVE_MEMPACK_START_OFFSET - MEMPACK_PS1_END_GUARD_SIZE)
 
