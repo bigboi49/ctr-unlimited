@@ -320,7 +320,6 @@ int NativeCheckpointFile_AppendRecord(struct NativeCheckpointFileWriter *writer,
 		{
 			return 0;
 		}
-		if (!SDL_FlushIO(file)) { return 0; }
 	}
 	NativeCheckpointFile_FillInfo(info, &record);
 	return 1;
@@ -345,6 +344,8 @@ int NativeCheckpointFile_EndWrite(struct NativeCheckpointFileWriter *writer)
 		ok = 0;
 	}
 
+	// Keep each record discoverable, but only force durability on close.
+	if (!SDL_FlushIO(file)) { ok = 0; }
 	if (!SDL_CloseIO(file))
 	{
 		ok = 0;
