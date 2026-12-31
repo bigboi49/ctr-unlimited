@@ -1,5 +1,6 @@
 #include <common.h>
 
+#include "UI_HudLayout.c"
 #include "UI_Reward.c"
 #include "UI_Convert.c"
 #include "UI_Instance.c"

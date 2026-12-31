@@ -5,7 +5,6 @@ struct sData sdata_static;
 struct Data data;
 static struct GameTracker s_tracker;
 static char *s_suffixStrings[LNG_TH + 1] = {"th", "o", "&", [LNG_TH] = "th"};
-static struct UiElement2D s_hud[UI_HUD_SLOT_COUNT * 4];
 static s16 s_suffixX;
 static s16 s_suffixY;
 static int s_aspectFactor = 1000;
@@ -16,6 +15,7 @@ static int s_digitX;
 static int s_digitY;
 static char s_firstFallback;
 
+#include <game/UI/UI_HudLayout.c>
 #include <game/UI/UI_Convert.c>
 #include <game/UI/rank/UI_PosSuffix.c>
 
@@ -59,17 +59,6 @@ int main(void)
 	data.stringIndexSuffix[0] = 0;
 	data.stringIndexSuffix[1] = 1;
 	data.stringIndexSuffix[2] = 2;
-	data.hudStructPtr[0] = data.hudElements;
-	data.hudStructPtr[1] = data.hudElements + UI_HUD_SLOT_COUNT;
-	data.hudElements[UI_HUD_SLOT_COUNT + UI_HUD_SLOT_BIG1] = (struct UiElement2D){40, 83, 256, 4096};
-	data.hudElements[2 * UI_HUD_SLOT_COUNT + UI_HUD_SLOT_BIG1] = (struct UiElement2D){40, 194, 257, 4112};
-	data.hudElements[UI_HUD_SLOT_BIG1] = (struct UiElement2D){50, 191, 256, 5120};
-	data.hudStructPtr[2] = s_hud;
-	data.hudStructPtr[3] = s_hud;
-	s_hud[UI_HUD_SLOT_BIG1].x = 10;
-	s_hud[UI_HUD_SLOT_RANK].x = 38;
-	s_hud[2 * UI_HUD_SLOT_COUNT + UI_HUD_SLOT_BIG1].x = 10;
-	s_hud[2 * UI_HUD_SLOT_COUNT + UI_HUD_SLOT_RANK].x = 38;
 
 	CTR_TEST_SECTION("position indicator margins mirror in split-screen modes");
 
@@ -221,7 +210,7 @@ int main(void)
 	driver.driverID = 0;
 	const int soloSuffixX = 70;
 	const int soloSuffixY = 171;
-	const int soloNumberY = data.hudElements[UI_HUD_SLOT_BIG1].y;
+	const int soloNumberY = UI_HudLayout_GetShared()[UI_HUD_SLOT_BIG1].y;
 	s_tracker.ptrIcons[UI_POS_SUFFIX_FIRST_DIGIT_ICON + 5] = NULL;
 	bigNum.flags = 0;
 	bigNum.matrix.m[0][0] = bigNum.matrix.m[1][1] = bigNum.matrix.m[2][2] = FP(1.0);

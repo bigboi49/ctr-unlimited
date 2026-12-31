@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/SplitScreen.h>
 #include <platform/graphics/native_screen_draw.h>
 #include <platform/native_gpu.h>
 #include "WindowFade.h"
@@ -10,10 +11,6 @@
 
 void PushBuffer_Init(struct PushBuffer *pb, int id, int total)
 {
-#define SIZEY_TOP 0x6a
-#define SIZEY_1P  0xD8
-#define STARTY_2P 0x6e
-
 	pb->fade_step = 0x88;
 	pb->matrix_Proj.m[0][0] = 0x1c71;
 	*(u8 *)&pb->cameraID = (u8)id;
@@ -33,120 +30,28 @@ void PushBuffer_Init(struct PushBuffer *pb, int id, int total)
 	pb->matrix_Proj.t[1] = 0;
 	pb->matrix_Proj.t[2] = 0;
 
-	if (total == 1)
-	{
-		pb->rect.w = 0x200;
-		pb->rect.h = SIZEY_1P;
-
-		pb->distanceToScreen_PREV = 0x100;
-		pb->distanceToScreen_CURR = 0x100;
-
-		pb->aspectX = 4;
-		pb->rect.x = 0;
-		pb->rect.y = 0;
-		pb->aspectY = 3;
-		return;
-	}
-
-	if (total == 2)
-	{
-		if (id == 0)
-		{
-			pb->rect.w = 0x200;
-			pb->rect.h = SIZEY_TOP;
-
-			pb->distanceToScreen_PREV = 0x100;
-			pb->distanceToScreen_CURR = 0x100;
-
-			pb->aspectX = 8;
-			pb->rect.x = 0;
-			pb->rect.y = 0;
-			pb->aspectY = 3;
-			return;
-		}
-
-		if (id == 1)
-		{
-			pb->rect.y = STARTY_2P;
-			pb->rect.w = 0x200;
-			pb->rect.h = SIZEY_TOP;
-
-			pb->distanceToScreen_PREV = 0x100;
-			pb->distanceToScreen_CURR = 0x100;
-
-			pb->aspectX = 8;
-			pb->rect.x = 0;
-			pb->aspectY = 3;
-		}
-
-		return;
-	}
-
-	if ((total < 3) || (total > 4))
+	if (total < 1 || total > 4 || (total == 2 && id >= 2))
 	{
 		return;
 	}
 
-	if (id == 0)
-	{
-		pb->rect.w = 0xfd;
-		pb->rect.h = SIZEY_TOP;
+	const bool grid = total >= 3;
+	const bool vertical = total == 2 && g_config.verticalSplitScreen2P;
+	const bool columns = grid || vertical;
+	const bool rows = grid || (total == 2 && !vertical);
+	const bool bottom = grid ? id >= 2 : rows && id == 1;
+	pb->rect = (RECT){
+	    .x = columns && (id & 1) ? SPLIT_RIGHT_X : 0,
+	    .y = bottom ? SPLIT_BOTTOM_Y : 0,
+	    .w = columns ? SPLIT_COLUMN_WIDTH : SPLIT_WIDTH,
+	    .h = rows ? SPLIT_ROW_HEIGHT : SPLIT_HEIGHT,
+	};
 
-		pb->distanceToScreen_PREV = 0x80;
-		pb->distanceToScreen_CURR = 0x80;
-
-		pb->aspectX = 4;
-		pb->rect.x = 0;
-		pb->rect.y = 0;
-		pb->aspectY = 3;
-		return;
-	}
-
-	if (id == 1)
-	{
-		pb->rect.x = 0x103;
-		pb->rect.w = 0xfd;
-		pb->rect.h = SIZEY_TOP;
-
-		pb->distanceToScreen_PREV = 0x80;
-		pb->distanceToScreen_CURR = 0x80;
-
-		pb->aspectX = 4;
-		pb->rect.y = 0;
-		pb->aspectY = 3;
-		return;
-	}
-
-	if (id == 2)
-	{
-		pb->rect.y = STARTY_2P;
-		pb->rect.w = 0xfd;
-		pb->rect.h = SIZEY_TOP;
-
-		pb->distanceToScreen_PREV = 0x80;
-		pb->distanceToScreen_CURR = 0x80;
-
-		pb->aspectX = 4;
-		pb->rect.x = 0;
-		pb->aspectY = 3;
-		return;
-	}
-
-	if (id == 3)
-	{
-		pb->rect.x = 0x103;
-		pb->rect.y = STARTY_2P;
-		pb->rect.w = 0xfd;
-		pb->rect.h = SIZEY_TOP;
-
-		pb->distanceToScreen_PREV = 0x80;
-		pb->distanceToScreen_CURR = 0x80;
-
-		pb->aspectX = 4;
-		pb->aspectY = 3;
-	}
-
-	return;
+	// Widen the field of view to keep the kart clear of the HUD in tall views.
+	enum { LENS_FULL = 256, LENS_VERTICAL = 184, LENS_GRID = 128 };
+	pb->distanceToScreen_PREV = pb->distanceToScreen_CURR = grid ? LENS_GRID : vertical ? LENS_VERTICAL : LENS_FULL;
+	pb->aspectX = vertical ? 2 : total == 2 ? 8 : 4;
+	pb->aspectY = 3;
 }
 
 

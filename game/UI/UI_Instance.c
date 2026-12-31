@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/UI/UI_HudLayout.h>
 #include <game/adventure-rules/AdventureSession.h>
 
 enum UIInstanceConstants
@@ -145,14 +146,13 @@ static struct Instance *UI_INSTANCE_BirthModel(int modelID, ThreadFunc tick, con
 struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudSlot, int rotateToHud, int pushBuffer, int threadName)
 {
 	struct GameTracker *gGT = sdata->gGT;
-	struct UiElement2D *hudStruct = data.hudStructPtr[gGT->numPlyrCurrGame - 1];
+	const struct UiElement2D *hudStruct = UI_HudLayout_Get(gGT);
 	struct Instance *inst = NULL;
 	struct Thread *driverThread = gGT->threadBuckets[PLAYER].thread;
 
 	while (driverThread != 0)
 	{
 		struct Driver *driver = driverThread->object;
-		s16 scale;
 
 		inst = UI_INSTANCE_BirthModel(modelID, (ThreadFunc)tickFunc, (const char *)threadName);
 		if (inst == NULL)
@@ -183,25 +183,12 @@ struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudS
 
 		UI_INSTANCE_LightModel(inst, ui3D, createdModelID);
 
-		// if pushBuffer is not supplied,
-		// which means this draws in Player pushBuffer
+		const struct UiElement2D *layout = shared ? UI_HudLayout_GetShared() : hudStruct;
+		const struct UiElement2D *slot = &layout[hudSlot];
 		if (pushBuffer == 0)
 		{
-			struct UiElement2D *currUI2D = &hudStruct[hudSlot];
-
-			// A shared model belongs to the whole display rather than to one
-			// viewport, so read it from the 1P layout instead of shifting it.
-			// Overlays 221 to 223 lay their shared elements out against that
-			// layout, which keeps the models in the top half of a split screen.
-			if (shared && (gGT->numPlyrCurrGame > 1))
-			{
-				currUI2D = &data.hudStructPtr[0][hudSlot];
-			}
-
-			const int shiftX = createdModelID == STATIC_FRUITDISP ? UI_WumpaHudShift(driver->driverID) : 0;
-			UI_INSTANCE_SetScreenPosition(inst, currUI2D->x + shiftX, currUI2D->y, currUI2D->z);
+			UI_INSTANCE_SetScreenPosition(inst, slot->x, slot->y, slot->z);
 		}
-
 		// if pushBuffer is supplied,
 		// for decalMP and fruitDisp
 		else
@@ -216,15 +203,7 @@ struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudS
 			inst->matrix.t[2] = UI_INSTANCE_PUSHBUFFER_Z;
 		}
 
-		scale = hudStruct[hudSlot].scale;
-		if (shared && (gGT->numPlyrCurrGame > 1))
-		{
-			// Same as the position above: the 1P layout carries the display scale,
-			// which is the size these elements are authored at.
-			scale = data.hudStructPtr[0][hudSlot].scale;
-		}
-
-		UI_INSTANCE_Orient(inst, ui3D, scale, rotateToHud);
+		UI_INSTANCE_Orient(inst, ui3D, slot->scale, rotateToHud);
 		if ((createdModelID == STATIC_BIG1) && (gGT->numPlyrCurrGame > 2))
 		{
 			ui3D->scale = UI_INSTANCE_3P4P_BIG_NUM_SCALE;
@@ -250,36 +229,6 @@ struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudS
 	}
 
 	return inst;
-}
-
-int UI_RelicHudShift(void)
-{
-	// The shared 1P weapon and Wumpa slots would cover the time crate counter.
-	enum { RELIC_ITEM_HUD_SHIFT_X = 40 };
-	const struct GameTracker *gGT = sdata->gGT;
-	const bool shifted = (gGT->gameMode1 & RELIC_RACE) != 0 && gGT->numPlyrCurrGame == 1;
-	return shifted ? Widescreen_ScaleWidth(RELIC_ITEM_HUD_SHIFT_X) : 0;
-}
-
-int UI_WumpaHudShift(int driverID)
-{
-	// The shared crystal counter sits right after the 1P Wumpa count, and on top
-	// of P1's slot in a split screen.
-	enum
-	{
-		CRYSTAL_WUMPA_HUD_SHIFT_X = -4,
-		CRYSTAL_2P_FIRST_WUMPA_SHIFT_X = -120,
-	};
-	const struct GameTracker *gGT = sdata->gGT;
-	if ((gGT->gameMode1 & CRYSTAL_CHALLENGE) != 0)
-	{
-		if (gGT->numPlyrCurrGame == 1)
-		{
-			return Widescreen_ScaleWidth(CRYSTAL_WUMPA_HUD_SHIFT_X);
-		}
-		return gGT->numPlyrCurrGame == 2 && driverID == 0 ? CRYSTAL_2P_FIRST_WUMPA_SHIFT_X : 0;
-	}
-	return UI_RelicHudShift();
 }
 
 static int UI_ChallengePrize(void)

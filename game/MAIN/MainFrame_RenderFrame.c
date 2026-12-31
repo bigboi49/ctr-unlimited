@@ -1,5 +1,6 @@
 #include "../RenderBucket/ScreenPanel.h"
 #include <common.h>
+#include <game/SplitScreen.h>
 #include "../Autosave.h"
 #include <platform/native_bench.h>
 #include "../UI/UI_FinalLap.h"
@@ -858,24 +859,24 @@ void WindowDivsionLines(struct GameTracker *gGT)
 
 	numPlyrCurrGame = gGT->numPlyrCurrGame;
 
-	// horizontal bar
-	if (numPlyrCurrGame > 1)
+	const bool vertical = SplitScreen_IsVertical2P(gGT);
+	if (numPlyrCurrGame > 1 && !vertical)
 	{
 		p = gGT->backBuffer->primMem.cursor;
 
-		ScreenPanel_Bar(p, (Point){0, 0x6a}, (Point){0x200, 0x6e}, 0);
+		ScreenPanel_Bar(p, (Point){0, SPLIT_ROW_HEIGHT}, (Point){SPLIT_WIDTH, SPLIT_BOTTOM_Y}, 0);
 		AddPrim(&gGT->pushBuffer_UI.ptrOT[3], p);
 
 		gGT->backBuffer->primMem.cursor = (void *)(p + 1);
 	}
 
 	// vertical bar
-	if (numPlyrCurrGame > 2)
+	if (numPlyrCurrGame > 2 || vertical)
 	{
 
 		p = gGT->backBuffer->primMem.cursor;
 
-		ScreenPanel_Bar(p, (Point){0xfd, 0}, (Point){0x103, 0xd8}, 0);
+		ScreenPanel_Bar(p, (Point){SPLIT_COLUMN_WIDTH, 0}, (Point){SPLIT_RIGHT_X, SPLIT_HEIGHT}, 0);
 		AddPrim(&gGT->pushBuffer_UI.ptrOT[3], p);
 
 		// backBuffer->primMem.cursor

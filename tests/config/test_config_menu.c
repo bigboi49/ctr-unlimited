@@ -1703,7 +1703,7 @@ static void TestAvailability(void)
 		"fullscreen", "vsync", "frame_rate", "aspect_ratio", "render_scale", "smooth_scaling",
 		"fxaa", "texture_filtering", "anisotropic_filtering", "renderer",
 		"allow_oxide_station", "allow_race_tracks_in_battle",
-		"extended", "bot_selection_mode", "mode",
+		"extended", "vertical_split_screen_2p", "bot_selection_mode", "mode",
 		"expanded_options", "autosave", "save_anywhere", "all_characters", "nitros_oxide", "cup_difficulties", "turbo_track", "all_battle_arenas",
 		"disable_split_screen_lod",
 	};

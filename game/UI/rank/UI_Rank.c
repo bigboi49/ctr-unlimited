@@ -1,5 +1,6 @@
 #include "../../RenderBucket/ScreenElements.h"
 #include <common.h>
+#include <game/SplitScreen.h>
 #include <character_icon.h>
 
 enum UIRankConstants
@@ -86,6 +87,23 @@ void UI_ResetRankMotion(void)
 {
 	// Retail transitions belong to the checkpoint. Custom positions are transient.
 	previousRankStyle = RANK_LIST_VANILLA;
+}
+
+static SVec2 UI_RankTrackPosition(const struct GameTracker *game, int progress)
+{
+	if (!SplitScreen_IsVertical2P(game))
+	{
+		return (SVec2){progress + UI_RANK_TRACK_ICON_POS_X_OFFSET, UI_RANK_TRACK_ICON_POS_Y};
+	}
+
+	// Run the shared progress strip up the divider, keeping the icons upright.
+	enum { ICON_HALF_WIDTH = 12, TRACK_TOP = 34, TRACK_BOTTOM = 156 };
+	if (progress > UI_RANK_TRACK_SCREEN_DIVISOR)
+	{
+		progress = UI_RANK_TRACK_SCREEN_DIVISOR;
+	}
+	return (SVec2){SPLIT_WIDTH / 2 - ICON_HALF_WIDTH,
+	               TRACK_BOTTOM - progress * (TRACK_BOTTOM - TRACK_TOP) / UI_RANK_TRACK_SCREEN_DIVISOR};
 }
 
 void UI_DrawRankedDrivers(void)
@@ -360,14 +378,13 @@ void UI_DrawRankedDrivers(void)
 				nextTrackX = targetTrackX;
 			}
 
-			int posX = nextTrackX + UI_RANK_TRACK_ICON_POS_X_OFFSET;
-			int posY = UI_RANK_TRACK_ICON_POS_Y;
+			const SVec2 pos = UI_RankTrackPosition(gGT, nextTrackX);
 			Color color;
 			ColorCode_SetPacked(&color, damageColor);
 
 			uint64_t parent = screenElements.scope;
 			screenElements.scope = ScreenKey(parent, driverIndex);
-			DecalHUD_DrawPolyGT4(LOAD_GetCharacterIcon(Character_FromDriver(driverIndex)), posX, posY,
+			DecalHUD_DrawPolyGT4(LOAD_GetCharacterIcon(Character_FromDriver(driverIndex)), pos.x, pos.y,
 
 			                     // pointer to PrimMem struct
 			                     &gGT->backBuffer->primMem,
@@ -443,12 +460,11 @@ void UI_DrawRankedDrivers(void)
 			}
 			int remainingProgress = trackLength - wrappedProgress;
 			int trackScreenUnit = trackLength / UI_RANK_TRACK_SCREEN_DIVISOR;
-			int posX = (remainingProgress / trackScreenUnit) + UI_RANK_TRACK_ICON_POS_X_OFFSET;
-			int posY = UI_RANK_TRACK_ICON_POS_Y;
+			const SVec2 pos = UI_RankTrackPosition(gGT, remainingProgress / trackScreenUnit);
 
 			DecalHUD_DrawWeapon(
 			    // warpball icon
-			    gGT->ptrIcons[UI_RANK_TRACK_WARPBALL_ICON], posX, posY,
+			    gGT->ptrIcons[UI_RANK_TRACK_WARPBALL_ICON], pos.x, pos.y,
 
 			    // pointer to PrimMem struct
 			    &gGT->backBuffer->primMem,

@@ -1,6 +1,7 @@
 #include "../RenderBucket/ScreenPanel.h"
 #include "../RenderBucket/ScreenElements.h"
 #include <common.h>
+#include <game/UI/UI_HudLayout.h>
 #include <game/adventure-rules/AdventureSession.h>
 #include <character_icon.h>
 #include <widescreen.h>
@@ -45,7 +46,6 @@ enum AHMapMainConstants
 	AH_MAP_ICON_BOTTOM_HALF = 4,
 	AH_MAP_SCREEN_POS_X = 500,
 	AH_MAP_SCREEN_POS_Y = 195,
-	AH_MAP_HUD_SLOT_SLIDE_METER = 8,
 
 	// Co-op indicator, in the bottom left corner the hub HUD leaves free: the
 	// label of the racer count, then the head of the partner beside it.
@@ -688,17 +688,15 @@ void AH_Map_Main(void)
 	s16 driverIconCounter;
 	s16 arrowCounter;
 	struct Driver *advDriver;
-	struct UiElement2D *hud;
+	const struct UiElement2D *hud;
 	struct UIMap *map;
 	s32 raceFlagState;
 	struct GameTracker *gGT = GAME_TRACKER;
-	s32 playerCount;
 
-	playerCount = gGT->numPlyrCurrGame;
 	driverIconCounter = 0;
 	AH_HUD_FLAGS &= ~AH_MAP_HUD_AND_DEBUG_SPEEDOMETER;
 	advDriver = gGT->drivers[0];
-	hud = AH_HUD_LAYOUTS[playerCount - 1];
+	hud = UI_HudLayout_Get(gGT);
 	map = NULL;
 
 	raceFlagState = RaceFlag_GetCanDraw();
@@ -756,7 +754,7 @@ void AH_Map_Main(void)
 
 		               &GAME_TRACKER->backBuffer->primMem, GAME_TRACKER->pushBuffer_UI.ptrOT, 1);
 
-		UI_DrawSlideMeter(hud[AH_MAP_HUD_SLOT_SLIDE_METER].x, hud[AH_MAP_HUD_SLOT_SLIDE_METER].y, advDriver);
+		UI_DrawSlideMeter(hud[UI_HUD_SLOT_SLIDE_METER].x, hud[UI_HUD_SLOT_SLIDE_METER].y, advDriver);
 	}
 
 	UI_DrawAdventureCounters();

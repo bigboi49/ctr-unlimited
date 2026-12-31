@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/UI/UI_HudLayout.h>
 #include "UI_RankColor.h"
 
 enum
@@ -198,7 +199,7 @@ int UI_PosSuffixOffset(s16 posX, struct Driver *d)
 	struct GameTracker *gGT = sdata->gGT;
 	if (gGT->numPlyrCurrGame >= UI_POS_SUFFIX_SPLIT_PLAYER_COUNT && (d->driverID & 1) != 0)
 	{
-		struct UiElement2D *leftHud = data.hudStructPtr[gGT->numPlyrCurrGame - 1] +
+		const struct UiElement2D *leftHud = UI_HudLayout_Get(gGT) +
 		                              (d->driverID - 1) * UI_HUD_SLOT_COUNT;
 		char *suffix = sdata->lngStrings[UI_PosSuffixStringIndex(UI_PosSuffixRank(d))];
 		int leftRankX = leftHud[UI_HUD_SLOT_RANK].x;
@@ -279,7 +280,7 @@ void UI_DrawPosSuffix(s16 posX, s16 posY, struct Driver *d, s16 flags)
 	else
 	{
 		// The 1P and 2P layouts anchor the number separately from the suffix.
-		const struct UiElement2D *number = &data.hudStructPtr[players - 1][d->driverID * UI_HUD_SLOT_COUNT + UI_HUD_SLOT_BIG1];
+		const struct UiElement2D *number = &UI_HudLayout_Get(sdata->gGT)[d->driverID * UI_HUD_SLOT_COUNT + UI_HUD_SLOT_BIG1];
 		block = UI_PositionBlockFromAnchors((SVec2){number->x, number->y}, (SVec2){posX, posY});
 	}
 

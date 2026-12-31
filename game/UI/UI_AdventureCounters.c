@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/UI/UI_HudLayout.h>
 #include <game/adventure-rules/AdventureSession.h>
 #include <game/Podium.h>
 #include <string.h>
@@ -245,7 +246,7 @@ void UI_DrawAdventureCounters(void)
 
 	if (!AdventureSession_IsCustom())
 	{
-		const struct UiElement2D *hud = data.hudStructPtr[gGT->numPlyrCurrGame - 1];
+		const struct UiElement2D *hud = UI_HudLayout_GetShared();
 		const s16 shiftX = Widescreen_ScaleWidth(UI_ADVENTURE_COUNTER_TEXT_X);
 
 		UI_DrawNumRelic(hud[UI_HUD_SLOT_RELIC].x + shiftX, hud[UI_HUD_SLOT_RELIC].y + UI_ADVENTURE_COUNTER_TEXT_Y, gGT->drivers[0]);

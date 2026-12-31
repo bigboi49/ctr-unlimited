@@ -476,6 +476,16 @@ int main(void)
 		CTR_TEST_CHECK_EQ((u32)UI_Rank_GetDamageColor(0), expected, "out-of-range timers cannot carry into adjacent color channels");
 		CTR_TEST_CHECK_EQ(s_drivers[0].damageColorTimer, timer + (timer < 0) - (timer > 0), "damage timers advance once toward zero");
 	}
+	CTR_TEST_SECTION("multiplayer track progress follows the divider");
+	s_tracker.numPlyrCurrGame = 2;
+	s_tracker.pushBuffer[1].rect.x = SPLIT_RIGHT_X;
+	const SVec2 start = UI_RankTrackPosition(&s_tracker, 0);
+	const SVec2 finish = UI_RankTrackPosition(&s_tracker, UI_RANK_TRACK_SCREEN_DIVISOR);
+	CTR_TEST_CHECK(start.x == finish.x && start.y > finish.y, "vertical progress moves up the divider");
+	s_tracker.numPlyrCurrGame = 4;
+	const SVec2 grid = UI_RankTrackPosition(&s_tracker, 0);
+	CTR_TEST_CHECK(grid.x == UI_RANK_TRACK_ICON_POS_X_OFFSET && grid.y == UI_RANK_TRACK_ICON_POS_Y,
+	               "four players keep the horizontal progress strip");
 	return CtrTest_Summary();
 }
 

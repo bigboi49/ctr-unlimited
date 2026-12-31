@@ -2018,40 +2018,8 @@ struct Data
 	// pointer to sounds for menus
 	int soundIndexArray[6];
 
-	// 80085dfc
-
-	// 00 - weaponIcon
-	// 01 - lapCount
-	// 02 - bigNumber
-	// 03 - wumpaModel
-	// 04 - wumpaNum
-	// 05 - bigNumberSuffix
-	// 06 - jumpMeter
-	// 07 - ???
-	// 08 - driftMeter
-	// 09 - speedometer
-	// 0A - ???
-	// 0B - juicedUp_behindWeapon
-	// 0C - juicedUp_behindWumpa
-	// 0D - numLives
-	// 0E - advhub_numRelic
-	// 0F - advhub_numKey
-	// 10 - advhub_numTrophy
-	// 11 - numCrystal
-	// 12 - LetterCTR
-	// 13 - timeCrateNum
-	// 14 - num elements
-
-	// NOTE(aalhendi): Garage has four PLAYER threads with one viewport.
-	// Keep all seven player layouts in one bank for cross-group traversal.
-	struct UiElement2D hudElements[7 * UI_HUD_SLOT_COUNT];
-
-	// 8008625c, array of four pointers,
-	// [0] = 1P P1
-	// [1] = 2P P1
-	// [2] = 4P P1
-	// [3] = 4P P1
-	struct UiElement2D *hudStructPtr[4];
+	// Preserve resident offsets after moving HUD layouts and their pointers into the UI module.
+	u8 reservedHudLayout[0x8008626c - 0x80085dfc];
 
 	// 8008626c
 	// 8 XY values

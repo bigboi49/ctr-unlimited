@@ -14,6 +14,7 @@ struct Data data;
 #include "game/MATH/MATH_7_MatrixStubs.c"
 #include "game/CameraView.c"
 #include "game/PushBuffer.c"
+#include "game/UI/UI_HudLayout.c"
 #include <platform/native_memtrack.h>
 #include "game/RenderLevel/RenderLists.c"
 
@@ -306,6 +307,91 @@ static void TestNativeDriverTransition(void)
 	               "native sampling uses the captured fractional endpoint");
 }
 
+static void TestHudLayouts(void)
+{
+	static struct GameTracker game;
+	const int originalAspect = g_config.aspectRatio;
+	const struct UiElement2D *shared = UI_HudLayout_GetShared();
+	game.numPlyrCurrGame = 1;
+	CTR_TEST_CHECK(UI_HudLayout_Get(&game) == shared && shared[UI_HUD_SLOT_WEAPON].x == 232,
+	               "solo racing uses the shared anchors");
+	game.gameMode1 = RELIC_RACE;
+	for (int aspect = 0; aspect < 4; aspect++)
+	{
+		g_config.aspectRatio = aspect;
+		const struct UiElement2D *hud = UI_HudLayout_Get(&game);
+		const int offset = Widescreen_ScaleWidth(40);
+		CTR_TEST_CHECK(hud[UI_HUD_SLOT_WEAPON].x == 232 + offset && hud[UI_HUD_SLOT_FRUIT_MODEL].x == 316 + offset &&
+		               hud[UI_HUD_SLOT_WUMPA_COUNT].x == 336 + offset && hud[UI_HUD_SLOT_RACING_WEAPON_BG].x == 286 + offset,
+		               "solo relic items, count and shine follow aspect changes together");
+	}
+	g_config.aspectRatio = 0;
+	game.gameMode1 = CRYSTAL_CHALLENGE;
+	const struct UiElement2D *hud = UI_HudLayout_Get(&game);
+	CTR_TEST_CHECK(hud[UI_HUD_SLOT_WEAPON].x == 232 && hud[UI_HUD_SLOT_FRUIT_MODEL].x == 312 &&
+	               shared[UI_HUD_SLOT_FRUIT_MODEL].x == 316, "solo crystal clearance leaves shared positions untouched");
+	game.numPlyrCurrGame = 2;
+	hud = UI_HudLayout_Get(&game);
+	CTR_TEST_CHECK(hud[UI_HUD_SLOT_WEAPON].y == 40 && hud[UI_HUD_SLOT_BATTLE_WEAPON_BG].y == 30 &&
+	               hud[UI_HUD_SLOT_FRUIT_MODEL].x == 310 && hud[UI_HUD_SLOT_COUNT + UI_HUD_SLOT_FRUIT_MODEL].x == 430,
+	               "horizontal crystal clearance affects only the top player");
+	game.gameMode1 = RELIC_RACE;
+	hud = UI_HudLayout_Get(&game);
+	CTR_TEST_CHECK(hud[UI_HUD_SLOT_WEAPON].x == 340 && hud[UI_HUD_SLOT_BATTLE_WEAPON_BG].x == 317 &&
+	               hud[UI_HUD_SLOT_COUNT + UI_HUD_SLOT_WEAPON].x == 20, "horizontal relic shifts only the first item and shine");
+	game.gameMode1 = 0;
+	game.numPlyrCurrGame = 3;
+	hud = UI_HudLayout_Get(&game);
+	game.numPlyrCurrGame = 4;
+	CTR_TEST_CHECK(UI_HudLayout_Get(&game) == hud && hud[3 * UI_HUD_SLOT_COUNT + UI_HUD_SLOT_WEAPON].x == 470,
+	               "three and four players share the grid layout");
+	g_config.aspectRatio = originalAspect;
+}
+
+static void TestVerticalSplit(void)
+{
+	static struct GameTracker game;
+	game.numPlyrCurrGame = 2;
+	g_config.verticalSplitScreen2P = true;
+	for (int i = 0; i < 2; i++)
+	{
+		struct PushBuffer *view = &game.pushBuffer[i];
+		PushBuffer_Init(view, i, 2);
+		CTR_TEST_CHECK(view->rect.x == i * 259 && view->rect.y == 0 &&
+		               view->rect.w == 253 && view->rect.h == 216, "two full-height columns with a six-unit gap");
+		CTR_TEST_CHECK(view->aspectX == 2 && view->aspectY == 3 && view->distanceToScreen_PREV == 184 &&
+		               view->distanceToScreen_CURR == 184, "vertical split uses the wider lens");
+	}
+
+	g_config.verticalSplitScreen2P = false;
+	CTR_TEST_CHECK(SplitScreen_IsVertical2P(&game), "layout follows the initialized views until reload");
+	const struct UiElement2D *hud = UI_HudLayout_Get(&game);
+	const int slots[] = {UI_HUD_SLOT_WEAPON, UI_HUD_SLOT_LAP_COUNT, UI_HUD_SLOT_BIG1, UI_HUD_SLOT_RANK,
+	                     UI_HUD_SLOT_FRUIT_MODEL, UI_HUD_SLOT_WUMPA_COUNT, UI_HUD_SLOT_SLIDE_METER, UI_HUD_SLOT_BATTLE_SCORE};
+	for (size_t i = 0; i < len(slots); i++)
+	{
+		const struct UiElement2D *left = &hud[slots[i]];
+		const struct UiElement2D *right = left + UI_HUD_SLOT_COUNT;
+		CTR_TEST_CHECK(left->x > 0 && left->x < 253 && left->y > 0 && left->y < 216 &&
+		               right->x == left->x + 259 && right->y == left->y, "HUD anchors stay in matching columns");
+	}
+
+	game.gameMode1 = RELIC_RACE;
+	const struct UiElement2D *challenge = UI_HudLayout_Get(&game);
+	game.gameMode1 = CRYSTAL_CHALLENGE;
+	CTR_TEST_CHECK(UI_HudLayout_Get(&game) == challenge && challenge[UI_HUD_SLOT_WEAPON].y > 108 &&
+	               challenge[UI_HUD_SLOT_FRUIT_MODEL].y > 108, "challenge items clear shared counters and target times");
+	game.gameMode1 = 0;
+	for (int i = 0; i < 2; i++)
+	{
+		PushBuffer_Init(&game.pushBuffer[i], i, 2);
+		const RECT rect = game.pushBuffer[i].rect;
+		CTR_TEST_CHECK(rect.x == 0 && rect.y == i * 110 && rect.w == 512 && rect.h == 106, "restore horizontal split");
+	}
+	CTR_TEST_CHECK(SplitScreen_IsHorizontal2P(&game) && UI_HudLayout_Get(&game)[UI_HUD_SLOT_WEAPON].x == 20,
+	               "horizontal split uses the original HUD");
+}
+
 static void TestSplitProjections(void)
 {
 	static struct GameTracker game;
@@ -317,6 +403,18 @@ static void TestSplitProjections(void)
 		for (int i = 0; i < players; i++)
 		{
 			PushBuffer_Init(&game.pushBuffer[i], i, players);
+			const struct PushBuffer *view = &game.pushBuffer[i];
+			if (players == 1)
+			{
+				CTR_TEST_CHECK(view->rect.x == 0 && view->rect.y == 0 && view->rect.w == 512 && view->rect.h == 216 &&
+				               view->distanceToScreen_PREV == 256, "1P retains the full display");
+			}
+			else if (players >= 3)
+			{
+				CTR_TEST_CHECK(view->rect.x == (i % 2) * 259 && view->rect.y == (i / 2) * 110 &&
+				               view->rect.w == 253 && view->rect.h == 106 && view->distanceToScreen_PREV == 128,
+				               "3P and 4P retain their quadrants");
+			}
 			game.pushBuffer[i].pos.z = 100 * (i + 1);
 		}
 		CameraView_PrepareTick(&game);
@@ -334,6 +432,9 @@ static void TestSplitProjections(void)
 			to.pose.position.z += 20;
 			to.pose.precisePosition[2] += 20;
 			CameraView_Rebuild(&sample[i], i, &from, &to, &game, FP_ONE / 2);
+			CTR_TEST_CHECK(sample[i].rect.x == from.rect.x && sample[i].rect.y == from.rect.y &&
+			               sample[i].rect.w == from.rect.w && sample[i].rect.h == from.rect.h &&
+			               sample[i].distanceToScreen_PREV == from.distance, "sampling preserves viewport and lens");
 		}
 		for (int i = 0; i < (int)len(sample); i++)
 		{
@@ -395,6 +496,11 @@ int main(void)
 	TestPreciseCamera();
 	TestNativeUIProjection();
 	TestNativeDriverTransition();
+	TestHudLayouts();
+	TestVerticalSplit();
+	g_config.verticalSplitScreen2P = true;
+	TestSplitProjections();
+	g_config.verticalSplitScreen2P = false;
 	TestSplitProjections();
 	TestIntegerCameraParity();
 	TestDistantRidge();
