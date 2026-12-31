@@ -8547,16 +8547,17 @@ static bool DrawLevelOvr1P_SubmitGrid(struct PushBuffer *pb, struct PrimMem *mem
 		return false;
 	}
 	u32 base = number * len(block->index);
-	u32 farBase = 0;
-	if (far)
+	u32 farBase = far && residentMesh.farBases ? residentMesh.farBases[number] : UINT32_MAX;
+	if (far && farBase == UINT32_MAX)
 	{
 		const struct LevelFarGrid *grid = &residentMesh.farGrids[number];
 		farBase = nativeLevelFaces.pointCount;
 		struct NativeLevelPoint *points = NativeLevelFaces_AppendPoints(&nativeLevelFaces, len(grid->points));
 		if (!points) { return false; }
 		memcpy(points, grid->points, sizeof(grid->points));
+		if (residentMesh.farBases) { residentMesh.farBases[number] = farBase; }
 	}
-	else if (animated)
+	if (animated)
 	{
 		LevelSurface_Build(surface, vertices, indices);
 		if (LevelSurface_Outside(surface, &residentMesh.surfaceView))

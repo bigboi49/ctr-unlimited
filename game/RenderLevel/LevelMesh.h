@@ -53,6 +53,7 @@ struct LevelMesh
 	struct NativeLevelTexture pages[NATIVE_LEVEL_PAGES];
 	LevelBlockIndices *indices;
 	struct LevelFarGrid *farGrids;
+	u32 *farBases;
 	int *extendedFaces;
 	const struct TrackSkyTable *areaTable;
 	bool *animated;
@@ -70,6 +71,7 @@ static inline void LevelMesh_Free(struct LevelMesh *mesh)
 {
 	free(mesh->indices);
 	free(mesh->farGrids);
+	free(mesh->farBases);
 	free(mesh->extendedFaces);
 	free(mesh->animated);
 	free(mesh->surfaces);

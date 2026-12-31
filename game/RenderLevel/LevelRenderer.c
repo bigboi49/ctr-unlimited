@@ -333,6 +333,7 @@ static bool RenderLevel_PrepareMesh(const struct LevelView *view)
 			residentMesh.farGrids = calloc(source->numQuadBlock, sizeof(*residentMesh.farGrids));
 			if (residentMesh.farGrids)
 			{
+				residentMesh.farBases = malloc(source->numQuadBlock * sizeof(*residentMesh.farBases));
 				for (int i = 0; i < source->numQuadBlock; i++)
 				{
 					const struct LevelSurface *s = &mesh.surfaces[i];
@@ -454,6 +455,10 @@ static void RenderLevel_DrawMesh(const struct LevelView *view)
 {
 	subdivision.grid = NULL;
 	NativeLevelFaces_Begin(&nativeLevelFaces);
+	if (residentMesh.farBases)
+	{
+		memset(residentMesh.farBases, 0xff, view->mesh->numQuadBlock * sizeof(*residentMesh.farBases));
+	}
 	if (view->game->levelID >= NATIVE_TRACK_CUSTOM_ID_BASE)
 	{
 		nativeLevelFaces.pages = residentMesh.pages;
