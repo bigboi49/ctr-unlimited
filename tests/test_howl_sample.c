@@ -139,14 +139,6 @@ void *MEMPACK_ReallocMem(s32 size)
 	CtrTest_Bail("sample cache must not use MEMPACK");
 	return NULL;
 }
-static bool s_bankRead;
-int LOAD_HowlSectorChainStart(CdlFILE *file, void *destination, int sector, int count)
-{
-	if (!s_bankRead) { CtrTest_Bail("sample cache must not use the retail CD chain"); }
-	return NativeCD_ReadFileSectorsAt(file, sector, count, destination);
-}
-int LOAD_HowlSectorChainEnd(void) { return s_bankRead; }
-
 int NativeCD_ReadFileSectorsAt(const CdlFILE *file, unsigned int sector, unsigned int count, void *destination)
 {
 	(void)file;
@@ -259,6 +251,7 @@ static void Reset(void)
 	s_samples[0] = (struct SpuAddrEntry){ .spuSize = 255 };
 	s_samples[1] = (struct SpuAddrEntry){ .spuSize = 4 };
 	s_bankSector = 1;
+	sdata->KartHWL_CdFile.size = sizeof(s_disc);
 	sdata->gGT = &s_tracker;
 	sdata->ptrHowlHeader = &s_header;
 	sdata->howl_metaOtherFX = &s_effect;
@@ -294,7 +287,6 @@ int main(void)
 {
 	CTR_TEST_SECTION("native bank transfer without MEMPACK");
 	Reset();
-	s_bankRead = true;
 	struct Bank *bank = &sdata->bank[0];
 	bank->flags = 0;
 	CTR_TEST_CHECK(Bank_Alloc(0, bank), "start common bank");
@@ -307,11 +299,49 @@ int main(void)
 	CTR_TEST_CHECK(Bank_Alloc(0, bank), "start another transfer");
 	Bank_ResetAllocator();
 	CTR_TEST_CHECK(!s_bankTransfer && !s_commonSamples && Bank_AssignSpuAddrs(), "reset cancels the transfer");
-	sdata->bankLoadStage = 2;
-	memset(s_disc + LOAD_CD_DATA_SECTOR_SIZE, 0, LOAD_CD_DATA_SECTOR_SIZE);
-	CTR_TEST_CHECK(!Bank_AssignSpuAddrs() && sdata->bankLoadStage == 1, "restore rereads the missing header");
-	CTR_TEST_CHECK(Bank_AssignSpuAddrs() && !s_bankTransfer, "empty bank releases its header");
-	s_bankRead = false;
+
+	CTR_TEST_SECTION("checkpoint preserves bank transfer timing and samples");
+	for (int phase = 0; phase <= 3; phase++)
+	{
+		Reset();
+		bank->flags = 0;
+		CTR_TEST_CHECK(Bank_Alloc(0, bank), "start level bank");
+		bank->bankID = 1;
+		s_loadingSongBank = true;
+		for (int step = 0; step < phase; step++)
+		{
+			CTR_TEST_CHECK(!Bank_AssignSpuAddrs(), "advance to checkpoint");
+		}
+		Bank_FreeSamples(&s_bankTransfer);
+		memset(s_bankHeader, 0, sizeof(s_bankHeader));
+		s_loadingSongBank = false;
+		Bank_RestoreTransfer(true);
+		for (int step = phase; step <= 3; step++)
+		{
+			CTR_TEST_CHECK_EQ(sdata->bankLoadStage, step, "resume on the saved frame");
+			CTR_TEST_CHECK_EQ(Bank_AssignSpuAddrs(), step == 3, "finish on the same frame");
+		}
+		CTR_TEST_CHECK(!s_bankTransfer && s_songSamples && s_writtenCount == sizeof(s_written) &&
+		               !memcmp(s_written, s_disc + 6136, sizeof(s_written)), "preserve the music and FX split");
+		Bank_ReleaseBuffers();
+	}
+
+	CTR_TEST_SECTION("invalid bank transfers terminate without retries");
+	Reset();
+	bank->flags = 0;
+	sdata->KartHWL_CdFile.size = sizeof(s_disc) - 1;
+	CTR_TEST_CHECK(Bank_Alloc(0, bank) && !Bank_AssignSpuAddrs(), "read valid header");
+	CTR_TEST_CHECK(Bank_AssignSpuAddrs() && Bank_AssignSpuAddrs() && !s_bankTransfer && s_reads == 1,
+	               "reject truncated payload before reading it");
+	for (int failed = 1; failed <= 2; failed++)
+	{
+		Reset();
+		bank->flags = 0;
+		s_failRead = failed;
+		CTR_TEST_CHECK(Bank_Alloc(0, bank), "start failed read");
+		if (failed == 2) { CTR_TEST_CHECK(!Bank_AssignSpuAddrs(), "read header before payload failure"); }
+		CTR_TEST_CHECK(Bank_AssignSpuAddrs() && !s_bankTransfer && !s_writtenCount, "release after I/O error");
+	}
 
 	CTR_TEST_SECTION("shared music and FX banks");
 	Reset();

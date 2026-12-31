@@ -1,5 +1,6 @@
 #include <common.h>
 #include "MusicBinding.h"
+#include "MusicCheckpoint.h"
 #include <game/custom-characters/character_policy.h>
 #include <platform/native_audio.h>
 #include <platform/native_log.h>
@@ -91,10 +92,8 @@ static void MusicRetail_Release(void)
 
 static void MusicRetail_Shutdown(void)
 {
-	Bank_EndTransfer();
 	MusicRetail_Release();
-	Bank_FreeSamples(&s_commonSamples);
-	Bank_FreeSamples(&s_songSamples);
+	Bank_ReleaseBuffers();
 }
 
 static void MusicRetail_Bind(void)
@@ -121,18 +120,27 @@ static void MusicRetail_Bind(void)
 	}
 }
 
-static void MusicRetail_Restore(void)
+static void MusicRetail_Capture(struct MusicCheckpoint *state)
+{
+	state->loadingSongBank = s_loadingSongBank;
+	state->pendingSongSamples = s_songSamples != NULL;
+	// The previous CSEQ may still be bound while the next bank waits for howl_SetSong.
+	state->retailBound = s_retailMusic && !state->pendingSongSamples && !state->loadingSongBank;
+}
+
+static void MusicRetail_Restore(const struct MusicCheckpoint *state)
 {
 	if (!sdata->ptrHowlHeader || !sdata->numAudioBanks) { return; }
+	Bank_RestoreTransfer(state->loadingSongBank);
 	int first = 0;
 	if (sdata->bank[0].bankID == 0)
 	{
 		Bank_RestoreSamples(&s_commonSamples, 0);
 		first++;
 	}
-	if (first >= sdata->numAudioBanks || !sdata->ptrCseqHeader) { return; }
+	if (first >= sdata->numAudioBanks || (!state->pendingSongSamples && !state->retailBound)) { return; }
 	Bank_RestoreSamples(&s_songSamples, sdata->bank[first].bankID);
-	MusicRetail_Bind();
+	if (state->retailBound && sdata->ptrCseqHeader) { MusicRetail_Bind(); }
 }
 
 void howl_ParseCseqHeader(struct CseqHeader *ch)

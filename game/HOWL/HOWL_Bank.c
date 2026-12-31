@@ -83,41 +83,86 @@ static void Bank_MapSamples(const u16 *block, struct MusicWave *waves)
 	}
 }
 
+// The header and payload are read on separate frames. Native reads finish synchronously.
+static u16 s_bankHeader[LOAD_CD_DATA_SECTOR_SIZE / sizeof(u16)];
+static u16 *s_bankTransfer;
+
+static bool Bank_ReadHeader(unsigned sector, u16 *header)
+{
+	return NativeCD_ReadFileSectorsAt(&sdata->KartHWL_CdFile, sector, 1, header) != 0;
+}
+
+static u16 *Bank_ReadPayload(unsigned sector, const u16 *header, size_t sectors)
+{
+	const CdlFILE *file = &sdata->KartHWL_CdFile;
+	if (!sectors || ((u64)sector + 1 + sectors) * sizeof(s_bankHeader) > (u32)file->size) { return NULL; }
+
+	u16 *block = malloc((1 + sectors) * sizeof(s_bankHeader));
+	if (!block) { return NULL; }
+	memcpy(block, header, sizeof(s_bankHeader));
+	if (!NativeCD_ReadFileSectorsAt(file, sector + 1, sectors, (u8 *)block + sizeof(s_bankHeader)))
+	{
+		Bank_FreeSamples(&block);
+	}
+	return block;
+}
+
+static size_t Bank_Sectors(size_t bytes)
+{
+	return (bytes + LOAD_CD_DATA_SECTOR_SIZE - 1) / LOAD_CD_DATA_SECTOR_SIZE;
+}
+
 static void Bank_RestoreSamples(u16 **samples, int id)
 {
 	Bank_FreeSamples(samples);
-	const struct HowlHeader *h = sdata->ptrHowlHeader;
-	if (id < 0 || id >= h->numBanks) { return; }
-	u16 header[LOAD_CD_DATA_SECTOR_SIZE / sizeof(u16)];
+	if (id < 0 || id >= sdata->ptrHowlHeader->numBanks) { return; }
+	u16 header[len(s_bankHeader)];
 	unsigned sector = sdata->howl_bankOffsets[id];
-	if (!NativeCD_ReadFileSectorsAt(&sdata->KartHWL_CdFile, sector, 1, header)) { return; }
-	size_t bytes = Bank_BlockBytes(header);
-	if (!bytes) { return; }
-	size_t sectors = (bytes + sizeof(header) - 1) / sizeof(header);
-	*samples = malloc((1 + sectors) * sizeof(header));
-	if (!*samples) { return; }
-	memcpy(*samples, header, sizeof(header));
-	if (!NativeCD_ReadFileSectorsAt(&sdata->KartHWL_CdFile, sector + 1, sectors, (u8 *)*samples + sizeof(header)))
+	if (Bank_ReadHeader(sector, header))
 	{
-		Bank_FreeSamples(samples);
-		return;
+		*samples = Bank_ReadPayload(sector, header, Bank_Sectors(Bank_BlockBytes(header)));
 	}
 }
-
-// The sector chain spans frames and must be independent of the active hub pack.
-static u16 *s_bankTransfer;
 
 static void Bank_EndTransfer(void)
 {
 	Bank_FreeSamples(&s_bankTransfer);
+	s_loadingSongBank = false;
 	sdata->bankLoadStage = 4;
 }
 
-void Bank_ResetAllocator()
+static void Bank_ReleaseBuffers(void)
 {
 	Bank_EndTransfer();
 	Bank_FreeSamples(&s_commonSamples);
 	Bank_FreeSamples(&s_songSamples);
+}
+
+static void Bank_RestoreTransfer(bool loadingSongBank)
+{
+	s_loadingSongBank = loadingSongBank;
+	// Stages 0 and 3 need no disc data. Rehydrate only the reads already completed.
+	if (sdata->bankLoadStage != 1 && sdata->bankLoadStage != 2) { return; }
+	unsigned sector = sdata->bankSectorOffset;
+	if (!Bank_ReadHeader(sector, s_bankHeader))
+	{
+		Bank_EndTransfer();
+		return;
+	}
+	if (sdata->bankLoadStage == 2)
+	{
+		size_t bytes = Bank_BlockBytes(s_bankHeader);
+		if (bytes == (size_t)sdata->audioAllocSize)
+		{
+			s_bankTransfer = Bank_ReadPayload(sector, s_bankHeader, Bank_Sectors(bytes));
+		}
+		if (!s_bankTransfer) { Bank_EndTransfer(); }
+	}
+}
+
+void Bank_ResetAllocator()
+{
+	Bank_ReleaseBuffers();
 	Bank_InvalidateLocalizedVoices();
 	sdata->numAudioBanks = 0;
 	sdata->audioAllocPtr = CTR_SPU_UNITS(0x1010);
@@ -128,11 +173,12 @@ int Bank_Alloc(int bankID, struct Bank *ptrBank)
 	Bank_EndTransfer();
 	if (!GAME_AUDIO_ENABLED) { return 1; }
 
-	s_bankTransfer = malloc(LOAD_CD_DATA_SECTOR_SIZE);
-	if (!s_bankTransfer) { return 0; }
-
 	sdata->bankFlags = ptrBank->flags & 1;
-	s_loadingSongBank = false;
+	if (!sdata->bankFlags)
+	{
+		ptrBank->min = sdata->audioAllocPtr;
+		ptrBank->max = 0;
+	}
 	sdata->ptrLastBank = ptrBank;
 	sdata->bankSectorOffset = GAME_HOWL_BANK_OFFSETS[bankID & 0xffff];
 	sdata->bankLoadStage = 0;
@@ -142,7 +188,6 @@ int Bank_Alloc(int bankID, struct Bank *ptrBank)
 int Bank_AssignSpuAddrs()
 {
 	int i;
-	int ret;
 	u32 audioAllocPtr;
 	int spuAddrStart;
 	struct SpuAddrEntry *sae;
@@ -153,60 +198,33 @@ int Bank_AssignSpuAddrs()
 		return 1;
 	}
 
-	// A restored checkpoint has the loader stage but no native transfer buffer.
-	if (!s_bankTransfer && sdata->bankLoadStage < 3)
-	{
-		s_bankTransfer = malloc(LOAD_CD_DATA_SECTOR_SIZE);
-		if (!s_bankTransfer) { Bank_EndTransfer(); return 1; }
-		sdata->bankLoadStage = 0;
-	}
-
 	if (sdata->bankLoadStage == 0)
 	{
-		ret = LOAD_HowlSectorChainStart(&sdata->KartHWL_CdFile, s_bankTransfer, sdata->bankSectorOffset, 1);
-
-		if (ret != 0)
+		if (!Bank_ReadHeader(sdata->bankSectorOffset, s_bankHeader))
 		{
-			// go to next stage
-			sdata->bankLoadStage++;
+			Bank_EndTransfer();
+			return 1;
 		}
-
+		sdata->bankLoadStage++;
 		return 0;
 	}
 
-	// Stage 1: size the file transfer before separating music and effects.
 	if (sdata->bankLoadStage == 1)
 	{
-		if (LOAD_HowlSectorChainEnd() == 0) { return 0; }
-		sdata->audioAllocSize = Bank_BlockBytes(s_bankTransfer);
-		if (!sdata->bankFlags)
-		{
-			sdata->ptrLastBank->min = sdata->audioAllocPtr;
-			sdata->ptrLastBank->max = 0;
-		}
+		sdata->audioAllocSize = Bank_BlockBytes(s_bankHeader);
 		if (!sdata->audioAllocSize || (sdata->bankFlags && sdata->ptrLastBank->max < sdata->audioAllocSize))
 		{
 			Bank_EndTransfer();
 			return 1;
 		}
 
-		const size_t sector = LOAD_CD_DATA_SECTOR_SIZE;
-		sdata->numAudioSectors = (sdata->audioAllocSize + sector - 1) / sector;
-		u16 *block = realloc(s_bankTransfer, (1 + sdata->numAudioSectors) * sector);
-		if (!block)
+		sdata->numAudioSectors = Bank_Sectors(sdata->audioAllocSize);
+		s_bankTransfer = Bank_ReadPayload(sdata->bankSectorOffset, s_bankHeader, sdata->numAudioSectors);
+		if (!s_bankTransfer)
 		{
 			Bank_EndTransfer();
 			return 1;
 		}
-		s_bankTransfer = block;
-		ret = LOAD_HowlSectorChainStart(&sdata->KartHWL_CdFile, (u8 *)block + sector,
-		                                sdata->bankSectorOffset + 1, sdata->numAudioSectors);
-
-		if (ret == 0)
-		{
-			return 0;
-		}
-
 		sdata->bankLoadStage++;
 		return 0;
 	}
@@ -214,8 +232,6 @@ int Bank_AssignSpuAddrs()
 	// Stage 2: Spu Transfer Start
 	if (sdata->bankLoadStage == 2)
 	{
-		if (LOAD_HowlSectorChainEnd() == 0) { return 0; }
-
 		struct Bank *bank = sdata->ptrLastBank;
 		if (!sdata->bankFlags && (bank->bankID == 0 || s_loadingSongBank))
 		{
