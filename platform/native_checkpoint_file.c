@@ -3,6 +3,7 @@
 #include <macros.h>
 
 #if defined(CTR_INTERNAL)
+#include <SDL3/SDL_iostream.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -31,10 +32,11 @@ struct NativeCheckpointFileRecordHeader
 {
 	u32 checkpointIndex;
 	u32 replayFrame;
-	u32 payloadOffset;
+	u32 payloadOffsetLow;
 	u32 payloadSize;
 	u32 checksum;
-	u32 reserved[3];
+	u32 payloadOffsetHigh;
+	u32 reserved[2];
 };
 
 internal u32 NativeCheckpointFile_Checksum(const void *src, int size)
@@ -60,14 +62,14 @@ internal void NativeCheckpointFile_InitHeader(struct NativeCheckpointFileHeader 
 	header->recordHeaderSize = (u32)sizeof(struct NativeCheckpointFileRecordHeader);
 }
 
-internal int NativeCheckpointFile_WriteExact(FILE *file, const void *src, size_t size)
+internal int NativeCheckpointFile_WriteExact(SDL_IOStream *file, const void *src, size_t size)
 {
-	return fwrite(src, 1, size, file) == size;
+	return SDL_WriteIO(file, src, size) == size;
 }
 
-internal int NativeCheckpointFile_ReadExact(FILE *file, void *dst, size_t size)
+internal int NativeCheckpointFile_ReadExact(SDL_IOStream *file, void *dst, size_t size)
 {
-	return fread(dst, 1, size, file) == size;
+	return SDL_ReadIO(file, dst, size) == size;
 }
 
 internal int NativeCheckpointFile_ValidateHeader(const struct NativeCheckpointFileHeader *header)
@@ -76,20 +78,20 @@ internal int NativeCheckpointFile_ValidateHeader(const struct NativeCheckpointFi
 	       (header->recordHeaderSize == sizeof(struct NativeCheckpointFileRecordHeader));
 }
 
-internal int NativeCheckpointFile_WriteHeader(FILE *file, const struct NativeCheckpointFileHeader *header)
+internal int NativeCheckpointFile_WriteHeader(SDL_IOStream *file, const struct NativeCheckpointFileHeader *header)
 {
 	if ((file == NULL) || (header == NULL))
 	{
 		return 0;
 	}
 
-	long oldPos = ftell(file);
+	Sint64 oldPos = SDL_TellIO(file);
 	if (oldPos < 0)
 	{
 		return 0;
 	}
 
-	if (fseek(file, 0, SEEK_SET) != 0)
+	if (SDL_SeekIO(file, 0, SDL_IO_SEEK_SET) < 0)
 	{
 		return 0;
 	}
@@ -97,12 +99,18 @@ internal int NativeCheckpointFile_WriteHeader(FILE *file, const struct NativeChe
 	{
 		return 0;
 	}
-	if (fseek(file, oldPos, SEEK_SET) != 0)
+	if (SDL_SeekIO(file, oldPos, SDL_IO_SEEK_SET) < 0)
 	{
 		return 0;
 	}
 
 	return 1;
+}
+
+// The first reserved word extends offsets without changing existing records.
+static u64 NativeCheckpointFile_Offset(const struct NativeCheckpointFileRecordHeader *record)
+{
+	return ((u64)record->payloadOffsetHigh << 32) | record->payloadOffsetLow;
 }
 
 internal void NativeCheckpointFile_FillInfo(struct NativeCheckpointFileRecordInfo *info, const struct NativeCheckpointFileRecordHeader *record)
@@ -114,12 +122,12 @@ internal void NativeCheckpointFile_FillInfo(struct NativeCheckpointFileRecordInf
 
 	info->checkpointIndex = record->checkpointIndex;
 	info->replayFrame = record->replayFrame;
-	info->payloadOffset = record->payloadOffset;
+	info->payloadOffset = NativeCheckpointFile_Offset(record);
 	info->payloadSize = record->payloadSize;
 	info->checksum = record->checksum;
 }
 
-internal int NativeCheckpointFile_ChecksumStream(FILE *file, u32 payloadSize, u32 *checksumOut)
+internal int NativeCheckpointFile_ChecksumStream(SDL_IOStream *file, u32 payloadSize, u32 *checksumOut)
 {
 	u8 buffer[NATIVE_CHECKPOINT_FILE_CHUNK_SIZE];
 	u32 hash = NATIVE_CHECKPOINT_FILE_FNV_OFFSET;
@@ -169,7 +177,7 @@ int NativeCheckpointFile_BeginWrite(struct NativeCheckpointFileWriter *writer, c
 	memset(writer, 0, sizeof(*writer));
 	NativeCheckpointFile_InitHeader(&header);
 
-	FILE *file = fopen(path, "wb+");
+	SDL_IOStream *file = SDL_IOFromFile(path, "wb+");
 	if (file == NULL)
 	{
 		return 0;
@@ -177,7 +185,7 @@ int NativeCheckpointFile_BeginWrite(struct NativeCheckpointFileWriter *writer, c
 
 	if (!NativeCheckpointFile_WriteExact(file, &header, sizeof(header)))
 	{
-		fclose(file);
+		SDL_CloseIO(file);
 		remove(path);
 		return 0;
 	}
@@ -197,24 +205,19 @@ int NativeCheckpointFile_AppendRecord(struct NativeCheckpointFileWriter *writer,
 		return 0;
 	}
 
-	FILE *file = (FILE *)writer->file;
-	long recordOffset = ftell(file);
+	SDL_IOStream *file = writer->file;
+	const Sint64 recordOffset = SDL_TellIO(file);
 	if (recordOffset < 0)
 	{
 		return 0;
 	}
-	long payloadOffset = recordOffset + (long)sizeof(record);
-	// TODO(aalhendi): move replay/checkpoint persistence to 64-bit offsets
-	// before playtester packaging can produce multi-hour reports.
-	if ((payloadOffset < 0) || ((unsigned long)payloadOffset > 0xffffffffUL))
-	{
-		return 0;
-	}
+	const u64 payloadOffset = (u64)recordOffset + sizeof(record);
 
 	memset(&record, 0, sizeof(record));
 	record.checkpointIndex = checkpointIndex;
 	record.replayFrame = replayFrame;
-	record.payloadOffset = (u32)payloadOffset;
+	record.payloadOffsetLow = (u32)payloadOffset;
+	record.payloadOffsetHigh = (u32)(payloadOffset >> 32);
 	record.payloadSize = (u32)payloadSize;
 	record.checksum = NativeCheckpointFile_Checksum(payload, payloadSize);
 
@@ -237,7 +240,7 @@ int NativeCheckpointFile_AppendRecord(struct NativeCheckpointFileWriter *writer,
 		{
 			return 0;
 		}
-		fflush(file);
+		if (!SDL_FlushIO(file)) { return 0; }
 	}
 	NativeCheckpointFile_FillInfo(info, &record);
 	return 1;
@@ -253,7 +256,7 @@ int NativeCheckpointFile_EndWrite(struct NativeCheckpointFileWriter *writer)
 		return 1;
 	}
 
-	FILE *file = (FILE *)writer->file;
+	SDL_IOStream *file = writer->file;
 	NativeCheckpointFile_InitHeader(&header);
 	header.recordCount = writer->recordCount;
 
@@ -262,7 +265,7 @@ int NativeCheckpointFile_EndWrite(struct NativeCheckpointFileWriter *writer)
 		ok = 0;
 	}
 
-	if (fclose(file) != 0)
+	if (!SDL_CloseIO(file))
 	{
 		ok = 0;
 	}
@@ -286,7 +289,7 @@ int NativeCheckpointFile_Validate(const char *path, struct NativeCheckpointFileR
 		return 0;
 	}
 
-	FILE *file = fopen(path, "rb");
+	SDL_IOStream *file = SDL_IOFromFile(path, "rb");
 	if (file == NULL)
 	{
 		return 0;
@@ -308,7 +311,7 @@ int NativeCheckpointFile_Validate(const char *path, struct NativeCheckpointFileR
 	for (u32 i = 0; i < header.recordCount; i++)
 	{
 		struct NativeCheckpointFileRecordHeader record;
-		long expectedPayloadOffset;
+		Sint64 expectedPayloadOffset;
 		u32 checksum;
 
 		if (!NativeCheckpointFile_ReadExact(file, &record, sizeof(record)))
@@ -316,8 +319,8 @@ int NativeCheckpointFile_Validate(const char *path, struct NativeCheckpointFileR
 			goto cleanup;
 		}
 
-		expectedPayloadOffset = ftell(file);
-		if ((expectedPayloadOffset < 0) || (record.payloadOffset != (u32)expectedPayloadOffset) || (record.payloadSize == 0))
+		expectedPayloadOffset = SDL_TellIO(file);
+		if ((expectedPayloadOffset < 0) || (NativeCheckpointFile_Offset(&record) != (u64)expectedPayloadOffset) || (record.payloadSize == 0))
 		{
 			goto cleanup;
 		}
@@ -335,7 +338,7 @@ int NativeCheckpointFile_Validate(const char *path, struct NativeCheckpointFileR
 		}
 	}
 
-	if (fgetc(file) != EOF)
+	if (SDL_TellIO(file) != SDL_GetIOSize(file))
 	{
 		goto cleanup;
 	}
@@ -348,7 +351,7 @@ int NativeCheckpointFile_Validate(const char *path, struct NativeCheckpointFileR
 	ok = 1;
 
 cleanup:
-	fclose(file);
+	SDL_CloseIO(file);
 	return ok;
 }
 
@@ -362,7 +365,7 @@ int NativeCheckpointFile_ReadRecord(const char *path, u32 checkpointIndex, void 
 		return 0;
 	}
 
-	FILE *file = fopen(path, "rb");
+	SDL_IOStream *file = SDL_IOFromFile(path, "rb");
 	if (file == NULL)
 	{
 		return 0;
@@ -380,15 +383,15 @@ int NativeCheckpointFile_ReadRecord(const char *path, u32 checkpointIndex, void 
 	for (u32 i = 0; i < header.recordCount; i++)
 	{
 		struct NativeCheckpointFileRecordHeader record;
-		long expectedPayloadOffset;
+		Sint64 expectedPayloadOffset;
 
 		if (!NativeCheckpointFile_ReadExact(file, &record, sizeof(record)))
 		{
 			goto cleanup;
 		}
 
-		expectedPayloadOffset = ftell(file);
-		if ((expectedPayloadOffset < 0) || (record.payloadOffset != (u32)expectedPayloadOffset) || (record.payloadSize == 0))
+		expectedPayloadOffset = SDL_TellIO(file);
+		if ((expectedPayloadOffset < 0) || (NativeCheckpointFile_Offset(&record) != (u64)expectedPayloadOffset) || (record.payloadSize == 0))
 		{
 			goto cleanup;
 		}
@@ -413,14 +416,14 @@ int NativeCheckpointFile_ReadRecord(const char *path, u32 checkpointIndex, void 
 			goto cleanup;
 		}
 
-		if (fseek(file, (long)record.payloadSize, SEEK_CUR) != 0)
+		if (SDL_SeekIO(file, record.payloadSize, SDL_IO_SEEK_CUR) < 0)
 		{
 			goto cleanup;
 		}
 	}
 
 cleanup:
-	fclose(file);
+	SDL_CloseIO(file);
 	return ok;
 }
 
@@ -457,7 +460,7 @@ int NativeCheckpointFile_ReadSingle(const char *path, void *payload, int payload
 		return 0;
 	}
 
-	FILE *file = fopen(path, "rb");
+	SDL_IOStream *file = SDL_IOFromFile(path, "rb");
 	if (file == NULL)
 	{
 		return 0;
@@ -479,7 +482,7 @@ int NativeCheckpointFile_ReadSingle(const char *path, void *payload, int payload
 	{
 		goto cleanup;
 	}
-	if ((record.payloadOffset != (u32)(sizeof(header) + sizeof(record))) || (record.payloadSize == 0) || (record.payloadSize > (u32)payloadSize))
+	if ((NativeCheckpointFile_Offset(&record) != (u64)(sizeof(header) + sizeof(record))) || (record.payloadSize == 0) || (record.payloadSize > (u32)payloadSize))
 	{
 		goto cleanup;
 	}
@@ -491,7 +494,7 @@ int NativeCheckpointFile_ReadSingle(const char *path, void *payload, int payload
 	{
 		goto cleanup;
 	}
-	if (fgetc(file) != EOF)
+	if (SDL_TellIO(file) != SDL_GetIOSize(file))
 	{
 		goto cleanup;
 	}
@@ -501,7 +504,7 @@ int NativeCheckpointFile_ReadSingle(const char *path, void *payload, int payload
 	ok = 1;
 
 cleanup:
-	fclose(file);
+	SDL_CloseIO(file);
 	return ok;
 }
 #endif

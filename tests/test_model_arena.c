@@ -76,6 +76,8 @@ int main(void)
 	snprintf(path, sizeof(path), "%srecord.ctrstates", directory);
 	TestArena();
 	TestShorterRecords(path);
+	const struct NativeCheckpointFileRecordHeader large = {.payloadOffsetLow = 17, .payloadOffsetHigh = 1};
+	CTR_TEST_CHECK(NativeCheckpointFile_Offset(&large) == (1ull << 32) + 17, "retain offsets above four GiB");
 	CtrTestScratch_Remove("test-model-arena", "record.ctrstates");
 	return CtrTest_Summary();
 }
