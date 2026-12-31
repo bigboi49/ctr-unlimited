@@ -215,8 +215,7 @@ HANDLE_EXITING:
 				GAME_CHARACTER_IDS[demoDriverIndex] &= TITLE_DEMO_INDEX_MASK;
 			}
 
-			// set number of players to 1
-			GAME_TRACKER->numPlyrNextGame = 1;
+			GAME_TRACKER->numPlyrNextGame = NativeBench_DemoPlayers();
 
 			// get trackID from demo mode index,
 			// in order of Single Race track selection

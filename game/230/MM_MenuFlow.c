@@ -166,7 +166,7 @@ void MM_MenuProc_Main(struct RectMenu *menu)
 
 		if ((MM_MENU_MAIN.state & DRAW_NEXT_MENU_IN_HIERARCHY) == 0)
 		{
-			GAME_TRACKER->numPlyrNextGame = 1;
+			GAME_TRACKER->numPlyrNextGame = NativeBench_DemoPlayers();
 
 			// if button pressed, reset timer
 			if (GAMEPADS->anyoneHeldCurr != 0)

@@ -16,6 +16,7 @@ void NativeBench_StartTiming(void);
 bool NativeBench_ResolveLevel(const struct NativeTrackRegistry *registry);
 bool NativeBench_FullDetail(void);
 bool NativeBench_Active(void);
+int NativeBench_DemoPlayers(void);
 bool NativeBench_Grid16(void);
 bool NativeBench_ParallelSectors(void);
 bool NativeBench_SunsetGrid(void);

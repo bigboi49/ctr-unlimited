@@ -47,7 +47,11 @@ static void TestPlayableMode(void)
 	CTR_TEST_CHECK(NativePresentation_Mode() == NATIVE_PRESENT_UNLOCKED, "interactive unlocked mode");
 	NativeBench_ConfigureFromArgs(4, demo);
 	CTR_TEST_CHECK(NativePresentation_Enabled() && NativeBench_Active(), "paced demo stays available");
+	char *split[] = {"ctr", "--bench-level", "0", "--bench-4p"};
+	NativeBench_ConfigureFromArgs(4, split);
+	CTR_TEST_CHECK(NativeBench_DemoPlayers() == 4, "four cameras for split-screen measurements");
 	NativeBench_ConfigureFromArgs(3, demo);
+	CTR_TEST_CHECK(NativeBench_DemoPlayers() == 1, "ordinary demo restores one camera");
 	CTR_TEST_CHECK(!NativePresentation_Enabled(), "baseline demo ignores the user's video mode");
 	CTR_TEST_CHECK(NativeBench_ResolveLevel(NULL) && NativeBench_LevelID() == 0, "numeric benchmark without a library");
 	char *custom[] = {"game", "--bench-level", "local:test", "--bench-full-detail", "--bench-no-vsync"};

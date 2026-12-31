@@ -100,8 +100,12 @@ preparation, vertex upload and split submission. Submission includes the
 triangle draw calls. CPU timings can include driver waits and do not measure
 GPU execution directly.
 
-Use `--bench-parallel-sectors` with `renderer = Native` to test a single
-worker on one-player tracks with more than 3,072 blocks. It prepares depths
+Add `--bench-4p` to run a four-camera demo. Use `--bench-present-60` and
+inspect `present_times.csv` for both confirmed and intermediate swaps.
+
+Use `--bench-parallel-sectors` with `renderer = Native` to test one
+worker per view on tracks with more than 3,072 blocks. Custom tracks above
+that threshold already enable these workers. Each worker prepares depths
 while the main thread draws models. Each interpolated camera gets a separate
 job. Check the log for parallel batches and compare `sector_wait_ms` and
 `work_ms` against the same run without the flag. Geometry time alone excludes
