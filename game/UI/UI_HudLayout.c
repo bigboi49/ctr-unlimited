@@ -81,10 +81,10 @@ static void UI_HudLayout_MoveItems(struct UiElement2D *hud, int weaponX, int wea
 
 static const struct UiElement2D *UI_HudLayout_Vertical(bool challenge)
 {
-	enum { TURBO_RIGHT = 239, TURBO_BOTTOM = 206, LAP_OFFSET_Y = 36 };
+	enum { TURBO_RIGHT = 239, TURBO_BOTTOM = 206, LAP_OFFSET_X = 3, LAP_OFFSET_Y = 36 };
 	static struct UiElement2D race[2 * UI_HUD_SLOT_COUNT] = {
 	    [UI_HUD_SLOT_WEAPON] = {10, 10, 0, 4096},
-	    [UI_HUD_SLOT_LAP_COUNT] = {TURBO_RIGHT, TURBO_BOTTOM - LAP_OFFSET_Y, 0, 0},
+	    [UI_HUD_SLOT_LAP_COUNT] = {TURBO_RIGHT + LAP_OFFSET_X, TURBO_BOTTOM - LAP_OFFSET_Y, 0, 0},
 	    [UI_HUD_SLOT_BIG1] = {27, 195, 256, 2560},
 	    [UI_HUD_SLOT_FRUIT_MODEL] = {181, 20, 512, 4096},
 	    [UI_HUD_SLOT_WUMPA_COUNT] = {205, 12, 0, 0},

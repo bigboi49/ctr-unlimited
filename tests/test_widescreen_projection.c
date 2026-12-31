@@ -369,8 +369,9 @@ static void TestVerticalSplit(void)
 	const struct UiElement2D *lap = &hud[UI_HUD_SLOT_LAP_COUNT];
 	const struct UiElement2D *turbo = &hud[UI_HUD_SLOT_SLIDE_METER];
 	enum { LABEL_HEIGHT = 8, COUNT_HEIGHT = 17, TURBO_HEIGHT = 7, DIGIT_WIDTH = 17, WUMPA_PREFIX_WIDTH = 13 };
-	CTR_TEST_CHECK(lap->x == turbo->x && lap->y + LABEL_HEIGHT + COUNT_HEIGHT < turbo->y - TURBO_HEIGHT,
-	               "the two lap lines clear the turbo bar and share its right edge");
+	CTR_TEST_CHECK(lap->x == turbo->x + 3 && lap->x < game.pushBuffer[0].rect.w &&
+	               lap->y + LABEL_HEIGHT + COUNT_HEIGHT < turbo->y - TURBO_HEIGHT,
+	               "the two lap lines sit slightly right of the turbo bar and clear its top");
 	CTR_TEST_CHECK(hud[UI_HUD_SLOT_WEAPON].x < hud[UI_HUD_SLOT_BIG1].x &&
 	               hud[UI_HUD_SLOT_BATTLE_WEAPON_BG].x == hud[UI_HUD_SLOT_COUNT + UI_HUD_SLOT_BATTLE_WEAPON_BG].x &&
 	               hud[UI_HUD_SLOT_RACING_WEAPON_BG].x == hud[UI_HUD_SLOT_COUNT + UI_HUD_SLOT_RACING_WEAPON_BG].x,
