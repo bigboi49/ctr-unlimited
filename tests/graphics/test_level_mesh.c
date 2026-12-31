@@ -173,8 +173,8 @@ static void TestSurfaceVisibility(void)
 	job.lens = 100;
 	job.fadeEnd = 100;
 	LevelSectors_Prepare(&job);
-	CTR_TEST_CHECK(results[0].farPrepared && results[0].farFaces[0].first && results[0].farFaces[0].second &&
-	               results[0].farFaces[0].farthest == 100, "fully faded repeated faces retain winding and ordering depth");
+	CTR_TEST_CHECK(results[0].farPrepared && results[0].faces[0].first && results[0].faces[0].second &&
+	               results[0].faces[0].farthest == 100, "fully faded repeated faces retain winding and ordering depth");
 	CTR_TEST_CHECK(farGrid.points[4].pos[0] == 0 && farGrid.points[4].rgb[0] == 77 && farGrid.changed[4],
 	               "far edges use the endpoint midpoint and low color");
 	job.fadeEnd++;

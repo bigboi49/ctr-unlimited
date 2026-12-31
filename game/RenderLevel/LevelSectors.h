@@ -8,7 +8,7 @@
 struct LevelSurfaceResult
 {
 	u16 farthest;
-	bool first, second, outside;
+	bool first, second, outside, generated;
 };
 
 struct LevelSectorResult
@@ -19,7 +19,6 @@ struct LevelSectorResult
 	u16 minimum;
 	bool gridPrepared;
 	bool farPrepared;
-	struct LevelSurfaceResult farFaces[len(sDrawLevelOvr1PGridFaceIndices)];
 };
 
 struct LevelSectorJob
@@ -74,6 +73,9 @@ static inline bool LevelSectors_NeedsGrid(struct LevelSurfaceResult result, enum
 	                           (repeat != LEVEL_REPEAT_NONE && result.first != result.second));
 }
 
+static inline bool LevelSectors_FarGrid(const struct LevelSectorJob *job, const struct LevelFarGrid *grid,
+                                       struct LevelSectorResult *result, bool both);
+
 static inline struct LevelSurfaceResult LevelSectors_Project(const struct LevelSectorJob *job, size_t number, struct LevelSectorResult *grid)
 {
 	const struct LevelSurface *surface = &job->mesh->surfaces[number];
@@ -123,6 +125,14 @@ static inline struct LevelSurfaceResult LevelSectors_Project(const struct LevelS
 		if (grid->depth[i] < grid->minimum) { grid->minimum = grid->depth[i]; }
 		if (!grid->minimum) { return result; }
 	}
+	// A block drawn through the full-dynamic list only consumes one pose.
+	// A BSP request for the original grid can still use the authored depths.
+	if (job->mesh->farGrids && LevelSectors_NeedsGrid(result, surface->repeat) &&
+	    LevelSectors_FarGrid(job, &job->mesh->farGrids[number], grid, surface->doubleSided))
+	{
+		grid->farPrepared = true;
+		return result;
+	}
 	for (int i = 0; i < (int)len(grid->faces); i++)
 	{
 		grid->faces[i] = LevelSectors_Face(surface, i, job->vertices, indices, view->eye, grid->depth, surface->doubleSided);
@@ -158,7 +168,7 @@ static inline bool LevelSectors_PackedOutside(const struct LevelSectorJob *job, 
 }
 
 static inline bool LevelSectors_FarGrid(const struct LevelSectorJob *job, const struct LevelFarGrid *grid,
-                                       struct LevelSectorResult *result)
+                                       struct LevelSectorResult *result, bool both)
 {
 	if (!grid->enabled || !result->gridPrepared || result->minimum < job->fadeEnd || !job->projection.source)
 	{
@@ -182,10 +192,10 @@ static inline bool LevelSectors_FarGrid(const struct LevelSectorJob *job, const 
 		screen[i].x = ViewProjection_Axis(job->width, eye[0], scale);
 		screen[i].y = ViewProjection_Axis(job->height, eye[1], scale);
 	}
-	for (size_t face = 0; face < len(result->farFaces); face++)
+	for (size_t face = 0; face < len(result->faces); face++)
 	{
 		const int *c = sDrawLevelOvr1PGridFaceIndices[face];
-		struct LevelSurfaceResult *f = &result->farFaces[face];
+		struct LevelSurfaceResult *f = &result->faces[face];
 		*f = (struct LevelSurfaceResult){0};
 		bool left = true, right = true, top = true, bottom = true;
 		for (int k = 0; k < 4; k++)
@@ -198,8 +208,13 @@ static inline bool LevelSectors_FarGrid(const struct LevelSectorJob *job, const 
 			if (depth[c[k]] > f->farthest) { f->farthest = depth[c[k]]; }
 		}
 		f->outside = (left || right || top || bottom) && LevelSectors_PackedOutside(job, grid, depth, c);
-		f->first = NativeProjection_Area(&screen[c[0]], &screen[c[1]], &screen[c[2]]) > 0;
-		f->second = NativeProjection_Area(&screen[c[3]], &screen[c[1]], &screen[c[2]]) < 0;
+		if (!f->outside)
+		{
+			f->first = both || NativeProjection_Area(&screen[c[0]], &screen[c[1]], &screen[c[2]]) > 0;
+			f->second = both || NativeProjection_Area(&screen[c[3]], &screen[c[1]], &screen[c[2]]) < 0;
+			f->generated = grid->changed[c[1]] || grid->changed[c[2]] ||
+			               (f->first && grid->changed[c[0]]) || (f->second && grid->changed[c[3]]);
+		}
 	}
 	return true;
 }
@@ -212,9 +227,8 @@ static inline void LevelSectors_PrepareRange(const struct LevelSectorJob *job, s
 		{
 			struct LevelSectorResult *result = &job->results[number];
 			result->gridPrepared = false;
+			result->farPrepared = false;
 			result->surface = LevelSectors_Project(job, number, result);
-			result->farPrepared = job->mesh->farGrids && LevelSectors_NeedsGrid(result->surface, job->mesh->surfaces[number].repeat) &&
-			                      LevelSectors_FarGrid(job, &job->mesh->farGrids[number], result);
 		}
 	}
 }

@@ -8592,7 +8592,7 @@ static bool DrawLevelOvr1P_SubmitGrid(struct PushBuffer *pb, struct PrimMem *mem
 	for (int face = 0; face < 4; face++)
 	{
 		const int *corners = sDrawLevelOvr1PGridFaceIndices[face];
-		const struct LevelSurfaceResult visible = far ? preparedSurfaces[number].farFaces[face] : preparedGrid
+		const struct LevelSurfaceResult visible = preparedGrid && preparedSurfaces[number].farPrepared == far
 		    ? preparedSurfaces[number].faces[face]
 		    : LevelSectors_Face(surface, face, vertices, indices, residentMesh.surfaceView.eye, depth, both);
 		bool first = both || visible.first;
@@ -8618,12 +8618,11 @@ static bool DrawLevelOvr1P_SubmitGrid(struct PushBuffer *pb, struct PrimMem *mem
 		struct TextureLayout *mid = surface->animatedTexture ? textures[face] : block->ptr_texture_mid[face];
 		const struct TextureLayout *texture = mid + LevelSurface_MidLod(lod, farthest, inlineDetail);
 		struct NativeLevelCommand *cmd = memory->cursor;
-		bool generated = animated;
-		if (far)
+		bool generated = animated || visible.generated;
+		if (far && both && !generated)
 		{
 			const bool *changed = residentMesh.farGrids[number].changed;
-			generated = changed[corners[1]] || changed[corners[2]] ||
-			            (first && changed[corners[0]]) || (second && changed[corners[3]]);
+			generated = changed[corners[0]] || changed[corners[3]];
 		}
 		LevelFaces_GridCommand(cmd, far && generated ? farBase : base, corners, texture, first, second, mirror, DrawLevelOvr1P_SurfaceBlend(texture));
 		LevelFaces_SetPriority(cmd, priority);
