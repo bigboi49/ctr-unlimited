@@ -69,6 +69,11 @@ void NativeRenderer_UpdateVRAM(void) { s_updates++; }
 void NativeRenderer_UpdateVertexBuffer(const GrVertex *vertices, int count, const u16 *indices, int elements,
                                        const struct NativeLevelTriangle *commands, int commandCount)
 {
+	if (commandCount)
+	{
+		CTR_TEST_CHECK(commands == s_gpu.levelTriangles && commandCount == 4 && !count, "flush the pending level stream");
+		return;
+	}
 	CTR_TEST_CHECK(commands && !commandCount, "UI batch has no level commands");
 	CTR_TEST_CHECK(indices && !elements && s_testingUi && vertices == s_gpu.vertexBuffer && count == 12, "all world vertices upload before UI");
 }
@@ -1101,7 +1106,12 @@ int main(void)
 	levelBatch.drawOnScreen = 1;
 	levelBatch.geometry = NATIVE_GEOMETRY_LEVEL;
 	levelBatch.blendMode = BM_AVERAGE_STP;
-	DrawSplit(&levelBatch);
+	ClearSplits();
+	s_gpu.splitIndex = 1;
+	s_gpu.splits[1] = levelBatch;
+	s_gpu.splits[1].numVerts = 0;
+	s_gpu.levelCount = 4;
+	DrawAllSplits();
 	CTR_TEST_CHECK_EQ(s_levelPasses, 2, "one opaque and one blended pass for the entire batch");
 	s_levelPasses = 0;
 	levelBatch.geometry = NATIVE_GEOMETRY_MODEL;

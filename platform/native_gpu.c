@@ -963,8 +963,6 @@ internal void NativeGpu_FlushFullBatch(void)
 {
 	const char *debugText = s_gpu.currentSplitDebugText;
 	bool feedbackRunActive = s_gpu.framebufferFeedbackRunActive;
-	GPUDrawSplit *current = &s_gpu.splits[s_gpu.splitIndex];
-	current->numVerts = NativeGpu_StreamEnd(current) - current->startVertex;
 	DrawAllSplits();
 	s_gpu.currentSplitDebugText = debugText;
 	s_gpu.framebufferFeedbackRunActive = feedbackRunActive;
@@ -1262,6 +1260,12 @@ CTR_SSE_MATH static int NativeGpu_IndexModels(GrVertex *vertices, int count, u16
 
 void DrawAllSplits()
 {
+	// Feedback, fills and buffer limits can flush before the list ends.
+	if (NativeGpu_HasPendingSplits())
+	{
+		GPUDrawSplit *last = &s_gpu.splits[s_gpu.splitIndex];
+		last->numVerts = NativeGpu_StreamEnd(last) - last->startVertex;
+	}
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_DRAW_ALL_SPLITS);
 	// CPU-originated LoadImage, MoveImage, and fill commands are GPU-visible
 	// before the next draw batch, matching PS1 command ordering.
