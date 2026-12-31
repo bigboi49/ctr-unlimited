@@ -118,29 +118,24 @@ static void UI_INSTANCE_SetScale(struct Instance *inst, s16 scale)
 	inst->scale = (SVec3){scale, scale, scale};
 }
 
+static void UI_INSTANCE_ApplySlot(struct Instance *inst, const struct UiElement2D *slot)
+{
+	UI_INSTANCE_SetScreenPosition(inst, slot->x, slot->y, slot->z);
+	UI_INSTANCE_SetScale(inst, slot->scale);
+}
+
 static void UI_INSTANCE_PlaceChallengeCounter(int id, const struct UiElement2D *slot)
 {
-	if (id == UI_HUD_SLOT_CRYSTAL)
+	const bool crystal = id == UI_HUD_SLOT_CRYSTAL;
+	struct Instance *icon = crystal ? sdata->ptrMenuCrystal : sdata->ptrTimebox1;
+	if (icon)
 	{
-		struct Instance *icon = sdata->ptrMenuCrystal;
-		if (icon)
-		{
-			UI_INSTANCE_SetScreenPosition(icon, slot->x, slot->y, slot->z);
-			UI_INSTANCE_SetScale(icon, slot->scale);
-		}
-		if (sdata->ptrHudCrystal)
-		{
-			UI_INSTANCE_SetScale(sdata->ptrHudCrystal, slot->scale);
-		}
-		return;
+		UI_INSTANCE_ApplySlot(icon, slot);
 	}
-	struct Instance *box = sdata->ptrTimebox1;
-	if (!box)
+	if (crystal && sdata->ptrHudCrystal)
 	{
-		return;
+		UI_INSTANCE_SetScale(sdata->ptrHudCrystal, slot->scale);
 	}
-	UI_INSTANCE_SetScreenPosition(box, slot->x, slot->y, slot->z);
-	UI_INSTANCE_SetScale(box, slot->scale);
 }
 
 static struct Instance *UI_INSTANCE_CtrLetter(int modelID)
@@ -184,18 +179,14 @@ void UI_INSTANCE_RefreshSplitScreen(struct GameTracker *game)
 		struct Instance *number = driver->instBigNum;
 		if (number)
 		{
-			const struct UiElement2D *slot = &hud[UI_HUD_SLOT_BIG1];
-			UI_INSTANCE_SetScreenPosition(number, slot->x, slot->y, slot->z);
-			UI_INSTANCE_SetScale(number, slot->scale);
+			UI_INSTANCE_ApplySlot(number, &hud[UI_HUD_SLOT_BIG1]);
 		}
 
 		// The low-detail fruit stays in its offscreen buffer. Its quad reads the new HUD coordinates.
 		struct Instance *fruit = driver->instFruitDisp;
 		if (fruit && !(fruit->flags & PUSHBUFFER_EXISTS))
 		{
-			const struct UiElement2D *slot = &hud[UI_HUD_SLOT_FRUIT_MODEL];
-			UI_INSTANCE_SetScreenPosition(fruit, slot->x, slot->y, slot->z);
-			UI_INSTANCE_SetScale(fruit, slot->scale);
+			UI_INSTANCE_ApplySlot(fruit, &hud[UI_HUD_SLOT_FRUIT_MODEL]);
 		}
 	}
 }
@@ -258,7 +249,7 @@ struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudS
 		const struct UiElement2D *slot = &layout[hudSlot];
 		if (pushBuffer == 0)
 		{
-			UI_INSTANCE_SetScreenPosition(inst, slot->x, slot->y, slot->z);
+			UI_INSTANCE_ApplySlot(inst, slot);
 		}
 		// if pushBuffer is supplied,
 		// for decalMP and fruitDisp
@@ -272,9 +263,8 @@ struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudS
 			inst->matrix.t[0] = 0;
 			inst->matrix.t[1] = 0;
 			inst->matrix.t[2] = UI_INSTANCE_PUSHBUFFER_Z;
+			UI_INSTANCE_SetScale(inst, slot->scale);
 		}
-
-		UI_INSTANCE_SetScale(inst, slot->scale);
 		if ((createdModelID == STATIC_BIG1) && (gGT->numPlyrCurrGame > 2))
 		{
 			ui3D->scale = UI_INSTANCE_3P4P_BIG_NUM_SCALE;

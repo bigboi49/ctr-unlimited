@@ -79,9 +79,9 @@ int UI_GetRaceClockResultsWidth(b32 compactResults)
 	const int offset = compactResults ? 0 : Widescreen_ScaleWidth(UI_RACE_CLOCK_RESULTS_TIME_X_OFFSET);
 	char *timeField = compactResults || numLaps >= UI_RACE_CLOCK_EXTENDED_MINUTE_LAP_COUNT ? "00:00:00" : "0:00:00";
 	int width = offset + DecalFont_GetLineWidth(timeField, font);
-	if (UI_GetRaceClockLapRows() != 0)
+	if (!compactResults && UI_GetRaceClockLapRows() != 0)
 	{
-		const int lapFont = compactResults || numLaps > 3 ? FONT_SMALL : FONT_BIG;
+		const int lapFont = numLaps > 3 ? FONT_SMALL : FONT_BIG;
 		const int lapWidth = DecalFont_GetLineWidth("00:00:00", lapFont);
 		if (lapWidth > width)
 		{
@@ -572,9 +572,8 @@ void UI_DrawLimitClock(s16 posX, s16 posY, s16 fontType, s16 justify)
 
 static void UI_DrawCrystalClock(bool compact)
 {
-	const int x = compact ? UI_CHALLENGE_VERTICAL_MARGIN : UI_RACE_CLOCK_HUD_X;
-	const int y = compact ? UI_CHALLENGE_VERTICAL_TOP : UI_RACE_CLOCK_HUD_Y;
+	const SVec2 origin = UI_HudLayout_ClockOrigin(compact);
 	u32 *ot = UI_ClockLayer(compact);
-	DecalFont_DrawLineOT(sdata->lngStrings[LNG_TIME], x, y, FONT_SMALL, ORANGE, ot);
-	UI_DrawLimitClockOT(x, y + UI_RACE_CLOCK_HUD_TIME_Y_OFFSET, compact ? FONT_SMALL : FONT_BIG, 0, ot);
+	DecalFont_DrawLineOT(sdata->lngStrings[LNG_TIME], origin.x, origin.y, FONT_SMALL, ORANGE, ot);
+	UI_DrawLimitClockOT(origin.x, origin.y + UI_RACE_CLOCK_HUD_TIME_Y_OFFSET, compact ? FONT_SMALL : FONT_BIG, 0, ot);
 }

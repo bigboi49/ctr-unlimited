@@ -15,6 +15,7 @@ struct Data data;
 #include "game/CameraView.c"
 #include "game/PushBuffer.c"
 #include "game/UI/UI_HudLayout.c"
+#include <game/UI/UI_VsResults.h>
 #include <platform/native_memtrack.h>
 #include "game/RenderLevel/RenderLists.c"
 
@@ -348,6 +349,29 @@ static void TestHudLayouts(void)
 	g_config.aspectRatio = originalAspect;
 }
 
+static void TestVersusResults(void)
+{
+	for (int vertical = 0; vertical <= 1; vertical++)
+	{
+		g_config.verticalSplitScreen2P = vertical;
+		for (int player = 0; player < 2; player++)
+		{
+			struct PushBuffer view = {0};
+			PushBuffer_Init(&view, player, 2);
+			CTR_TEST_CHECK(UI_VsResults_StatX(&view.rect, 2, 256) == view.rect.x + view.rect.w / 2,
+			               "battle statistics stay centered in each viewport");
+			CTR_TEST_CHECK(UI_VsResults_StatX(&view.rect, 4, 60) == view.rect.x + 60,
+			               "four-player statistics keep the original column offsets");
+			for (int frame = 0; frame < 25; frame++)
+			{
+				UI_VsResults_ResizeWinner2P(&view);
+			}
+			CTR_TEST_CHECK(view.rect.h == SPLIT_ROW_HEIGHT && view.rect.w == (vertical ? SPLIT_COLUMN_WIDTH : 248) &&
+			               view.distanceToScreen_CURR == 128, "the winning view fits the results panel with the results lens");
+		}
+	}
+}
+
 static void TestVerticalSplit(void)
 {
 	static struct GameTracker game;
@@ -376,6 +400,10 @@ static void TestVerticalSplit(void)
 	               hud[UI_HUD_SLOT_BATTLE_WEAPON_BG].x == hud[UI_HUD_SLOT_COUNT + UI_HUD_SLOT_BATTLE_WEAPON_BG].x &&
 	               hud[UI_HUD_SLOT_RACING_WEAPON_BG].x == hud[UI_HUD_SLOT_COUNT + UI_HUD_SLOT_RACING_WEAPON_BG].x,
 	               "items sit on the left and both drivers' shines use viewport coordinates");
+	const struct UiElement2D *score = &hud[UI_HUD_SLOT_BATTLE_SCORE];
+	CTR_TEST_CHECK(score->x > SPLIT_COLUMN_WIDTH / 2 && score->x + 64 < SPLIT_COLUMN_WIDTH &&
+	               score->y + 24 < turbo->y - TURBO_HEIGHT && hud[UI_HUD_SLOT_RANK].x < SPLIT_COLUMN_WIDTH / 2,
+	               "points and lives clear the final rank and turbo meter");
 	const int slots[] = {UI_HUD_SLOT_WEAPON, UI_HUD_SLOT_LAP_COUNT, UI_HUD_SLOT_BIG1, UI_HUD_SLOT_RANK,
 	                     UI_HUD_SLOT_FRUIT_MODEL, UI_HUD_SLOT_WUMPA_COUNT, UI_HUD_SLOT_SLIDE_METER, UI_HUD_SLOT_BATTLE_SCORE};
 	for (size_t i = 0; i < len(slots); i++)
@@ -588,6 +616,7 @@ int main(void)
 	TestNativeUIProjection();
 	TestNativeDriverTransition();
 	TestHudLayouts();
+	TestVersusResults();
 	TestVerticalSplit();
 	g_config.verticalSplitScreen2P = true;
 	TestSplitProjections();

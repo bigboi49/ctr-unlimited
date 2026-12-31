@@ -1,6 +1,7 @@
 #pragma once
 
 #include <game/SplitScreen.h>
+#include "UI_Clock.h"
 
 enum
 {
@@ -17,6 +18,12 @@ enum
 	UI_CHALLENGE_VERTICAL_FRUIT_OFFSET = 20,
 	UI_CHALLENGE_VERTICAL_FRUIT_BOTTOM = UI_CHALLENGE_VERTICAL_FRUIT_OFFSET + 40,
 };
+
+static inline SVec2 UI_HudLayout_ClockOrigin(bool compact)
+{
+	return compact ? (SVec2){UI_CHALLENGE_VERTICAL_MARGIN, UI_CHALLENGE_VERTICAL_TOP}
+	               : (SVec2){UI_RACE_CLOCK_HUD_X, UI_RACE_CLOCK_HUD_Y};
+}
 
 static inline bool UI_HudLayout_IsVerticalToken(const struct GameTracker *game)
 {

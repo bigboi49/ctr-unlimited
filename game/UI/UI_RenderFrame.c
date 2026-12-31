@@ -106,8 +106,7 @@ void UI_RenderFrame_Racing()
 	int numPlyr = gGT->numPlyrCurrGame;
 	int gameMode1 = gGT->gameMode1;
 	const bool compactRelic = UI_HudLayout_IsVerticalChallenge(gGT);
-	const int clockX = compactRelic ? UI_CHALLENGE_VERTICAL_MARGIN : UI_RACE_CLOCK_HUD_X;
-	const int clockY = compactRelic ? UI_CHALLENGE_VERTICAL_TOP : UI_RACE_CLOCK_HUD_Y;
+	const SVec2 clockOrigin = UI_HudLayout_ClockOrigin(compactRelic);
 
 	// Get pointer to array of HUD structs
 	hudStructPtr = UI_HudLayout_Get(gGT);
@@ -370,7 +369,7 @@ void UI_RenderFrame_Racing()
 					sprintf(&string[0], &sdata->s_subtractLongInt[0], gGT->timeCrateTypeSmashed);
 
 					// 4b4 and 4b6 are WindowStartPos(x,y) from PushBuffer, inside Driver
-					UI_Lerp2D_HUD(CTR_VECTOR_DATA(&(wumpaModelPos)), playerStruct->PickupTimeboxHUD.startX, playerStruct->PickupTimeboxHUD.startY, clockX, clockY,
+					UI_Lerp2D_HUD(CTR_VECTOR_DATA(&(wumpaModelPos)), playerStruct->PickupTimeboxHUD.startX, playerStruct->PickupTimeboxHUD.startY, clockOrigin.x, clockOrigin.y,
 					              playerStruct->PickupTimeboxHUD.cooldown, 10);
 
 					// Decrease remaining number of frames for this to be on screen
@@ -579,7 +578,7 @@ void UI_RenderFrame_Racing()
 	{
 		const struct UiElement2D *box = &UI_HudLayout_GetShared()[UI_HUD_SLOT_TIMEBOX];
 		UI_DrawNumTimebox(box->x, box->y, MainGameEnd_TimeCratesCollected(gGT));
-		UI_DrawRaceClock(clockX, clockY, UI_RACE_CLOCK_SHOW_CURRENT_TIME, MainGameEnd_GradeDriver(gGT));
+		UI_DrawRaceClock(clockOrigin.x, clockOrigin.y, UI_RACE_CLOCK_SHOW_CURRENT_TIME, MainGameEnd_GradeDriver(gGT));
 	}
 
 	if (numPlyr == 1)

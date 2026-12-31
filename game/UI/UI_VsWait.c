@@ -1,4 +1,5 @@
 #include <common.h>
+#include "UI_VsResults.h"
 
 enum
 {
@@ -114,7 +115,7 @@ void UI_VsWaitForPressX(void)
 					DecalFont_DrawLine(statText,
 
 					                   // midpoint between Start X and Size X
-					                   (viewport->x + battleStatsPos[statPlayerIndex].x),
+					                   UI_VsResults_StatX(viewport, numPlayers, battleStatsPos[statPlayerIndex].x),
 
 					                   // midpoint between Start Y and Size Y
 					                   (viewport->y + battleStatsPos[statPlayerIndex].y),

@@ -87,6 +87,21 @@ static void TestVerticalResults(void)
 				CTR_TEST_CHECK(left > view.x && right < view.x + view.w && abs(left + right - 2 * center) <= 1,
 				               "digits and localized suffix center together inside the player's viewport");
 			}
+			struct Model *nine = s_tracker.modelPtr[STATIC_BIG9];
+			struct Icon six = {0};
+			s_tracker.modelPtr[STATIC_BIG9] = NULL;
+			s_tracker.ptrIcons[UI_POS_SUFFIX_FIRST_DIGIT_ICON + 5] = &six;
+			driver.driverRank = 8;
+			number.flags = 0;
+			const struct UiPositionBlock ninth = UI_PositionBlockCentered(&driver, center, UI_VERTICAL_RESULT_NUMBER_Y, FONT_SMALL);
+			UI_DrawPositionBlock(&ninth, &driver, FONT_SMALL, ORANGE);
+			const int iconLeft = s_digitX - Widescreen_ScaleWidth(UI_POS_SUFFIX_DIGIT_WIDTH) / 2;
+			const int suffixRight = s_suffixX + UI_PosSuffixWidth(&driver, FONT_SMALL);
+			CTR_TEST_CHECK(s_lastDigit == &six && s_digitRotation == ANG_PI && (number.flags & HIDE_MODEL) &&
+			               abs(iconLeft + suffixRight - 2 * center) <= 1, "ninth centers the rotated six icon and suffix together");
+			s_tracker.ptrIcons[UI_POS_SUFFIX_FIRST_DIGIT_ICON + 5] = NULL;
+			s_tracker.modelPtr[STATIC_BIG9] = nine;
+
 			for (int laps = 0; laps <= UI_LAP_TIME_SLOTS_PER_PLAYER; laps++)
 			{
 				const RECT box = UI_VerticalResults_Box(&view, laps, rowHeight, Widescreen_ScaleWidth(104), Widescreen_ScaleWidth(104));

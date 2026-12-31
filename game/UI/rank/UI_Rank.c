@@ -442,7 +442,7 @@ void UI_DrawRankedDrivers(void)
 			int projectedDistance = CTR_GteReadMAC1();
 
 			int trackProgress = cn1->distToFinish * UI_RANK_TRACK_DISTANCE_SCALE + (projectedDistance >> UI_RANK_TRACK_WARPBALL_PROGRESS_SHIFT);
-			const int remaining = trackProgress % trackLength;
+			const int remaining = vertical ? trackProgress : trackProgress % trackLength;
 			if (remaining != 0 || vertical)
 			{
 				const int progress = UI_RankTrackProgress(remaining, trackLength, vertical);

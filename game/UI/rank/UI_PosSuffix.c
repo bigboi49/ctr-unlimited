@@ -112,6 +112,31 @@ static struct Instance *UI_PosSuffixTens(const struct Instance *model)
 	return child ? child->inst : NULL;
 }
 
+struct UiPositionDigits
+{
+	bool useModel;
+	int step;
+};
+
+static struct UiPositionDigits UI_PosSuffixDigits(const struct Driver *driver)
+{
+	const struct Instance *model = driver->instBigNum;
+	const int position = driver->driverRank + 1;
+	bool useModel = model != NULL;
+	if (useModel && position == 9)
+	{
+		useModel = sdata->gGT->modelPtr[STATIC_BIG9] || !UI_PosSuffixDigitIcon(6);
+	}
+	else if (useModel && position >= 10)
+	{
+		useModel = UI_PosSuffixTens(model) && !(model->flags & HIDE_MODEL);
+	}
+	return (struct UiPositionDigits){
+	    .useModel = useModel,
+	    .step = useModel ? abs(UI_PosSuffixDigitStep(model)) : Widescreen_ScaleWidth(UI_POS_SUFFIX_DIGIT_WIDTH),
+	};
+}
+
 static void UI_PosSuffixDrawExpanded(const struct UiPositionBlock *block, struct Driver *driver, s16 font, s16 flags)
 {
 	const int position = driver->driverRank + 1;
@@ -121,25 +146,26 @@ static void UI_PosSuffixDrawExpanded(const struct UiPositionBlock *block, struct
 	}
 	struct Instance *model = driver->instBigNum;
 	struct GameTracker *gGT = sdata->gGT;
-	struct Instance *tens = UI_PosSuffixTens(model);
+	const struct UiPositionDigits digits = UI_PosSuffixDigits(driver);
 	const int modelX = block->number.x;
 	const int modelY = block->number.y;
 	int suffixX = block->suffix.x;
-	if (position == 9 && model != NULL && gGT->modelPtr[STATIC_BIG9] != NULL)
+	if (position == 9 && digits.useModel && gGT->modelPtr[STATIC_BIG9] != NULL)
 	{
 		model->model = gGT->modelPtr[STATIC_BIG9];
 		UI_PosSuffixOrientModel(model, false);
 		UI_PosSuffixPlaceModel(model, 0, modelX, modelY);
 	}
-	else if (position == 9 && model != NULL && UI_PosSuffixDigitIcon(6) == NULL)
+	else if (position == 9 && digits.useModel)
 	{
 		UI_PosSuffixOrientModel(model, true);
 		UI_PosSuffixPlaceModel(model, UI_POS_SUFFIX_SIX_MODEL_RANK, modelX, modelY);
 	}
-	else if (position >= 10 && tens != NULL && (model->flags & HIDE_MODEL) == 0)
+	else if (digits.useModel)
 	{
 		UI_PosSuffixOrientModel(model, false);
-		const int step = UI_PosSuffixDigitStep(model);
+		struct Instance *tens = UI_PosSuffixTens(model);
+		const int step = digits.step;
 		// Grow away from the viewport edge: keep the leading digit on the
 		// left side, or keep the suffix fixed on the right side. The suffix
 		// sits against the last digit exactly as it does against a single one,
@@ -179,7 +205,7 @@ static void UI_PosSuffixDrawExpanded(const struct UiPositionBlock *block, struct
 		{
 			model->flags |= HIDE_MODEL;
 		}
-		const int step = Widescreen_ScaleWidth(UI_POS_SUFFIX_DIGIT_WIDTH);
+		const int step = digits.step;
 		const int x = suffixX - step / 2;
 		if (position >= 10)
 		{
@@ -209,14 +235,11 @@ static int UI_PosSuffixWidth(struct Driver *driver, int font)
 
 struct UiPositionBlock UI_PositionBlockCentered(struct Driver *driver, int centerX, int centerY, int font)
 {
-	const struct Instance *model = driver->instBigNum;
-	const bool twoDigits = driver->driverRank + 1 >= 10;
-	const bool useModels = model && (!twoDigits || (UI_PosSuffixTens(model) && !(model->flags & HIDE_MODEL)));
-	const int step = useModels ? abs(UI_PosSuffixDigitStep(model)) : Widescreen_ScaleWidth(UI_POS_SUFFIX_DIGIT_WIDTH);
-	const int extra = twoDigits ? step : 0;
+	const struct UiPositionDigits digits = UI_PosSuffixDigits(driver);
+	const int extra = driver->driverRank + 1 >= 10 ? digits.step : 0;
 	const int numberX = centerX - (extra + UI_PosSuffixWidth(driver, font)) / 2;
 	// The model path advances the suffix with the second digit. Icon fallbacks draw backwards from it.
-	const int suffixX = numberX + step / 2 + (useModels ? 0 : extra);
+	const int suffixX = numberX + digits.step / 2 + (digits.useModel ? 0 : extra);
 	return (struct UiPositionBlock){
 	    .number = {numberX, centerY},
 	    .suffix = {suffixX, centerY - data.font_charPixHeight[font] / 2},
