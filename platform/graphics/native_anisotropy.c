@@ -13,6 +13,7 @@ enum
 	FILTER_MAX_LEVEL = 16,
 	FILTER_WAYS = 8,
 	FILTER_HINTS = 1024,
+	FILTER_MAPPING_BITS = 12,
 	FILTER_PAGE_SIZE = 256,
 	FILTER_FIRST_UNIT = 2,
 	FILTER_DECODED = -1,
@@ -61,7 +62,7 @@ static struct FilterMapping
 	u16 uv[3];
 	u16 layer, sampler, origin;
 	FilterEntry *entry;
-} s_filterMappings[FILTER_HINTS];
+} s_filterMappings[1u << FILTER_MAPPING_BITS];
 static bool s_haveMappings;
 
 static void NativeFilter_ResetMappings(void)
@@ -627,8 +628,10 @@ enum NativeClutBlend NativeRenderer_PrepareLevelAnisotropy(struct NativeLevelTri
 	{
 		struct NativeLevelTriangle *t = &commands[i];
 		const u32 key = t->page | ((u32)t->clut << 16);
+		// Adjacent tiles often differ only in the high bits of a UV or CLUT.
+		// Fold all of them into the high product bits used for the lookup.
 		const u32 hash = (key ^ t->uv[0] * 31u ^ t->uv[1] * 131u ^ t->uv[2]) * 2654435761u;
-		struct FilterMapping *m = &s_filterMappings[(hash >> 16) % FILTER_HINTS];
+		struct FilterMapping *m = &s_filterMappings[hash >> (32 - FILTER_MAPPING_BITS)];
 		enum NativeClutBlend current;
 		if (m->entry && m->pageClut == key && m->format == t->format && !memcmp(m->uv, t->uv, sizeof(t->uv)))
 		{
