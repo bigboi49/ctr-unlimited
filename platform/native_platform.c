@@ -640,7 +640,7 @@ int NikoGetEnterKey(void)
 static struct NativeFrameClock s_vblankClock;
 static struct NativeTickFrames s_tickFrames;
 static bool s_unlocked, s_paceQueuedSwap, s_pairedRate;
-static u64 s_sampleBudget;
+static u64 s_sampleBudget, s_pairLead;
 static unsigned s_lastAttemptedSlot;
 #if defined(CTR_DIAGNOSTICS)
 static unsigned s_samplePresented, s_sampleDropped, s_skippedFlips;
@@ -670,7 +670,7 @@ void Platform_RebaseVBlanks(void)
 	NativeScene_FlushSwap();
 	s_deferSwap = s_evenPair = s_previousSkipped = false;
 	s_vblankClock = (struct NativeFrameClock){0};
-	s_sampleBudget = 0;
+	s_sampleBudget = s_pairLead = 0;
 	s_confirmedAt = 0;
 	s_paceQueuedSwap = false;
 	s_tickFrames.carry = 0;
@@ -978,8 +978,6 @@ static int Native_VSync(int mode, struct GameTracker *game, int remaining, Platf
 	const bool pacedFlip = game && s_tickFrames.divisor && remaining > 0 && remaining <= 2 && !s_unpacedVBlanks &&
 	                       !NativeReplayScheduler_IsCapturing() && !NativeReplayScheduler_IsPlayback();
 	emittedVBlanks += Native_CatchUpDueVBlanks(pacedFlip);
-	const bool splitPair = pacedFlip && draw && s_pairedRate && game->numPlyrCurrGame > 1 &&
-	                       g_config.renderer == RENDERER_NATIVE && !(game->gameMode1 & MAIN_MENU);
 	// A camera cut removes the sample, but the display budget still advances.
 	if (pacedFlip && remaining == 2)
 	{
@@ -989,28 +987,30 @@ static int Native_VSync(int mode, struct GameTracker *game, int remaining, Platf
 		}
 		s_lastAttemptedSlot = 0;
 		NativeFrameClock_NextTick(&s_tickFrames);
-		if (!splitPair) { s_evenPair = false; }
+		s_evenPair = draw && s_pairedRate &&
+		             game->numPlyrCurrGame > 1 && g_config.renderer == RENDERER_NATIVE && !(game->gameMode1 & MAIN_MENU);
 	}
 	// A confirmed swap directly after submission leaves the following sample
 	// waiting for both scene builds. Instead swap at consecutive callbacks.
 	if (pacedFlip && s_evenPair)
 	{
 		const u64 margin = s_visualVsync ? Native_CounterFromMicroseconds(SDL_GetPerformanceFrequency(), SWAP_MARGIN_US) : 0;
-		const u64 lead = NativeFrameClock_PairLead(s_sampleBudget, s_vblankClock.step);
-		const u64 target = s_vblankClock.next - lead;
 		if (remaining == 2)
 		{
-			Native_WaitUntilCounter(target - margin);
+			s_pairLead = NativeFrameClock_PairLead(s_vblankClock, SDL_GetPerformanceCounter(), s_sampleBudget, s_pairLead);
+			Native_WaitUntilCounter(s_vblankClock.next - s_pairLead - margin);
 			NativeScene_FlushSwap();
 		}
 		else if (draw)
 		{
 			const u64 now = SDL_GetPerformanceCounter();
+			const u64 target = s_vblankClock.next;
 			const u64 step = s_vblankClock.step;
 			if (NativeFrameClock_CanStartPairSample(s_vblankClock, now))
 			{
-				Native_PresentSample(game, draw, FP_ONE / 2, now, target, margin, s_vblankClock.next + step);
+				Native_PresentSample(game, draw, FP_ONE / 2, now, target - s_pairLead, margin, target + step);
 			}
+			s_deferSwap = true;
 		}
 	}
 	else
@@ -1020,14 +1020,6 @@ static int Native_VSync(int mode, struct GameTracker *game, int remaining, Platf
 		{
 			Native_TryPresent(game, remaining, draw);
 		}
-	}
-
-	// Select the next pair at the confirmed boundary. Switching earlier
-	// would put a queued confirmation and a midpoint on the same callback.
-	if (splitPair && remaining == 1)
-	{
-		s_evenPair = NativeFrameClock_DeferPair(s_evenPair, s_sampleBudget, s_vblankClock.step);
-		s_deferSwap = s_evenPair;
 	}
 
 	// Check after drawing too: the first window swaps can block inside the driver.

@@ -41,21 +41,20 @@ static inline void NativeFrameClock_Advance(struct NativeFrameClock *clock)
 	}
 }
 
-// An immediate confirmed swap leaves less of the next interval for
-// simulation and interpolation. Keep headroom and avoid toggling on jitter.
-static inline bool NativeFrameClock_DeferPair(bool deferred, uint64_t sampleCost, uint64_t step)
+// Advance both swaps by the same amount. Reserve time for the slower
+// half of the pair and change the lead gradually to avoid visible jumps.
+static inline uint64_t NativeFrameClock_PairLead(struct NativeFrameClock clock, uint64_t now,
+                                                uint64_t sampleCost, uint64_t previous)
 {
-	return sampleCost > step / (deferred ? 5 : 3);
-}
-
-// Submit both halves equally early, keeping a quarter interval in
-// reserve for variation in the cost of the next scene.
-static inline uint64_t NativeFrameClock_PairLead(uint64_t budget, uint64_t step)
-{
-	const uint64_t reserve = step / 4;
-	if (budget >= step - reserve) { return 0; }
-	const uint64_t available = step - reserve - budget;
-	return available < reserve ? available : reserve;
+	const uint64_t remaining = clock.next > now ? clock.next - now : 0;
+	const uint64_t sampleSlack = sampleCost < clock.step ? clock.step - sampleCost : 0;
+	const uint64_t slack = remaining < sampleSlack ? remaining : sampleSlack;
+	const uint64_t reserve = clock.step / 8;
+	const uint64_t target = slack > reserve ? slack - reserve : 0;
+	const uint64_t change = clock.step / 32;
+	if (target > previous + change) { return previous + change; }
+	if (previous > target + change) { return previous - change; }
+	return target;
 }
 
 // Retain the peak draw cost with gradual decay. After a missed opportunity
