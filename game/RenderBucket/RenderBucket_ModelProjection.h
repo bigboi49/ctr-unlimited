@@ -1,10 +1,36 @@
 #ifndef RENDERBUCKET_MODEL_PROJECTION_H
 #define RENDERBUCKET_MODEL_PROJECTION_H
 
+#include <math.h>
 #include <platform/native_pgxp.h>
 #include "RenderPose.h"
 #include "RenderMatrix.h"
 #include "../CameraView.h"
+
+// Project each UI model around its own origin. Adding tx/tz * localZ to
+// localX makes the screen offset independent of vertex depth after division.
+static void RenderBucket_CenterUIProjection(MATRIX *mvp, double *rotation, const double *translation)
+{
+	if (mvp->t[2] <= 0 || (mvp->t[0] == 0 && mvp->t[1] == 0 &&
+	                       (!rotation || (translation[0] == 0 && translation[1] == 0))))
+	{
+		return;
+	}
+	for (int axis = 0; axis < 2; axis++)
+	{
+		const double offset = (double)mvp->t[axis] / mvp->t[2];
+		const double precise = rotation && translation[2] > 0 ? translation[axis] / translation[2] : offset;
+		for (int col = 0; col < 3; col++)
+		{
+			const int value = mvp->m[axis][col] + (int)round(offset * mvp->m[2][col]);
+			mvp->m[axis][col] = value < INT16_MIN ? INT16_MIN : value > INT16_MAX ? INT16_MAX : value;
+			if (rotation)
+			{
+				rotation[axis * 3 + col] += precise * rotation[6 + col];
+			}
+		}
+	}
+}
 
 // Exact counterpart of GetViewPosition + AdjustViewPositionForMvp.
 // viewDepth must be the original depth, before the retail translation shifts.

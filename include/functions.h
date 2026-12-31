@@ -737,7 +737,7 @@ u32 UI_AdventurePrizeColor(int reward);
 char *UI_ChallengeAwardText(void);
 void UI_INSTANCE_InitAll(void);
 void UI_INSTANCE_RefreshSplitScreen(struct GameTracker *game);
-struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudSlot, int rotateToHud, int pushBuffer, int threadName);
+struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudSlot, int pushBuffer, int threadName);
 
 void UI_DrawBattleScores(int posX, int posY, struct Driver *d);
 void UI_BattleDrawHeadArrows(struct Driver *player);

@@ -35,15 +35,14 @@ struct UIAdventureCounterModel
 {
 	s16 model;
 	s16 scale;
-	b16 rotateToHud;
 };
 
 static const struct UIAdventureCounterModel s_adventureCounters[UI_ADVENTURE_COUNTER_COUNT] = {
-	[UI_ADVENTURE_COUNTER_RELIC] = {STATIC_RELIC, 3072, true},
-	[UI_ADVENTURE_COUNTER_KEY] = {STATIC_KEY, 3072, true},
-	[UI_ADVENTURE_COUNTER_TROPHY] = {STATIC_TROPHY, 6144, false},
-	[UI_ADVENTURE_COUNTER_TOKEN] = {STATIC_TOKEN, 5120, true},
-	[UI_ADVENTURE_COUNTER_GEM] = {STATIC_GEM, 3840, true},
+	[UI_ADVENTURE_COUNTER_RELIC] = {STATIC_RELIC, 3072},
+	[UI_ADVENTURE_COUNTER_KEY] = {STATIC_KEY, 3072},
+	[UI_ADVENTURE_COUNTER_TROPHY] = {STATIC_TROPHY, 6144},
+	[UI_ADVENTURE_COUNTER_TOKEN] = {STATIC_TOKEN, 5120},
+	[UI_ADVENTURE_COUNTER_GEM] = {STATIC_GEM, 3840},
 };
 
 static int UI_AdventureCounters_OfModel(int model)
@@ -172,7 +171,7 @@ static void UI_AdventureCounters_BirthModel(int counter)
 	struct UiElement3D *ui3D = inst->thread->object;
 	UI_INSTANCE_SetScreenPosition(inst, UI_AdventureCounters_X(counter), UI_ADVENTURE_COUNTER_Y, UI_ADVENTURE_COUNTER_DEPTH);
 	UI_INSTANCE_LightModel(inst, ui3D, icon->model);
-	UI_INSTANCE_Orient(inst, ui3D, icon->scale, icon->rotateToHud);
+	UI_INSTANCE_SetScale(inst, icon->scale);
 }
 
 // The race overlay animates one anchor. Each actual prize follows it at its own offset,

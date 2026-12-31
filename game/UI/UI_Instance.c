@@ -22,7 +22,6 @@ enum UIInstanceConstants
 	UI_INSTANCE_CTR_LETTER_VEL_Y = 0xc,
 	UI_INSTANCE_PUSHBUFFER_Z = 0x200,
 	UI_INSTANCE_DEPTH_BIAS = 0x80,
-	UI_INSTANCE_ROTATE_NONE = 0,
 	UI_INSTANCE_SCALE = 0x1000,
 	UI_INSTANCE_3P4P_BIG_NUM_SCALE = 0xc00,
 	UI_INSTANCE_RELIC_PLATINUM_TYPE = 2,
@@ -113,36 +112,25 @@ static void UI_INSTANCE_SetScreenPosition(struct Instance *inst, int x, int y, i
 	inst->matrix.t[1] = UI_ConvertY_2(y, depth);
 	inst->matrix.t[2] = depth;
 }
-// Sizes a placed HUD model and, when asked, turns it toward the camera.
-static void UI_INSTANCE_Orient(struct Instance *inst, struct UiElement3D *ui3D, s16 scale, int rotateToHud)
+
+static void UI_INSTANCE_SetScale(struct Instance *inst, s16 scale)
 {
-	SVec3 rot = {0};
-
-	inst->scale.x = scale;
-	inst->scale.y = scale;
-	inst->scale.z = scale;
-	if (rotateToHud != UI_INSTANCE_ROTATE_NONE)
-	{
-		rot.x = -(s16)ratan2(inst->matrix.t[1], inst->matrix.t[2]);
-	}
-
-	ConvertRotToMatrix(&ui3D->m, &rot);
+	inst->scale = (SVec3){scale, scale, scale};
 }
 
 static void UI_INSTANCE_PlaceChallengeCounter(int id, const struct UiElement2D *slot)
 {
 	if (id == UI_HUD_SLOT_CRYSTAL)
 	{
-		const SVec3 scale = {slot->scale, slot->scale, slot->scale};
 		struct Instance *icon = sdata->ptrMenuCrystal;
 		if (icon)
 		{
 			UI_INSTANCE_SetScreenPosition(icon, slot->x, slot->y, slot->z);
-			icon->scale = scale;
+			UI_INSTANCE_SetScale(icon, slot->scale);
 		}
 		if (sdata->ptrHudCrystal)
 		{
-			sdata->ptrHudCrystal->scale = scale;
+			UI_INSTANCE_SetScale(sdata->ptrHudCrystal, slot->scale);
 		}
 		return;
 	}
@@ -152,12 +140,7 @@ static void UI_INSTANCE_PlaceChallengeCounter(int id, const struct UiElement2D *
 		return;
 	}
 	UI_INSTANCE_SetScreenPosition(box, slot->x, slot->y, slot->z);
-	if (box->scale.x != slot->scale)
-	{
-		struct UiElement3D *ui3D = box->thread->object;
-		UI_INSTANCE_Orient(box, ui3D, slot->scale, true);
-		UI_Reward_ApplyRotation(box, ui3D);
-	}
+	UI_INSTANCE_SetScale(box, slot->scale);
 }
 
 static struct Instance *UI_INSTANCE_CtrLetter(int modelID)
@@ -203,7 +186,7 @@ void UI_INSTANCE_RefreshSplitScreen(struct GameTracker *game)
 		{
 			const struct UiElement2D *slot = &hud[UI_HUD_SLOT_BIG1];
 			UI_INSTANCE_SetScreenPosition(number, slot->x, slot->y, slot->z);
-			UI_INSTANCE_Orient(number, number->thread->object, slot->scale, UI_INSTANCE_ROTATE_NONE);
+			UI_INSTANCE_SetScale(number, slot->scale);
 		}
 
 		// The low-detail fruit stays in its offscreen buffer. Its quad reads the new HUD coordinates.
@@ -211,10 +194,8 @@ void UI_INSTANCE_RefreshSplitScreen(struct GameTracker *game)
 		if (fruit && !(fruit->flags & PUSHBUFFER_EXISTS))
 		{
 			const struct UiElement2D *slot = &hud[UI_HUD_SLOT_FRUIT_MODEL];
-			struct UiElement3D *ui3D = fruit->thread->object;
 			UI_INSTANCE_SetScreenPosition(fruit, slot->x, slot->y, slot->z);
-			UI_INSTANCE_Orient(fruit, ui3D, slot->scale, true);
-			UI_Reward_ApplyRotation(fruit, ui3D);
+			UI_INSTANCE_SetScale(fruit, slot->scale);
 		}
 	}
 }
@@ -233,7 +214,7 @@ static struct Instance *UI_INSTANCE_BirthModel(int modelID, ThreadFunc tick, con
 	return inst;
 }
 
-struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudSlot, int rotateToHud, int pushBuffer, int threadName)
+struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudSlot, int pushBuffer, int threadName)
 {
 	struct GameTracker *gGT = sdata->gGT;
 	const struct UiElement2D *hudStruct = UI_HudLayout_Get(gGT);
@@ -293,7 +274,7 @@ struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudS
 			inst->matrix.t[2] = UI_INSTANCE_PUSHBUFFER_Z;
 		}
 
-		UI_INSTANCE_Orient(inst, ui3D, slot->scale, rotateToHud);
+		UI_INSTANCE_SetScale(inst, slot->scale);
 		if ((createdModelID == STATIC_BIG1) && (gGT->numPlyrCurrGame > 2))
 		{
 			ui3D->scale = UI_INSTANCE_3P4P_BIG_NUM_SCALE;
@@ -341,7 +322,7 @@ static struct Instance *UI_INSTANCE_BirthPrize(int reward, ThreadFunc tick)
 {
 	const int model = AdventureSession_PrizeModel(reward);
 	struct Instance *inst = model == NOFUNC ? NULL :
-	    UI_INSTANCE_BirthWithThread(model, (int)tick, UI_HUD_SLOT_TOKEN_OR_CTR, 0, 0, (int)sdata->s_token);
+	    UI_INSTANCE_BirthWithThread(model, (int)tick, UI_HUD_SLOT_TOKEN_OR_CTR, 0, (int)sdata->s_token);
 	if (inst == NULL)
 	{
 		return NULL;
@@ -384,8 +365,8 @@ void UI_INSTANCE_InitAll(void)
 	// If you're in Crystal Challenge
 	if ((gameMode1 & CRYSTAL_CHALLENGE) != 0)
 	{
-		sdata->ptrMenuCrystal = UI_INSTANCE_BirthWithThread(STATIC_CRYSTAL, (int)UI_ThTick_Reward, UI_HUD_SLOT_CRYSTAL, 0, 0, (int)rdata.s_crystal1);
-		sdata->ptrHudCrystal = UI_INSTANCE_BirthWithThread(STATIC_CRYSTAL, (int)UI_ThTick_Reward, UI_HUD_SLOT_CRYSTAL, 0, 0, (int)rdata.s_crystal1);
+		sdata->ptrMenuCrystal = UI_INSTANCE_BirthWithThread(STATIC_CRYSTAL, (int)UI_ThTick_Reward, UI_HUD_SLOT_CRYSTAL, 0, (int)rdata.s_crystal1);
+		sdata->ptrHudCrystal = UI_INSTANCE_BirthWithThread(STATIC_CRYSTAL, (int)UI_ThTick_Reward, UI_HUD_SLOT_CRYSTAL, 0, (int)rdata.s_crystal1);
 
 		sdata->ptrToken = UI_INSTANCE_BirthPrize(UI_ChallengePrize(), UI_ThTick_Reward);
 
@@ -410,9 +391,9 @@ void UI_INSTANCE_InitAll(void)
 		else
 		{
 			// is ignoring the return value of these calls intentional?
-			UI_INSTANCE_BirthWithThread(STATIC_RELIC, (int)UI_ThTick_Reward, UI_HUD_SLOT_RELIC, 1, 0, (int)sdata->s_relic1);
-			UI_INSTANCE_BirthWithThread(STATIC_KEY, (int)UI_ThTick_Reward, UI_HUD_SLOT_KEY, 1, 0, (int)sdata->s_key1);
-			UI_INSTANCE_BirthWithThread(STATIC_TROPHY, (int)UI_ThTick_Reward, UI_HUD_SLOT_TROPHY, 0, 0, (int)sdata->s_trophy1);
+			UI_INSTANCE_BirthWithThread(STATIC_RELIC, (int)UI_ThTick_Reward, UI_HUD_SLOT_RELIC, 0, (int)sdata->s_relic1);
+			UI_INSTANCE_BirthWithThread(STATIC_KEY, (int)UI_ThTick_Reward, UI_HUD_SLOT_KEY, 0, (int)sdata->s_key1);
+			UI_INSTANCE_BirthWithThread(STATIC_TROPHY, (int)UI_ThTick_Reward, UI_HUD_SLOT_TROPHY, 0, (int)sdata->s_trophy1);
 		}
 
 		GAMEPROG_AdvPercent(&sdata->advProgress);
@@ -448,8 +429,8 @@ void UI_INSTANCE_InitAll(void)
 		}
 
 		// The rest of this block only happens in Relic Mode
-		sdata->ptrRelic = UI_INSTANCE_BirthWithThread(STATIC_RELIC, (int)UI_ThTick_Reward, UI_HUD_SLOT_RELIC, 1, 0, (int)sdata->s_relic1);
-		sdata->ptrTimebox1 = UI_INSTANCE_BirthWithThread(STATIC_TIME_CRATE_01, (int)UI_ThTick_CountPickup, UI_HUD_SLOT_TIMEBOX, 1, 0, (int)rdata.s_timebox1);
+		sdata->ptrRelic = UI_INSTANCE_BirthWithThread(STATIC_RELIC, (int)UI_ThTick_Reward, UI_HUD_SLOT_RELIC, 0, (int)sdata->s_relic1);
+		sdata->ptrTimebox1 = UI_INSTANCE_BirthWithThread(STATIC_TIME_CRATE_01, (int)UI_ThTick_CountPickup, UI_HUD_SLOT_TIMEBOX, 0, (int)rdata.s_timebox1);
 
 		// if instance
 		if (sdata->ptrRelic != 0)
@@ -483,13 +464,13 @@ void UI_INSTANCE_InitAll(void)
 		return;
 	}
 
-	sdata->ptrFruitDisp = (int)UI_INSTANCE_BirthWithThread(STATIC_FRUITDISP, (int)UI_ThTick_CountPickup, UI_HUD_SLOT_FRUIT_MODEL, 1, sdata->ptrPushBufferUI,
+	sdata->ptrFruitDisp = (int)UI_INSTANCE_BirthWithThread(STATIC_FRUITDISP, (int)UI_ThTick_CountPickup, UI_HUD_SLOT_FRUIT_MODEL, sdata->ptrPushBufferUI,
 	                                                       (int)rdata.s_fruitdisp);
 
 	// Every racing viewport uses the same 3D rank-number model.
 	if ((gameMode1 & BATTLE_MODE) == 0)
 	{
-		UI_INSTANCE_BirthWithThread(STATIC_BIG1, (int)UI_ThTick_big1, UI_HUD_SLOT_BIG1, 0, 0, (int)sdata->s_big1);
+		UI_INSTANCE_BirthWithThread(STATIC_BIG1, (int)UI_ThTick_big1, UI_HUD_SLOT_BIG1, 0, (int)sdata->s_big1);
 	}
 
 	// If you're not in Token Race
@@ -498,9 +479,9 @@ void UI_INSTANCE_InitAll(void)
 		return;
 	}
 
-	sdata->ptrHudC = UI_INSTANCE_BirthWithThread(STATIC_C, (int)UI_ThTick_CtrLetters, UI_HUD_SLOT_TOKEN_OR_CTR, 0, 0, (int)sdata->s_hudc);
-	sdata->ptrHudT = UI_INSTANCE_BirthWithThread(STATIC_T, (int)UI_ThTick_CtrLetters, UI_HUD_SLOT_TOKEN_OR_CTR, 0, 0, (int)sdata->s_hudt);
-	sdata->ptrHudR = UI_INSTANCE_BirthWithThread(STATIC_R, (int)UI_ThTick_CtrLetters, UI_HUD_SLOT_TOKEN_OR_CTR, 0, 0, (int)sdata->s_hudr);
+	sdata->ptrHudC = UI_INSTANCE_BirthWithThread(STATIC_C, (int)UI_ThTick_CtrLetters, UI_HUD_SLOT_TOKEN_OR_CTR, 0, (int)sdata->s_hudc);
+	sdata->ptrHudT = UI_INSTANCE_BirthWithThread(STATIC_T, (int)UI_ThTick_CtrLetters, UI_HUD_SLOT_TOKEN_OR_CTR, 0, (int)sdata->s_hudt);
+	sdata->ptrHudR = UI_INSTANCE_BirthWithThread(STATIC_R, (int)UI_ThTick_CtrLetters, UI_HUD_SLOT_TOKEN_OR_CTR, 0, (int)sdata->s_hudr);
 
 	sdata->ptrToken = UI_INSTANCE_BirthPrize(UI_ChallengePrize(), UI_ThTick_Reward);
 }
