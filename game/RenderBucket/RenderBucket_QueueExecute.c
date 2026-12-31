@@ -2930,7 +2930,7 @@ static bool RenderBucket_EmitModel(struct RenderBucketDrawContext *ctx, struct T
 	if (ctx->directOpaque && !(cmd->code & NATIVE_MODEL_BLEND) && NativeModel_UsesDepth(triangle))
 	{
 		cmd->link = NativeCommand_Header(NATIVE_MODEL_WORDS);
-		SceneOrder_PrependOpaque(otEntry, &cmd->link);
+		SceneOrder_PrependRun(otEntry, &cmd->link);
 	}
 	else
 	{

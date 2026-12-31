@@ -1,6 +1,7 @@
 #include <shared/ctr_test.h>
 #include <game/RenderLevel/LevelSectors.h>
 #include <game/226/R226.c>
+#include <platform/graphics/native_level_pages.h>
 
 struct sData sdata_static;
 
@@ -11,6 +12,69 @@ int NativePgxp_GetPosition(const void *key, const s16 *vector, float *out)
 	out[1] = vector[1];
 	out[2] = vector[2];
 	return 1;
+}
+
+static void TestCommandPages(void)
+{
+	enum { TEXELS = 65536, POINTS = 18000 };
+	static struct NativeLevelPoint points[POINTS];
+	static struct NativeLevelPage page;
+	static struct NativeLevelTriangle commands[POINTS / 3];
+	for (size_t i = 0; i < len(points); i++)
+	{
+		points[i].pos[0] = (float)i;
+		points[i].rgb[1] = (u8)i;
+	}
+	for (size_t i = 0; i < len(commands); i++)
+	{
+		commands[i] = (struct NativeLevelTriangle){.base = i * 3, .source = 0x47, .corners = {2, 0, 1}, .page = i};
+	}
+	CTR_TEST_CHECK(NativePoints_Capacity(TEXELS) == 16384 && NativeCommands_Capacity(TEXELS) == 43690,
+	               "bound both the normalized color fetch and the paired command fetch");
+	size_t start = 0;
+	bool equal = true;
+	while (start < len(commands))
+	{
+		size_t count = NativeCommands_Page(&page, commands + start, len(commands) - start, points, TEXELS);
+		if (!count || page.pointsUsed * 4 > TEXELS) { CtrTest_Bail("invalid page"); }
+		for (size_t i = 0; i < count; i++)
+		{
+			const struct NativeLevelTriangle *in = &commands[start + i], *out = &page.commands[i];
+			equal &= out->source == in->source && out->page == in->page;
+			for (size_t k = 0; k < len(in->corners); k++)
+			{
+				size_t slot = out->base + out->corners[k];
+				equal &= slot < page.pointsUsed && !memcmp(&page.points[slot], &points[in->base + in->corners[k]], sizeof(*points));
+			}
+		}
+		start += count;
+	}
+	CTR_TEST_CHECK(equal && start == len(commands), "all 18000 points retain position, color, view and order");
+	commands[1].source = 0;
+	CTR_TEST_CHECK(NativeCommands_Page(&page, commands, 4, points, 12) == 2 && page.pointsUsed == 3 &&
+	               !memcmp(&page.commands[1], &commands[1], sizeof(*commands)),
+	               "a resident triangle needs no generated storage and keeps its original base");
+	CTR_TEST_CHECK(!NativeCommands_Page(&page, commands, 1, points, 11), "reject an incomplete triangle");
+}
+
+static void TestPackedProjection(void)
+{
+	const double scales[] = {0.5, 131071.0 / 65536, 256.0 / 317, 0.0, 1.0};
+	for (size_t i = 0; i < len(scales); i++)
+	{
+		bool matches = true;
+		for (int axis = INT16_MIN - 1; axis <= INT16_MAX + 1; axis++)
+		{
+			const double x = 127.5 + ViewProjection_ClampAxis(axis) * scales[i];
+			const int expected = x < -1024 ? -1024 : x > 1023 ? 1023 : (int)floor(x);
+			if (LevelProjection_Pixel(axis, 255, scales[i]) != expected)
+			{
+				matches = false;
+				break;
+			}
+		}
+		CTR_TEST_CHECK(matches, "packed coordinates retain floor and saturation across the viewport");
+	}
 }
 
 static void TestGridTextureLod(void)
@@ -102,6 +166,11 @@ static void TestSurfaceRepeat(void)
 	CTR_TEST_CHECK(!LevelSurface_NeedsGrid(&block), "an incomplete grid cannot replace the low layout");
 }
 
+static void LevelSectors_Prepare(const struct LevelSectorJob *job)
+{
+	LevelSectors_PrepareRange(job, 0, job->count);
+}
+
 static void TestSurfaceVisibility(void)
 {
 	struct LevVertex vertices[] = {
@@ -124,6 +193,9 @@ static void TestSurfaceVisibility(void)
 	job.matrix.m[2][2] = FP_ONE;
 	CTR_TEST_CHECK(LevelSectors_Matches(&job, &view, &job.matrix, 100), "same camera and LOD");
 	MATRIX moved = job.matrix;
+	moved.t[0]++;
+	CTR_TEST_CHECK(!LevelSectors_Matches(&job, &view, &moved, 100), "packed edge checks require the same horizontal translation");
+	moved = job.matrix;
 	moved.t[2]++;
 	CTR_TEST_CHECK(!LevelSectors_Matches(&job, &view, &moved, 100), "changed depth translation");
 	CTR_TEST_CHECK(!LevelSectors_Matches(&job, &view, &job.matrix, 101), "changed LOD");
@@ -131,6 +203,9 @@ static void TestSurfaceVisibility(void)
 	rotated.sides[0][0] += 1;
 	CTR_TEST_CHECK(!LevelSectors_Matches(&job, &rotated, &job.matrix, 100), "changed projection");
 	results[1].surface.farthest = 42;
+	results[0].surface.farthest = 17;
+	LevelSectors_PrepareRange(&job, 1, 2);
+	CTR_TEST_CHECK(results[0].surface.farthest == 17, "a worker leaves other slices untouched");
 	LevelSectors_Prepare(&job);
 	CTR_TEST_CHECK(results[0].surface.farthest == 100 && results[0].surface.first && results[0].surface.second, "static sector at LOD boundary");
 	CTR_TEST_CHECK(results[1].surface.farthest == 42, "animated block left to main thread");
@@ -153,6 +228,41 @@ static void TestSurfaceVisibility(void)
 	surface.repeat = LEVEL_REPEAT_GRID;
 	LevelSectors_Prepare(&job);
 	CTR_TEST_CHECK(results[0].gridPrepared && results[0].depth[8] == 100, "distant repeated grid still uses inner depths");
+	struct LevelFarGrid farGrid = {0};
+	struct PushBuffer camera = {0};
+	vertices[0].color_lo[0] = 77;
+	LevelMesh_BuildFarGrid(&farGrid, vertices, indices);
+	mesh.farGrids = &farGrid;
+	mesh.gridCount = surface.gridIndex = 1;
+	job.projection.source = &camera;
+	job.projection.rotation[0] = job.projection.rotation[4] = job.projection.rotation[8] = FP_ONE;
+	job.width = 100;
+	job.height = 50;
+	job.lens = 100;
+	job.fadeEnd = 100;
+	LevelSectors_Prepare(&job);
+	CTR_TEST_CHECK(results[0].dynamicGrid && results[0].faces[0].first && results[0].faces[0].second &&
+	               results[0].faces[0].farthest == 100, "fully faded repeated faces retain winding and ordering depth");
+	CTR_TEST_CHECK(farGrid.points[4].pos[0] == 0 && farGrid.points[4].rgb[0] == 77 && farGrid.changed[4],
+	               "far edges use the endpoint midpoint and low color");
+	job.fadeEnd++;
+	LevelSectors_Prepare(&job);
+	CTR_TEST_CHECK(!results[0].dynamicGrid, "without scratch storage partial fades retain the original transition path");
+	struct LevelFarGrid transition;
+	job.transitions = &transition;
+	job.transitionMin = 100;
+	job.fadeEnd = 100 + FP_ONE / LEVEL_FADE_RATE / 2;
+	LevelSectors_Prepare(&job);
+	CTR_TEST_CHECK(results[0].dynamicGrid == &transition && transition.points[4].rgb[0] == 38 &&
+	               transition.points[4].pos[0] == -10 && transition.integer[4].x == -10 &&
+	               farGrid.points[4].rgb[0] == 77, "half fade is private to the view");
+	surface.gridIndex = 0;
+	LevelSectors_Prepare(&job);
+	CTR_TEST_CHECK(!results[0].dynamicGrid, "an ineligible surface uses no transition storage");
+	surface.gridIndex = 1;
+	job.transitionMin++;
+	LevelSectors_Prepare(&job);
+	CTR_TEST_CHECK(!results[0].dynamicGrid, "near subdivision stays on the overlay path");
 	job.matrix.t[2] = UINT16_MAX;
 	LevelSectors_Prepare(&job);
 	CTR_TEST_CHECK(results[0].surface.farthest == UINT16_MAX, "saturated ordering depth");
@@ -339,15 +449,25 @@ static void TestOpaqueFaces(struct mesh_info *source)
 	drawingMesh = source;
 	CTR_TEST_CHECK(LevelFaces_Record(&cmd, block, grid, corners, 4, 0x3e, false) && (cmd.code & NATIVE_LEVEL_BLEND),
 	               "palette-dependent blend handling survives direct emission");
-	for (int i = 3; i >= 0; i--)
+	struct LevelSectorResult results[len(preparedViews)] = {0};
+	for (size_t i = 0; i < len(preparedViews); i++)
 	{
+		preparedViews[i].results = &results[i];
 		nativeLevelFaces.lens[i][2] = 100 + i;
 		nativeLevelFaces.viewRows[i][0][0] = 1;
+		LevelSurface_Begin(&preparedViews[i].camera, nativeLevelFaces.viewRows[i], nativeLevelFaces.lens[i]);
+	}
+	preparedViews[1].results = NULL;
+	for (int i = 3; i >= 0; i--)
+	{
 		LevelFaces_SelectView(i);
+		CTR_TEST_CHECK(preparedSurfaces == (i == 1 ? NULL : &results[i]), "each camera selects its own sectors or falls back");
 		CTR_TEST_CHECK(residentMesh.surfaceView.sides[0][0] == 100 + i, "visibility follows the active camera");
 		CTR_TEST_CHECK(LevelFaces_Record(&cmd, block + 1, grid, corners, 4, 0x3c, false) &&
 		               NativeLevel_ViewIndex(cmd.code) == (unsigned)i, "resident quad retains its camera across bucket switches");
 	}
+	memset(preparedViews, 0, sizeof(preparedViews));
+	preparedSurfaces = NULL;
 	CTR_TEST_CHECK(cmd.code == NATIVE_LEVEL_QUAD && cmd.base[0] == 9 && cmd.corners[2] == 2 && cmd.corners[3] == 3,
 	               "direct quad uses strip order and the resident block base");
 	CTR_TEST_CHECK(LevelFaces_Record(&cmd, block, grid, corners, 3, 0x34, false) && cmd.code == NATIVE_LEVEL_TRI &&
@@ -409,6 +529,14 @@ static void TestOpaqueFaces(struct mesh_info *source)
 	CTR_TEST_CHECK(LevelFaces_Record(&cmd, block, grid, corners, 3, 0x36, false) &&
 	               cmd.base[0] == 12 && nativeLevelFaces.points[12].rgb[0] == 91 && nativeLevelFaces.points[8].rgb[0] != 91,
 	               "water triangles capture the new fade without overwriting the earlier quad");
+	subdivision.grid = NULL;
+	subdivision.transition = grid;
+	NativeLevelFaces_Begin(&nativeLevelFaces);
+	CTR_TEST_CHECK(LevelFaces_Record(&cmd, block, grid, corners, 4, 0x3c, false) &&
+	               LevelFaces_Record(&cmd, block, grid, adjacent, 3, 0x34, false) &&
+	               nativeLevelFaces.pointCount == 5, "transition faces share the two points on their common edge");
+	subdivision.transition = NULL;
+	subdivision.grid = NULL;
 	NativeLevelFaces_Release(&nativeLevelFaces);
 	NativeLevelFaces_Release(&nativeSampleFaces);
 	LevelMesh_Free(&residentMesh);
@@ -788,6 +916,8 @@ int main(void)
 	CTR_TEST_CHECK(!wall.corners[0] && !wall.corners[1], "a low-detail order alone does not move the hub wall");
 	sdata->gGT = NULL;
 	TestProjectedFaces();
+	TestCommandPages();
+	TestPackedProjection();
 	TestGridTextureLod();
 	TestSurfaceUvSeams();
 	TestSurfaceRepeat();

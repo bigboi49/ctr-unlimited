@@ -133,6 +133,21 @@ static inline bool ScenePackets_Collect(struct ScenePacketList *buf, const struc
 			budget--;
 			if (live != liveEnd && ((!native && !getlen(live)) || (sampleRoot && ScenePackets_Replaced(layers, (uintptr_t)live))))
 			{
+				// Entire level runs are replaced by the sampled view. Keep the
+				// following model or environment command in its original slot.
+				if (native && liveOrder.head && liveOrder.head <= sceneOrder.count &&
+				    (uintptr_t)live >= layers->level.first && (uintptr_t)live < layers->level.end)
+				{
+					const struct SceneEntry *next = &sceneOrder.entries[liveOrder.head - 1];
+					if (next->depthOrTail < 0)
+					{
+						const struct SceneEntry *tail = &sceneOrder.entries[-next->depthOrTail - 1];
+						if ((uintptr_t)tail->command >= layers->level.first && (uintptr_t)tail->command < layers->level.end)
+						{
+							liveOrder.head = tail->previous;
+						}
+					}
+				}
 				if (layers->particleReplacements && (uintptr_t)live >= layers->particles.first && (uintptr_t)live < layers->particles.end)
 				{
 					u32 *particle = layers->particleReplacements[((uintptr_t)live - layers->particles.first) / sizeof(u32)];

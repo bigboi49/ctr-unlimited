@@ -17,6 +17,13 @@ static int s_benchRedraws;
 static enum NativePresentationMode s_presentation;
 static bool s_benchActive;
 static bool s_benchGrid16;
+static int s_demoPlayers = 1;
+
+int NativeBench_DemoPlayers(void)
+{
+	return s_demoPlayers;
+}
+
 static bool s_benchNoVsync;
 static bool s_benchParallelSectors;
 
@@ -107,6 +114,7 @@ void NativeBench_ConfigureFromArgs(int argc, char **argv)
 	s_benchLevel = level;
 	s_benchActive = level != NULL;
 	s_benchGrid16 = false;
+	s_demoPlayers = 1;
 	s_benchNoVsync = false;
 	s_benchParallelSectors = false;
 	s_benchFullDetail = false;
@@ -137,6 +145,12 @@ void NativeBench_ConfigureFromArgs(int argc, char **argv)
 	}
 	for (int i = 1; i < argc; i++)
 	{
+		for (int players = 2; players <= 4; players++)
+		{
+			char option[] = "--bench-2p";
+			option[sizeof("--bench-") - 1] = '0' + players;
+			if (strcmp(argv[i], option) == 0) { s_demoPlayers = players; }
+		}
 		if (strcmp(argv[i], "--bench-parallel-sectors") == 0)
 		{
 			s_benchParallelSectors = true;

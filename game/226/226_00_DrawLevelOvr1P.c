@@ -2054,7 +2054,15 @@ static u32 *Ovr226_800a2690_ResolveWaterListInheritedOtEntry(struct PushBuffer *
 
 static void DrawLevelOvr1P_AddRawPrimToOt(struct PrimMem *primMem, void *packet, u32 header, u32 *otEntry)
 {
-	CtrGpu_SubmitPacket(otEntry, packet, header);
+	if (sceneOrder.root && NativeCommand_IsHeader(header))
+	{
+		CTR_GPU_WriteTagWord(packet, header);
+		SceneOrder_PrependRun(otEntry, packet);
+	}
+	else
+	{
+		CtrGpu_SubmitPacket(otEntry, packet, header);
+	}
 	// NOTE(aalhendi): Retail keeps the overlay primitive count in `sp`, seeded
 	// from PrimMem+0x14 and stored back at the epilogue.
 	primMem->primitiveCount++;
@@ -2266,7 +2274,28 @@ static void Ovr226_800a1408_AdjustFullDynamicMidVertex(struct DrawLevelOvr1PScra
 	const struct LevVertex *levMid = &vertices[block->index[midIndex]];
 	s16 midpoint[3];
 
-	s32 factor = (s32)((DrawLevelOvr1P_ReadWord(mid, 0x10) - DrawLevelOvr1P_RenderScratch()->fullDynamicFadeDepthStart) << 2);
+	const int fadeStart = DrawLevelOvr1P_RenderScratch()->fullDynamicFadeDepthStart;
+	if (g_config.renderer == RENDERER_NATIVE)
+	{
+		// After the fade only the edge midpoint is visible. Skip projecting
+		// the authored vertex, preserving the projection FIFO on GTE paths.
+		const int fadeEnd = LevelSurface_FadeEnd(DrawLevelOvr1P_RenderScratch());
+		const s64 z = LevelSectors_Depth(&levelProjection.buffer->matrix_ViewProj, &levMid->pos);
+		if (z >= fadeEnd && fadeEnd <= UINT16_MAX)
+		{
+			mid->flags = levMid->flags;
+			DrawLevelOvr1P_CopyColorWord(mid->color_hi, levMid->color_lo);
+			DrawLevelOvr1P_ProjectMidpoint(mid, endpointA, endpointB, NULL, NULL);
+			LevelScreen_Store(mid->posScreen, 2);
+			DrawLevelOvr1P_StoreProjectedDepthWord(mid, LevelScreen_Depth(2));
+			return;
+		}
+		DrawLevelOvr1P_CopySourceVertex(mid, levMid);
+		LevelProjection_Vertex(2, block->index[midIndex], &levMid->pos);
+		LevelScreen_Store(mid->posScreen, 2);
+		DrawLevelOvr1P_StoreProjectedDepthWord(mid, LevelScreen_Depth(2));
+	}
+	const s32 factor = (s32)((DrawLevelOvr1P_ReadWord(mid, 0x10) - fadeStart) * LEVEL_FADE_RATE);
 	if (factor < 0)
 	{
 		return;
@@ -2277,7 +2306,7 @@ static void Ovr226_800a1408_AdjustFullDynamicMidVertex(struct DrawLevelOvr1PScra
 		midpoint[axisIndex] = (s16)(((s32)endpointA->pos[axisIndex] + (s32)endpointB->pos[axisIndex]) >> 1);
 	}
 
-	u32 color = DrawLevelOvr1P_ReadWord(levMid, 0xc);
+	u32 color = DrawLevelOvr1P_ReadPackedWord(levMid->color_lo);
 
 	if (factor < 0x1000)
 	{
@@ -7886,20 +7915,12 @@ static void Ovr226_800a11e0_ProjectFullDynamicLastPair(struct LevVertex *vertice
 	DrawLevelOvr1P_CopySourceVertex(&projected[7], vertex7);
 	DrawLevelOvr1P_CopySourceVertex(&projected[8], vertex8);
 
-	if (g_config.renderer == RENDERER_NATIVE)
-	{
-		LevelProjection_Vertex(0, block->index[7], &vertex7->pos);
-		LevelProjection_Vertex(1, block->index[8], &vertex8->pos);
-	}
-	else
-	{
-		// NOTE(aalhendi): Retail 0x800a11e0 uses ldv01, preserving V2 from vertex 6.
-		MTC2(DrawLevelOvr1P_ReadPackedWord(&vertex7->pos.x), 0);
-		MTC2(DrawLevelOvr1P_ReadPackedWord(&vertex7->pos.z), 1);
-		MTC2(DrawLevelOvr1P_ReadPackedWord(&vertex8->pos.x), 2);
-		MTC2(DrawLevelOvr1P_ReadPackedWord(&vertex8->pos.z), 3);
-		NativeGte_ProjectLevelTriple(block->index[7], block->index[8], block->index[6]);
-	}
+	// NOTE(aalhendi): Retail 0x800a11e0 uses ldv01, preserving V2 from vertex 6.
+	MTC2(DrawLevelOvr1P_ReadPackedWord(&vertex7->pos.x), 0);
+	MTC2(DrawLevelOvr1P_ReadPackedWord(&vertex7->pos.z), 1);
+	MTC2(DrawLevelOvr1P_ReadPackedWord(&vertex8->pos.x), 2);
+	MTC2(DrawLevelOvr1P_ReadPackedWord(&vertex8->pos.z), 3);
+	NativeGte_ProjectLevelTriple(block->index[7], block->index[8], block->index[6]);
 	LevelScreen_Store(&projected[7].posScreen[0], 0);
 	LevelScreen_Store(&projected[8].posScreen[0], 1);
 	depth7 = LevelScreen_Depth(0);
@@ -7918,19 +7939,101 @@ static int Ovr226_800a1128_DispatchFullDynamicTransitionGrid(struct PushBuffer *
                                                              struct LevVertex *vertices, struct DrawLevelOvr1PScratchVertex *projected, u32 nearMask,
                                                              struct TextureLayout *texture)
 {
-	Ovr226_800a1128_ProjectFullDynamicHighGrid(vertices, block, projected);
+	if (g_config.renderer != RENDERER_NATIVE)
+	{
+		Ovr226_800a1128_ProjectFullDynamicHighGrid(vertices, block, projected);
+	}
 	DrawLevelOvr1P_AdjustFullDynamicMidVertices(projected, vertices, block);
 	DrawLevelOvr1P_AdjustFullDynamicMidUvs(projected);
 
-	return DrawLevelOvr1P_DispatchFullDynamicHelperSequence(
+	subdivision.grid = NULL;
+	subdivision.transition = projected;
+	const int result = DrawLevelOvr1P_DispatchFullDynamicHelperSequence(
 	    pb, primMem, block, projected, DrawLevelOvr1P_GetNearSubdivisionHandlerAddress(nearMask, DRAW_LEVEL_OVR1P_CLIP_BYTES_LIST), texture, 0);
+	subdivision.transition = NULL;
+	subdivision.grid = NULL;
+	return result;
 }
-
-static const struct LevelSectorResult *preparedSurfaces;
 
 static u32 DrawLevelOvr1P_SurfaceBlend(const struct TextureLayout *texture)
 {
 	return DrawLevelOvr1P_SelectRawPrimitiveCode((u32)texture->tpage << 16, NATIVE_LEVEL_BLEND, 0);
+}
+
+static inline void DrawLevelOvr1P_QueueGridFace(struct PrimMem *memory, u32 *slots, const struct QuadBlock *block,
+                                              int face, int depth, struct NativeLevelCommand *cmd, struct LevelPriority priority, bool generated)
+{
+	LevelFaces_SetPriority(cmd, priority);
+	if (generated)
+	{
+		cmd->corners[0] |= NATIVE_LEVEL_GENERATED;
+	}
+	const int slot = DrawLevelOvr1P_GetProjectedOtIndex(block, NULL, depth, face);
+	DrawLevelOvr1P_AddRawPrimToOt(memory, cmd, NativeCommand_Header(NATIVE_LEVEL_WORDS), &slots[slot]);
+	memory->cursor = cmd + 1;
+#if defined(CTR_DIAGNOSTICS)
+	residentMesh.gridDraws++;
+#endif
+}
+
+static bool DrawLevelOvr1P_GridTextures(const struct QuadBlock *block, struct TextureLayout **textures, bool *inlineDetail);
+
+// Workers resolve unrotated faces beyond the subdivision threshold.
+// Texture animation and LOD selection still use this draw's active layouts.
+static bool DrawLevelOvr1P_SubmitFarGrid(struct PushBuffer *pb, struct PrimMem *memory, const struct QuadBlock *block, size_t number)
+{
+	const struct LevelFarGrid *grid = preparedSurfaces[number].dynamicGrid;
+	const size_t index = residentMesh.surfaces[number].gridIndex - 1;
+	const bool shared = grid == &residentMesh.farGrids[index];
+	const struct LevelSurface *surface = &residentMesh.surfaces[number];
+	const struct LevelSectorResult *result = &preparedSurfaces[number];
+	struct TextureLayout *textures[4];
+	bool inlineDetail = false;
+	if (surface->animatedTexture && !DrawLevelOvr1P_GridTextures(block, textures, &inlineDetail))
+	{
+		return false;
+	}
+	const bool extended = LevelOrder_Extended(block);
+	u32 *slots = extended ? levelOrder[nativeLevelFaces.currentView].slots : pb->ptrOT;
+	const bool exterior = extended && surface->structuralWall;
+	const struct LevelPriority priority = LevelFaces_Priority(block);
+	u32 farBase = shared && residentMesh.farBases ? residentMesh.farBases[index] : UINT32_MAX;
+	// Resolve the faces before emitting commands so allocation failure can
+	// still fall back without submitting any face twice.
+	bool generated[len(result->faces)] = {false};
+	bool needsPoints = false;
+	for (size_t face = 0; face < len(result->faces); face++)
+	{
+		const struct LevelSurfaceResult f = result->faces[face];
+		if (f.outside || (!exterior && !f.first && !f.second)) { continue; }
+		const int *corners = sDrawLevelOvr1PGridFaceIndices[face];
+		generated[face] = f.generated || (exterior && (grid->changed[corners[0]] || grid->changed[corners[3]]));
+		needsPoints |= generated[face];
+	}
+	if (needsPoints && farBase == UINT32_MAX)
+	{
+		farBase = nativeLevelFaces.pointCount;
+		struct NativeLevelPoint *points = NativeLevelFaces_AppendPoints(&nativeLevelFaces, len(grid->points));
+		if (!points) { return false; }
+		memcpy(points, grid->points, sizeof(grid->points));
+		if (shared && residentMesh.farBases) { residentMesh.farBases[index] = farBase; }
+	}
+	for (int face = 0; face < (int)len(result->faces); face++)
+	{
+		const struct LevelSurfaceResult f = result->faces[face];
+		if (f.outside || (!exterior && !f.first && !f.second)) { continue; }
+		const int *corners = sDrawLevelOvr1PGridFaceIndices[face];
+		const u32 base = generated[face] ? farBase : number * len(block->index);
+		const struct TextureLayout *texture = surface->animatedTexture ? textures[face] : block->ptr_texture_mid[face];
+		if (!shared)
+		{
+			texture += LevelSurface_MidLod(DrawLevelOvr1P_RenderScratch(), f.farthest, false);
+		}
+		struct NativeLevelCommand *cmd = memory->cursor;
+		LevelFaces_GridCommand(cmd, base, corners, texture, exterior || f.first, exterior || f.second, false, DrawLevelOvr1P_SurfaceBlend(texture));
+		DrawLevelOvr1P_QueueGridFace(memory, slots, block, face, f.farthest, cmd, priority, generated[face]);
+	}
+	return true;
 }
 
 // Native static surfaces need only depth for the mixed scene's ordering table.
@@ -7949,6 +8052,11 @@ static bool DrawLevelOvr1P_SubmitSurface(struct PushBuffer *pb, struct PrimMem *
 	const enum LevelRepeat repeat = residentMesh.surfaces[number].repeat;
 	if (LevelSectors_NeedsGrid(result, repeat))
 	{
+		if (preparedSurfaces && preparedSurfaces[number].dynamicGrid &&
+		    DrawLevelOvr1P_SubmitFarGrid(pb, memory, block, number))
+		{
+			return true;
+		}
 		*transitionRepeat = repeat;
 		return false;
 	}
@@ -8548,7 +8656,7 @@ static bool DrawLevelOvr1P_SubmitGrid(struct PushBuffer *pb, struct PrimMem *mem
 	for (int face = 0; face < 4; face++)
 	{
 		const int *corners = sDrawLevelOvr1PGridFaceIndices[face];
-		const struct LevelSurfaceResult visible = preparedGrid
+		const struct LevelSurfaceResult visible = preparedGrid && !preparedSurfaces[number].dynamicGrid
 		    ? preparedSurfaces[number].faces[face]
 		    : LevelSectors_Face(surface, face, vertices, indices, residentMesh.surfaceView.eye, depth, both);
 		bool first = both || visible.first;
@@ -8575,18 +8683,8 @@ static bool DrawLevelOvr1P_SubmitGrid(struct PushBuffer *pb, struct PrimMem *mem
 		const struct TextureLayout *texture = mid + LevelSurface_MidLod(lod, farthest, inlineDetail);
 		struct NativeLevelCommand *cmd = memory->cursor;
 		LevelFaces_GridCommand(cmd, base, corners, texture, first, second, mirror, DrawLevelOvr1P_SurfaceBlend(texture));
-		LevelFaces_SetPriority(cmd, priority);
-		if (animated)
-		{
-			cmd->corners[0] |= NATIVE_LEVEL_GENERATED;
-		}
 		const int orderDepth = LevelSurface_GridOrderDepth(block, texture->tpage, depth, farthest, &nearest);
-		const int slot = DrawLevelOvr1P_GetProjectedOtIndex(block, NULL, orderDepth, face);
-		DrawLevelOvr1P_AddRawPrimToOt(memory, cmd, NativeCommand_Header(NATIVE_LEVEL_WORDS), &slots[slot]);
-		memory->cursor = cmd + 1;
-#if defined(CTR_DIAGNOSTICS)
-		residentMesh.gridDraws++;
-#endif
+		DrawLevelOvr1P_QueueGridFace(memory, slots, block, face, orderDepth, cmd, priority, animated);
 	}
 	return true;
 }

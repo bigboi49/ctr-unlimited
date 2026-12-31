@@ -15,6 +15,7 @@ void NativeTask_Finish(struct NativeTask *task);
 
 // Single producer, at most one outstanding job. Finish before reusing the context.
 struct NativeWorker;
+int NativeWorker_ProcessorCount(void);
 struct NativeWorker *NativeWorker_Create(void);
 void NativeWorker_Start(struct NativeWorker *worker, void (*function)(void *), void *context);
 // Consumes the completion of a started job if ready, otherwise leaves it pending.

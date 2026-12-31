@@ -48,6 +48,11 @@ void NativeTask_Finish(struct NativeTask *task)
 	SDL_free(task);
 }
 
+int NativeWorker_ProcessorCount(void)
+{
+	return SDL_GetNumLogicalCPUCores();
+}
+
 struct NativeWorker
 {
 	SDL_Thread *thread;
