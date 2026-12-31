@@ -20,7 +20,7 @@ enum
 	UI_RACE_CLOCK_DEFAULT_SECONDS_TENS = 5,
 	UI_RACE_CLOCK_MAX_DISPLAY_DIGIT = 10,
 	UI_RACE_CLOCK_RESULTS_TIME_X_OFFSET = 0x11,
-	UI_RACE_CLOCK_HUD_TIME_Y_OFFSET = 8,
+	UI_RACE_CLOCK_HUD_TIME_Y_OFFSET = UI_CHALLENGE_VERTICAL_LINE_HEIGHT,
 	UI_RACE_CLOCK_LAP_ROW_Y_STEP = 8,
 	UI_RACE_CLOCK_LAP_ROW_Y_OFFSET = 0x10,
 	UI_RACE_CLOCK_LAP_TIME_X_OFFSET = 0x1a,
@@ -28,6 +28,13 @@ enum
 	UI_RACE_CLOCK_RELIC_RESULTS_Y_OFFSET = 0x11,
 	UI_LIMIT_CLOCK_FLASH_THRESHOLD = 0x3840,
 };
+
+static u32 *UI_ClockLayer(bool compact)
+{
+	// Leave the foreground layer free for the starting lights.
+	u32 *ot = GAME_TRACKER->pushBuffer_UI.ptrOT;
+	return compact ? ot + UI_HUD_ORDERING_SLOT_BEHIND_HUD : ot;
+}
 
 int UI_GetRaceClockLapRows(void)
 {
@@ -129,13 +136,8 @@ void UI_DrawRaceClock(s16 labelPosX, s16 labelPosY, u32 flags, struct Driver *dr
 
 	gGT = sdata->gGT;
 	compactResults = (flags & UI_RACE_CLOCK_COMPACT_RESULTS) != 0;
-	const bool compactRelic = !(flags & UI_RACE_CLOCK_SHOW_RESULTS) && UI_HudLayout_IsVerticalRelic(gGT);
-	// The vertical relic countdown uses the foreground UI slot.
-	u32 *clockOT = gGT->pushBuffer_UI.ptrOT;
-	if (compactRelic)
-	{
-		clockOT += UI_HUD_ORDERING_SLOT_BEHIND_HUD;
-	}
+	const bool compactRelic = !(flags & UI_RACE_CLOCK_SHOW_RESULTS) && UI_HudLayout_IsVerticalChallenge(gGT);
+	u32 *clockOT = UI_ClockLayer(compactRelic);
 
 	minutesTens = '\0';
 
@@ -444,7 +446,7 @@ void UI_DrawRaceClock(s16 labelPosX, s16 labelPosY, u32 flags, struct Driver *dr
 	static const int colors[] = {TROPY_LIGHT_BLUE, PAPU_YELLOW, SILVER};
 	if ((flags & UI_RACE_CLOCK_SHOW_RESULTS) == 0)
 	{
-		const int spacing = compactRelic ? 2 * UI_RELIC_VERTICAL_LINE_HEIGHT : UI_RACE_CLOCK_RELIC_ROW_SPACING;
+		const int spacing = compactRelic ? 2 * UI_CHALLENGE_VERTICAL_LINE_HEIGHT : UI_RACE_CLOCK_RELIC_ROW_SPACING;
 		for (int i = 0; i < (int)len(labels); i++)
 		{
 			const int rowY = textPosY + (i + 1) * spacing;
@@ -499,7 +501,7 @@ void UI_DrawRaceClock(s16 labelPosX, s16 labelPosY, u32 flags, struct Driver *dr
 }
 
 // countdown clock, used for Battle Mode and Crystal Challenge
-void UI_DrawLimitClock(s16 posX, s16 posY, s16 fontType, s16 justify)
+static void UI_DrawLimitClockOT(s16 posX, s16 posY, s16 fontType, s16 justify, u32 *ot)
 {
 	char *str;
 	u32 flags;
@@ -560,5 +562,19 @@ void UI_DrawLimitClock(s16 posX, s16 posY, s16 fontType, s16 justify)
 	}
 
 	// put the time string on the screen
-	DecalFont_DrawLine(str, (int)posX, (int)posY, (int)fontType, flags | justify);
+	DecalFont_DrawLineOT(str, posX, posY, fontType, flags | justify, ot);
+}
+
+void UI_DrawLimitClock(s16 posX, s16 posY, s16 fontType, s16 justify)
+{
+	UI_DrawLimitClockOT(posX, posY, fontType, justify, GAME_TRACKER->pushBuffer_UI.ptrOT);
+}
+
+static void UI_DrawCrystalClock(bool compact)
+{
+	const int x = compact ? UI_CHALLENGE_VERTICAL_MARGIN : UI_RACE_CLOCK_HUD_X;
+	const int y = compact ? UI_CHALLENGE_VERTICAL_TOP : UI_RACE_CLOCK_HUD_Y;
+	u32 *ot = UI_ClockLayer(compact);
+	DecalFont_DrawLineOT(sdata->lngStrings[LNG_TIME], x, y, FONT_SMALL, ORANGE, ot);
+	UI_DrawLimitClockOT(x, y + UI_RACE_CLOCK_HUD_TIME_Y_OFFSET, compact ? FONT_SMALL : FONT_BIG, 0, ot);
 }

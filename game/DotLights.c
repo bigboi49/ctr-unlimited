@@ -46,7 +46,7 @@ size_t DotLights_Draw(struct GameTracker *gGT, const struct DotLightSequence *se
 	// Only the panel moves between ticks. Lamp changes stay on their audio cue.
 	const int timer = sequence->timer;
 	const int scale = DotLights_Scale(gGT);
-	const bool aboveClock = UI_HudLayout_IsVerticalRelic(gGT);
+	const bool aboveClock = UI_HudLayout_IsVerticalChallenge(gGT);
 	for (s32 playerIndex = 0; playerIndex < gGT->numPlyrCurrGame; playerIndex++)
 	{
 		if ((sequence->players & (1u << playerIndex)) == 0)

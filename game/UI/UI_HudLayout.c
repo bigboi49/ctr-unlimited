@@ -82,12 +82,12 @@ struct UiElement2D UI_HudLayout_CtrLetter(const struct GameTracker *game, int mo
 	return slot;
 }
 
-struct UiElement2D UI_HudLayout_VerticalTimebox(int prefixX)
+struct UiElement2D UI_HudLayout_VerticalCounter(int slot, int prefixX)
 {
 	enum { TEXT_GAP = 14 };
-	struct UiElement2D box = UI_HudLayout_GetShared()[UI_HUD_SLOT_TIMEBOX];
+	struct UiElement2D box = UI_HudLayout_GetShared()[slot];
 	box.x = prefixX - Widescreen_ScaleWidth(TEXT_GAP);
-	box.y = UI_RELIC_VERTICAL_BOX_Y;
+	box.y = UI_CHALLENGE_VERTICAL_COUNTER_Y;
 	box.scale = box.scale * 2 / 3;
 	return box;
 }
@@ -135,19 +135,13 @@ static const struct UiElement2D *UI_HudLayout_Vertical(bool relic, bool crystal)
 				race[UI_HUD_SLOT_COUNT + i].x += SPLIT_RIGHT_X;
 			}
 		}
-		// Only the two outer corners share space with the relic clock and crate counter.
+		// Only the outer corners need space for the shared challenge HUD.
 		enum { SHINE_GAP = 4 };
 		memcpy(relicHud, race, sizeof(race));
+		UI_HudLayout_MoveItems(&relicHud[UI_HUD_SLOT_COUNT], 0, 0, 0, UI_CHALLENGE_VERTICAL_FRUIT_OFFSET);
+		memcpy(crystalHud, relicHud, sizeof(race));
 		UI_HudLayout_MoveItems(relicHud, 0, UI_RELIC_VERTICAL_CLOCK_BOTTOM + SHINE_GAP, 0, 0);
-		UI_HudLayout_MoveItems(&relicHud[UI_HUD_SLOT_COUNT], 0, 0, 0, UI_RELIC_VERTICAL_FRUIT_OFFSET);
-
-		// Keep crystal challenge items below the shared counters.
-		enum { ITEM_OFFSET_Y = 150, FRUIT_OFFSET_X = -106 };
-		memcpy(crystalHud, race, sizeof(race));
-		for (int i = 0; i < 2; i++)
-		{
-			UI_HudLayout_MoveItems(&crystalHud[i * UI_HUD_SLOT_COUNT], 0, ITEM_OFFSET_Y, FRUIT_OFFSET_X, ITEM_OFFSET_Y);
-		}
+		UI_HudLayout_MoveItems(crystalHud, 0, UI_CRYSTAL_VERTICAL_CLOCK_BOTTOM + SHINE_GAP, 0, 0);
 		prepared = true;
 	}
 	return crystal ? crystalHud : relic ? relicHud : race;

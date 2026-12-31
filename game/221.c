@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/UI/UI_HudLayout.h>
 #include <game/adventure-rules/AdventureSession.h>
 #include <widescreen.h>
 
@@ -234,6 +235,8 @@ void CC_EndEvent_DrawMenu()
 		if (CC_MENU_CRYSTAL != NULL)
 
 		{
+			const s16 scale = UI_HudLayout_GetShared()[UI_HUD_SLOT_CRYSTAL].scale;
+			CC_MENU_CRYSTAL->scale = (SVec3){scale, scale, scale};
 			CC_MENU_CRYSTAL->matrix.t[0] = UI_ConvertX_2(crystalX, CC_SCREEN_DEPTH);
 			CC_MENU_CRYSTAL->matrix.t[1] = UI_ConvertY_2(pos[1], CC_SCREEN_DEPTH);
 		}

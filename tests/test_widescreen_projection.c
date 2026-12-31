@@ -368,7 +368,7 @@ static void TestVerticalSplit(void)
 	const struct UiElement2D *hud = UI_HudLayout_Get(&game);
 	const struct UiElement2D *lap = &hud[UI_HUD_SLOT_LAP_COUNT];
 	const struct UiElement2D *turbo = &hud[UI_HUD_SLOT_SLIDE_METER];
-	enum { LABEL_HEIGHT = 8, COUNT_HEIGHT = 17, TURBO_HEIGHT = 7, DIGIT_WIDTH = 17, WUMPA_PREFIX_WIDTH = 13 };
+	enum { LABEL_HEIGHT = 8, COUNT_HEIGHT = 17, TURBO_HEIGHT = 7 };
 	CTR_TEST_CHECK(lap->x == turbo->x + 3 && lap->x < game.pushBuffer[0].rect.w &&
 	               lap->y + LABEL_HEIGHT + COUNT_HEIGHT < turbo->y - TURBO_HEIGHT,
 	               "the two lap lines sit slightly right of the turbo bar and clear its top");
@@ -406,7 +406,7 @@ static void TestVerticalSplit(void)
 	CTR_TEST_CHECK(relic[UI_HUD_SLOT_FRUIT_MODEL].y == hud[UI_HUD_SLOT_FRUIT_MODEL].y &&
 	               second[UI_HUD_SLOT_WEAPON].y == hud[UI_HUD_SLOT_COUNT + UI_HUD_SLOT_WEAPON].y,
 	               "the inner corners keep their normal positions");
-	CTR_TEST_CHECK(second[UI_HUD_SLOT_RACING_WEAPON_BG].y > UI_RELIC_VERTICAL_BOX_Y &&
+	CTR_TEST_CHECK(second[UI_HUD_SLOT_RACING_WEAPON_BG].y > UI_CHALLENGE_VERTICAL_COUNTER_Y &&
 	               second[UI_HUD_SLOT_WUMPA_COUNT].y - hud[UI_HUD_SLOT_WUMPA_COUNT].y ==
 	                   second[UI_HUD_SLOT_FRUIT_MODEL].y - hud[UI_HUD_SLOT_FRUIT_MODEL].y,
 	               "P2's Wumpa model, count and shine move below the crate counter");
@@ -416,19 +416,24 @@ static void TestVerticalSplit(void)
 		const int originalAspect = g_config.aspectRatio;
 		g_config.aspectRatio = aspect;
 		const int width = Widescreen_ScaleWidth(6 * 13);
-		const struct UiElement2D crate = UI_HudLayout_VerticalTimebox(SPLIT_WIDTH - UI_RELIC_VERTICAL_MARGIN - width);
+		const struct UiElement2D crate = UI_HudLayout_VerticalCounter(UI_HUD_SLOT_TIMEBOX, SPLIT_WIDTH - UI_CHALLENGE_VERTICAL_MARGIN - width);
 		CTR_TEST_CHECK(crate.x > SPLIT_RIGHT_X && crate.x + width < SPLIT_WIDTH &&
 		               crate.y < second[UI_HUD_SLOT_FRUIT_MODEL].y && crate.scale < shared->scale && crate.z == shared->z,
 		               "the smaller shared crate and count fit above P2's Wumpas");
+		const struct UiElement2D gem = UI_HudLayout_VerticalCounter(UI_HUD_SLOT_CRYSTAL, SPLIT_WIDTH - UI_CHALLENGE_VERTICAL_MARGIN - width);
+		const struct UiElement2D original = UI_HudLayout_GetShared()[UI_HUD_SLOT_CRYSTAL];
+		CTR_TEST_CHECK(gem.x == crate.x && gem.y == crate.y && gem.scale < original.scale && gem.z == original.z,
+		               "the smaller crystal shares the crate anchor and keeps its own depth");
 		g_config.aspectRatio = originalAspect;
 	}
 	game.gameMode1 = CRYSTAL_CHALLENGE;
 	const struct UiElement2D *challenge = UI_HudLayout_Get(&game);
-	const int fruitRight = challenge[UI_HUD_SLOT_WUMPA_COUNT].x + WUMPA_PREFIX_WIDTH + 2 * DIGIT_WIDTH;
-	CTR_TEST_CHECK(fruitRight < challenge[UI_HUD_SLOT_LAP_COUNT].x - 5 * DIGIT_WIDTH,
-	               "challenge fruit counter clears even a two-digit lap count");
-	CTR_TEST_CHECK(challenge[UI_HUD_SLOT_WEAPON].y > 108 && challenge[UI_HUD_SLOT_FRUIT_MODEL].y > 108,
-	               "crystal challenge items still clear the shared counter");
+	CTR_TEST_CHECK(challenge[UI_HUD_SLOT_BATTLE_WEAPON_BG].y > UI_CRYSTAL_VERTICAL_CLOCK_BOTTOM &&
+	               challenge[UI_HUD_SLOT_WEAPON].y < relic[UI_HUD_SLOT_WEAPON].y &&
+	               challenge[UI_HUD_SLOT_FRUIT_MODEL].y == hud[UI_HUD_SLOT_FRUIT_MODEL].y,
+	               "P1's weapon clears the short crystal clock and Wumpas stay at the top");
+	CTR_TEST_CHECK(memcmp(challenge + UI_HUD_SLOT_COUNT, second, sizeof(*second) * UI_HUD_SLOT_COUNT) == 0,
+	               "both challenges share P2's layout");
 	game.gameMode1 = ARCADE_MODE | PAUSE_1;
 	CTR_TEST_CHECK(!PushBuffer_RefreshSplitScreen(&game), "editing the preference keeps both paused views intact");
 	game.gameMode1 = ARCADE_MODE;

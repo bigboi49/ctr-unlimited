@@ -129,8 +129,23 @@ static void UI_INSTANCE_Orient(struct Instance *inst, struct UiElement3D *ui3D, 
 	ConvertRotToMatrix(&ui3D->m, &rot);
 }
 
-static void UI_INSTANCE_PlaceTimebox(const struct UiElement2D *slot)
+static void UI_INSTANCE_PlaceChallengeCounter(int id, const struct UiElement2D *slot)
 {
+	if (id == UI_HUD_SLOT_CRYSTAL)
+	{
+		const SVec3 scale = {slot->scale, slot->scale, slot->scale};
+		struct Instance *icon = sdata->ptrMenuCrystal;
+		if (icon)
+		{
+			UI_INSTANCE_SetScreenPosition(icon, slot->x, slot->y, slot->z);
+			icon->scale = scale;
+		}
+		if (sdata->ptrHudCrystal)
+		{
+			sdata->ptrHudCrystal->scale = scale;
+		}
+		return;
+	}
 	struct Instance *box = sdata->ptrTimebox1;
 	if (!box)
 	{
@@ -170,9 +185,10 @@ void UI_INSTANCE_RefreshSplitScreen(struct GameTracker *game)
 			}
 		}
 	}
-	if ((game->gameMode1 & RELIC_RACE) && SplitScreen_IsHorizontal2P(game))
+	if ((game->gameMode1 & (RELIC_RACE | CRYSTAL_CHALLENGE)) && SplitScreen_IsHorizontal2P(game))
 	{
-		UI_INSTANCE_PlaceTimebox(&UI_HudLayout_GetShared()[UI_HUD_SLOT_TIMEBOX]);
+		const int id = game->gameMode1 & CRYSTAL_CHALLENGE ? UI_HUD_SLOT_CRYSTAL : UI_HUD_SLOT_TIMEBOX;
+		UI_INSTANCE_PlaceChallengeCounter(id, &UI_HudLayout_GetShared()[id]);
 	}
 	const struct UiElement2D *hud = UI_HudLayout_Get(game);
 	for (int i = 0; i < game->numPlyrCurrGame; i++, hud += UI_HUD_SLOT_COUNT)

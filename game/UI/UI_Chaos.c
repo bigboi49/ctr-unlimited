@@ -230,9 +230,9 @@ static bool UI_Chaos_LayoutPersonalRows(const RECT *viewport, int top, int heigh
 
 static int UI_Chaos_ListTop(const struct GameTracker *game, int minimum)
 {
-	if (UI_HudLayout_IsVerticalRelic(game))
+	if (UI_HudLayout_IsVerticalChallenge(game))
 	{
-		return UI_RELIC_VERTICAL_FRUIT_BOTTOM;
+		return UI_CHALLENGE_VERTICAL_FRUIT_BOTTOM;
 	}
 	const int top = game->numPlyrCurrGame > 1 ? UI_CHAOS_LIST_MULTIPLAYER_TOP : UI_CHAOS_LIST_TOP;
 	return top < minimum ? minimum : top;

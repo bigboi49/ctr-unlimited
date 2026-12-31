@@ -105,9 +105,9 @@ void UI_RenderFrame_Racing()
 
 	int numPlyr = gGT->numPlyrCurrGame;
 	int gameMode1 = gGT->gameMode1;
-	const bool compactRelic = UI_HudLayout_IsVerticalRelic(gGT);
-	const int clockX = compactRelic ? UI_RELIC_VERTICAL_MARGIN : UI_RACE_CLOCK_HUD_X;
-	const int clockY = compactRelic ? UI_RELIC_VERTICAL_TOP : UI_RACE_CLOCK_HUD_Y;
+	const bool compactRelic = UI_HudLayout_IsVerticalChallenge(gGT);
+	const int clockX = compactRelic ? UI_CHALLENGE_VERTICAL_MARGIN : UI_RACE_CLOCK_HUD_X;
+	const int clockY = compactRelic ? UI_CHALLENGE_VERTICAL_TOP : UI_RACE_CLOCK_HUD_Y;
 
 	// Get pointer to array of HUD structs
 	hudStructPtr = UI_HudLayout_Get(gGT);
@@ -937,14 +937,13 @@ void UI_Crystal_WinChallenge(const struct GameTracker *gGT)
 void UI_RenderFrame_CrystChall(void)
 {
 	struct GameTracker *gGT = sdata->gGT;
-	int iVar5;
 	int playerIndex;
 	int hasPendingPickup;
 	SVec2 crystalPos;
 
 	struct Driver *player = gGT->drivers[0];
 	const struct UiElement2D *hudStructPtr = UI_HudLayout_Get(gGT);
-	const struct UiElement2D *crystalSlot = &UI_HudLayout_GetShared()[UI_HUD_SLOT_CRYSTAL];
+	struct UiElement2D crystalSlot = UI_HudLayout_GetShared()[UI_HUD_SLOT_CRYSTAL];
 	struct Instance *hudCrystal = sdata->ptrHudCrystal;
 
 	const int isSplitScreen = gGT->numPlyrCurrGame > 1;
@@ -997,18 +996,16 @@ void UI_RenderFrame_CrystChall(void)
 		UI_DrawSpeedBG();
 	}
 
-	UI_DrawNumCrystal(crystalSlot->x + Widescreen_ScaleWidth(0x10), crystalSlot->y - 0x10);
-
-	DecalFont_DrawLine(sdata->lngStrings[LNG_TIME], 0x14, 8, FONT_SMALL, ORANGE);
-
-	// "TIME" and the actual time are printed at the same
-	// X-coordinate, so we know 0x14 is the X, which only
-	// leaves the next parameter as the only possible value for
-	// the Y-coordinate.
-
-	// draw countdown clock
-	UI_DrawLimitClock(0x14, 0x10, FONT_BIG, 0);
-
+	const bool compact = UI_HudLayout_IsVerticalChallenge(gGT);
+	if (compact)
+	{
+		crystalSlot = UI_DrawVerticalChallengeCounter(UI_HUD_SLOT_CRYSTAL, UI_Crystal_CountCollected(gGT), gGT->numCrystalsInLEV);
+	}
+	else
+	{
+		UI_DrawNumCrystal(crystalSlot.x + Widescreen_ScaleWidth(0x10), crystalSlot.y - 0x10);
+	}
+	UI_DrawCrystalClock(compact);
 
 	// If game is paused
 	if ((gGT->gameMode1 & PAUSE_ALL) != 0)
@@ -1029,10 +1026,8 @@ void UI_RenderFrame_CrystChall(void)
 		}
 
 		hasPendingPickup = true;
-		// The crystal counter is one shared element laid out by the 1P HUD, so
-		// the model and the count agree in a split screen too.
-		crystalPos.x = crystalSlot->x;
-		crystalPos.y = crystalSlot->y;
+		crystalPos.x = crystalSlot.x;
+		crystalPos.y = crystalSlot.y;
 
 		// if cooldown between grabbing items is over,
 		// which also means item has moved to the hud icon
@@ -1071,51 +1066,18 @@ void UI_RenderFrame_CrystChall(void)
 		}
 	}
 
-	if (!hasPendingPickup)
+	if (hudCrystal)
 	{
-		// NOTE(aalhendi): Menu-storage can enter crystal HUD flow without
-		// a published crystal HUD model.
-		if (hudCrystal == NULL)
+		if (hasPendingPickup)
 		{
-			goto LAB_800545e8;
+			hudCrystal->flags &= ~HIDE_MODEL;
+			UI_INSTANCE_SetScreenPosition(hudCrystal, crystalPos.x, crystalPos.y, crystalSlot.z);
 		}
-
-		// make invisible
-		hudCrystal->flags |= HIDE_MODEL;
-		goto LAB_800545e8;
-	}
-
-	// make visible
-	if (hudCrystal != NULL)
-	{
-		hudCrystal->flags &= ~HIDE_MODEL;
-	}
-
-	// ======= This is UI_ConvertX_2 and Y_2, but inlined =======
-
-	// posX
-	iVar5 = (crystalPos.x + -0x100) * crystalSlot->z;
-	if (iVar5 < 0)
-	{
-		iVar5 = iVar5 + 0xff;
-	}
-	if (hudCrystal != NULL)
-	{
-		hudCrystal->matrix.t[0] = iVar5 >> 8;
-
-		// posY
-		iVar5 = (crystalPos.y + -0x6c) * crystalSlot->z;
-		if (iVar5 < 0)
+		else
 		{
-			iVar5 = iVar5 + 0xff;
+			hudCrystal->flags |= HIDE_MODEL;
 		}
-		hudCrystal->matrix.t[1] = iVar5 >> 8;
-
-		// posZ
-		hudCrystal->matrix.t[2] = crystalSlot->z;
 	}
-
-LAB_800545e8:
 
 	// quit if game is paused, or item is
 	// rolling, or not drawing roulette

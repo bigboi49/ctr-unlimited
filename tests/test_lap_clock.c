@@ -135,13 +135,21 @@ int main(void)
 		tracker.pushBuffer[1].rect.x = SPLIT_RIGHT_X;
 		textCalls = bigTextCalls = 0;
 		relicTargetsDrawn = 0;
-		UI_DrawRaceClock(UI_RELIC_VERTICAL_MARGIN, UI_RELIC_VERTICAL_TOP, UI_RACE_CLOCK_SHOW_CURRENT_TIME, &driver);
+		UI_DrawRaceClock(UI_CHALLENGE_VERTICAL_MARGIN, UI_CHALLENGE_VERTICAL_TOP, UI_RACE_CLOCK_SHOW_CURRENT_TIME, &driver);
 		CTR_TEST_CHECK(relicTargetsDrawn == 7 && textCalls == 8 && bigTextCalls == 0,
 		               "vertical relic shows the clock and all targets in the small font");
 		CTR_TEST_CHECK_EQ(behindHudCalls, 8, "all vertical relic labels and times sit behind the lights");
-		CTR_TEST_CHECK(timeTextX == UI_RELIC_VERTICAL_MARGIN && lastTextY == UI_RELIC_VERTICAL_TOP + 7 * 8,
+		CTR_TEST_CHECK(timeTextX == UI_CHALLENGE_VERTICAL_MARGIN && lastTextY == UI_CHALLENGE_VERTICAL_TOP + 7 * 8,
 		               "the compact clock fills eight lines at the top left");
 	}
+	tracker.gameMode1 = CRYSTAL_CHALLENGE;
+	tracker.originalEventTime = 60000;
+	textCalls = bigTextCalls = behindHudCalls = 0;
+	UI_DrawCrystalClock(UI_HudLayout_IsVerticalChallenge(&tracker));
+	CTR_TEST_CHECK(textCalls == 2 && bigTextCalls == 0 && behindHudCalls == 2 &&
+	               lastTextY == UI_CHALLENGE_VERTICAL_TOP + UI_CHALLENGE_VERTICAL_LINE_HEIGHT,
+	               "vertical crystal countdown occupies two small lines behind the lights");
+
 	tracker.gameMode1 = ADVENTURE_MODE | RELIC_RACE;
 	relicTargetsDrawn = 0;
 	behindHudCalls = 0;
