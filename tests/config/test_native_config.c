@@ -161,12 +161,14 @@ static void TestProfileStartup(void)
 	FILE *file = fopen(vanillaPath, "w");
 	CTR_TEST_CHECK(file != NULL, "Vanilla preset fixture can be written");
 	if (file == NULL) { return; }
-	fputs("[General]\nskip_intro = false\n[Interface]\nshow_reserves_meter = true\n", file);
+	fputs("[General]\nskip_intro = false\n[Interface]\nshow_reserves_meter = true\n"
+	      "[Multiplayer]\nvertical_split_screen_2p = false\n", file);
 	fclose(file);
 	file = fopen(expandedPath, "w");
 	CTR_TEST_CHECK(file != NULL, "Expanded preset fixture can be written");
 	if (file == NULL) { remove(vanillaPath); return; }
-	fputs("[General]\nskip_intro = true\n[Interface]\nshow_reserves_meter = true\nrank_list = Expanded\n", file);
+	fputs("[General]\nskip_intro = true\n[Interface]\nshow_reserves_meter = true\nrank_list = Expanded\n"
+	      "[Multiplayer]\nvertical_split_screen_2p = true\n", file);
 	fclose(file);
 	remove(configPath);
 	CTR_TEST_CHECK(NativeConfig_SaveProfile(CONFIG_PROFILE_EXPANDED), "fresh install profile can be saved");
@@ -175,6 +177,7 @@ static void TestProfileStartup(void)
 	CTR_TEST_CHECK(NativeProfile_LoadStartup() == PROFILE_STARTUP_READY && g_config.skipIntro && g_config.showReservesMeter,
 	               "fresh install loads preset values without config.ini");
 	CTR_TEST_CHECK_EQ(g_config.rankList, RANK_LIST_EXPANDED, "fresh install uses the preset's rank list");
+	CTR_TEST_CHECK(g_config.verticalSplitScreen2P, "Expanded defaults to vertical 2P");
 	file = fopen(configPath, "w");
 	CTR_TEST_CHECK(file != NULL, "config fixture can be written");
 	if (file == NULL) { remove(vanillaPath); remove(expandedPath); return; }
@@ -217,6 +220,7 @@ static void TestProfileStartup(void)
 	CTR_TEST_CHECK(NativeConfig_SaveProfile(CONFIG_PROFILE_VANILLA), "Vanilla profile can be selected");
 	CTR_TEST_CHECK(NativeProfile_LoadStartup() == PROFILE_STARTUP_READY && !g_config.skipIntro,
 	               "Vanilla selection loads the Vanilla preset");
+	CTR_TEST_CHECK(!g_config.verticalSplitScreen2P, "Vanilla restores horizontal 2P");
 	file = fopen(profilePath, "w");
 	CTR_TEST_CHECK(file != NULL, "profile can be edited manually");
 	if (file != NULL)
@@ -227,7 +231,9 @@ static void TestProfileStartup(void)
 		g_config.showReservesMeter = true;
 		CTR_TEST_CHECK(NativeProfile_LoadStartup() == PROFILE_STARTUP_READY && g_config.skipIntro && !g_config.showReservesMeter,
 		               "manual profile change affects missing values but preserves explicit config");
+		CTR_TEST_CHECK(g_config.verticalSplitScreen2P, "returning to Expanded restores vertical 2P");
 		NativeConfig_Save();
+		g_config.verticalSplitScreen2P = false;
 		file = fopen(profilePath, "w");
 		CTR_TEST_CHECK(file != NULL, "profile can be changed after saving config");
 		if (file != NULL)
@@ -238,6 +244,7 @@ static void TestProfileStartup(void)
 			g_config.showReservesMeter = true;
 			CTR_TEST_CHECK(NativeProfile_LoadStartup() == PROFILE_STARTUP_READY && g_config.skipIntro && !g_config.showReservesMeter,
 			               "saved explicit settings survive reload and a manual profile change");
+			CTR_TEST_CHECK(g_config.verticalSplitScreen2P, "saved vertical 2P overrides the Vanilla default");
 		}
 	}
 	remove(vanillaPath);
@@ -572,6 +579,7 @@ static void TestShippedPresets(void)
 {
 	CTR_TEST_SECTION("shipped presets");
 	const NativeConfig initial = g_config;
+	g_config.verticalSplitScreen2P = false;
 	g_config.characterSelectionTools = false;
 	g_config.characterSortOrder = CHARACTER_SORT_FAVORITES;
 	g_config.skipIntro = true;
@@ -581,6 +589,7 @@ static void TestShippedPresets(void)
 	g_config.crateRespawnHalfSeconds = CRATE_RESPAWN_NEVER;
 	CTR_TEST_CHECK(NativeConfig_ApplyPresetFile(CTR_PRESET_SOURCE_DIR "/expanded.ini") == CONFIG_LOAD_OK,
 	               "shipped Expanded preset is valid");
+	CTR_TEST_CHECK(g_config.verticalSplitScreen2P, "Expanded enables vertical 2P");
 	CTR_TEST_CHECK_EQ(g_config.rankList, RANK_LIST_EXPANDED, "Expanded preset selects its rank list");
 	CTR_TEST_CHECK(g_config.characterSelectionTools && g_config.characterSortOrder == CHARACTER_SORT_FAVORITES,
 	               "Expanded enables character tools without replacing the saved order");
@@ -593,6 +602,7 @@ static void TestShippedPresets(void)
 	CTR_TEST_CHECK_EQ(g_config.requestedRenderer, RENDERER_NATIVE, "Expanded selects Native");
 	CTR_TEST_CHECK(NativeConfig_ApplyPresetFile(CTR_PRESET_SOURCE_DIR "/vanilla.ini") == CONFIG_LOAD_OK,
 	               "shipped Vanilla preset is valid");
+	CTR_TEST_CHECK(!g_config.verticalSplitScreen2P, "Vanilla disables vertical 2P");
 	CTR_TEST_CHECK_EQ(g_config.rankList, RANK_LIST_VANILLA, "Vanilla preset selects its rank list");
 	CTR_TEST_CHECK(!g_config.characterSelectionTools && g_config.characterSortOrder == CHARACTER_SORT_FAVORITES,
 	               "Vanilla disables character tools without losing the saved order");

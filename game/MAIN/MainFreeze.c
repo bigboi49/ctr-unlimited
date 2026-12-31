@@ -71,6 +71,19 @@ void MainFreeze_SafeAdvDestroy(void)
 	return;
 }
 
+void MainFreeze_Resume(struct GameTracker *game)
+{
+	ElimBG_Deactivate(game);
+	game->gameMode1 &= ~PAUSE_1;
+	if (PushBuffer_RefreshSplitScreen(game))
+	{
+		UI_INSTANCE_RefreshSplitScreen(game);
+		RenderHistory_CameraCut();
+	}
+	MainFrame_TogglePauseAudio(0);
+	OtherFX_Play(1, 1);
+}
+
 void MainFreeze_MenuPtrDefault(struct RectMenu *menu)
 {
 	int levID = 0; // dingo canyon
@@ -201,18 +214,7 @@ void MainFreeze_MenuPtrDefault(struct RectMenu *menu)
 
 	// stringID 2: "RESUME"
 	case 2:
-
-		// unpause game
-		ElimBG_Deactivate(gGT);
-
-		// get rid of pause flag
-		gGT->gameMode1 &= ~PAUSE_1;
-
-		// unpause audio
-		MainFrame_TogglePauseAudio(0);
-
-		// play pause/unpause sound
-		OtherFX_Play(1, 1);
+		MainFreeze_Resume(gGT);
 		return;
 
 	// stringID 5: "CHANGE CHARACTER"

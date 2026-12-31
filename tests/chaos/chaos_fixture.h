@@ -135,12 +135,11 @@ void NativeGpu_SetViewStyle(int view, const void *firstEntry, struct NativeGpuVi
 	(void)style;
 }
 
-struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudSlot, int rotateToHud, int pushBuffer, int threadName)
+struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudSlot, int pushBuffer, int threadName)
 {
 	(void)modelID;
 	(void)tickFunc;
 	(void)hudSlot;
-	(void)rotateToHud;
 	(void)pushBuffer;
 	(void)threadName;
 	return NULL;

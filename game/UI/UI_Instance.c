@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/UI/UI_HudLayout.h>
 #include <game/adventure-rules/AdventureSession.h>
 
 enum UIInstanceConstants
@@ -21,7 +22,6 @@ enum UIInstanceConstants
 	UI_INSTANCE_CTR_LETTER_VEL_Y = 0xc,
 	UI_INSTANCE_PUSHBUFFER_Z = 0x200,
 	UI_INSTANCE_DEPTH_BIAS = 0x80,
-	UI_INSTANCE_ROTATE_NONE = 0,
 	UI_INSTANCE_SCALE = 0x1000,
 	UI_INSTANCE_3P4P_BIG_NUM_SCALE = 0xc00,
 	UI_INSTANCE_RELIC_PLATINUM_TYPE = 2,
@@ -113,46 +113,108 @@ static void UI_INSTANCE_SetScreenPosition(struct Instance *inst, int x, int y, i
 	inst->matrix.t[2] = depth;
 }
 
-// Sizes a placed HUD model and, when asked, turns it toward the camera.
-static void UI_INSTANCE_Orient(struct Instance *inst, struct UiElement3D *ui3D, s16 scale, int rotateToHud)
+static void UI_INSTANCE_SetScale(struct Instance *inst, s16 scale)
 {
-	SVec3 rot = {0};
+	inst->scale = (SVec3){scale, scale, scale};
+}
 
-	inst->scale.x = scale;
-	inst->scale.y = scale;
-	inst->scale.z = scale;
-	inst->depthBiasNormal = UI_INSTANCE_DEPTH_BIAS;
-	inst->depthBiasSecondary = UI_INSTANCE_DEPTH_BIAS;
-	if (rotateToHud != UI_INSTANCE_ROTATE_NONE)
+static void UI_INSTANCE_ApplySlot(struct Instance *inst, const struct UiElement2D *slot)
+{
+	UI_INSTANCE_SetScreenPosition(inst, slot->x, slot->y, slot->z);
+	UI_INSTANCE_SetScale(inst, slot->scale);
+}
+
+static void UI_INSTANCE_PlaceChallengeCounter(int id, const struct UiElement2D *slot)
+{
+	const bool crystal = id == UI_HUD_SLOT_CRYSTAL;
+	struct Instance *icon = crystal ? sdata->ptrMenuCrystal : sdata->ptrTimebox1;
+	if (icon)
 	{
-		rot.x = -(s16)ratan2(inst->matrix.t[1], inst->matrix.t[2]);
+		UI_INSTANCE_ApplySlot(icon, slot);
 	}
+	if (crystal && sdata->ptrHudCrystal)
+	{
+		UI_INSTANCE_SetScale(sdata->ptrHudCrystal, slot->scale);
+	}
+}
 
-	// converted to TEST in rebuildPS1
-	ConvertRotToMatrix(&ui3D->m, &rot);
+static struct Instance *UI_INSTANCE_CtrLetter(int modelID)
+{
+	switch (modelID)
+	{
+	case STATIC_C: return sdata->ptrHudC;
+	case STATIC_T: return sdata->ptrHudT;
+	case STATIC_R: return sdata->ptrHudR;
+	default: return NULL;
+	}
+}
 
-	ui3D->rot.x = 0;
-	ui3D->rot.y = 0;
-	ui3D->rot.z = 0;
-	ui3D->scale = UI_INSTANCE_SCALE;
+void UI_INSTANCE_RefreshSplitScreen(struct GameTracker *game)
+{
+	if (game->gameMode2 & TOKEN_RACE)
+	{
+		for (int modelID = STATIC_C; modelID <= STATIC_R; modelID++)
+		{
+			struct Instance *letter = UI_INSTANCE_CtrLetter(modelID);
+			if (letter && !(letter->flags & HIDE_MODEL))
+			{
+				const struct UiElement2D slot = UI_HudLayout_CtrLetter(game, modelID);
+				UI_INSTANCE_SetScreenPosition(letter, slot.x, slot.y, slot.z);
+			}
+		}
+	}
+	if ((game->gameMode1 & (RELIC_RACE | CRYSTAL_CHALLENGE)) && SplitScreen_IsHorizontal2P(game))
+	{
+		const int id = game->gameMode1 & CRYSTAL_CHALLENGE ? UI_HUD_SLOT_CRYSTAL : UI_HUD_SLOT_TIMEBOX;
+		UI_INSTANCE_PlaceChallengeCounter(id, &UI_HudLayout_GetShared()[id]);
+	}
+	const struct UiElement2D *hud = UI_HudLayout_Get(game);
+	for (int i = 0; i < game->numPlyrCurrGame; i++, hud += UI_HUD_SLOT_COUNT)
+	{
+		struct Driver *driver = game->drivers[i];
+		if (!driver)
+		{
+			continue;
+		}
+		struct Instance *number = driver->instBigNum;
+		if (number)
+		{
+			UI_INSTANCE_ApplySlot(number, &hud[UI_HUD_SLOT_BIG1]);
+		}
+
+		// The low-detail fruit stays in its offscreen buffer. Its quad reads the new HUD coordinates.
+		struct Instance *fruit = driver->instFruitDisp;
+		if (fruit && !(fruit->flags & PUSHBUFFER_EXISTS))
+		{
+			UI_INSTANCE_ApplySlot(fruit, &hud[UI_HUD_SLOT_FRUIT_MODEL]);
+		}
+	}
 }
 
 static struct Instance *UI_INSTANCE_BirthModel(int modelID, ThreadFunc tick, const char *name)
 {
-	return INSTANCE_Birth2DWithThread(modelID, name, SMALL, HUD, tick, sizeof(struct UiElement3D), NULL);
+	struct Instance *inst = INSTANCE_Birth2DWithThread(modelID, name, SMALL, HUD, tick, sizeof(struct UiElement3D), NULL);
+	if (inst)
+	{
+		inst->depthBiasNormal = UI_INSTANCE_DEPTH_BIAS;
+		inst->depthBiasSecondary = UI_INSTANCE_DEPTH_BIAS;
+		struct UiElement3D *ui3D = inst->thread->object;
+		ui3D->rot = (SVec3){0};
+		ui3D->scale = UI_INSTANCE_SCALE;
+	}
+	return inst;
 }
 
-struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudSlot, int rotateToHud, int pushBuffer, int threadName)
+struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudSlot, int pushBuffer, int threadName)
 {
 	struct GameTracker *gGT = sdata->gGT;
-	struct UiElement2D *hudStruct = data.hudStructPtr[gGT->numPlyrCurrGame - 1];
+	const struct UiElement2D *hudStruct = UI_HudLayout_Get(gGT);
 	struct Instance *inst = NULL;
 	struct Thread *driverThread = gGT->threadBuckets[PLAYER].thread;
 
 	while (driverThread != 0)
 	{
 		struct Driver *driver = driverThread->object;
-		s16 scale;
 
 		inst = UI_INSTANCE_BirthModel(modelID, (ThreadFunc)tickFunc, (const char *)threadName);
 		if (inst == NULL)
@@ -173,6 +235,10 @@ struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudS
 		if (createdModelID == STATIC_BIG1)
 		{
 			driver->instBigNum = inst;
+			if (gGT->gameMode1 & BATTLE_MODE)
+			{
+				inst->flags |= HIDE_MODEL;
+			}
 		}
 
 		// fruitDisp
@@ -183,25 +249,12 @@ struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudS
 
 		UI_INSTANCE_LightModel(inst, ui3D, createdModelID);
 
-		// if pushBuffer is not supplied,
-		// which means this draws in Player pushBuffer
+		const struct UiElement2D *layout = shared ? UI_HudLayout_GetShared() : hudStruct;
+		const struct UiElement2D *slot = &layout[hudSlot];
 		if (pushBuffer == 0)
 		{
-			struct UiElement2D *currUI2D = &hudStruct[hudSlot];
-
-			// A shared model belongs to the whole display rather than to one
-			// viewport, so read it from the 1P layout instead of shifting it.
-			// Overlays 221 to 223 lay their shared elements out against that
-			// layout, which keeps the models in the top half of a split screen.
-			if (shared && (gGT->numPlyrCurrGame > 1))
-			{
-				currUI2D = &data.hudStructPtr[0][hudSlot];
-			}
-
-			const int shiftX = createdModelID == STATIC_FRUITDISP ? UI_WumpaHudShift(driver->driverID) : 0;
-			UI_INSTANCE_SetScreenPosition(inst, currUI2D->x + shiftX, currUI2D->y, currUI2D->z);
+			UI_INSTANCE_ApplySlot(inst, slot);
 		}
-
 		// if pushBuffer is supplied,
 		// for decalMP and fruitDisp
 		else
@@ -214,22 +267,13 @@ struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudS
 			inst->matrix.t[0] = 0;
 			inst->matrix.t[1] = 0;
 			inst->matrix.t[2] = UI_INSTANCE_PUSHBUFFER_Z;
+			UI_INSTANCE_SetScale(inst, slot->scale);
 		}
-
-		scale = hudStruct[hudSlot].scale;
-		if (shared && (gGT->numPlyrCurrGame > 1))
-		{
-			// Same as the position above: the 1P layout carries the display scale,
-			// which is the size these elements are authored at.
-			scale = data.hudStructPtr[0][hudSlot].scale;
-		}
-
-		UI_INSTANCE_Orient(inst, ui3D, scale, rotateToHud);
 		if ((createdModelID == STATIC_BIG1) && (gGT->numPlyrCurrGame > 2))
 		{
 			ui3D->scale = UI_INSTANCE_3P4P_BIG_NUM_SCALE;
 		}
-		if (createdModelID == STATIC_BIG1 && gGT->numPlyrCurrGame + gGT->numBotsNextGame >= 10)
+		if (createdModelID == STATIC_BIG1 && !(gGT->gameMode1 & BATTLE_MODE) && gGT->numPlyrCurrGame + gGT->numBotsNextGame >= 10)
 		{
 			UI_INSTANCE_BirthRankTens(inst);
 		}
@@ -252,36 +296,6 @@ struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudS
 	return inst;
 }
 
-int UI_RelicHudShift(void)
-{
-	// The shared 1P weapon and Wumpa slots would cover the time crate counter.
-	enum { RELIC_ITEM_HUD_SHIFT_X = 40 };
-	const struct GameTracker *gGT = sdata->gGT;
-	const bool shifted = (gGT->gameMode1 & RELIC_RACE) != 0 && gGT->numPlyrCurrGame == 1;
-	return shifted ? Widescreen_ScaleWidth(RELIC_ITEM_HUD_SHIFT_X) : 0;
-}
-
-int UI_WumpaHudShift(int driverID)
-{
-	// The shared crystal counter sits right after the 1P Wumpa count, and on top
-	// of P1's slot in a split screen.
-	enum
-	{
-		CRYSTAL_WUMPA_HUD_SHIFT_X = -4,
-		CRYSTAL_2P_FIRST_WUMPA_SHIFT_X = -120,
-	};
-	const struct GameTracker *gGT = sdata->gGT;
-	if ((gGT->gameMode1 & CRYSTAL_CHALLENGE) != 0)
-	{
-		if (gGT->numPlyrCurrGame == 1)
-		{
-			return Widescreen_ScaleWidth(CRYSTAL_WUMPA_HUD_SHIFT_X);
-		}
-		return gGT->numPlyrCurrGame == 2 && driverID == 0 ? CRYSTAL_2P_FIRST_WUMPA_SHIFT_X : 0;
-	}
-	return UI_RelicHudShift();
-}
-
 static int UI_ChallengePrize(void)
 {
 	return AdventureSession_ChallengeReward(AdventureSession_PadOfLevel(GAME_TRACKER->levelID));
@@ -302,7 +316,7 @@ static struct Instance *UI_INSTANCE_BirthPrize(int reward, ThreadFunc tick)
 {
 	const int model = AdventureSession_PrizeModel(reward);
 	struct Instance *inst = model == NOFUNC ? NULL :
-	    UI_INSTANCE_BirthWithThread(model, (int)tick, UI_HUD_SLOT_TOKEN_OR_CTR, 0, 0, (int)sdata->s_token);
+	    UI_INSTANCE_BirthWithThread(model, (int)tick, UI_HUD_SLOT_TOKEN_OR_CTR, 0, (int)sdata->s_token);
 	if (inst == NULL)
 	{
 		return NULL;
@@ -345,8 +359,8 @@ void UI_INSTANCE_InitAll(void)
 	// If you're in Crystal Challenge
 	if ((gameMode1 & CRYSTAL_CHALLENGE) != 0)
 	{
-		sdata->ptrMenuCrystal = UI_INSTANCE_BirthWithThread(STATIC_CRYSTAL, (int)UI_ThTick_Reward, UI_HUD_SLOT_CRYSTAL, 0, 0, (int)rdata.s_crystal1);
-		sdata->ptrHudCrystal = UI_INSTANCE_BirthWithThread(STATIC_CRYSTAL, (int)UI_ThTick_Reward, UI_HUD_SLOT_CRYSTAL, 0, 0, (int)rdata.s_crystal1);
+		sdata->ptrMenuCrystal = UI_INSTANCE_BirthWithThread(STATIC_CRYSTAL, (int)UI_ThTick_Reward, UI_HUD_SLOT_CRYSTAL, 0, (int)rdata.s_crystal1);
+		sdata->ptrHudCrystal = UI_INSTANCE_BirthWithThread(STATIC_CRYSTAL, (int)UI_ThTick_Reward, UI_HUD_SLOT_CRYSTAL, 0, (int)rdata.s_crystal1);
 
 		sdata->ptrToken = UI_INSTANCE_BirthPrize(UI_ChallengePrize(), UI_ThTick_Reward);
 
@@ -371,9 +385,9 @@ void UI_INSTANCE_InitAll(void)
 		else
 		{
 			// is ignoring the return value of these calls intentional?
-			UI_INSTANCE_BirthWithThread(STATIC_RELIC, (int)UI_ThTick_Reward, UI_HUD_SLOT_RELIC, 1, 0, (int)sdata->s_relic1);
-			UI_INSTANCE_BirthWithThread(STATIC_KEY, (int)UI_ThTick_Reward, UI_HUD_SLOT_KEY, 1, 0, (int)sdata->s_key1);
-			UI_INSTANCE_BirthWithThread(STATIC_TROPHY, (int)UI_ThTick_Reward, UI_HUD_SLOT_TROPHY, 0, 0, (int)sdata->s_trophy1);
+			UI_INSTANCE_BirthWithThread(STATIC_RELIC, (int)UI_ThTick_Reward, UI_HUD_SLOT_RELIC, 0, (int)sdata->s_relic1);
+			UI_INSTANCE_BirthWithThread(STATIC_KEY, (int)UI_ThTick_Reward, UI_HUD_SLOT_KEY, 0, (int)sdata->s_key1);
+			UI_INSTANCE_BirthWithThread(STATIC_TROPHY, (int)UI_ThTick_Reward, UI_HUD_SLOT_TROPHY, 0, (int)sdata->s_trophy1);
 		}
 
 		GAMEPROG_AdvPercent(&sdata->advProgress);
@@ -409,8 +423,8 @@ void UI_INSTANCE_InitAll(void)
 		}
 
 		// The rest of this block only happens in Relic Mode
-		sdata->ptrRelic = UI_INSTANCE_BirthWithThread(STATIC_RELIC, (int)UI_ThTick_Reward, UI_HUD_SLOT_RELIC, 1, 0, (int)sdata->s_relic1);
-		sdata->ptrTimebox1 = UI_INSTANCE_BirthWithThread(STATIC_TIME_CRATE_01, (int)UI_ThTick_CountPickup, UI_HUD_SLOT_TIMEBOX, 1, 0, (int)rdata.s_timebox1);
+		sdata->ptrRelic = UI_INSTANCE_BirthWithThread(STATIC_RELIC, (int)UI_ThTick_Reward, UI_HUD_SLOT_RELIC, 0, (int)sdata->s_relic1);
+		sdata->ptrTimebox1 = UI_INSTANCE_BirthWithThread(STATIC_TIME_CRATE_01, (int)UI_ThTick_CountPickup, UI_HUD_SLOT_TIMEBOX, 0, (int)rdata.s_timebox1);
 
 		// if instance
 		if (sdata->ptrRelic != 0)
@@ -444,13 +458,13 @@ void UI_INSTANCE_InitAll(void)
 		return;
 	}
 
-	sdata->ptrFruitDisp = (int)UI_INSTANCE_BirthWithThread(STATIC_FRUITDISP, (int)UI_ThTick_CountPickup, UI_HUD_SLOT_FRUIT_MODEL, 1, sdata->ptrPushBufferUI,
+	sdata->ptrFruitDisp = (int)UI_INSTANCE_BirthWithThread(STATIC_FRUITDISP, (int)UI_ThTick_CountPickup, UI_HUD_SLOT_FRUIT_MODEL, sdata->ptrPushBufferUI,
 	                                                       (int)rdata.s_fruitdisp);
 
-	// Every racing viewport uses the same 3D rank-number model.
-	if ((gameMode1 & BATTLE_MODE) == 0)
+	// Allocate for either 2P orientation so switching in pause can reveal the result model.
+	if (!(gameMode1 & BATTLE_MODE) || gGT->numPlyrCurrGame == 2)
 	{
-		UI_INSTANCE_BirthWithThread(STATIC_BIG1, (int)UI_ThTick_big1, UI_HUD_SLOT_BIG1, 0, 0, (int)sdata->s_big1);
+		UI_INSTANCE_BirthWithThread(STATIC_BIG1, (int)UI_ThTick_big1, UI_HUD_SLOT_BIG1, 0, (int)sdata->s_big1);
 	}
 
 	// If you're not in Token Race
@@ -459,9 +473,9 @@ void UI_INSTANCE_InitAll(void)
 		return;
 	}
 
-	sdata->ptrHudC = UI_INSTANCE_BirthWithThread(STATIC_C, (int)UI_ThTick_CtrLetters, UI_HUD_SLOT_TOKEN_OR_CTR, 0, 0, (int)sdata->s_hudc);
-	sdata->ptrHudT = UI_INSTANCE_BirthWithThread(STATIC_T, (int)UI_ThTick_CtrLetters, UI_HUD_SLOT_TOKEN_OR_CTR, 0, 0, (int)sdata->s_hudt);
-	sdata->ptrHudR = UI_INSTANCE_BirthWithThread(STATIC_R, (int)UI_ThTick_CtrLetters, UI_HUD_SLOT_TOKEN_OR_CTR, 0, 0, (int)sdata->s_hudr);
+	sdata->ptrHudC = UI_INSTANCE_BirthWithThread(STATIC_C, (int)UI_ThTick_CtrLetters, UI_HUD_SLOT_TOKEN_OR_CTR, 0, (int)sdata->s_hudc);
+	sdata->ptrHudT = UI_INSTANCE_BirthWithThread(STATIC_T, (int)UI_ThTick_CtrLetters, UI_HUD_SLOT_TOKEN_OR_CTR, 0, (int)sdata->s_hudt);
+	sdata->ptrHudR = UI_INSTANCE_BirthWithThread(STATIC_R, (int)UI_ThTick_CtrLetters, UI_HUD_SLOT_TOKEN_OR_CTR, 0, (int)sdata->s_hudr);
 
 	sdata->ptrToken = UI_INSTANCE_BirthPrize(UI_ChallengePrize(), UI_ThTick_Reward);
 }

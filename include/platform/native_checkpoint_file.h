@@ -8,7 +8,7 @@ struct NativeCheckpointFileRecordInfo
 {
 	u32 checkpointIndex;
 	u32 replayFrame;
-	u32 payloadOffset;
+	u64 payloadOffset;
 	u32 payloadSize;
 	u32 checksum;
 };

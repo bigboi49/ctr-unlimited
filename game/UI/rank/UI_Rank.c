@@ -1,5 +1,6 @@
 #include "../../RenderBucket/ScreenElements.h"
 #include <common.h>
+#include <game/SplitScreen.h>
 #include <character_icon.h>
 
 enum UIRankConstants
@@ -38,7 +39,7 @@ enum UIRankConstants
 
 // Draw player icons on left side of screen
 // in Arcade mode and Boss mode, and draws
-// icons in multiplayer on the midY axis (and warpball)
+// multiplayer portraits and the Warp Orb along the divider.
 
 internal int UI_Rank_GetDamageColor(int driverIndex)
 {
@@ -86,6 +87,93 @@ void UI_ResetRankMotion(void)
 {
 	// Retail transitions belong to the checkpoint. Custom positions are transient.
 	previousRankStyle = RANK_LIST_VANILLA;
+}
+
+static int UI_RankTrackProgress(int remaining, int length, bool vertical)
+{
+	if (!vertical)
+	{
+		// Preserve retail horizontal spacing, including its rounding.
+		const int unit = length / UI_RANK_TRACK_SCREEN_DIVISOR;
+		return remaining < length && unit ? (length - remaining) / unit : 0;
+	}
+
+	// VehLap can report a signed remainder on either side of the line.
+	remaining %= length;
+	const int distance = remaining > 0 ? length - remaining : -remaining;
+	return distance * UI_RANK_TRACK_SCREEN_DIVISOR / length;
+}
+
+static int UI_RankTrackStep(int current, int target, bool vertical)
+{
+	const int period = UI_RANK_TRACK_SCREEN_DIVISOR;
+	int delta = target - current;
+	if (vertical)
+	{
+		// Cross the seam in either direction instead of travelling back down the strip.
+		if (delta > period / 2)
+		{
+			delta -= period;
+		}
+		else if (delta < -period / 2)
+		{
+			delta += period;
+		}
+	}
+	int step = delta / UI_RANK_TRACK_SMOOTH_DIVISOR;
+	if (step == 0 && delta != 0)
+	{
+		step = delta > 0 ? 1 : -1;
+	}
+	if (vertical)
+	{
+		return (current + step + period) % period;
+	}
+	return abs(delta - step) > UI_RANK_TRACK_SNAP_THRESHOLD ? target : current + step;
+}
+
+static void UI_RankDrawTrackIcon(struct GameTracker *game, struct Icon *icon, int progress, const Color *color)
+{
+	if (!icon)
+	{
+		return;
+	}
+
+	const bool vertical = SplitScreen_IsVertical2P(game);
+	int x = progress + UI_RANK_TRACK_ICON_POS_X_OFFSET;
+	int y = UI_RANK_TRACK_ICON_POS_Y;
+	if (vertical)
+	{
+		// The Warp Orb is drawn rotated, so its texture width becomes its height.
+		const int height = color ? FP_Mult(icon->texLayout.v2 - icon->texLayout.v0, UI_RANK_TRACK_ICON_SCALE)
+		                         : FP_Mult(icon->texLayout.u1 - icon->texLayout.u0, UI_RANK_TRACK_WARPBALL_SCALE);
+		enum { ICON_HALF_WIDTH = 12 };
+		x = SPLIT_WIDTH / 2 - ICON_HALF_WIDTH;
+		y = SPLIT_HEIGHT - height - progress * SPLIT_HEIGHT / UI_RANK_TRACK_SCREEN_DIVISOR;
+	}
+
+	const uint64_t parent = screenElements.scope;
+	struct PrimMem *memory = &game->backBuffer->primMem;
+	// When an icon straddles the seam, clipping shows the remainder at the bottom.
+	do
+	{
+		if (vertical)
+		{
+			// Never interpolate across the entire screen when wrapping.
+			screenElements.scope = ScreenKey(parent, y < SPLIT_HEIGHT / 2);
+		}
+		if (color)
+		{
+			DecalHUD_DrawPolyGT4(icon, x, y, memory, game->pushBuffer_UI.ptrOT, *color, *color, *color, *color,
+			                     TRANS_50_DECAL, UI_RANK_TRACK_ICON_SCALE);
+		}
+		else
+		{
+			DecalHUD_DrawWeapon(icon, x, y, memory, game->pushBuffer_UI.ptrOT, TRANS_50_DECAL, UI_RANK_TRACK_WARPBALL_SCALE, 1);
+		}
+		y += SPLIT_HEIGHT;
+	} while (y < SPLIT_HEIGHT);
+	screenElements.scope = parent;
 }
 
 void UI_DrawRankedDrivers(void)
@@ -279,114 +367,33 @@ void UI_DrawRankedDrivers(void)
 	// if this is multiplayer
 	else
 	{
-		int totalNumDrivers = numPlyr + gGT->numBotsNextGame;
-
+		const int totalNumDrivers = numPlyr + gGT->numBotsNextGame;
+		const int trackLength = gGT->level1->ptr_restart_points[0].distToFinish * UI_RANK_TRACK_DISTANCE_SCALE;
+		if (trackLength <= 0)
+		{
+			return;
+		}
+		const bool vertical = SplitScreen_IsVertical2P(gGT);
 		for (driverIndex = 0; driverIndex < totalNumDrivers; driverIndex++)
 		{
-			damageColor = UI_Rank_GetDamageColor(driverIndex);
-
+			const struct Driver *driver = gGT->drivers[driverIndex];
+			const bool onGrid = driver->lapIndex == 0 && (driver->actionsFlagSet & ACTION_BEHIND_START_LINE);
+			int progress = onGrid ? 0 : UI_RankTrackProgress(driver->distanceToFinish_curr, trackLength, vertical);
 			// The resident table is followed by the missile warning timers.
-			s16 *trackIconX = driverIndex < UI_RANK_DRIVER_COUNT ? &data.rankIconsTransitionTimer[driverIndex] : NULL;
-			u16 targetTrackX;
-
-			if (
-			    // if racer is in first lap and
-			    (gGT->drivers[driverIndex]->lapIndex == 0) &&
-
-			    // racer crossed the startline backwards
-			    // this is when race starts and you're behind the finish line
-			    ((gGT->drivers[driverIndex]->actionsFlagSet & ACTION_BEHIND_START_LINE) != 0))
+			if (driverIndex < UI_RANK_DRIVER_COUNT)
 			{
-			TrackIconAtStart:
-				// icon posX is zero,
-				// dont go to end of lap on the graph
-				targetTrackX = 0;
-			}
-			else
-			{
-				// length of track
-				int trackLength = gGT->level1->ptr_restart_points[0].distToFinish * UI_RANK_TRACK_DISTANCE_SCALE;
-				int driverProgress = trackLength - gGT->drivers[driverIndex]->distanceToFinish_curr;
-				int trackScreenUnit = trackLength / UI_RANK_TRACK_SCREEN_DIVISOR;
-
-				// divide distanceToFinish by screen width
-				targetTrackX = (u16)(driverProgress / trackScreenUnit);
-
-				if ((s16)targetTrackX < 0)
-				{
-					goto TrackIconAtStart;
-				}
+				s16 *current = &data.rankIconsTransitionTimer[driverIndex];
+				progress = UI_RankTrackStep(*current, progress, vertical);
+				*current = progress;
 			}
 
-			// posX
-			u16 currentTrackX = trackIconX != NULL ? *trackIconX : targetTrackX;
-			int targetTrackXInt = targetTrackX;
-			int delta = targetTrackXInt - (s16)currentTrackX;
-
-			if (delta < 0)
-			{
-				delta = -delta;
-			}
-			u32 step = delta / UI_RANK_TRACK_SMOOTH_DIVISOR;
-			if ((step & 0xffff) == 0)
-			{
-				step = 1;
-			}
-			int nextTrackXInt = currentTrackX + step;
-			u16 nextTrackX = (u16)nextTrackXInt;
-			b32 passedTarget;
-			if ((s16)currentTrackX < targetTrackXInt)
-			{
-				passedTarget = targetTrackXInt < (s16)nextTrackXInt;
-			}
-			else
-			{
-				nextTrackXInt = currentTrackX - step;
-				nextTrackX = (u16)nextTrackXInt;
-				passedTarget = (s16)nextTrackXInt < targetTrackXInt;
-			}
-			if (passedTarget)
-			{
-				nextTrackX = targetTrackX;
-			}
-			int snapDelta = (int)targetTrackX - (int)nextTrackX;
-			if (snapDelta < 0)
-			{
-				snapDelta = -snapDelta;
-			}
-
-			if (UI_RANK_TRACK_SNAP_THRESHOLD < snapDelta)
-			{
-				nextTrackX = targetTrackX;
-			}
-
-			int posX = nextTrackX + UI_RANK_TRACK_ICON_POS_X_OFFSET;
-			int posY = UI_RANK_TRACK_ICON_POS_Y;
 			Color color;
-			ColorCode_SetPacked(&color, damageColor);
-
-			uint64_t parent = screenElements.scope;
+			ColorCode_SetPacked(&color, UI_Rank_GetDamageColor(driverIndex));
+			const uint64_t parent = screenElements.scope;
 			screenElements.scope = ScreenKey(parent, driverIndex);
-			DecalHUD_DrawPolyGT4(LOAD_GetCharacterIcon(Character_FromDriver(driverIndex)), posX, posY,
-
-			                     // pointer to PrimMem struct
-			                     &gGT->backBuffer->primMem,
-
-			                     // pointer to OT memory
-			                     gGT->pushBuffer_UI.ptrOT,
-
-			                     // color data
-			                     color, color, color, color,
-
-			                     TRANS_50_DECAL, UI_RANK_TRACK_ICON_SCALE);
+			UI_RankDrawTrackIcon(gGT, LOAD_GetCharacterIcon(Character_FromDriver(driverIndex)), progress, &color);
 			screenElements.scope = parent;
-
-			if (trackIconX != NULL)
-			{
-				*trackIconX = nextTrackX;
-			}
 		}
-
 		for (struct Thread *warpballThread = gGT->threadBuckets[TRACKING].thread; warpballThread != 0; warpballThread = warpballThread->siblingThread)
 		{
 			// Get Instance from Thread
@@ -435,28 +442,12 @@ void UI_DrawRankedDrivers(void)
 			int projectedDistance = CTR_GteReadMAC1();
 
 			int trackProgress = cn1->distToFinish * UI_RANK_TRACK_DISTANCE_SCALE + (projectedDistance >> UI_RANK_TRACK_WARPBALL_PROGRESS_SHIFT);
-			int trackLength = gGT->level1->ptr_restart_points[0].distToFinish * UI_RANK_TRACK_DISTANCE_SCALE;
-			int wrappedProgress = trackProgress % trackLength;
-			if (wrappedProgress == 0)
+			const int remaining = vertical ? trackProgress : trackProgress % trackLength;
+			if (remaining != 0 || vertical)
 			{
-				continue;
+				const int progress = UI_RankTrackProgress(remaining, trackLength, vertical);
+				UI_RankDrawTrackIcon(gGT, gGT->ptrIcons[UI_RANK_TRACK_WARPBALL_ICON], progress, NULL);
 			}
-			int remainingProgress = trackLength - wrappedProgress;
-			int trackScreenUnit = trackLength / UI_RANK_TRACK_SCREEN_DIVISOR;
-			int posX = (remainingProgress / trackScreenUnit) + UI_RANK_TRACK_ICON_POS_X_OFFSET;
-			int posY = UI_RANK_TRACK_ICON_POS_Y;
-
-			DecalHUD_DrawWeapon(
-			    // warpball icon
-			    gGT->ptrIcons[UI_RANK_TRACK_WARPBALL_ICON], posX, posY,
-
-			    // pointer to PrimMem struct
-			    &gGT->backBuffer->primMem,
-
-			    // pointer to OT memory
-			    gGT->pushBuffer_UI.ptrOT,
-
-			    TRANS_50_DECAL, UI_RANK_TRACK_WARPBALL_SCALE, 1);
 		}
 	}
 }

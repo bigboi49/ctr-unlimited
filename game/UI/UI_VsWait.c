@@ -1,4 +1,5 @@
 #include <common.h>
+#include "UI_VsResults.h"
 
 enum
 {
@@ -22,6 +23,7 @@ void UI_VsWaitForPressX(void)
 	struct GameTracker *gGT = sdata->gGT;
 	u8 numPlayers = gGT->numPlyrCurrGame;
 
+	const int statsShift = UI_VsResults_VerticalBattle(gGT) ? UI_BATTLE_RESULT_PROMPT_Y - UI_VS_WAIT_PROMPT_Y_OFFSET : 0;
 	int readyCount = 0;
 
 	for (s32 playerIndex = 0; playerIndex < numPlayers; playerIndex++)
@@ -62,7 +64,7 @@ void UI_VsWaitForPressX(void)
 				                   // Midpoint between pushBuffer Start X and End X
 				                   viewport->x + (viewport->w >> 1),
 
-				                   (viewport->y + UI_VS_WAIT_PROMPT_Y_OFFSET),
+				                   (viewport->y + UI_VS_WAIT_PROMPT_Y_OFFSET + statsShift),
 
 				                   FONT_CREDITS, JUSTIFY_CENTER | WHITE);
 
@@ -114,10 +116,10 @@ void UI_VsWaitForPressX(void)
 					DecalFont_DrawLine(statText,
 
 					                   // midpoint between Start X and Size X
-					                   (viewport->x + battleStatsPos[statPlayerIndex].x),
+					                   UI_VsResults_StatX(viewport, numPlayers, battleStatsPos[statPlayerIndex].x),
 
 					                   // midpoint between Start Y and Size Y
-					                   (viewport->y + battleStatsPos[statPlayerIndex].y),
+					                   (viewport->y + battleStatsPos[statPlayerIndex].y + statsShift),
 
 					                   FONT_SMALL, statTextFlags);
 				}

@@ -121,7 +121,9 @@ static void TestKartPass(void)
 	SceneOrder_Push(&root, live);
 	SceneOrder_AttachRange(&root, depths, depths + 1);
 	SceneOrder_Push(depths, live + 1);
-	SceneOrder_Push(&root, live + 2);
+	SceneOrder_PrependRun(&root, live + 2);
+	SceneOrder_PrependRun(&root, live + 2);
+	SceneOrder_PrependRun(&root, live + 2);
 	SceneOrder_Push(&root, live + 3);
 	SceneOrder_Push(depths + 1, live + 4);
 	SceneOrder_Push(&sample, rebuilt);
@@ -225,9 +227,9 @@ static void TestExtendedLevelOrder(void)
 	CTR_TEST_CHECK(!LevelOrder_Exterior(&extra, false), "extended decorations retain the original winding");
 	CTR_TEST_CHECK(LevelOrder_Slot(&camera, &wall, 5) == root + 5, "a visible wall keeps its original depth");
 	SceneOrder_Push(LevelOrder_Slot(&camera, &wall, SCENE_VIEW_WORDS - 1), &stone);
-	SceneOrder_Push(LevelOrder_Slot(&camera, &extra, 2), &grass);
+	SceneOrder_PrependRun(LevelOrder_Slot(&camera, &extra, 2), &grass);
 	SceneOrder_Push(LevelOrder_Slot(&camera, &extra, 8), &hill);
-	SceneOrder_Push(LevelOrder_Slot(&camera, &extra, 2), &tree);
+	SceneOrder_PrependRun(LevelOrder_Slot(&camera, &extra, 2), &tree);
 	LevelOrder_End(0, root, 0);
 	LevelOrder_End(1, other, 0);
 	SceneOrder_Push(back, &sky);

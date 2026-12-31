@@ -27,7 +27,7 @@ struct SceneEntry
 	u32 *command;
 	u32 *rangeEnd;
 	u32 previous;
-	// Opaque heads store the negated one-based tail index instead of a depth.
+	// Runs of opaque model faces or level packets store the negated tail index.
 	int depthOrTail;
 };
 
@@ -85,7 +85,7 @@ static inline void SceneOrder_Insert(u32 *slot, u32 *command, u32 *rangeEnd)
 	*slot = sceneOrder.count;
 }
 
-static inline void SceneOrder_PrependOpaque(u32 *slot, u32 *command)
+static inline void SceneOrder_PrependRun(u32 *slot, u32 *command)
 {
 	struct SceneEntry *entry = SceneOrder_Allocate();
 	const int head = *slot ? sceneOrder.entries[*slot - 1].depthOrTail : 0;
@@ -140,8 +140,13 @@ static inline void SceneOrder_PrependSlots(u32 *slot, const u32 *heads, size_t c
 			continue;
 		}
 		struct SceneEntry *tail = &sceneOrder.entries[heads[i] - 1];
-		while (tail->previous)
+		for (;;)
 		{
+			if (tail->depthOrTail < 0)
+			{
+				tail = &sceneOrder.entries[-tail->depthOrTail - 1];
+			}
+			if (!tail->previous) { break; }
 			tail = &sceneOrder.entries[tail->previous - 1];
 		}
 		tail->previous = *slot;

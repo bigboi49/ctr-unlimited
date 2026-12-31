@@ -187,6 +187,47 @@ static void TestClampedEdges(void)
 	checkEdges = false;
 }
 
+static void TestMappingCollisions(void)
+{
+	CTR_TEST_SECTION("multiplayer mappings preserve pinned layers under collisions and saturation");
+	struct NativeLevelTexture pages[NATIVE_LEVEL_PAGES] = {0};
+	nativeLevelFaces.pages = pages;
+	nativeLevelFaces.viewCount = 4;
+	s_filterLayers = 2 * FILTER_WAYS;
+	struct NativeLevelTriangle input[FILTER_WAYS + 3] = {0};
+	// 31 * u0 XOR u2 is identical for these two different 16-pixel rectangles.
+	input[0] = (struct NativeLevelTriangle){.clut = 1, .uv = {0, 8, 15}};
+	input[1] = (struct NativeLevelTriangle){.clut = 1, .uv = {1, 8, 16}};
+	input[2] = input[0];
+	for (int i = 3; i <= FILTER_WAYS + 1; i++)
+	{
+		input[i] = (struct NativeLevelTriangle){.clut = 1, .uv = {i, i, i}};
+	}
+	input[FILTER_WAYS + 2] = input[1];
+	struct NativeLevelTriangle reference[len(input)], actual[len(input)];
+	memcpy(reference, input, sizeof(input));
+	memcpy(actual, input, sizeof(input));
+	NativeFilter_Shutdown();
+	for (size_t i = 0; i < len(input); i++)
+	{
+		NativeFilter_Prepare(NULL, &reference[i], 1, false);
+	}
+	const u64 expectedClock = s_filterClock;
+	NativeFilter_Shutdown();
+	NativeRenderer_PrepareLevelAnisotropy(actual, len(input));
+	CTR_TEST_CHECK(actual[0].page != actual[1].page && actual[0].page == actual[2].page,
+	               "a collision cannot substitute the wrong layer");
+	CTR_TEST_CHECK(actual[FILTER_WAYS + 1].format == TF_4_BIT && actual[FILTER_WAYS + 2].format == FILTER_DECODED,
+	               "the extra tile stays live and cannot evict pinned layers");
+	CTR_TEST_CHECK(s_filterClock == expectedClock && !memcmp(reference, actual, sizeof(actual)),
+	               "cached and uncached commands have identical bytes and recency");
+	NativeFilter_EndBatch();
+	NativeRenderer_PrepareLevelAnisotropy(&actual[FILTER_WAYS + 1], 1);
+	CTR_TEST_CHECK(actual[FILTER_WAYS + 1].format == FILTER_DECODED, "retired layers become reusable");
+	NativeFilter_Shutdown();
+	NativeLevelFaces_Begin(&nativeLevelFaces);
+}
+
 int main(void)
 {
 	TestMipChain(1);
@@ -385,6 +426,24 @@ int main(void)
 	struct NativeLevelTexture pages[NATIVE_LEVEL_PAGES] = {0};
 	pages[8] = (FilterRegion){8, 1, TF_4_BIT, 0, 0, 255, 255};
 	nativeLevelFaces.pages = pages;
+	nativeLevelFaces.viewCount = 1;
+	struct NativeLevelTriangle solo[] = {source, source};
+	const u64 soloLookups = s_filterClock;
+	NativeRenderer_PrepareLevelAnisotropy(solo, 2);
+	CTR_TEST_CHECK(!s_haveMappings && s_filterClock == soloLookups + 1, "one view resolves adjacent triangles as a single run");
+	NativeFilter_EndBatch();
+	nativeLevelFaces.viewCount = 2;
+	struct NativeLevelTriangle repeated[] = {source, source};
+	const u64 lookups = s_filterClock;
+	NativeRenderer_PrepareLevelAnisotropy(repeated, 2);
+	CTR_TEST_CHECK(s_haveMappings && s_filterClock == lookups + 2 && repeated[0].format == FILTER_DECODED &&
+	               !memcmp(repeated, repeated + 1, sizeof(*repeated)), "a mapping hit preserves UVs and layer recency");
+	NativeFilter_Invalidate((RECT16){0, 0, 1, 1});
+	draw = source;
+	const int priorUploads = uploads;
+	NativeRenderer_PrepareLevelAnisotropy(&draw, 1);
+	CTR_TEST_CHECK(uploads == priorUploads + 1, "a VRAM write invalidates the batch mapping");
+	NativeFilter_EndBatch();
 	struct NativeLevelTriangle patch = {.page = 8, .clut = 1, .uv = {0x2112, 0x2213, 0x2614}};
 	CTR_TEST_CHECK(NativeFilter_Same(NativeFilter_CommandRegion(&patch), pages[8]), "free-form UVs share the page");
 	patch.clut++;
@@ -424,6 +483,7 @@ int main(void)
 	CTR_TEST_CHECK(activeTexture == GL_TEXTURE0 && draw.format == TF_4_BIT, "failed upload restores the default unit and keeps GPU feedback live");
 	NativeFilter_Shutdown();
 	s_vram.gpuNewerTiles[0] = 0;
+	TestMappingCollisions();
 	TestAllocationFallback();
 	return CtrTest_Summary();
 }

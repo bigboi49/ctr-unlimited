@@ -2,12 +2,12 @@
 #define CTR_LEVEL_SECTORS_H
 
 #include "LevelFaces.h"
-#include <platform/native_task.h>
+#include "ViewProjection.h"
 
 struct LevelSurfaceResult
 {
 	u16 farthest;
-	bool first, second, outside;
+	bool first, second, outside, generated;
 };
 
 struct LevelSectorResult
@@ -17,6 +17,7 @@ struct LevelSectorResult
 	u16 depth[len(((struct QuadBlock *)0)->index)];
 	u16 minimum;
 	bool gridPrepared;
+	const struct LevelFarGrid *dynamicGrid;
 };
 
 struct LevelSectorJob
@@ -27,6 +28,10 @@ struct LevelSectorJob
 	const struct LevVertex *vertices;
 	MATRIX matrix;
 	int threshold, bspThreshold;
+	int fadeEnd, transitionMin;
+	struct LevelFarGrid *transitions;
+	struct CameraProjection projection;
+	int width, height, lens;
 	struct LevelSectorResult *results;
 };
 
@@ -67,6 +72,9 @@ static inline bool LevelSectors_NeedsGrid(struct LevelSurfaceResult result, enum
 	return !result.outside && (!result.farthest || repeat == LEVEL_REPEAT_GRID ||
 	                           (repeat != LEVEL_REPEAT_NONE && result.first != result.second));
 }
+
+static inline bool LevelSectors_FarGrid(const struct LevelSectorJob *job, const struct LevelFarGrid *grid,
+                                       struct LevelSectorResult *result, bool both);
 
 static inline struct LevelSurfaceResult LevelSectors_Project(const struct LevelSectorJob *job, size_t number, struct LevelSectorResult *grid)
 {
@@ -117,6 +125,26 @@ static inline struct LevelSurfaceResult LevelSectors_Project(const struct LevelS
 		if (grid->depth[i] < grid->minimum) { grid->minimum = grid->depth[i]; }
 		if (!grid->minimum) { return result; }
 	}
+	// A block drawn through the full-dynamic list only consumes one pose.
+	// A BSP request for the original grid can still use the authored depths.
+	const bool faded = grid->minimum >= job->fadeEnd;
+	if ((faded || (job->transitions && grid->minimum >= job->transitionMin)) &&
+	    job->mesh->farGrids && surface->gridIndex && job->projection.source &&
+	    LevelSectors_NeedsGrid(result, surface->repeat))
+	{
+		const size_t index = surface->gridIndex - 1;
+		const struct LevelFarGrid *pose = &job->mesh->farGrids[index];
+		if (!faded)
+		{
+			LevelMesh_Transition(&job->transitions[index], pose, job->vertices, indices, grid->depth, job->fadeEnd);
+			pose = &job->transitions[index];
+		}
+		if (LevelSectors_FarGrid(job, pose, grid, surface->doubleSided))
+		{
+			grid->dynamicGrid = pose;
+			return result;
+		}
+	}
 	for (int i = 0; i < (int)len(grid->faces); i++)
 	{
 		grid->faces[i] = LevelSectors_Face(surface, i, job->vertices, indices, view->eye, grid->depth, surface->doubleSided);
@@ -124,14 +152,92 @@ static inline struct LevelSurfaceResult LevelSectors_Project(const struct LevelS
 	return result;
 }
 
-static void LevelSectors_Prepare(void *context)
+// The recursive emitter checks packed coordinates before precise screen edges.
+// Only faces wholly outside a precise edge need the integer projection here.
+static inline bool LevelSectors_PackedOutside(const struct LevelSectorJob *job, const struct LevelFarGrid *grid,
+                                              const u16 *depth, const int *corners)
 {
-	const struct LevelSectorJob *job = context;
-	for (size_t number = 0; number < job->count; number++)
+	const u32 window = CTR_PackS16Pair(job->width, job->height);
+	u32 packedAnd = UINT32_MAX, packedSubOr = 0;
+	for (int k = 0; k < 4; k++)
+	{
+		const int i = corners[k];
+		const SVec3 *v = &grid->integer[i];
+		int axis[2];
+		for (int j = 0; j < 2; j++)
+		{
+			const s16 *r = job->matrix.m[j];
+			const s64 d = (s64)r[0] * v->x + (s64)r[1] * v->y + (s64)r[2] * v->z;
+			axis[j] = job->matrix.t[j] + (d >> 12);
+		}
+		const double scale = (double)job->lens / depth[i];
+		const u32 xy = CTR_PackS16Pair(LevelProjection_Pixel(axis[0], job->width, scale), LevelProjection_Pixel(axis[1], job->height, scale));
+		packedAnd &= xy;
+		packedSubOr |= xy - window;
+	}
+	const u32 reject = ~packedSubOr | packedAnd;
+	return (s32)reject < 0 || (s16)reject < 0;
+}
+
+static inline bool LevelSectors_FarGrid(const struct LevelSectorJob *job, const struct LevelFarGrid *grid,
+                                       struct LevelSectorResult *result, bool both)
+{
+	const int minimum = result->minimum < job->fadeEnd ? job->transitionMin : job->fadeEnd;
+	NativeProjectionVertex screen[len(grid->points)];
+	u16 depth[len(grid->points)];
+	for (size_t i = 0; i < len(grid->points); i++)
+	{
+		const float *p = grid->points[i].pos;
+		depth[i] = i < 4 ? result->depth[i] : LevelSectors_GridDepth(LevelSectors_Depth(&job->matrix, &grid->integer[i]));
+		if (depth[i] * 2 <= job->lens || depth[i] < minimum) { return false; }
+		double eye[3];
+		for (int axis = 0; axis < 3; axis++)
+		{
+			const double *r = job->projection.rotation + 3 * axis;
+			eye[axis] = (r[0] * p[0] + r[1] * p[1] + r[2] * p[2]) / FP_ONE + job->projection.translation[axis];
+		}
+		if (eye[2] <= 0) { return false; }
+		const double scale = job->lens / eye[2];
+		screen[i].x = ViewProjection_Axis(job->width, eye[0], scale);
+		screen[i].y = ViewProjection_Axis(job->height, eye[1], scale);
+		if (fabsf(screen[i].x) > 16384 || fabsf(screen[i].y) > 16384) { return false; }
+	}
+	for (size_t face = 0; face < len(result->faces); face++)
+	{
+		const int *c = sDrawLevelOvr1PGridFaceIndices[face];
+		struct LevelSurfaceResult *f = &result->faces[face];
+		*f = (struct LevelSurfaceResult){0};
+		bool left = true, right = true, top = true, bottom = true;
+		for (int k = 0; k < 4; k++)
+		{
+			const NativeProjectionVertex *v = &screen[c[k]];
+			left &= v->x < 0;
+			right &= v->x >= job->width;
+			top &= v->y < 0;
+			bottom &= v->y >= job->height;
+			if (depth[c[k]] > f->farthest) { f->farthest = depth[c[k]]; }
+		}
+		f->outside = (left || right || top || bottom) && LevelSectors_PackedOutside(job, grid, depth, c);
+		if (!f->outside)
+		{
+			f->first = both || NativeProjection_Area(&screen[c[0]], &screen[c[1]], &screen[c[2]]) > 0;
+			f->second = both || NativeProjection_Area(&screen[c[3]], &screen[c[1]], &screen[c[2]]) < 0;
+			f->generated = grid->changed[c[1]] || grid->changed[c[2]] ||
+			               (f->first && grid->changed[c[0]]) || (f->second && grid->changed[c[3]]);
+		}
+	}
+	return true;
+}
+
+static inline void LevelSectors_PrepareRange(const struct LevelSectorJob *job, size_t start, size_t end)
+{
+	for (size_t number = start; number < end; number++)
 	{
 		if (!job->mesh->animated[number])
 		{
 			struct LevelSectorResult *result = &job->results[number];
+			result->gridPrepared = false;
+			result->dynamicGrid = NULL;
 			result->surface = LevelSectors_Project(job, number, result);
 		}
 	}
@@ -140,8 +246,8 @@ static void LevelSectors_Prepare(void *context)
 static inline bool LevelSectors_Matches(const struct LevelSectorJob *job, const struct LevelSurfaceView *view,
                                         const MATRIX *matrix, int threshold)
 {
-	return job->threshold == threshold && job->matrix.t[2] == matrix->t[2] &&
-	       !memcmp(job->matrix.m[2], matrix->m[2], sizeof(matrix->m[2])) &&
+	return job->threshold == threshold && !memcmp(job->matrix.t, matrix->t, sizeof(matrix->t)) &&
+	       !memcmp(job->matrix.m, matrix->m, sizeof(matrix->m)) &&
 	       !memcmp(&job->view, view, sizeof(*view));
 }
 

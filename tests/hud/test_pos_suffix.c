@@ -1,11 +1,11 @@
 #include <shared/ctr_test.h>
 #include <common.h>
+#include <game/SplitScreen.h>
 
 struct sData sdata_static;
 struct Data data;
 static struct GameTracker s_tracker;
 static char *s_suffixStrings[LNG_TH + 1] = {"th", "o", "&", [LNG_TH] = "th"};
-static struct UiElement2D s_hud[UI_HUD_SLOT_COUNT * 4];
 static s16 s_suffixX;
 static s16 s_suffixY;
 static int s_aspectFactor = 1000;
@@ -16,6 +16,7 @@ static int s_digitX;
 static int s_digitY;
 static char s_firstFallback;
 
+#include <game/UI/UI_HudLayout.c>
 #include <game/UI/UI_Convert.c>
 #include <game/UI/rank/UI_PosSuffix.c>
 
@@ -52,6 +53,82 @@ void DecalHUD_Arrow2D(struct Icon *icon, s32 x, s32 y, struct PrimMem *primMem, 
 	s_digitY = y;
 }
 
+static void TestVerticalResults(void)
+{
+	CTR_TEST_SECTION("vertical finish positions, clocks and shared menu");
+	struct Instance tens = {0};
+	struct Thread child = {.inst = &tens};
+	struct Thread parent = {.childThread = &child};
+	struct Instance number = {.thread = &parent};
+	number.scale.x = UI_VERTICAL_RESULT_NUMBER_SCALE;
+	number.matrix.m[0][0] = FP_ONE;
+	struct Driver driver = {.instBigNum = &number};
+	const int aspects[] = {1000, 833, 750, 563};
+	const int rowHeight = 8;
+	data.font_charPixHeight[FONT_SMALL] = rowHeight;
+	s_tracker.numPlyrCurrGame = 2;
+	s_tracker.gameMode1 = ARCADE_MODE;
+	for (size_t a = 0; a < len(aspects); a++)
+	{
+		s_aspectFactor = aspects[a];
+		for (int player = 0; player < 2; player++)
+		{
+			const RECT view = {player * SPLIT_RIGHT_X, 0, SPLIT_COLUMN_WIDTH, SPLIT_HEIGHT};
+			const int center = view.x + view.w / 2;
+			driver.driverID = player;
+			for (int rank = 0; rank < RACE_FIELD_CONFIG_MAX_RACERS; rank++)
+			{
+				driver.driverRank = rank;
+				number.flags = 0;
+				const struct UiPositionBlock block = UI_PositionBlockCentered(&driver, center, UI_VERTICAL_RESULT_NUMBER_Y, FONT_SMALL);
+				UI_DrawPositionBlock(&block, &driver, FONT_SMALL, ORANGE);
+				const int left = block.number.x - UI_PosSuffixDigitStep(&number) / 2;
+				const int right = s_suffixX + UI_PosSuffixWidth(&driver, FONT_SMALL);
+				CTR_TEST_CHECK(left > view.x && right < view.x + view.w && abs(left + right - 2 * center) <= 1,
+				               "digits and localized suffix center together inside the player's viewport");
+			}
+			s_tracker.gameMode1 = BATTLE_MODE | END_OF_RACE;
+			driver.driverRank = 15;
+			driver.BattleHUD.teamID = player;
+			s_tracker.battleSetup.finishedRankOfEachTeam[player] = 1 - player;
+			const struct UiPositionBlock battle = UI_PositionBlockCentered(&driver, center, UI_VERTICAL_RESULT_NUMBER_Y, FONT_SMALL);
+			UI_DrawPositionBlock(&battle, &driver, FONT_SMALL, WHITE);
+			CTR_TEST_CHECK(number.matrix.t[2] == UI_POS_SUFFIX_BIG_NUM_Z_BASE + 1 - player &&
+			               number.colorRGBA == UI_RANK_FLASH_WHITE && number.alphaScale == 0,
+			               "battle flashes the team rank without fading the model");
+			CTR_TEST_CHECK(abs(2 * battle.number.x + UI_PosSuffixWidth(&driver, FONT_SMALL) - 2 * center) <= 1,
+			               "battle centers one digit even when the race rank is stale");
+			UI_DrawPositionBlock(&battle, &driver, FONT_SMALL, ORANGE);
+			CTR_TEST_CHECK_EQ(number.colorRGBA, 0, "battle restores the original colors between flashes");
+			s_tracker.gameMode1 = ARCADE_MODE;
+			struct Model *nine = s_tracker.modelPtr[STATIC_BIG9];
+			struct Icon six = {0};
+			s_tracker.modelPtr[STATIC_BIG9] = NULL;
+			s_tracker.ptrIcons[UI_POS_SUFFIX_FIRST_DIGIT_ICON + 5] = &six;
+			driver.driverRank = 8;
+			number.flags = 0;
+			const struct UiPositionBlock ninth = UI_PositionBlockCentered(&driver, center, UI_VERTICAL_RESULT_NUMBER_Y, FONT_SMALL);
+			UI_DrawPositionBlock(&ninth, &driver, FONT_SMALL, ORANGE);
+			const int iconLeft = s_digitX - Widescreen_ScaleWidth(UI_POS_SUFFIX_DIGIT_WIDTH) / 2;
+			const int suffixRight = s_suffixX + UI_PosSuffixWidth(&driver, FONT_SMALL);
+			CTR_TEST_CHECK(s_lastDigit == &six && s_digitRotation == ANG_PI && (number.flags & HIDE_MODEL) &&
+			               abs(iconLeft + suffixRight - 2 * center) <= 1, "ninth centers the rotated six icon and suffix together");
+			s_tracker.ptrIcons[UI_POS_SUFFIX_FIRST_DIGIT_ICON + 5] = NULL;
+			s_tracker.modelPtr[STATIC_BIG9] = nine;
+
+			for (int laps = 0; laps <= UI_LAP_TIME_SLOTS_PER_PLAYER; laps++)
+			{
+				const RECT box = UI_VerticalResults_Box(&view, laps, rowHeight, Widescreen_ScaleWidth(104), Widescreen_ScaleWidth(104));
+				const int menu = UI_ARCADE_RESULT_MENU_Y;
+				CTR_TEST_CHECK(box.x > view.x && box.x + box.w < view.x + view.w &&
+				               abs(2 * box.x + box.w - 2 * center) <= 1, "long labels and times stay centered");
+				CTR_TEST_CHECK(box.y > UI_VERTICAL_RESULT_NUMBER_Y + 20 && box.y + box.h < menu - 20 &&
+				               menu + 20 < SPLIT_HEIGHT, "total-only and full lap histories clear both rank and menu");
+			}
+		}
+	}
+}
+
 int main(void)
 {
 	sdata->gGT = &s_tracker;
@@ -59,17 +136,6 @@ int main(void)
 	data.stringIndexSuffix[0] = 0;
 	data.stringIndexSuffix[1] = 1;
 	data.stringIndexSuffix[2] = 2;
-	data.hudStructPtr[0] = data.hudElements;
-	data.hudStructPtr[1] = data.hudElements + UI_HUD_SLOT_COUNT;
-	data.hudElements[UI_HUD_SLOT_COUNT + UI_HUD_SLOT_BIG1] = (struct UiElement2D){40, 83, 256, 4096};
-	data.hudElements[2 * UI_HUD_SLOT_COUNT + UI_HUD_SLOT_BIG1] = (struct UiElement2D){40, 194, 257, 4112};
-	data.hudElements[UI_HUD_SLOT_BIG1] = (struct UiElement2D){50, 191, 256, 5120};
-	data.hudStructPtr[2] = s_hud;
-	data.hudStructPtr[3] = s_hud;
-	s_hud[UI_HUD_SLOT_BIG1].x = 10;
-	s_hud[UI_HUD_SLOT_RANK].x = 38;
-	s_hud[2 * UI_HUD_SLOT_COUNT + UI_HUD_SLOT_BIG1].x = 10;
-	s_hud[2 * UI_HUD_SLOT_COUNT + UI_HUD_SLOT_RANK].x = 38;
 
 	CTR_TEST_SECTION("position indicator margins mirror in split-screen modes");
 
@@ -221,7 +287,7 @@ int main(void)
 	driver.driverID = 0;
 	const int soloSuffixX = 70;
 	const int soloSuffixY = 171;
-	const int soloNumberY = data.hudElements[UI_HUD_SLOT_BIG1].y;
+	const int soloNumberY = UI_HudLayout_GetShared()[UI_HUD_SLOT_BIG1].y;
 	s_tracker.ptrIcons[UI_POS_SUFFIX_FIRST_DIGIT_ICON + 5] = NULL;
 	bigNum.flags = 0;
 	bigNum.matrix.m[0][0] = bigNum.matrix.m[1][1] = bigNum.matrix.m[2][2] = FP(1.0);
@@ -390,5 +456,6 @@ int main(void)
 	CTR_TEST_CHECK_EQ(UI_PosSuffix_ReverseWarmRamp(0x000000ff), 0x0000ffff, "the rotated model turns its upper red into yellow");
 	CTR_TEST_CHECK_EQ(UI_PosSuffix_ReverseWarmRamp(0x0000ffff), 0x000000ff, "the rotated model turns its lower yellow into red");
 	CTR_TEST_CHECK_EQ(UI_PosSuffix_ReverseWarmRamp(0x30000000), 0x30000000, "the black outline and packet flags remain unchanged");
+	TestVerticalResults();
 	return CtrTest_Summary();
 }

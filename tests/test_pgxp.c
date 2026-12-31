@@ -33,6 +33,7 @@ struct sData sdata_static;
 
 #include "platform/native_pgxp.c"
 #include "game/RenderBucket/RenderBucket_ModelProjection.h"
+#include <game/RenderBucket/RenderFace.h>
 
 static u32 PackSxy(int x, int y)
 {
@@ -768,6 +769,38 @@ static void TestRelativeMotion(void)
 	CTR_TEST_CHECK_NEAR(relative[2], 500.0, "constant camera distance at the midpoint");
 }
 
+static void TestUIProjection(void)
+{
+	CTR_TEST_SECTION("HUD model shape is independent of its position");
+	const struct RenderBucketPackedVertex vertices[] = {
+	    {PackSxy(-16, 8), 32}, {PackSxy(16, -24), (u16)-32}, {PackSxy(8, 24), 0}};
+	const double pixelTolerance = 0.0001; // RenderFace_Project stores the final coordinates as floats.
+	const MATRIX center = {.m = {{3072, -2048, 1536}, {0, 2048, 2048}, {-2048, -2048, 2048}}, .t = {0, 0, 512}};
+	const int offsets[] = {-150, 368, 0};
+	for (int i = 0; i < (int)len(offsets); i++)
+	{
+		MATRIX m = center;
+		m.t[0] = offsets[i];
+		m.t[1] = offsets[i] ? -176 : 0;
+		struct NativeModelProjection view = {.active = true, .translation = {m.t[0] + 0.25, m.t[1] - 0.5, 512}};
+		for (int j = 0; j < 9; j++)
+		{
+			view.rotation[j] = center.m[j / 3][j % 3];
+		}
+		RenderBucket_CenterUIProjection(&m, view.rotation, view.translation);
+		for (int j = 0; j < (int)len(vertices); j++)
+		{
+			const NativeProjectionVertex base = RenderFace_Project(&center, NULL, vertices[j], 512, 216, 256);
+			const NativeProjectionVertex fixed = RenderFace_Project(&m, NULL, vertices[j], 512, 216, 256);
+			const NativeProjectionVertex precise = RenderFace_Project(&m, &view, vertices[j], 512, 216, 256);
+			CTR_TEST_CHECK(fabs(fixed.x - (base.x + m.t[0] / 2.0)) < pixelTolerance, "fixed HUD X");
+			CTR_TEST_CHECK(fabs(fixed.y - (base.y + m.t[1] / 2.0)) < pixelTolerance, "fixed HUD Y");
+			CTR_TEST_CHECK(fabs(precise.x - (base.x + view.translation[0] / 2)) < pixelTolerance, "fractional HUD X");
+			CTR_TEST_CHECK(fabs(precise.y - (base.y + view.translation[1] / 2)) < pixelTolerance, "fractional HUD Y");
+		}
+	}
+}
+
 int main(void)
 {
 	TestRelativeMotion();
@@ -791,6 +824,7 @@ int main(void)
 	TestNclipUnknownVertices();
 	TestVertexLayout();
 	TestInstanceTranslationScaling();
+	TestUIProjection();
 
 	return CtrTest_Summary();
 }

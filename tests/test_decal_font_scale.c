@@ -777,6 +777,31 @@ int main(void)
 			               "the light group remains centered in its viewport");
 		}
 	}
+	CTR_TEST_SECTION("vertical challenge lights use the foreground UI layer in both views");
+	s_tracker.numPlyrCurrGame = 2;
+	for (int player = 0; player < 2; player++)
+	{
+		s_tracker.pushBuffer[player].rect = (RECT){player * SPLIT_RIGHT_X, 0, SPLIT_COLUMN_WIDTH, SPLIT_HEIGHT};
+		s_tracker.pushBuffer[player].ptrOT = s_targetOT;
+	}
+	const u32 modes[] = {RELIC_RACE, CRYSTAL_CHALLENGE};
+	for (int mode = 0; mode < (int)len(modes); mode++)
+	{
+		s_tracker.gameMode1 = modes[mode];
+		for (int player = 0; player < 2; player++)
+		{
+			ResetDrawing();
+			s_buffer.primMem.cursor = lights;
+			const struct DotLightSequence sequence = {.timer = DOT_LIGHT_TIMER_RED1, .players = 1u << player};
+			DotLights_Draw(&s_tracker, &sequence, NULL);
+			RECT bounds;
+			CTR_TEST_CHECK(DotLights_GetBounds(&s_tracker, player, sequence.timer, &bounds), "the panel is visible");
+			CTR_TEST_CHECK(s_originalOT[0] != NATIVE_GPU_LINK_TERMINATOR && s_targetOT[0] == NATIVE_GPU_LINK_TERMINATOR,
+			               "lights are submitted to the foreground instead of the world");
+			CTR_TEST_CHECK(lights[0].x0 == bounds.x && lights[0].y0 == bounds.y,
+			               "screen coordinates preserve each player's panel position");
+		}
+	}
 	CTR_TEST_SECTION("start lights sample motion without replaying countdown events");
 	s_tracker.numPlyrCurrGame = 1;
 	s_tracker.pushBuffer[0].rect = (RECT){0, 0, 512, 240};

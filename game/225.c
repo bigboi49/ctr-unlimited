@@ -1,5 +1,6 @@
 #include <common.h>
 #include <character_icon.h>
+#include <game/UI/UI_VsResults.h>
 
 global_variable struct RectMenu menuVS;
 global_variable struct RectMenu menuBattle;
@@ -50,9 +51,6 @@ enum VersusBattleEndMenuConstants
 	VB_WINNER_TARGET_X = 0x14,
 	VB_WINNER_TARGET_Y = 0xc,
 	VB_WINNER_LERP_FRAMES = 25,
-	VB_WINNER_2P_MIN_WIDE_RECT = 0x100,
-	VB_WINNER_2P_WIDTH_STEP = 0xc,
-	VB_WINNER_DISTANCE_TO_SCREEN = 0x80,
 	VB_WINNER_BOX_X_PAD = 3,
 	VB_WINNER_BOX_Y_PAD = 2,
 
@@ -444,12 +442,7 @@ void VB_EndEvent_DrawMenu(void)
 					winnerViewportFound = true;
 					if (GAME_TRACKER->numPlyrCurrGame == 2)
 					{
-						viewGameTracker = VB_VIEW_FROM_OFFSET(pushBufferOffset);
-						if (VB_VIEW_PUSH_BUFFER(viewGameTracker).rect.w > VB_WINNER_2P_MIN_WIDE_RECT)
-						{
-							VB_VIEW_PUSH_BUFFER(viewGameTracker).rect.w -= VB_WINNER_2P_WIDTH_STEP;
-							VB_VIEW_PUSH_BUFFER(viewGameTracker).distanceToScreen_CURR = VB_WINNER_DISTANCE_TO_SCREEN;
-						}
+						UI_VsResults_ResizeWinner2P(VB_VIEW_FROM_OFFSET(pushBufferOffset));
 					}
 
 					UI_Lerp2D_Linear(CTR_VECTOR_DATA(&(pos)), VB_PUSH_BUFFER_FROM_OFFSET(pushBufferOffset).rect.x,

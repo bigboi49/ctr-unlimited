@@ -474,6 +474,14 @@ const ConfigEntry g_configEntries[] = {
     },
     {
         .section = CONFIG_SECTION_MULTIPLAYER,
+        .key = "vertical_split_screen_2p",
+        .availableDuringPause = true,
+        .lngKey = LNG_EXPANDED_CONFIG_VERTICAL_SPLIT_SCREEN_2P,
+        .type = CFG_BOOL,
+        .valuePtr = &g_config.verticalSplitScreen2P
+    },
+    {
+        .section = CONFIG_SECTION_MULTIPLAYER,
         .key = "allow_oxide_station",
         .availableDuringPause = true,
         .lngKey = LNG_EXPANDED_CONFIG_OXIDE_MULTIPLAYER,

@@ -64,11 +64,23 @@ int NativeRenderer_RestoreVRAMState(const void *src, int size)
 }
 #include <platform/graphics/native_text_vertices.c>
 static bool s_testingUi;
+static int feedbackStep;
 static int s_updates;
 void NativeRenderer_UpdateVRAM(void) { s_updates++; }
 void NativeRenderer_UpdateVertexBuffer(const GrVertex *vertices, int count, const u16 *indices, int elements,
                                        const struct NativeLevelTriangle *commands, int commandCount)
 {
+	if (feedbackStep == 1)
+	{
+		CTR_TEST_CHECK(commandCount == 2 && !count, "feedback uploads the pending quad");
+		feedbackStep++;
+		return;
+	}
+	if (commandCount)
+	{
+		CTR_TEST_CHECK(commands == s_gpu.levelTriangles && commandCount == 4 && !count, "flush the pending level stream");
+		return;
+	}
 	CTR_TEST_CHECK(commands && !commandCount, "UI batch has no level commands");
 	CTR_TEST_CHECK(indices && !elements && s_testingUi && vertices == s_gpu.vertexBuffer && count == 12, "all world vertices upload before UI");
 }
@@ -89,7 +101,9 @@ enum NativeClutBlend NativeRenderer_ClutBlend(u16 clut, bool eightBit)
 }
 void NativeRenderer_StoreFrameBuffer(int x, int y, int w, int h)
 {
-	(void)x; (void)y; (void)w; (void)h; CtrTest_Bail("unexpected framebuffer copy");
+	(void)x; (void)y; (void)w; (void)h;
+	CTR_TEST_CHECK_EQ(feedbackStep, 3, "the world draw precedes the framebuffer copy");
+	feedbackStep++;
 }
 int LoadImage(RECT16 *rect, void *src) { (void)rect; (void)src; CtrTest_Bail("unexpected VRAM upload"); return 0; }
 int ClearImage(RECT16 *rect, u8 r, u8 g, u8 b)
@@ -196,6 +210,12 @@ enum NativeClutBlend NativeRenderer_PrepareLevelAnisotropy(struct NativeLevelTri
 void NativeRenderer_EndSubmission(void) {}
 void NativeRenderer_DrawTriangles(int first, int triangles, enum NativeGeometry geometry)
 {
+	if (feedbackStep == 2)
+	{
+		CTR_TEST_CHECK(first == 0 && triangles == 2 && geometry == NATIVE_GEOMETRY_LEVEL, "draw both triangles before feedback");
+		feedbackStep++;
+		return;
+	}
 	if (geometry != NATIVE_GEOMETRY_FLAT)
 	{
 		CTR_TEST_CHECK_EQ(s_semiTransPass, s_levelPasses ? NATIVE_STP_LEVEL_BLENDED : NATIVE_STP_LEVEL_OPAQUE,
@@ -867,7 +887,10 @@ int main(void)
 	NativeGpu_TryPacket(&model.command, NATIVE_MODEL_WORDS, &run);
 	NativeGpu_TryPacket(&face, NATIVE_LEVEL_WORDS, &run);
 	face.uv[1] = (u32)TF_8_BIT << 23;
+	face.code |= NATIVE_LEVEL_BLEND;
+	s_clutBlend = NATIVE_CLUT_OPAQUE;
 	NativeGpu_TryPacket(&face, NATIVE_LEVEL_WORDS, &run);
+	CTR_TEST_CHECK(run && s_gpu.splitIndex == 2, "an opaque palette keeps a flagged track face in the same run");
 	NativeGpu_TryPacket(&sampleModel.command, NATIVE_MODEL_WORDS, &run);
 	CTR_TEST_CHECK(run && s_gpu.splitIndex == 3 && s_gpu.splits[2].geometry == NATIVE_GEOMETRY_LEVEL && s_gpu.splits[3].geometry == NATIVE_GEOMETRY_FLAT,
 	               "returning to model vertices after two level faces opens a new split");
@@ -996,6 +1019,27 @@ int main(void)
 	NativeGpu_SkipScreenRaster(false);
 	CTR_TEST_CHECK_EQ(s_updates, 1, "VRAM transfers still run");
 	CTR_TEST_CHECK(!NativeGpu_HasPendingSplits() && !s_gpu.vertexIndex, "dropped vertices cannot leak into the next frame");
+	CTR_TEST_SECTION("a framebuffer read flushes the last level packet in the same list");
+	ClearSplits();
+	s_allowPrimitiveParsing = true;
+	const DRAWENV previousEnv = activeDrawEnv;
+	activeDrawEnv = (DRAWENV){.clip = {0, 0, 320, 240}, .dfe = 1};
+	u32 rootSlot;
+	SceneOrder_Begin(&rootSlot, 1);
+	nativeLevelFaces.viewCount = 1;
+	struct NativeLevelCommand ground = {.link = NativeCommand_Header(NATIVE_LEVEL_WORDS), .code = NATIVE_LEVEL_QUAD};
+	struct NativeScreenFlat feedback = {.image = {.code = NATIVE_SCREEN_FLAT_TRIANGLE, .page = getTPage(2, 0, 0, 0)}};
+	CTR_GPU_WriteTagWord(&feedback, NativeCommand_Header(NATIVE_SCREEN_FLAT_WORDS));
+	u32 *packets[] = {&rootSlot, &ground.link, &feedback.image.link};
+	feedbackStep = 1;
+	CTR_TEST_CHECK(NativeGpu_DecodeList(packets, len(packets)) && feedbackStep == 4 &&
+	               s_gpu.vertexIndex == 3 && !s_gpu.levelCount, "only the screen triangle remains after feedback");
+	feedbackStep = 0;
+	nativeLevelFaces.viewCount = 0;
+	SceneOrder_Begin(NULL, 0);
+	activeDrawEnv = previousEnv;
+	s_allowPrimitiveParsing = false;
+	ClearSplits();
 	CTR_TEST_SECTION("decoded texture regions eliminate only empty passes");
 	s_testingUi = true;
 	s_expectedTexture = VRAM_TEXTURE;
@@ -1098,7 +1142,12 @@ int main(void)
 	levelBatch.drawOnScreen = 1;
 	levelBatch.geometry = NATIVE_GEOMETRY_LEVEL;
 	levelBatch.blendMode = BM_AVERAGE_STP;
-	DrawSplit(&levelBatch);
+	ClearSplits();
+	s_gpu.splitIndex = 1;
+	s_gpu.splits[1] = levelBatch;
+	s_gpu.splits[1].numVerts = 0;
+	s_gpu.levelCount = 4;
+	DrawAllSplits();
 	CTR_TEST_CHECK_EQ(s_levelPasses, 2, "one opaque and one blended pass for the entire batch");
 	s_levelPasses = 0;
 	levelBatch.geometry = NATIVE_GEOMETRY_MODEL;

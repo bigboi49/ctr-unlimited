@@ -9,6 +9,7 @@ struct MusicCheckpoint
 	uint8_t event;
 	struct MusicCorrection mapping[MUSIC_TONES];
 	uint16_t finalLapItem;
+	bool loadingSongBank, pendingSongSamples, retailBound;
 };
 
 void MusicCheckpoint_Capture(struct MusicCheckpoint *state);

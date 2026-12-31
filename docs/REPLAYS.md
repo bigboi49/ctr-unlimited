@@ -8,6 +8,15 @@ Use this for bug reports in internal builds.
 - `F8`: load `debug/states/quick.ctrstates`
 
 Loading a quick state rewinds the game but leaves the memory card on disk alone.
+Quick states and replay checkpoints contain executable-specific pointers.
+Use the same executable for recording and playback. File format 2 checks
+the executable fingerprint before loading the payload, even when skipping
+the replay version check. Recreate older quick states and recordings.
+Memory card saves are unaffected.
+
+Checkpoint files store 64-bit record offsets. Each record can omit its
+longest run of zero-filled 4 KiB pages. The loader restores those bytes
+before applying the checkpoint.
 If the card has changed since the quick save, autosave refuses to replace it.
 Restart the game and load the newer save to continue from it.
 

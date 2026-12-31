@@ -66,6 +66,10 @@ static bool s_hubLoaded;
 static int s_hubDestroys;
 static int s_hubUpdates;
 static int s_unpauses;
+static int s_layoutChecks;
+static int s_layoutRefreshes;
+static int s_cameraCuts;
+static bool s_layoutChanged;
 static int s_backgroundDeactivations;
 static int s_trackImportOpened;
 static int s_trackRefreshCalls;
@@ -498,6 +502,18 @@ void RaceFlag_BeginTransition(s32 direction) { (void)direction; }
 void ElimBG_Activate(struct GameTracker *tracker) { (void)tracker; }
 void ElimBG_Deactivate(struct GameTracker *tracker) { (void)tracker; s_backgroundDeactivations++; }
 void MainFrame_TogglePauseAudio(b32 paused) { s_unpauses += !paused; }
+bool PushBuffer_RefreshSplitScreen(struct GameTracker *game)
+{
+	CTR_TEST_CHECK(!(game->gameMode1 & PAUSE_ALL), "layout is checked after unpausing");
+	s_layoutChecks++;
+	return s_layoutChanged;
+}
+void UI_INSTANCE_RefreshSplitScreen(struct GameTracker *game)
+{
+	CTR_TEST_CHECK(game == &s_tracker, "refresh the resumed game's HUD");
+	s_layoutRefreshes++;
+}
+void RenderHistory_CameraCut(void) { s_cameraCuts++; }
 void RECTMENU_Show(struct RectMenu *menu) { sdata->ptrDesiredMenu = menu; }
 void RECTMENU_Hide(struct RectMenu *menu) { (void)menu; }
 b32 LOAD_IsOpen_AdvHub(void) { return s_hubLoaded; }
@@ -1696,13 +1712,14 @@ static void OpenEntry(int index, enum ConfigMenuContext context)
 static void TestAvailability(void)
 {
 	bool foundSort = false;
+	bool foundVerticalSplit = false;
 	const char *const allowedKeys[] = {
 		"audio", "fx_volume", "music_volume", "voice_volume", "stereo", "text", "retail_priority", "export_active_language", "controls", "custom_tracks", "skip_intro", "remember_camera", "skip_podium_ceremonies", "loading_screen", "rank_list", "show_reserves_meter",
 		"skip_hints", "boss_cutscenes", "increase_draw_distance", "live_pause_background", "dithering",
 		"fullscreen", "vsync", "frame_rate", "aspect_ratio", "render_scale", "smooth_scaling",
 		"fxaa", "texture_filtering", "anisotropic_filtering", "renderer",
 		"allow_oxide_station", "allow_race_tracks_in_battle",
-		"extended", "bot_selection_mode", "mode",
+		"extended", "vertical_split_screen_2p", "bot_selection_mode", "mode",
 		"expanded_options", "autosave", "save_anywhere", "all_characters", "nitros_oxide", "cup_difficulties", "turbo_track", "all_battle_arenas",
 		"disable_split_screen_lod",
 	};
@@ -1727,6 +1744,11 @@ static void TestAvailability(void)
 				               value == order, "character order round trips through its stable INI name");
 			}
 		}
+		if (!strcmp(entry->key, "vertical_split_screen_2p"))
+		{
+			foundVerticalSplit = !strcmp(entry->section, CONFIG_SECTION_MULTIPLAYER) &&
+			                     entry->type == CFG_BOOL && entry->valuePtr == &g_config.verticalSplitScreen2P;
+		}
 		bool allowed = strcmp(entry->section, CONFIG_SECTION_DEVELOPER_HACKS) == 0;
 		for (int k = 0; k < (int)len(allowedKeys); k++)
 		{
@@ -1735,6 +1757,7 @@ static void TestAvailability(void)
 		CTR_TEST_CHECK(entry->availableDuringPause == allowed, entry->key);
 	}
 	CTR_TEST_CHECK(foundSort, "character sorting is available in Config");
+	CTR_TEST_CHECK(foundVerticalSplit, "vertical 2P is a Multiplayer toggle");
 }
 
 static void TestEditing(enum ConfigMenuContext context)
@@ -2596,6 +2619,8 @@ static void TestPauseEntryPoints(void)
 				s_hubDestroys = 0;
 				s_hubUpdates = 0;
 				s_unpauses = 0;
+				s_layoutChecks = s_layoutRefreshes = s_cameraCuts = 0;
+				s_layoutChanged = players == 2 && !chaos && !(modes[index] & ADVENTURE_ARENA);
 				s_backgroundDeactivations = 0;
 				struct RectMenu *caller = MainFreeze_GetMenuPtr();
 				caller->rowSelected = 2;
@@ -2617,6 +2642,7 @@ static void TestPauseEntryPoints(void)
 				CTR_TEST_CHECK(s_tracker.gameMode1 == mode && s_unpauses == 0 && s_backgroundDeactivations == 0,
 				               "Options exit keeps the game, audio and captured background paused");
 				CTR_TEST_CHECK(sdata->AnyPlayerTap == 0, "Start is consumed before returning to pause");
+				CTR_TEST_CHECK(s_layoutChecks == 0, "leaving Options alone keeps the active layout");
 				sdata->ptrActiveMenu = caller;
 				CTR_TEST_CHECK(!MM_ConfigMenu_IsActive(), "Start can resume again after returning to the pause menu");
 				caller->funcState = RECTMENU_FUNC_STATE_UPDATE;
@@ -2628,6 +2654,8 @@ static void TestPauseEntryPoints(void)
 				MainFreeze_MenuPtrDefault(caller);
 				CTR_TEST_CHECK((s_tracker.gameMode1 & PAUSE_ALL) == 0 && s_unpauses == 1 && s_backgroundDeactivations == 1,
 				               "Resume still unpauses the game and audio and releases the captured background");
+				CTR_TEST_CHECK(s_layoutChecks == 1 && s_layoutRefreshes == s_layoutChanged && s_cameraCuts == s_layoutChanged,
+				               "only a changed layout refreshes the HUD and cuts interpolation on Resume");
 			}
 		}
 	}

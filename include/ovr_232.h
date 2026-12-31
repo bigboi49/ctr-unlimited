@@ -830,7 +830,6 @@ extern struct OverlayDATA_232 D232;
 #define AH_STORY_REWARDS           GAME_ADV_PROGRESS.rewards[ADV_PROGRESS_WORD_STORY]
 #define AH_MAP_ARROW_DRAWN         D232.mapPriorityArrowDrawn
 #define AH_HUD_FLAGS               sdata->HudAndDebugFlags
-#define AH_HUD_LAYOUTS             data.hudStructPtr
 #define AH_MASK_CAM_POS_START      D232.maskCamPosStart
 #define AH_MASK_CAM_ROT_START      D232.maskCamRotStart
 #define AH_MASK_FRAME_CURR         D232.maskFrameCurr

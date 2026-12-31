@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/SplitScreen.h>
 #include <game/adventure-rules/AdventureBosses.h>
 #include <game/adventure-rules/AdventureSession.h>
 #include <level_info.h>
@@ -363,17 +364,17 @@ LAB_80055930:
 
 void UI_RaceEnd_SetMenuLayout(struct RectMenu *menu, SVec2 *promptPos)
 {
-	b32 coopRace = MainGameEnd_IsCoopRace(sdata->gGT);
+	const bool centered = MainGameEnd_IsCoopRace(sdata->gGT) && !SplitScreen_IsVertical2P(sdata->gGT);
 
-	// Co-op prompts and retry menus share the middle of the 512x216 screen,
+	// Horizontal co-op prompts and retry menus share the middle of the screen,
 	// clear of P2's results. Text is anchored at its top, menus at their centre.
 	// The Relic Race best times list covers that spot, so its prompt stays low.
 	promptPos->x = UI_RACE_END_CENTER_X;
-	promptPos->y = coopRace && (sdata->gGT->gameMode1 & RELIC_RACE) == 0 ? UI_RACE_END_CENTER_Y - data.font_charPixHeight[FONT_BIG] / 2 : UI_RACE_END_PROMPT_Y;
+	promptPos->y = centered && (sdata->gGT->gameMode1 & RELIC_RACE) == 0 ? UI_RACE_END_CENTER_Y - data.font_charPixHeight[FONT_BIG] / 2 : UI_RACE_END_PROMPT_Y;
 
 	// Reset both coordinates every frame, including when returning to solo play.
 	menu->posX_curr = UI_RACE_END_CENTER_X;
-	menu->posY_curr = coopRace ? UI_RACE_END_CENTER_Y : UI_RACE_END_MENU_Y;
+	menu->posY_curr = centered ? UI_RACE_END_CENTER_Y : UI_RACE_END_MENU_Y;
 }
 
 void UI_RaceEnd_MenuProc(struct RectMenu *menu)

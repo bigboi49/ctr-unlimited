@@ -330,6 +330,7 @@ struct RenderBucketMatrixState
 	const struct CameraProjection *projection;
 	double rotation[9], translation[3];
 	bool composed;
+	bool screenSpace;
 	int scratch76;
 	int scratch78;
 	u32 m0;
@@ -1413,10 +1414,19 @@ static void RenderBucket_BuildMvp(struct PushBuffer *pb, struct InstDrawPerPlaye
 			}
 		}
 		state->composed = true;
-		if (!state->projection)
+	}
+
+	if (state->screenSpace)
+	{
+		RenderBucket_CenterUIProjection(&idpp->mvp, state->composed ? state->rotation : NULL, state->translation);
+		if (!renderCapture.renderer.nativeModels)
 		{
-			RenderBucket_StoreMvpRotationPrecise(idpp, result, state->translation);
+			RenderBucket_LoadMatrixWords(&idpp->mvp, &m0, &m1, &m2, &m3, &m4);
 		}
+	}
+	if (state->composed && !state->projection)
+	{
+		RenderBucket_StoreMvpRotationPrecise(idpp, state->rotation, state->translation);
 	}
 
 	*projectionMvp = idpp->mvp;
@@ -1993,11 +2003,13 @@ static struct RenderBucketEntry *RenderBucket_QueueDraw(struct Instance *inst, s
 	RenderBucket_AdjustViewPositionForMvp(&pose, &viewPos);
 	RenderBucket_StoreMvpTranslation(idpp, &viewPos);
 	matrixState.composed = false;
+	// Podium awards switch to the UI buffer mid-flight without changing instance flags.
+	const bool ui = queueState->sample ? queueState->sampleUI :
+	    pb == &renderCapture.game->pushBuffer_UI || pb == &sdata->pushBuffer_DecalMP;
+	matrixState.screenSpace = ui || (pose.flags & SCREENSPACE_INSTANCE);
 	matrixState.projection = NULL;
 	if (renderCapture.renderer.nativeModels)
 	{
-		const bool ui = queueState->sample ? queueState->sampleUI :
-		    pb == &renderCapture.game->pushBuffer_UI || pb == &sdata->pushBuffer_DecalMP;
 		matrixState.projection = ui ? CameraView_UIProjection() : CameraView_Projection(pb);
 	}
 	RenderBucket_StoreMvpTranslationPrecise(pb, &pose, idpp, viewDepth, matrixState.projection, matrixState.translation);
@@ -2918,7 +2930,7 @@ static bool RenderBucket_EmitModel(struct RenderBucketDrawContext *ctx, struct T
 	if (ctx->directOpaque && !(cmd->code & NATIVE_MODEL_BLEND) && NativeModel_UsesDepth(triangle))
 	{
 		cmd->link = NativeCommand_Header(NATIVE_MODEL_WORDS);
-		SceneOrder_PrependOpaque(otEntry, &cmd->link);
+		SceneOrder_PrependRun(otEntry, &cmd->link);
 	}
 	else
 	{

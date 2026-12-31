@@ -1,5 +1,6 @@
 #include "RenderLevel/ProjectedEffects.h"
 #include <common.h>
+#include <game/SplitScreen.h>
 #include "CameraView.h"
 #include <platform/config/native_config.h>
 #include <platform/config/native_camera_preferences.h>
@@ -1105,7 +1106,7 @@ void CAM_FollowDriver_Normal(struct CameraDC *cDC, struct Driver *d, SVec3 *push
 	}
 
 	uVar8 = 0;
-	if (gGT->numPlyrCurrGame != 2)
+	if (!SplitScreen_IsHorizontal2P(gGT))
 	{
 		uVar8 = 0xff9c;
 	}
@@ -1196,7 +1197,7 @@ void CAM_FollowDriver_Normal(struct CameraDC *cDC, struct Driver *d, SVec3 *push
 	cam->pos.z += cam->delta.z;
 
 	uVar8 = 0;
-	if (gGT->numPlyrCurrGame != 2)
+	if (!SplitScreen_IsHorizontal2P(gGT))
 	{
 		uVar8 = 0xff9c;
 	}
@@ -1810,7 +1811,7 @@ void CAM_ThTick(struct Thread *t)
 	}
 
 	ptrZoomData = &data.NearCam4x3;
-	if (gGT->numPlyrCurrGame == 2)
+	if (SplitScreen_IsHorizontal2P(gGT))
 	{
 		ptrZoomData = &data.NearCam8x3;
 	}
