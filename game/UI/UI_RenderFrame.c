@@ -106,6 +106,9 @@ void UI_RenderFrame_Racing()
 
 	int numPlyr = gGT->numPlyrCurrGame;
 	int gameMode1 = gGT->gameMode1;
+	const bool compactRelic = UI_HudLayout_IsVerticalRelic(gGT);
+	const int clockX = compactRelic ? UI_RELIC_VERTICAL_MARGIN : UI_RACE_CLOCK_HUD_X;
+	const int clockY = compactRelic ? UI_RELIC_VERTICAL_TOP : UI_RACE_CLOCK_HUD_Y;
 
 	// Get pointer to array of HUD structs
 	hudStructPtr = UI_HudLayout_Get(gGT);
@@ -400,7 +403,7 @@ void UI_RenderFrame_Racing()
 					sprintf(&string[0], &sdata->s_subtractLongInt[0], gGT->timeCrateTypeSmashed);
 
 					// 4b4 and 4b6 are WindowStartPos(x,y) from PushBuffer, inside Driver
-					UI_Lerp2D_HUD(CTR_VECTOR_DATA(&(wumpaModelPos)), playerStruct->PickupTimeboxHUD.startX, playerStruct->PickupTimeboxHUD.startY, 0x14, 8,
+					UI_Lerp2D_HUD(CTR_VECTOR_DATA(&(wumpaModelPos)), playerStruct->PickupTimeboxHUD.startX, playerStruct->PickupTimeboxHUD.startY, clockX, clockY,
 					              playerStruct->PickupTimeboxHUD.cooldown, 10);
 
 					// Decrease remaining number of frames for this to be on screen
@@ -408,7 +411,7 @@ void UI_RenderFrame_Racing()
 
 					// Put string on the screen
 					// This happens for 10 frames
-					DecalFont_DrawLine(&string[0], (int)wumpaModelPos.x, (int)wumpaModelPos.y, FONT_BIG, PERIWINKLE);
+					DecalFont_DrawLine(&string[0], (int)wumpaModelPos.x, (int)wumpaModelPos.y, compactRelic ? FONT_SMALL : FONT_BIG, PERIWINKLE);
 				}
 			}
 
@@ -604,18 +607,12 @@ void UI_RenderFrame_Racing()
 
 	sdata->framesDrivingSameDirection++;
 
-	// A relic race is a single shared screen: the pair gets one clock and one
-	// crate counter, both laid out for the whole display rather than for one
-	// viewport. The 1P HUD layout already places them, and the split-screen
-	// crystal challenge presents its single counter the same way. The clock
-	// reads the graded racer so it agrees with the award and the results screen.
+	// Both racers share the crate pool and the clock of the graded racer.
 	if ((numPlyr > 1) && ((gameMode1 & RELIC_RACE) != 0))
 	{
-		const struct UiElement2D *sharedHud = UI_HudLayout_GetShared();
-
-		UI_DrawNumTimebox(sharedHud[UI_HUD_SLOT_TIMEBOX].x, sharedHud[UI_HUD_SLOT_TIMEBOX].y, MainGameEnd_TimeCratesCollected(gGT));
-
-		UI_DrawRaceClock(UI_RACE_CLOCK_HUD_X, UI_RACE_CLOCK_HUD_Y, UI_RACE_CLOCK_SHOW_CURRENT_TIME, MainGameEnd_GradeDriver(gGT));
+		const struct UiElement2D *box = &UI_HudLayout_GetShared()[UI_HUD_SLOT_TIMEBOX];
+		UI_DrawNumTimebox(box->x, box->y, MainGameEnd_TimeCratesCollected(gGT));
+		UI_DrawRaceClock(clockX, clockY, UI_RACE_CLOCK_SHOW_CURRENT_TIME, MainGameEnd_GradeDriver(gGT));
 	}
 
 	if (numPlyr == 1)

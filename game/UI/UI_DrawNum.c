@@ -1,5 +1,6 @@
 #include <common.h>
 #include <widescreen.h>
+#include "UI_HudLayout.h"
 
 #define UI_NUM_X      sdata->s_x
 #define UI_NUM_INT    sdata->s_int
@@ -70,11 +71,19 @@ void UI_DrawNumWumpa(s16 posX, s16 posY, struct Driver *d)
 void UI_DrawNumTimebox(s16 posX, s16 posY, int collected)
 {
 	char string[UI_DRAWNUM_COUNTER_TEXT_BUFFER_SIZE];
+	snprintf(string, sizeof(string), rdata.s_lapString, collected, CTR_PRINTF_PSX_LONG(GAME_TRACKER->timeCratesInLEV));
+	if (UI_HudLayout_IsVerticalRelic(GAME_TRACKER))
+	{
+		const int countX = SPLIT_WIDTH - UI_RELIC_VERTICAL_MARGIN - DecalFont_GetLineWidth(string, FONT_SMALL);
+		const int prefixX = countX - DecalFont_GetLineWidth(UI_NUM_X, FONT_SMALL);
+		const struct UiElement2D slot = UI_HudLayout_VerticalTimebox(prefixX);
+		UI_INSTANCE_PlaceTimebox(&slot);
+		DecalFont_DrawLine(UI_NUM_X, prefixX, UI_RELIC_VERTICAL_TOP, FONT_SMALL, ORANGE);
+		DecalFont_DrawLine(string, countX, UI_RELIC_VERTICAL_TOP, FONT_SMALL, ORANGE);
+		return;
+	}
 
 	DecalFont_DrawLine(UI_NUM_X, posX + Widescreen_ScaleWidth(UI_DRAWNUM_TIMEBOX_X_OFFSET_X), posY + UI_DRAWNUM_TIMEBOX_X_OFFSET_Y, FONT_SMALL, ORANGE);
-
-	sprintf(string, rdata.s_lapString, collected, CTR_PRINTF_PSX_LONG(GAME_TRACKER->timeCratesInLEV));
-
 	DecalFont_DrawLine(string, posX + Widescreen_ScaleWidth(UI_DRAWNUM_TIMEBOX_TEXT_OFFSET_X), posY + UI_DRAWNUM_TIMEBOX_TEXT_OFFSET_Y, FONT_BIG, ORANGE);
 }
 

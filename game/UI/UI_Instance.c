@@ -129,8 +129,28 @@ static void UI_INSTANCE_Orient(struct Instance *inst, struct UiElement3D *ui3D, 
 	ConvertRotToMatrix(&ui3D->m, &rot);
 }
 
+static void UI_INSTANCE_PlaceTimebox(const struct UiElement2D *slot)
+{
+	struct Instance *box = sdata->ptrTimebox1;
+	if (!box)
+	{
+		return;
+	}
+	UI_INSTANCE_SetScreenPosition(box, slot->x, slot->y, slot->z);
+	if (box->scale.x != slot->scale)
+	{
+		struct UiElement3D *ui3D = box->thread->object;
+		UI_INSTANCE_Orient(box, ui3D, slot->scale, true);
+		UI_Reward_ApplyRotation(box, ui3D);
+	}
+}
+
 void UI_INSTANCE_RefreshSplitScreen(struct GameTracker *game)
 {
+	if ((game->gameMode1 & RELIC_RACE) && SplitScreen_IsHorizontal2P(game))
+	{
+		UI_INSTANCE_PlaceTimebox(&UI_HudLayout_GetShared()[UI_HUD_SLOT_TIMEBOX]);
+	}
 	const struct UiElement2D *hud = UI_HudLayout_Get(game);
 	for (int i = 0; i < game->numPlyrCurrGame; i++, hud += UI_HUD_SLOT_COUNT)
 	{

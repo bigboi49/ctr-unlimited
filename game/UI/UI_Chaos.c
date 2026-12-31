@@ -1,4 +1,5 @@
 #include <common.h>
+#include "UI_HudLayout.h"
 
 enum
 {
@@ -221,6 +222,15 @@ static bool UI_Chaos_LayoutPersonalRows(const RECT *viewport, int top, int heigh
 	return true;
 }
 
+static int UI_Chaos_ListTop(const struct GameTracker *game)
+{
+	if (UI_HudLayout_IsVerticalRelic(game))
+	{
+		return UI_RELIC_VERTICAL_FRUIT_BOTTOM;
+	}
+	return game->numPlyrCurrGame > 1 ? UI_CHAOS_LIST_MULTIPLAYER_TOP : UI_CHAOS_LIST_TOP;
+}
+
 static void UI_Chaos_DrawPersonal(struct GameTracker *gGT)
 {
 	struct UI_Chaos_ReservedRow reserved[CHAOS_MAX_HUMAN_PLAYERS * 2];
@@ -237,7 +247,7 @@ static void UI_Chaos_DrawPersonal(struct GameTracker *gGT)
 		const int count = UI_Chaos_CollectPersonalEntries(player, gGT->numPlyrCurrGame, entries);
 		int rowY[UI_CHAOS_MAX_PERSONAL_ENTRIES];
 		int height = UI_CHAOS_LIST_ROW_HEIGHT;
-		if (!UI_Chaos_LayoutPersonalRows(viewport, UI_CHAOS_LIST_MULTIPLAYER_TOP, height, count, reserved, numReserved, rowY))
+		if (!UI_Chaos_LayoutPersonalRows(viewport, UI_Chaos_ListTop(gGT), height, count, reserved, numReserved, rowY))
 		{
 			// Compact the stack only when restart lights and a full pool require it.
 			while (!UI_Chaos_LayoutPersonalRows(viewport, UI_CHAOS_SCREEN_MARGIN, height, count, reserved, numReserved, rowY))
@@ -290,7 +300,7 @@ void UI_Chaos_DrawActivation(struct GameTracker *gGT)
 	int rowY[UI_CHAOS_MAX_ENTRIES];
 	int docked[UI_CHAOS_MAX_DOCKED];
 	int numDocked = 0;
-	const int dockTop = gGT->numPlyrCurrGame > 1 ? UI_CHAOS_LIST_MULTIPLAYER_TOP : UI_CHAOS_LIST_TOP;
+	const int dockTop = UI_Chaos_ListTop(gGT);
 	int dockBottom = dockTop;
 	struct UI_Chaos_ReservedRow reserved[CHAOS_MAX_HUMAN_PLAYERS * 2];
 	const int numReserved = UI_Chaos_CollectReservedRows(gGT, reserved);

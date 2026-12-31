@@ -1,5 +1,4 @@
 #include "UI_HudLayout.h"
-#include <game/SplitScreen.h>
 #include <widescreen.h>
 #include <string.h>
 
@@ -65,6 +64,16 @@ const struct UiElement2D *UI_HudLayout_GetShared(void)
 	return &hudRetail[HUD_SOLO];
 }
 
+struct UiElement2D UI_HudLayout_VerticalTimebox(int prefixX)
+{
+	enum { TEXT_GAP = 14 };
+	struct UiElement2D box = UI_HudLayout_GetShared()[UI_HUD_SLOT_TIMEBOX];
+	box.x = prefixX - Widescreen_ScaleWidth(TEXT_GAP);
+	box.y = UI_RELIC_VERTICAL_BOX_Y;
+	box.scale = box.scale * 2 / 3;
+	return box;
+}
+
 static void UI_HudLayout_MoveItems(struct UiElement2D *hud, int weaponX, int weaponY, int fruitX, int fruitY)
 {
 	hud[UI_HUD_SLOT_WEAPON].x += weaponX;
@@ -79,7 +88,7 @@ static void UI_HudLayout_MoveItems(struct UiElement2D *hud, int weaponX, int wea
 	hud[UI_HUD_SLOT_RACING_WEAPON_BG].y += fruitY;
 }
 
-static const struct UiElement2D *UI_HudLayout_Vertical(bool challenge)
+static const struct UiElement2D *UI_HudLayout_Vertical(bool relic, bool crystal)
 {
 	enum { TURBO_RIGHT = 239, TURBO_BOTTOM = 206, LAP_OFFSET_X = 3, LAP_OFFSET_Y = 36 };
 	static struct UiElement2D race[2 * UI_HUD_SLOT_COUNT] = {
@@ -94,7 +103,8 @@ static const struct UiElement2D *UI_HudLayout_Vertical(bool challenge)
 	    [UI_HUD_SLOT_RACING_WEAPON_BG] = {148, 6, 0, 2457},
 	    [UI_HUD_SLOT_BATTLE_SCORE] = {16, 186, 0, 0},
 	};
-	static struct UiElement2D challenges[len(race)];
+	static struct UiElement2D relicHud[len(race)];
+	static struct UiElement2D crystalHud[len(race)];
 	static bool prepared;
 	if (!prepared)
 	{
@@ -107,16 +117,22 @@ static const struct UiElement2D *UI_HudLayout_Vertical(bool challenge)
 				race[UI_HUD_SLOT_COUNT + i].x += SPLIT_RIGHT_X;
 			}
 		}
-		// Keep challenge items below the shared counters and clear of the lap count.
+		// Only the two outer corners share space with the relic clock and crate counter.
+		enum { SHINE_GAP = 4 };
+		memcpy(relicHud, race, sizeof(race));
+		UI_HudLayout_MoveItems(relicHud, 0, UI_RELIC_VERTICAL_CLOCK_BOTTOM + SHINE_GAP, 0, 0);
+		UI_HudLayout_MoveItems(&relicHud[UI_HUD_SLOT_COUNT], 0, 0, 0, UI_RELIC_VERTICAL_FRUIT_OFFSET);
+
+		// Keep crystal challenge items below the shared counters.
 		enum { ITEM_OFFSET_Y = 150, FRUIT_OFFSET_X = -106 };
-		memcpy(challenges, race, sizeof(race));
+		memcpy(crystalHud, race, sizeof(race));
 		for (int i = 0; i < 2; i++)
 		{
-			UI_HudLayout_MoveItems(&challenges[i * UI_HUD_SLOT_COUNT], 0, ITEM_OFFSET_Y, FRUIT_OFFSET_X, ITEM_OFFSET_Y);
+			UI_HudLayout_MoveItems(&crystalHud[i * UI_HUD_SLOT_COUNT], 0, ITEM_OFFSET_Y, FRUIT_OFFSET_X, ITEM_OFFSET_Y);
 		}
 		prepared = true;
 	}
-	return challenge ? challenges : race;
+	return crystal ? crystalHud : relic ? relicHud : race;
 }
 
 static const struct UiElement2D *UI_HudLayout_Horizontal(bool relic, bool crystal)
@@ -169,7 +185,7 @@ const struct UiElement2D *UI_HudLayout_Get(const struct GameTracker *game)
 	}
 	if (game->numPlyrCurrGame == 2)
 	{
-		return SplitScreen_IsVertical2P(game) ? UI_HudLayout_Vertical(relic || crystal) : UI_HudLayout_Horizontal(relic, crystal);
+		return SplitScreen_IsVertical2P(game) ? UI_HudLayout_Vertical(relic, crystal) : UI_HudLayout_Horizontal(relic, crystal);
 	}
 	return relic || crystal ? UI_HudLayout_SoloChallenge(crystal) : UI_HudLayout_GetShared();
 }

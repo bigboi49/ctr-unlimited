@@ -3,6 +3,7 @@
 #include <extended_lap_times.h>
 #include <widescreen.h>
 #include "UI_Clock.h"
+#include "UI_HudLayout.h"
 
 enum
 {
@@ -23,8 +24,7 @@ enum
 	UI_RACE_CLOCK_LAP_ROW_Y_STEP = 8,
 	UI_RACE_CLOCK_LAP_ROW_Y_OFFSET = 0x10,
 	UI_RACE_CLOCK_LAP_TIME_X_OFFSET = 0x1a,
-	UI_RACE_CLOCK_RELIC_HUD_LABEL_Y_OFFSET = 0x18,
-	UI_RACE_CLOCK_RELIC_HUD_TIME_Y_OFFSET = 0x20,
+	UI_RACE_CLOCK_RELIC_ROW_SPACING = 24,
 	UI_RACE_CLOCK_RELIC_RESULTS_Y_OFFSET = 0x11,
 	UI_LIMIT_CLOCK_FLASH_THRESHOLD = 0x3840,
 };
@@ -129,6 +129,7 @@ void UI_DrawRaceClock(s16 labelPosX, s16 labelPosY, u32 flags, struct Driver *dr
 
 	gGT = sdata->gGT;
 	compactResults = (flags & UI_RACE_CLOCK_COMPACT_RESULTS) != 0;
+	const bool compactRelic = !(flags & UI_RACE_CLOCK_SHOW_RESULTS) && UI_HudLayout_IsVerticalRelic(gGT);
 
 	minutesTens = '\0';
 
@@ -296,7 +297,7 @@ void UI_DrawRaceClock(s16 labelPosX, s16 labelPosY, u32 flags, struct Driver *dr
 
 	// Draw String
 	DecalFont_DrawLine(totalTimeString, posX, numParamY >> 0x10,
-	                   compactResults ? FONT_SMALL : FONT_BIG, timeColor);
+	                   compactResults || compactRelic ? FONT_SMALL : FONT_BIG, timeColor);
 	bool relicRace = (gGT->gameMode1 & RELIC_RACE) != 0;
 	const bool drawHudLaps = UI_RaceClock_ShowHudLaps(gGT->gameMode1);
 	const bool showLapRows = UI_RaceClock_LapRowsForFlags(flags) != 0;
@@ -437,14 +438,13 @@ void UI_DrawRaceClock(s16 labelPosX, s16 labelPosY, u32 flags, struct Driver *dr
 	static const int colors[] = {TROPY_LIGHT_BLUE, PAPU_YELLOW, SILVER};
 	if ((flags & UI_RACE_CLOCK_SHOW_RESULTS) == 0)
 	{
-		enum { RELIC_HUD_ROW_SPACING = 24 };
+		const int spacing = compactRelic ? 2 * UI_RELIC_VERTICAL_LINE_HEIGHT : UI_RACE_CLOCK_RELIC_ROW_SPACING;
 		for (int i = 0; i < (int)len(labels); i++)
 		{
-			int rowY = textPosY + i * RELIC_HUD_ROW_SPACING;
-			DecalFont_DrawLine(sdata->lngStrings[labels[i]], textPosX,
-			                   rowY + UI_RACE_CLOCK_RELIC_HUD_LABEL_Y_OFFSET, FONT_SMALL, colors[i]);
+			const int rowY = textPosY + (i + 1) * spacing;
+			DecalFont_DrawLine(sdata->lngStrings[labels[i]], textPosX, rowY, FONT_SMALL, colors[i]);
 			DecalFont_DrawLine(RECTMENU_DrawTime(GAMEPROG_RelicTargetTime(gGT->levelID, i)),
-			                   textPosX, rowY + UI_RACE_CLOCK_RELIC_HUD_TIME_Y_OFFSET, FONT_BIG, colors[i]);
+			                   textPosX, rowY + UI_RACE_CLOCK_HUD_TIME_Y_OFFSET, compactRelic ? FONT_SMALL : FONT_BIG, colors[i]);
 		}
 		return;
 	}

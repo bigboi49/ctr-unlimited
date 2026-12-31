@@ -387,13 +387,37 @@ static void TestVerticalSplit(void)
 	}
 
 	game.gameMode1 = RELIC_RACE;
+	const struct UiElement2D *relic = UI_HudLayout_Get(&game);
+	const struct UiElement2D *second = relic + UI_HUD_SLOT_COUNT;
+	CTR_TEST_CHECK(relic[UI_HUD_SLOT_BATTLE_WEAPON_BG].y > UI_RELIC_VERTICAL_CLOCK_BOTTOM &&
+	               relic[UI_HUD_SLOT_WEAPON].y > relic[UI_HUD_SLOT_BATTLE_WEAPON_BG].y,
+	               "P1's weapon and shine sit below the platinum time");
+	CTR_TEST_CHECK(relic[UI_HUD_SLOT_FRUIT_MODEL].y == hud[UI_HUD_SLOT_FRUIT_MODEL].y &&
+	               second[UI_HUD_SLOT_WEAPON].y == hud[UI_HUD_SLOT_COUNT + UI_HUD_SLOT_WEAPON].y,
+	               "the inner corners keep their normal positions");
+	CTR_TEST_CHECK(second[UI_HUD_SLOT_RACING_WEAPON_BG].y > UI_RELIC_VERTICAL_BOX_Y &&
+	               second[UI_HUD_SLOT_WUMPA_COUNT].y - hud[UI_HUD_SLOT_WUMPA_COUNT].y ==
+	                   second[UI_HUD_SLOT_FRUIT_MODEL].y - hud[UI_HUD_SLOT_FRUIT_MODEL].y,
+	               "P2's Wumpa model, count and shine move below the crate counter");
+	const struct UiElement2D *shared = &UI_HudLayout_GetShared()[UI_HUD_SLOT_TIMEBOX];
+	for (int aspect = 0; aspect < 4; aspect++)
+	{
+		const int originalAspect = g_config.aspectRatio;
+		g_config.aspectRatio = aspect;
+		const int width = Widescreen_ScaleWidth(6 * 13);
+		const struct UiElement2D crate = UI_HudLayout_VerticalTimebox(SPLIT_WIDTH - UI_RELIC_VERTICAL_MARGIN - width);
+		CTR_TEST_CHECK(crate.x > SPLIT_RIGHT_X && crate.x + width < SPLIT_WIDTH &&
+		               crate.y < second[UI_HUD_SLOT_FRUIT_MODEL].y && crate.scale < shared->scale && crate.z == shared->z,
+		               "the smaller shared crate and count fit above P2's Wumpas");
+		g_config.aspectRatio = originalAspect;
+	}
+	game.gameMode1 = CRYSTAL_CHALLENGE;
 	const struct UiElement2D *challenge = UI_HudLayout_Get(&game);
 	const int fruitRight = challenge[UI_HUD_SLOT_WUMPA_COUNT].x + WUMPA_PREFIX_WIDTH + 2 * DIGIT_WIDTH;
 	CTR_TEST_CHECK(fruitRight < challenge[UI_HUD_SLOT_LAP_COUNT].x - 5 * DIGIT_WIDTH,
 	               "challenge fruit counter clears even a two-digit lap count");
-	game.gameMode1 = CRYSTAL_CHALLENGE;
-	CTR_TEST_CHECK(UI_HudLayout_Get(&game) == challenge && challenge[UI_HUD_SLOT_WEAPON].y > 108 &&
-	               challenge[UI_HUD_SLOT_FRUIT_MODEL].y > 108, "challenge items clear shared counters and target times");
+	CTR_TEST_CHECK(challenge[UI_HUD_SLOT_WEAPON].y > 108 && challenge[UI_HUD_SLOT_FRUIT_MODEL].y > 108,
+	               "crystal challenge items still clear the shared counter");
 	game.gameMode1 = ARCADE_MODE | PAUSE_1;
 	CTR_TEST_CHECK(!PushBuffer_RefreshSplitScreen(&game), "editing the preference keeps both paused views intact");
 	game.gameMode1 = ARCADE_MODE;
