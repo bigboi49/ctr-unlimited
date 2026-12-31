@@ -118,6 +118,13 @@ static inline bool NativeFrameClock_SkipFlip(struct NativeFrameClock clock, uint
 	return !slots || (!skipped && NativeFrameClock_TickDue(clock, now));
 }
 
+// For paired swaps the confirmed image is still to be rendered. A midpoint
+// arriving after its target is useful until the next display interval begins.
+static inline bool NativeFrameClock_CanStartPairSample(struct NativeFrameClock clock, uint64_t now)
+{
+	return now < clock.next && clock.next - now > clock.step / 4;
+}
+
 static inline struct NativeRefreshRate NativeFrameClock_Refresh(int numerator, int denominator, float hz)
 {
 	if (numerator > 0 && denominator > 0)

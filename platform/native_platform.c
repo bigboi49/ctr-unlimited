@@ -1002,9 +1002,9 @@ static int Native_VSync(int mode, struct GameTracker *game, int remaining, Platf
 			const u64 now = SDL_GetPerformanceCounter();
 			const u64 target = s_vblankClock.next;
 			const u64 step = s_vblankClock.step;
-			if (now < target && target - now > step / 2)
+			if (NativeFrameClock_CanStartPairSample(s_vblankClock, now))
 			{
-				Native_PresentSample(game, draw, FP_ONE / 2, now, target, margin, target + step / 4);
+				Native_PresentSample(game, draw, FP_ONE / 2, now, target, margin, target + step);
 			}
 			s_deferSwap = true;
 		}
