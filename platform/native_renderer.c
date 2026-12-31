@@ -2021,7 +2021,7 @@ int NativeRenderer_InitialisePSX(void)
 			glBindVertexArray(s_glVertexArray[i]);
 
 			glBindBuffer(GL_ARRAY_BUFFER, s_glVertexBuffer[i]);
-			glBufferData(GL_ARRAY_BUFFER, sizeof(GrVertex) * MAX_VERTEX_BUFFER_SIZE, NULL, GL_DYNAMIC_DRAW);
+			glBufferData(GL_ARRAY_BUFFER, sizeof(GrVertex) * MAX_VERTEX_BUFFER_SIZE, NULL, GL_STREAM_DRAW);
 
 			glEnableVertexAttribArray(a_position);
 			glEnableVertexAttribArray(a_texcoord);

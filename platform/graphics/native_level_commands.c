@@ -36,7 +36,7 @@ static void NativeCommands_Upload(const struct NativeLevelTriangle *commands, in
 		glGenBuffers(len(stream->buffers), stream->buffers);
 		glGenTextures(len(stream->textures), stream->textures);
 		glBindBuffer(GL_COPY_WRITE_BUFFER, stream->buffers[0]);
-		glBufferData(GL_COPY_WRITE_BUFFER, MAX_VERTEX_BUFFER_SIZE / 3 * sizeof(*commands), NULL, GL_DYNAMIC_DRAW);
+		glBufferData(GL_COPY_WRITE_BUFFER, MAX_VERTEX_BUFFER_SIZE / 3 * sizeof(*commands), NULL, GL_STREAM_DRAW);
 		// Two 24-byte commands span three RGBA32UI texels. Each reads two adjacent texels.
 		NativeCommands_Bind(stream, COMMAND_UNIT, GL_RGBA32UI, stream->buffers[0]);
 	}
@@ -48,7 +48,7 @@ static void NativeCommands_Upload(const struct NativeLevelTriangle *commands, in
 		if (nativeLevelFaces.pointCount > stream->points)
 		{
 			stream->points = nativeLevelFaces.pointCapacity;
-			glBufferData(GL_COPY_WRITE_BUFFER, stream->points * sizeof(struct NativeLevelPoint), NULL, GL_DYNAMIC_DRAW);
+			glBufferData(GL_COPY_WRITE_BUFFER, stream->points * sizeof(struct NativeLevelPoint), NULL, GL_STREAM_DRAW);
 			NativeCommands_Bind(stream, POINT_UNIT, GL_RGBA32F, stream->buffers[1]);
 			NativeCommands_Bind(stream, COLOR_UNIT, GL_RGBA8, stream->buffers[1]);
 		}
