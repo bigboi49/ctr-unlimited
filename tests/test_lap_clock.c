@@ -15,6 +15,8 @@ static unsigned int relicTargetsDrawn;
 static int textCalls;
 static int lastTextY;
 static int bigTextCalls;
+static u32 clockLayers[5];
+static int behindHudCalls;
 static s16 timeTextX;
 static s16 targetTextX;
 static int relicTier = -1;
@@ -42,6 +44,12 @@ void DecalFont_DrawLine(char *str, s16 x, s16 y, s16 font, s16 flags)
 	}
 }
 
+void DecalFont_DrawLineOT(char *str, s16 x, s16 y, s16 font, s16 flags, u32 *ot)
+{
+	behindHudCalls += ot == &clockLayers[UI_HUD_ORDERING_SLOT_BEHIND_HUD];
+	DecalFont_DrawLine(str, x, y, font, flags);
+}
+
 s32 DecalFont_GetLineWidth(char *str, s16 font)
 {
 	// Stand-in metrics keep the fixture independent of font assets.
@@ -65,6 +73,7 @@ int main(void)
 {
 	struct Driver driver = {0};
 	sdata->gGT = &tracker;
+	tracker.pushBuffer_UI.ptrOT = clockLayers;
 	CTR_TEST_SECTION("Adventure reserves all live lap rows before the first crossing");
 	tracker.gameMode1 = ADVENTURE_MODE;
 	for (int laps = 1; laps <= EXTENDED_LAP_HISTORY_CAPACITY; laps++)
@@ -115,11 +124,13 @@ int main(void)
 		tracker.gameMode1 = relicModes[i];
 		tracker.numPlyrCurrGame = 2;
 		tracker.pushBuffer[1].rect.x = 0;
+		behindHudCalls = 0;
 		bigTextCalls = 0;
 		relicTargetsDrawn = 0;
 		UI_DrawRaceClock(0, 0, UI_RACE_CLOCK_SHOW_CURRENT_TIME, &driver);
 		CTR_TEST_CHECK_EQ(relicTargetsDrawn, 7, "the race HUD displays all three relic targets");
 		CTR_TEST_CHECK(bigTextCalls == 4 && lastTextY == 80, "horizontal relic keeps its full-size times and spacing");
+		CTR_TEST_CHECK_EQ(behindHudCalls, 0, "horizontal relic keeps the default clock layer");
 
 		tracker.pushBuffer[1].rect.x = SPLIT_RIGHT_X;
 		textCalls = bigTextCalls = 0;
@@ -127,15 +138,18 @@ int main(void)
 		UI_DrawRaceClock(UI_RELIC_VERTICAL_MARGIN, UI_RELIC_VERTICAL_TOP, UI_RACE_CLOCK_SHOW_CURRENT_TIME, &driver);
 		CTR_TEST_CHECK(relicTargetsDrawn == 7 && textCalls == 8 && bigTextCalls == 0,
 		               "vertical relic shows the clock and all targets in the small font");
+		CTR_TEST_CHECK_EQ(behindHudCalls, 8, "all vertical relic labels and times sit behind the lights");
 		CTR_TEST_CHECK(timeTextX == UI_RELIC_VERTICAL_MARGIN && lastTextY == UI_RELIC_VERTICAL_TOP + 7 * 8,
 		               "the compact clock fills eight lines at the top left");
 	}
 	tracker.gameMode1 = ADVENTURE_MODE | RELIC_RACE;
 	relicTargetsDrawn = 0;
+	behindHudCalls = 0;
 	bigTextCalls = 0;
 	UI_DrawRaceClock(0, 0, UI_RACE_CLOCK_SHOW_RESULTS, &driver);
 	CTR_TEST_CHECK_EQ(relicTargetsDrawn, 0, "Adventure results retain their existing reward display");
 	CTR_TEST_CHECK(bigTextCalls >= 2, "vertical relic results keep the large time and label");
+	CTR_TEST_CHECK_EQ(behindHudCalls, 0, "results keep the default clock layer");
 	tracker.numPlyrCurrGame = 1;
 
 	CTR_TEST_SECTION("Result time spacing follows the aspect ratio");
