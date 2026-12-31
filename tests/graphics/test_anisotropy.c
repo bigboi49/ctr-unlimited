@@ -385,10 +385,17 @@ int main(void)
 	struct NativeLevelTexture pages[NATIVE_LEVEL_PAGES] = {0};
 	pages[8] = (FilterRegion){8, 1, TF_4_BIT, 0, 0, 255, 255};
 	nativeLevelFaces.pages = pages;
+	nativeLevelFaces.viewCount = 1;
+	struct NativeLevelTriangle solo[] = {source, source};
+	const u64 soloLookups = s_filterClock;
+	NativeRenderer_PrepareLevelAnisotropy(solo, 2);
+	CTR_TEST_CHECK(!s_haveMappings && s_filterClock == soloLookups + 1, "one view resolves adjacent triangles as a single run");
+	NativeFilter_EndBatch();
+	nativeLevelFaces.viewCount = 2;
 	struct NativeLevelTriangle repeated[] = {source, source};
 	const u64 lookups = s_filterClock;
 	NativeRenderer_PrepareLevelAnisotropy(repeated, 2);
-	CTR_TEST_CHECK(s_filterClock == lookups + 2 && repeated[0].format == FILTER_DECODED &&
+	CTR_TEST_CHECK(s_haveMappings && s_filterClock == lookups + 2 && repeated[0].format == FILTER_DECODED &&
 	               !memcmp(repeated, repeated + 1, sizeof(*repeated)), "a mapping hit preserves UVs and layer recency");
 	NativeFilter_Invalidate((RECT16){0, 0, 1, 1});
 	draw = source;

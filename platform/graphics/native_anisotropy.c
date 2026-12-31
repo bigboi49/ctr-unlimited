@@ -617,7 +617,7 @@ enum NativeClutBlend NativeRenderer_PrepareTextures(GrVertex *vertices, int coun
 
 enum NativeClutBlend NativeRenderer_PrepareLevelAnisotropy(struct NativeLevelTriangle *commands, int count)
 {
-	if (g_dbg_texturelessMode || s_filterMode != NativeFilter_Mode() || !nativeLevelFaces.pages)
+	if (nativeLevelFaces.viewCount < 2 || !nativeLevelFaces.pages || g_dbg_texturelessMode || s_filterMode != NativeFilter_Mode())
 	{
 		return NativeFilter_Prepare(NULL, commands, count, false);
 	}
