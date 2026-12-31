@@ -385,6 +385,17 @@ int main(void)
 	struct NativeLevelTexture pages[NATIVE_LEVEL_PAGES] = {0};
 	pages[8] = (FilterRegion){8, 1, TF_4_BIT, 0, 0, 255, 255};
 	nativeLevelFaces.pages = pages;
+	struct NativeLevelTriangle repeated[] = {source, source};
+	const u64 lookups = s_filterClock;
+	NativeRenderer_PrepareLevelAnisotropy(repeated, 2);
+	CTR_TEST_CHECK(s_filterClock == lookups + 2 && repeated[0].format == FILTER_DECODED &&
+	               !memcmp(repeated, repeated + 1, sizeof(*repeated)), "a mapping hit preserves UVs and layer recency");
+	NativeFilter_Invalidate((RECT16){0, 0, 1, 1});
+	draw = source;
+	const int priorUploads = uploads;
+	NativeRenderer_PrepareLevelAnisotropy(&draw, 1);
+	CTR_TEST_CHECK(uploads == priorUploads + 1, "a VRAM write invalidates the batch mapping");
+	NativeFilter_EndBatch();
 	struct NativeLevelTriangle patch = {.page = 8, .clut = 1, .uv = {0x2112, 0x2213, 0x2614}};
 	CTR_TEST_CHECK(NativeFilter_Same(NativeFilter_CommandRegion(&patch), pages[8]), "free-form UVs share the page");
 	patch.clut++;

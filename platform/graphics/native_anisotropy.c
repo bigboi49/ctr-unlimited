@@ -51,6 +51,27 @@ global_variable FilterAtlas s_atlases[] = {
 	{.size = FILTER_PAGE_SIZE, .maxCapacity = 32},
 };
 global_variable u64 s_filterClock, s_filterBatchStart;
+
+// A submitted layer stays pinned until EndBatch. Preserve atlas LRU order
+// even on a hit so later triangles see identical eviction decisions.
+static struct FilterMapping
+{
+	u32 pageClut;
+	s8 format;
+	u16 uv[3];
+	u16 layer, sampler, origin;
+	FilterEntry *entry;
+} s_filterMappings[FILTER_HINTS];
+static bool s_haveMappings;
+
+static void NativeFilter_ResetMappings(void)
+{
+	if (s_haveMappings)
+	{
+		memset(s_filterMappings, 0, sizeof(s_filterMappings));
+		s_haveMappings = false;
+	}
+}
 #if defined(CTR_DIAGNOSTICS)
 global_variable u32 s_filterUploads;
 #endif
@@ -102,6 +123,7 @@ internal void NativeFilter_Init(void)
 
 internal void NativeFilter_EndBatch(void)
 {
+	NativeFilter_ResetMappings();
 	if (s_filterUnit)
 	{
 		glActiveTexture(GL_TEXTURE0);
@@ -194,6 +216,7 @@ internal bool NativeFilter_Overlaps(RECT16 a, RECT16 b)
 
 internal void NativeFilter_Invalidate(RECT16 rect)
 {
+	NativeFilter_ResetMappings();
 	if (!s_filterClock)
 	{
 		return;
@@ -594,5 +617,48 @@ enum NativeClutBlend NativeRenderer_PrepareTextures(GrVertex *vertices, int coun
 
 enum NativeClutBlend NativeRenderer_PrepareLevelAnisotropy(struct NativeLevelTriangle *commands, int count)
 {
-	return NativeFilter_Prepare(NULL, commands, count, false);
+	if (g_dbg_texturelessMode || s_filterMode != NativeFilter_Mode() || !nativeLevelFaces.pages)
+	{
+		return NativeFilter_Prepare(NULL, commands, count, false);
+	}
+	s_haveMappings = true;
+	enum NativeClutBlend blend = NATIVE_CLUT_MIXED;
+	for (int i = 0; i < count; i++)
+	{
+		struct NativeLevelTriangle *t = &commands[i];
+		const u32 key = t->page | ((u32)t->clut << 16);
+		const u32 hash = (key ^ t->uv[0] * 31u ^ t->uv[1] * 131u ^ t->uv[2]) * 2654435761u;
+		struct FilterMapping *m = &s_filterMappings[(hash >> 16) % FILTER_HINTS];
+		enum NativeClutBlend current;
+		if (m->entry && m->pageClut == key && m->format == t->format && !memcmp(m->uv, t->uv, sizeof(t->uv)))
+		{
+			m->entry->used = ++s_filterClock;
+			t->format = FILTER_DECODED;
+			t->page = m->layer;
+			t->clut = m->sampler;
+			for (int k = 0; k < 3; k++)
+			{
+				t->uv[k] -= m->origin;
+			}
+			current = m->sampler >> 8;
+		}
+		else
+		{
+			m->entry = NULL;
+			m->pageClut = key;
+			m->format = t->format;
+			memcpy(m->uv, t->uv, sizeof(t->uv));
+			current = NativeFilter_Prepare(NULL, t, 1, false);
+			if (t->format == FILTER_DECODED)
+			{
+				m->layer = t->page;
+				m->sampler = t->clut;
+				m->origin = m->uv[0] - t->uv[0];
+				m->entry = &s_atlases[(u8)t->clut].entries[t->page / 2];
+			}
+		}
+		if (!i) { blend = current; }
+		else if (current != blend) { blend = NATIVE_CLUT_MIXED; }
+	}
+	return blend;
 }
