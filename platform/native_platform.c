@@ -453,18 +453,14 @@ void Platform_BeginFrame(void)
 
 static bool s_skipPresentation;
 static u64 s_confirmedAt;
-static bool s_deferSwap, s_evenPair, s_previousSkipped;
-static void NativeScene_FlushSwap(void);
-static void NativeScene_Finish(bool present, bool deferSwap);
+static void NativeScene_Finish(bool present);
 
 void Platform_EndFrame(void)
 {
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_PLATFORM_END_FRAME);
 	NativeGpu_SkipScreenRaster(false);
-	NativeScene_Finish(!s_skipPresentation, s_deferSwap);
-	s_previousSkipped = s_skipPresentation;
-	s_confirmedAt = s_skipPresentation || s_deferSwap ? 0 : SDL_GetPerformanceCounter();
-	s_deferSwap = false;
+	NativeScene_Finish(!s_skipPresentation);
+	s_confirmedAt = s_skipPresentation ? 0 : SDL_GetPerformanceCounter();
 	s_skipPresentation = false;
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_PLATFORM_END_FRAME);
 }
@@ -495,7 +491,6 @@ bool Platform_TryPresentIntro(enum PlatformIntroPage page)
 
 void Platform_RepeatIntro(void)
 {
-	NativeScene_FlushSwap();
 	if (NativeRenderer_PresentIntroImage())
 	{
 		NativeRenderer_SwapWindow(0);
@@ -639,8 +634,8 @@ int NikoGetEnterKey(void)
 
 static struct NativeFrameClock s_vblankClock;
 static struct NativeTickFrames s_tickFrames;
-static bool s_unlocked, s_paceQueuedSwap, s_pairedRate;
-static u64 s_sampleBudget, s_pairLead;
+static bool s_unlocked, s_paceQueuedSwap;
+static u64 s_sampleBudget;
 static unsigned s_lastAttemptedSlot;
 #if defined(CTR_DIAGNOSTICS)
 static unsigned s_samplePresented, s_sampleDropped, s_skippedFlips;
@@ -667,10 +662,8 @@ uint32_t Platform_GetTicksMS(void)
 
 void Platform_RebaseVBlanks(void)
 {
-	NativeScene_FlushSwap();
-	s_deferSwap = s_evenPair = s_previousSkipped = false;
 	s_vblankClock = (struct NativeFrameClock){0};
-	s_sampleBudget = s_pairLead = 0;
+	s_sampleBudget = 0;
 	s_confirmedAt = 0;
 	s_paceQueuedSwap = false;
 	s_tickFrames.carry = 0;
@@ -835,7 +828,6 @@ static void Native_RefreshPresentation(void)
 	// If the driver refused VSync, pace the requested display rate in software.
 	s_unlocked = mode == NATIVE_PRESENT_UNLOCKED && !s_requestedVsync && !s_visualVsync;
 	s_tickFrames = (struct NativeTickFrames){.increment = 2, .divisor = 1};
-	s_pairedRate = !s_unlocked;
 	if (s_unlocked || (mode == NATIVE_PRESENT_60 && !s_visualVsync))
 	{
 		return;
@@ -852,7 +844,6 @@ static void Native_RefreshPresentation(void)
 	if (mode != NATIVE_PRESENT_60 || frames.increment < 2 * frames.divisor)
 	{
 		s_tickFrames = frames;
-		s_pairedRate = NativeFrameClock_PairedRate(rate);
 	}
 }
 
@@ -871,7 +862,7 @@ static bool Native_PresentSample(struct GameTracker *game, PlatformDrawSample dr
 	s_sampleBudget = NativeFrameClock_SampleBudget(s_sampleBudget, cost, s_vblankClock.step);
 	// Leave a submission margin for an asynchronous VSync queue.
 	const u64 submit = s_visualVsync && target > margin ? target - margin : target;
-	if (!s_unlocked && (s_evenPair || !s_visualVsync || s_paceQueuedSwap) && ready < submit)
+	if (!s_unlocked && (!s_visualVsync || s_paceQueuedSwap) && ready < submit)
 	{
 		Native_WaitUntilCounter(submit);
 	}
@@ -900,12 +891,10 @@ static bool Native_PresentSample(struct GameTracker *game, PlatformDrawSample dr
 	return true;
 }
 
-enum { SWAP_MARGIN_US = 500 };
-
 static void Native_TryPresent(struct GameTracker *game, unsigned remaining, PlatformDrawSample draw)
 {
 	const u64 freq = SDL_GetPerformanceFrequency();
-	enum { FIRST_SAMPLE_US = 4000 };
+	enum { FIRST_SAMPLE_US = 4000, SWAP_MARGIN_US = 500 };
 	const u64 margin = Native_CounterFromMicroseconds(freq, SWAP_MARGIN_US);
 	if (!s_sampleBudget)
 	{
@@ -981,45 +970,16 @@ static int Native_VSync(int mode, struct GameTracker *game, int remaining, Platf
 	// A camera cut removes the sample, but the display budget still advances.
 	if (pacedFlip && remaining == 2)
 	{
-		if (!s_evenPair && !s_lastAttemptedSlot && s_sampleBudget > s_vblankClock.step / 4)
+		if (!s_lastAttemptedSlot && s_sampleBudget > s_vblankClock.step / 4)
 		{
 			s_sampleBudget = NativeFrameClock_SampleBudget(s_sampleBudget, 0, s_vblankClock.step);
 		}
 		s_lastAttemptedSlot = 0;
 		NativeFrameClock_NextTick(&s_tickFrames);
-		s_evenPair = draw && s_pairedRate &&
-		             game->numPlyrCurrGame > 1 && g_config.renderer == RENDERER_NATIVE && !(game->gameMode1 & MAIN_MENU);
 	}
-	// A confirmed swap directly after submission leaves the following sample
-	// waiting for both scene builds. Instead swap at consecutive callbacks.
-	if (pacedFlip && s_evenPair)
+	if (pacedFlip && draw && !emittedVBlanks)
 	{
-		const u64 margin = s_visualVsync ? Native_CounterFromMicroseconds(SDL_GetPerformanceFrequency(), SWAP_MARGIN_US) : 0;
-		if (remaining == 2)
-		{
-			s_pairLead = NativeFrameClock_PairLead(s_vblankClock, SDL_GetPerformanceCounter(), s_sampleBudget, s_pairLead);
-			Native_WaitUntilCounter(s_vblankClock.next - s_pairLead - margin);
-			NativeScene_FlushSwap();
-		}
-		else if (draw)
-		{
-			const u64 now = SDL_GetPerformanceCounter();
-			const u64 target = s_vblankClock.next;
-			const u64 step = s_vblankClock.step;
-			if (NativeFrameClock_CanStartPairSample(s_vblankClock, now))
-			{
-				Native_PresentSample(game, draw, FP_ONE / 2, now, target - s_pairLead, margin, target + step);
-			}
-			s_deferSwap = true;
-		}
-	}
-	else
-	{
-		NativeScene_FlushSwap();
-		if (pacedFlip && draw && !emittedVBlanks)
-		{
-			Native_TryPresent(game, remaining, draw);
-		}
+		Native_TryPresent(game, remaining, draw);
 	}
 
 	// Check after drawing too: the first window swaps can block inside the driver.
@@ -1038,8 +998,7 @@ static int Native_VSync(int mode, struct GameTracker *game, int remaining, Platf
 	NativeReplayScheduler_RecordVSyncPacket(emittedVBlanks);
 #endif
 
-	if (pacedFlip && draw && remaining == 1 &&
-	    NativeFrameClock_SkipFlip(s_vblankClock, SDL_GetPerformanceCounter(), s_tickFrames.count, s_previousSkipped) &&
+	if (pacedFlip && draw && remaining == 1 && (!s_tickFrames.count || NativeFrameClock_TickDue(s_vblankClock, SDL_GetPerformanceCounter())) &&
 	    Platform_CanDrawSample() && !NativeGpu_HasPendingSplits() && !g_dbg_emulatorPaused)
 	{
 		s_skipPresentation = true;

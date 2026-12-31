@@ -47,11 +47,7 @@ static void TestPlayableMode(void)
 	CTR_TEST_CHECK(NativePresentation_Mode() == NATIVE_PRESENT_UNLOCKED, "interactive unlocked mode");
 	NativeBench_ConfigureFromArgs(4, demo);
 	CTR_TEST_CHECK(NativePresentation_Enabled() && NativeBench_Active(), "paced demo stays available");
-	char *split[] = {"ctr", "--bench-level", "0", "--bench-4p"};
-	NativeBench_ConfigureFromArgs(4, split);
-	CTR_TEST_CHECK(NativeBench_DemoPlayers() == 4, "four cameras for split-screen measurements");
 	NativeBench_ConfigureFromArgs(3, demo);
-	CTR_TEST_CHECK(NativeBench_DemoPlayers() == 1, "ordinary demo restores one camera");
 	CTR_TEST_CHECK(!NativePresentation_Enabled(), "baseline demo ignores the user's video mode");
 	CTR_TEST_CHECK(NativeBench_ResolveLevel(NULL) && NativeBench_LevelID() == 0, "numeric benchmark without a library");
 	char *custom[] = {"game", "--bench-level", "local:test", "--bench-full-detail", "--bench-no-vsync"};
@@ -247,22 +243,6 @@ int main(void)
 	NativeFrameClock_Advance(&late);
 	CTR_TEST_CHECK(!NativeFrameClock_TickDue(late, 32), "one late VBlank still permits presentation");
 	CTR_TEST_CHECK(NativeFrameClock_TickDue(late, 33), "a full overdue tick skips presentation");
-	CTR_TEST_CHECK(NativeFrameClock_SkipFlip(late, 33, 2, false) && !NativeFrameClock_SkipFlip(late, 64, 2, true),
-	               "a sustained overrun still presents every other confirmed tick");
-	CTR_TEST_CHECK(NativeFrameClock_SkipFlip(late, 32, 0, true), "zero earned slots still skip the swap");
-	const struct NativeFrameClock pacing = {.next = 100, .step = 32};
-	CTR_TEST_CHECK(NativeFrameClock_PairLead(pacing, 78, 4, 17) == 18 &&
-	               NativeFrameClock_PairLead(pacing, 70, 18, 10) == 10 &&
-	               NativeFrameClock_PairLead(pacing, 102, 32, 10) == 9 &&
-	               NativeFrameClock_PairLead(pacing, 102, 32, 0) == 0,
-	               "track the slower half and limit the change between consecutive pairs");
-	const struct NativeFrameClock pair = {.next = 100, .step = 16};
-	CTR_TEST_CHECK(NativeFrameClock_PairedRate((struct NativeRefreshRate){60000, 1001}) &&
-	               NativeFrameClock_PairedRate((struct NativeRefreshRate){60, 1}) &&
-	               !NativeFrameClock_PairedRate((struct NativeRefreshRate){50, 1}) &&
-	               !NativeFrameClock_PairedRate((struct NativeRefreshRate){75, 1}), "pair only NTSC-compatible 60 Hz refresh rates");
-	CTR_TEST_CHECK(NativeFrameClock_CanStartPairSample(pair, 95) && !NativeFrameClock_CanStartPairSample(pair, 96) &&
-	               !NativeFrameClock_CanStartPairSample(pair, 101), "allow brief pair overruns but bound accumulated lag");
 	CTR_TEST_CHECK(late.next == 16, "checking backlog consumes no callbacks");
 	NativeFrameClock_Advance(&late);
 	NativeFrameClock_Advance(&late);

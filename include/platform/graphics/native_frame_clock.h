@@ -41,22 +41,6 @@ static inline void NativeFrameClock_Advance(struct NativeFrameClock *clock)
 	}
 }
 
-// Advance both swaps by the same amount. Reserve time for the slower
-// half of the pair and change the lead gradually to avoid visible jumps.
-static inline uint64_t NativeFrameClock_PairLead(struct NativeFrameClock clock, uint64_t now,
-                                                uint64_t sampleCost, uint64_t previous)
-{
-	const uint64_t remaining = clock.next > now ? clock.next - now : 0;
-	const uint64_t sampleSlack = sampleCost < clock.step ? clock.step - sampleCost : 0;
-	const uint64_t slack = remaining < sampleSlack ? remaining : sampleSlack;
-	const uint64_t reserve = clock.step / 8;
-	const uint64_t target = slack > reserve ? slack - reserve : 0;
-	const uint64_t change = clock.step / 32;
-	if (target > previous + change) { return previous + change; }
-	if (previous > target + change) { return previous - change; }
-	return target;
-}
-
 // Retain the peak draw cost with gradual decay. After a missed opportunity
 // decay once per idle tick as well, so an expensive scene cannot lock out
 // sampling forever. Costs beyond a whole VBlank are equally unschedulable.
@@ -127,20 +111,6 @@ struct NativeRefreshRate
 	uint32_t numerator, denominator;
 };
 
-// Keep zero-slot ticks on slow displays, but avoid consecutive catch-up
-// skips when rendering alone takes longer than a simulation tick.
-static inline bool NativeFrameClock_SkipFlip(struct NativeFrameClock clock, uint64_t now, unsigned slots, bool skipped)
-{
-	return !slots || (!skipped && NativeFrameClock_TickDue(clock, now));
-}
-
-// For paired swaps the confirmed image is still to be rendered. A midpoint
-// arriving after its target is useful until the next display interval begins.
-static inline bool NativeFrameClock_CanStartPairSample(struct NativeFrameClock clock, uint64_t now)
-{
-	return now < clock.next && clock.next - now > clock.step / 4;
-}
-
 static inline struct NativeRefreshRate NativeFrameClock_Refresh(int numerator, int denominator, float hz)
 {
 	if (numerator > 0 && denominator > 0)
@@ -161,14 +131,6 @@ struct NativeTickFrames
 	uint64_t carry, increment, divisor;
 	unsigned count;
 };
-
-// At 59.94 or 60 Hz the fractional excess over NTSC occasionally earns
-// a third image. Keep the two evenly spaced callbacks on those displays.
-static inline bool NativeFrameClock_PairedRate(struct NativeRefreshRate rate)
-{
-	return rate.denominator && rate.numerator <= 60ull * rate.denominator &&
-	       rate.numerator * NATIVE_VBLANK_GPU_CYCLES >= rate.denominator * NATIVE_GPU_CLOCK_HZ;
-}
 
 static inline struct NativeTickFrames NativeFrameClock_Rate(struct NativeRefreshRate rate,
                                                             uint32_t gpuHz, uint32_t cycles)
