@@ -2009,9 +2009,6 @@ static bool NativeGpu_DecodeCommand(u8 *basePacket, int tagLength, bool native, 
 		}
 	}
 
-	GPUDrawSplit *lastSplit = &s_gpu.splits[s_gpu.splitIndex];
-	lastSplit->numVerts = NativeGpu_StreamEnd(lastSplit) - lastSplit->startVertex;
-
 	return true;
 }
 
@@ -2072,8 +2069,6 @@ static bool NativeGpu_DecodeList(u32 *const *items, size_t count)
 			break;
 		}
 	}
-	GPUDrawSplit *last = &s_gpu.splits[s_gpu.splitIndex];
-	last->numVerts = NativeGpu_StreamEnd(last) - last->startVertex;
 	NativeGpu_EndCommands();
 	return valid;
 }
@@ -2115,9 +2110,6 @@ void ParsePrimitivesLinkedList(u32 *p, int singlePrimitive)
 		{
 			NativeGpu_ParseLegacyPrimitive(polyTag);
 		}
-
-		GPUDrawSplit *lastSplit = &s_gpu.splits[s_gpu.splitIndex];
-		lastSplit->numVerts = NativeGpu_StreamEnd(lastSplit) - lastSplit->startVertex;
 	}
 	else
 	{
