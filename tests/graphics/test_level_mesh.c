@@ -339,15 +339,25 @@ static void TestOpaqueFaces(struct mesh_info *source)
 	drawingMesh = source;
 	CTR_TEST_CHECK(LevelFaces_Record(&cmd, block, grid, corners, 4, 0x3e, false) && (cmd.code & NATIVE_LEVEL_BLEND),
 	               "palette-dependent blend handling survives direct emission");
-	for (int i = 3; i >= 0; i--)
+	struct LevelSectorResult results[len(preparedViews)] = {0};
+	for (size_t i = 0; i < len(preparedViews); i++)
 	{
+		preparedViews[i].results = &results[i];
 		nativeLevelFaces.lens[i][2] = 100 + i;
 		nativeLevelFaces.viewRows[i][0][0] = 1;
+		LevelSurface_Begin(&preparedViews[i].camera, nativeLevelFaces.viewRows[i], nativeLevelFaces.lens[i]);
+	}
+	preparedViews[1].results = NULL;
+	for (int i = 3; i >= 0; i--)
+	{
 		LevelFaces_SelectView(i);
+		CTR_TEST_CHECK(preparedSurfaces == (i == 1 ? NULL : &results[i]), "each camera selects its own sectors or falls back");
 		CTR_TEST_CHECK(residentMesh.surfaceView.sides[0][0] == 100 + i, "visibility follows the active camera");
 		CTR_TEST_CHECK(LevelFaces_Record(&cmd, block + 1, grid, corners, 4, 0x3c, false) &&
 		               NativeLevel_ViewIndex(cmd.code) == (unsigned)i, "resident quad retains its camera across bucket switches");
 	}
+	memset(preparedViews, 0, sizeof(preparedViews));
+	preparedSurfaces = NULL;
 	CTR_TEST_CHECK(cmd.code == NATIVE_LEVEL_QUAD && cmd.base[0] == 9 && cmd.corners[2] == 2 && cmd.corners[3] == 3,
 	               "direct quad uses strip order and the resident block base");
 	CTR_TEST_CHECK(LevelFaces_Record(&cmd, block, grid, corners, 3, 0x34, false) && cmd.code == NATIVE_LEVEL_TRI &&
@@ -409,6 +419,14 @@ static void TestOpaqueFaces(struct mesh_info *source)
 	CTR_TEST_CHECK(LevelFaces_Record(&cmd, block, grid, corners, 3, 0x36, false) &&
 	               cmd.base[0] == 12 && nativeLevelFaces.points[12].rgb[0] == 91 && nativeLevelFaces.points[8].rgb[0] != 91,
 	               "water triangles capture the new fade without overwriting the earlier quad");
+	subdivision.grid = NULL;
+	subdivision.transition = grid;
+	NativeLevelFaces_Begin(&nativeLevelFaces);
+	CTR_TEST_CHECK(LevelFaces_Record(&cmd, block, grid, corners, 4, 0x3c, false) &&
+	               LevelFaces_Record(&cmd, block, grid, adjacent, 3, 0x34, false) &&
+	               nativeLevelFaces.pointCount == 5, "transition faces share the two points on their common edge");
+	subdivision.transition = NULL;
+	subdivision.grid = NULL;
 	NativeLevelFaces_Release(&nativeLevelFaces);
 	NativeLevelFaces_Release(&nativeSampleFaces);
 	LevelMesh_Free(&residentMesh);

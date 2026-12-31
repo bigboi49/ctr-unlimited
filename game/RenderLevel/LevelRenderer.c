@@ -148,8 +148,11 @@ static void RenderLevel_DrawClassic(const struct LevelView *view)
 static const struct LevelRenderer classicLevelRenderer = {.draw = RenderLevel_DrawClassic};
 
 enum { LEVEL_SECTOR_MIN_BLOCKS = 3072 };
-static struct NativeWorker *sectorWorker;
-static struct LevelSectorJob sectorJob;
+static struct LevelSectorView
+{
+	struct NativeWorker *worker;
+	struct LevelSectorJob job;
+} sectorViews[len(nativeLevelFaces.viewRows)];
 #if defined(CTR_DIAGNOSTICS)
 static unsigned sectorBatches;
 #endif
@@ -324,14 +327,25 @@ static bool RenderLevel_PrepareMesh(const struct LevelView *view)
 		}
 		mesh.extendedFaces = RenderLevel_ExtendedFaces(view->level, source, mesh.areaTable);
 		residentMesh = mesh;
-		if (view->players == 1 && source->numQuadBlock > LEVEL_SECTOR_MIN_BLOCKS &&
+		if (source->numQuadBlock > LEVEL_SECTOR_MIN_BLOCKS &&
 		    (NativeBench_ParallelSectors() || view->game->levelID >= NATIVE_TRACK_CUSTOM_ID_BASE))
 		{
-			sectorJob.count = source->numQuadBlock;
-			sectorJob.results = malloc(source->numQuadBlock * sizeof(*sectorJob.results));
-			if (sectorJob.results)
+			for (int i = 0; i < view->players; i++)
 			{
-				sectorWorker = NativeWorker_Create();
+				struct LevelSectorView *sector = &sectorViews[i];
+				sector->job.count = source->numQuadBlock;
+				sector->job.results = malloc(sector->job.count * sizeof(*sector->job.results));
+				if (!sector->job.results)
+				{
+					break;
+				}
+				sector->worker = NativeWorker_Create();
+				if (!sector->worker)
+				{
+					free(sector->job.results);
+					sector->job.results = NULL;
+					break;
+				}
 			}
 		}
 	}
@@ -375,31 +389,39 @@ static void RenderLevel_Projection(const struct PushBuffer *camera, float rows[3
 static bool RenderLevel_StartSectors(struct GameTracker *game, struct Level *level, struct mesh_info *mesh)
 {
 	sectorsReady = false;
-	if (!sectorWorker || !(game->renderFlags & RENDER_FLAG_DRAW_LEVEL) || !renderCapture.renderer.nativeWorld ||
+	if (!sectorViews[0].worker || !(game->renderFlags & RENDER_FLAG_DRAW_LEVEL) || !renderCapture.renderer.nativeWorld ||
 	    !LevelRenderRoute_CanSample(&levelRenderRoute, level, mesh, game->numPlyrCurrGame))
 	{
 		return false;
 	}
-	const struct PushBuffer *camera = &game->pushBuffer[0];
-	float rows[3][4], lens[3];
-	RenderLevel_Projection(camera, rows, lens);
-	LevelSurface_Begin(&sectorJob.view, rows, lens);
+	// The multi-viewport buckets share the first camera's LOD thresholds.
 	struct MainRenderLevelGeometryScratch lod;
-	RenderLevelLod_Init1P(&lod, game->levelID, game->gameMode1, camera->distanceToScreen_PREV,
+	RenderLevelLod_Init1P(&lod, game->levelID, game->gameMode1, game->pushBuffer[0].distanceToScreen_PREV,
 	                      g_config.increaseDrawDistance);
-	sectorJob.threshold = lod.depthScale;
-	sectorJob.bspThreshold = lod.bspLodDistanceThreshold;
-	sectorJob.matrix = camera->matrix_ViewProj;
-	sectorJob.vertices = residentVertices;
-	sectorJob.mesh = &residentMesh;
-	NativeWorker_Start(sectorWorker, LevelSectors_Prepare, &sectorJob);
+	for (int i = 0; i < game->numPlyrCurrGame && sectorViews[i].worker; i++)
+	{
+		const struct PushBuffer *camera = &game->pushBuffer[i];
+		struct LevelSectorJob *job = &sectorViews[i].job;
+		float rows[3][4], lens[3];
+		RenderLevel_Projection(camera, rows, lens);
+		LevelSurface_Begin(&job->view, rows, lens);
+		job->threshold = lod.depthScale;
+		job->bspThreshold = lod.bspLodDistanceThreshold;
+		job->matrix = camera->matrix_ViewProj;
+		job->vertices = residentVertices;
+		job->mesh = &residentMesh;
+		NativeWorker_Start(sectorViews[i].worker, LevelSectors_Prepare, job);
+	}
 	return true;
 }
 
 static void RenderLevel_FinishSectors(void)
 {
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_SECTOR_WAIT);
-	NativeWorker_Finish(sectorWorker);
+	for (size_t i = 0; i < len(sectorViews) && sectorViews[i].worker; i++)
+	{
+		NativeWorker_Finish(sectorViews[i].worker);
+	}
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_SECTOR_WAIT);
 	sectorsReady = true;
 }
@@ -428,20 +450,21 @@ static void RenderLevel_DrawMesh(const struct LevelView *view)
 	{
 		RenderLevel_Projection(&view->game->pushBuffer[i], nativeLevelFaces.viewRows[i], nativeLevelFaces.lens[i]);
 		LevelOrder_Begin(i, view->extendedFaces ? view->game->visMem1->visFaceList[i] : NULL, view->mesh->numQuadBlock);
-	}
-	if (view->players == 1)
-	{
-		LevelSurface_Begin(&residentMesh.surfaceView, nativeLevelFaces.viewRows[0], nativeLevelFaces.lens[0]);
-		if (sectorsReady && LevelSectors_Matches(&sectorJob, &residentMesh.surfaceView, &view->game->pushBuffer[0].matrix_ViewProj,
-		                                          DrawLevelOvr1P_RenderScratch()->depthScale))
+		LevelSurface_Begin(&preparedViews[i].camera, nativeLevelFaces.viewRows[i], nativeLevelFaces.lens[i]);
+		const struct LevelSectorJob *job = &sectorViews[i].job;
+		preparedViews[i].results = NULL;
+		if (sectorsReady && sectorViews[i].worker &&
+		    LevelSectors_Matches(job, &preparedViews[i].camera, &view->game->pushBuffer[i].matrix_ViewProj,
+		                         DrawLevelOvr1P_RenderScratch()->depthScale))
 		{
-			preparedSurfaces = sectorJob.results;
+			preparedViews[i].results = job->results;
 #if defined(CTR_DIAGNOSTICS)
 			sectorBatches++;
 #endif
 		}
 	}
 	drawingMesh = view->mesh;
+	LevelFaces_SelectView(0);
 	LevelPositions_Begin(MainDB_GetClipSize(view->game->levelID, view->players) * sizeof(u32), view->players);
 	// Clipped and subdivided faces must read the same positions as the GPU.
 	if (residentMesh.joinedFloors)
@@ -480,10 +503,13 @@ static void RenderLevel_ReleaseMesh(void)
 	Platform_Log("[LevelMesh] parallel batches=%u\n", sectorBatches);
 	sectorBatches = 0;
 #endif
-	NativeWorker_Destroy(sectorWorker);
-	sectorWorker = NULL;
-	free(sectorJob.results);
-	sectorJob = (struct LevelSectorJob){0};
+	for (size_t i = 0; i < len(sectorViews); i++)
+	{
+		NativeWorker_Destroy(sectorViews[i].worker);
+		free(sectorViews[i].job.results);
+		sectorViews[i] = (struct LevelSectorView){0};
+		preparedViews[i].results = NULL;
+	}
 	sectorsReady = false;
 	LevelPositions_Release();
 	NativeLevelFaces_Release(&nativeLevelFaces);

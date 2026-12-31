@@ -10,13 +10,20 @@
 static struct LevelMesh residentMesh;
 static struct LevVertex *residentVertices;
 static const struct mesh_info *drawingMesh;
+static struct
+{
+	struct LevelSurfaceView camera;
+	const struct LevelSectorResult *results;
+} preparedViews[len(nativeLevelFaces.viewRows)];
+static const struct LevelSectorResult *preparedSurfaces;
 
 static inline void LevelFaces_SelectView(unsigned index)
 {
 	if (drawingMesh)
 	{
 		nativeLevelFaces.currentView = index;
-		LevelSurface_Begin(&residentMesh.surfaceView, nativeLevelFaces.viewRows[index], nativeLevelFaces.lens[index]);
+		preparedSurfaces = preparedViews[index].results;
+		residentMesh.surfaceView = preparedViews[index].camera;
 	}
 }
 
@@ -296,6 +303,7 @@ static inline void LevelFaces_GridCommand(struct NativeLevelCommand *cmd, u32 ba
 static struct
 {
 	const struct DrawLevelOvr1PScratchVertex *grid;
+	const struct DrawLevelOvr1PScratchVertex *transition;
 	u32 base;
 	u8 slots[len(((struct QuadBlock *)0)->index)];
 } subdivision;
@@ -384,9 +392,8 @@ static inline bool LevelFaces_Record(void *packet, const struct QuadBlock *block
 	struct NativeLevelCommand *cmd = packet;
 	if (generated)
 	{
-		// The top-level scratch address is reused across blocks. Only subdivision
-		// grids have a lifetime that allows sharing points between faces.
-		if (!subdivided)
+		// Transition points are stable until the current block finishes.
+		if (!subdivided && projected != subdivision.transition)
 		{
 			subdivision.grid = NULL;
 		}

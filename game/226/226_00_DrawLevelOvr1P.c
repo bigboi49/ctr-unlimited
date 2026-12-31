@@ -2266,7 +2266,29 @@ static void Ovr226_800a1408_AdjustFullDynamicMidVertex(struct DrawLevelOvr1PScra
 	const struct LevVertex *levMid = &vertices[block->index[midIndex]];
 	s16 midpoint[3];
 
-	s32 factor = (s32)((DrawLevelOvr1P_ReadWord(mid, 0x10) - DrawLevelOvr1P_RenderScratch()->fullDynamicFadeDepthStart) << 2);
+	enum { FADE_RATE = 4 };
+	const int fadeStart = DrawLevelOvr1P_RenderScratch()->fullDynamicFadeDepthStart;
+	if (g_config.renderer == RENDERER_NATIVE)
+	{
+		// After the fade only the edge midpoint is visible. Skip projecting
+		// the authored vertex, preserving the projection FIFO on GTE paths.
+		const int fadeEnd = fadeStart + FP_ONE / FADE_RATE;
+		const s64 z = LevelSectors_Depth(&levelProjection.buffer->matrix_ViewProj, &levMid->pos);
+		if (z >= fadeEnd && fadeEnd <= UINT16_MAX)
+		{
+			mid->flags = levMid->flags;
+			DrawLevelOvr1P_CopyColorWord(mid->color_hi, levMid->color_lo);
+			DrawLevelOvr1P_ProjectMidpoint(mid, endpointA, endpointB, NULL, NULL);
+			LevelScreen_Store(mid->posScreen, 2);
+			DrawLevelOvr1P_StoreProjectedDepthWord(mid, LevelScreen_Depth(2));
+			return;
+		}
+		DrawLevelOvr1P_CopySourceVertex(mid, levMid);
+		LevelProjection_Vertex(2, block->index[midIndex], &levMid->pos);
+		LevelScreen_Store(mid->posScreen, 2);
+		DrawLevelOvr1P_StoreProjectedDepthWord(mid, LevelScreen_Depth(2));
+	}
+	const s32 factor = (s32)((DrawLevelOvr1P_ReadWord(mid, 0x10) - fadeStart) * FADE_RATE);
 	if (factor < 0)
 	{
 		return;
@@ -2277,7 +2299,7 @@ static void Ovr226_800a1408_AdjustFullDynamicMidVertex(struct DrawLevelOvr1PScra
 		midpoint[axisIndex] = (s16)(((s32)endpointA->pos[axisIndex] + (s32)endpointB->pos[axisIndex]) >> 1);
 	}
 
-	u32 color = DrawLevelOvr1P_ReadWord(levMid, 0xc);
+	u32 color = DrawLevelOvr1P_ReadPackedWord(levMid->color_lo);
 
 	if (factor < 0x1000)
 	{
@@ -7886,20 +7908,12 @@ static void Ovr226_800a11e0_ProjectFullDynamicLastPair(struct LevVertex *vertice
 	DrawLevelOvr1P_CopySourceVertex(&projected[7], vertex7);
 	DrawLevelOvr1P_CopySourceVertex(&projected[8], vertex8);
 
-	if (g_config.renderer == RENDERER_NATIVE)
-	{
-		LevelProjection_Vertex(0, block->index[7], &vertex7->pos);
-		LevelProjection_Vertex(1, block->index[8], &vertex8->pos);
-	}
-	else
-	{
-		// NOTE(aalhendi): Retail 0x800a11e0 uses ldv01, preserving V2 from vertex 6.
-		MTC2(DrawLevelOvr1P_ReadPackedWord(&vertex7->pos.x), 0);
-		MTC2(DrawLevelOvr1P_ReadPackedWord(&vertex7->pos.z), 1);
-		MTC2(DrawLevelOvr1P_ReadPackedWord(&vertex8->pos.x), 2);
-		MTC2(DrawLevelOvr1P_ReadPackedWord(&vertex8->pos.z), 3);
-		NativeGte_ProjectLevelTriple(block->index[7], block->index[8], block->index[6]);
-	}
+	// NOTE(aalhendi): Retail 0x800a11e0 uses ldv01, preserving V2 from vertex 6.
+	MTC2(DrawLevelOvr1P_ReadPackedWord(&vertex7->pos.x), 0);
+	MTC2(DrawLevelOvr1P_ReadPackedWord(&vertex7->pos.z), 1);
+	MTC2(DrawLevelOvr1P_ReadPackedWord(&vertex8->pos.x), 2);
+	MTC2(DrawLevelOvr1P_ReadPackedWord(&vertex8->pos.z), 3);
+	NativeGte_ProjectLevelTriple(block->index[7], block->index[8], block->index[6]);
 	LevelScreen_Store(&projected[7].posScreen[0], 0);
 	LevelScreen_Store(&projected[8].posScreen[0], 1);
 	depth7 = LevelScreen_Depth(0);
@@ -7918,15 +7932,21 @@ static int Ovr226_800a1128_DispatchFullDynamicTransitionGrid(struct PushBuffer *
                                                              struct LevVertex *vertices, struct DrawLevelOvr1PScratchVertex *projected, u32 nearMask,
                                                              struct TextureLayout *texture)
 {
-	Ovr226_800a1128_ProjectFullDynamicHighGrid(vertices, block, projected);
+	if (g_config.renderer != RENDERER_NATIVE)
+	{
+		Ovr226_800a1128_ProjectFullDynamicHighGrid(vertices, block, projected);
+	}
 	DrawLevelOvr1P_AdjustFullDynamicMidVertices(projected, vertices, block);
 	DrawLevelOvr1P_AdjustFullDynamicMidUvs(projected);
 
-	return DrawLevelOvr1P_DispatchFullDynamicHelperSequence(
+	subdivision.grid = NULL;
+	subdivision.transition = projected;
+	const int result = DrawLevelOvr1P_DispatchFullDynamicHelperSequence(
 	    pb, primMem, block, projected, DrawLevelOvr1P_GetNearSubdivisionHandlerAddress(nearMask, DRAW_LEVEL_OVR1P_CLIP_BYTES_LIST), texture, 0);
+	subdivision.transition = NULL;
+	subdivision.grid = NULL;
+	return result;
 }
-
-static const struct LevelSectorResult *preparedSurfaces;
 
 static u32 DrawLevelOvr1P_SurfaceBlend(const struct TextureLayout *texture)
 {
