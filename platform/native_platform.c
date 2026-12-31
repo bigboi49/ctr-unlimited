@@ -453,14 +453,17 @@ void Platform_BeginFrame(void)
 
 static bool s_skipPresentation;
 static u64 s_confirmedAt;
-static void NativeScene_Finish(bool present);
+static bool s_deferSwap, s_evenPair;
+static void NativeScene_FlushSwap(void);
+static void NativeScene_Finish(bool present, bool deferSwap);
 
 void Platform_EndFrame(void)
 {
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_PLATFORM_END_FRAME);
 	NativeGpu_SkipScreenRaster(false);
-	NativeScene_Finish(!s_skipPresentation);
-	s_confirmedAt = s_skipPresentation ? 0 : SDL_GetPerformanceCounter();
+	NativeScene_Finish(!s_skipPresentation, s_deferSwap);
+	s_confirmedAt = s_skipPresentation || s_deferSwap ? 0 : SDL_GetPerformanceCounter();
+	s_deferSwap = false;
 	s_skipPresentation = false;
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_PLATFORM_END_FRAME);
 }
@@ -491,6 +494,7 @@ bool Platform_TryPresentIntro(enum PlatformIntroPage page)
 
 void Platform_RepeatIntro(void)
 {
+	NativeScene_FlushSwap();
 	if (NativeRenderer_PresentIntroImage())
 	{
 		NativeRenderer_SwapWindow(0);
@@ -661,6 +665,8 @@ uint32_t Platform_GetTicksMS(void)
 
 void Platform_RebaseVBlanks(void)
 {
+	NativeScene_FlushSwap();
+	s_deferSwap = s_evenPair = false;
 	s_vblankClock = (struct NativeFrameClock){0};
 	s_sampleBudget = 0;
 	s_confirmedAt = 0;
@@ -975,10 +981,37 @@ static int Native_VSync(int mode, struct GameTracker *game, int remaining, Platf
 		}
 		s_lastAttemptedSlot = 0;
 		NativeFrameClock_NextTick(&s_tickFrames);
+		s_evenPair = draw && s_tickFrames.count == 2 && !s_unlocked && !s_visualVsync &&
+		             game->numPlyrCurrGame > 1 && g_config.renderer == RENDERER_NATIVE && !(game->gameMode1 & MAIN_MENU);
 	}
-	if (pacedFlip && draw && !emittedVBlanks)
+	// A confirmed swap directly after submission leaves the following sample
+	// waiting for both scene builds. Instead swap at consecutive callbacks.
+	if (pacedFlip && s_evenPair)
 	{
-		Native_TryPresent(game, remaining, draw);
+		if (remaining == 2)
+		{
+			Native_WaitUntilCounter(s_vblankClock.next);
+			NativeScene_FlushSwap();
+		}
+		else if (draw)
+		{
+			const u64 now = SDL_GetPerformanceCounter();
+			const u64 target = s_vblankClock.next;
+			const u64 step = s_vblankClock.step;
+			if (now < target && target - now > step / 2)
+			{
+				Native_PresentSample(game, draw, FP_ONE / 2, now, target, 0, target + step / 4);
+			}
+			s_deferSwap = true;
+		}
+	}
+	else
+	{
+		NativeScene_FlushSwap();
+		if (pacedFlip && draw && !emittedVBlanks)
+		{
+			Native_TryPresent(game, remaining, draw);
+		}
 	}
 
 	// Check after drawing too: the first window swaps can block inside the driver.

@@ -20,6 +20,16 @@ struct NativeSceneView
 };
 
 static bool s_platformBeginScene;
+static bool s_swapPending;
+
+static void NativeScene_FlushSwap(void)
+{
+	if (s_swapPending)
+	{
+		NativeRenderer_SwapWindow(0);
+		s_swapPending = false;
+	}
+}
 static int s_pinnedVramDisplayFrames;
 static struct NativeSceneView s_pinnedView;
 
@@ -48,6 +58,7 @@ bool Platform_CanDrawSample(void)
 
 int Platform_BeginScene(void)
 {
+	NativeScene_FlushSwap();
 	if (s_platformBeginScene)
 	{
 		return 0;
@@ -114,7 +125,7 @@ static void NativeScene_Draw(const struct NativeSceneView *view)
 	}
 }
 
-static void NativeScene_Finish(bool present)
+static void NativeScene_Finish(bool present, bool deferSwap)
 {
 	if (!s_platformBeginScene)
 	{
@@ -122,6 +133,7 @@ static void NativeScene_Finish(bool present)
 	}
 
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_PLATFORM_END_SCENE);
+	deferSwap = deferSwap && !s_pinnedVramDisplayFrames;
 	present = present || s_pinnedVramDisplayFrames > 0;
 	if (present)
 	{
@@ -137,12 +149,16 @@ static void NativeScene_Finish(bool present)
 	NativeRenderer_EndGpuFrame();
 	if (present)
 	{
-		NativeRenderer_SwapWindow(0);
+		s_swapPending = true;
+		if (!deferSwap)
+		{
+			NativeScene_FlushSwap();
+		}
 	}
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_PLATFORM_END_SCENE);
 }
 
 void Platform_EndScene(void)
 {
-	NativeScene_Finish(true);
+	NativeScene_Finish(true, false);
 }

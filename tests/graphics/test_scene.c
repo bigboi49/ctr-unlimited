@@ -130,13 +130,25 @@ int main(void)
 	CTR_TEST_CHECK(ends == before && gpuEnds == 3 && swaps == 3, "a second close cannot repeat capture or swap");
 	const int priorStores = stores, priorDraws = draws;
 	Begin();
-	NativeScene_Finish(false);
+	NativeScene_Finish(false, false);
 	skipped++;
 	CTR_TEST_CHECK(stores == priorStores && gpuEnds == 4, "catch-up keeps the last feedback and closes GPU bookkeeping");
 	CTR_TEST_CHECK(draws == priorDraws && swaps == 3, "overdue scene skips the display pass and swap");
 	Platform_PinVRAMDisplayFrames(1);
 	Begin();
-	NativeScene_Finish(false);
+	NativeScene_Finish(false, false);
 	CTR_TEST_CHECK(swaps == 4, "pinned VRAM frames always reach the screen");
+	Begin();
+	NativeScene_Finish(true, true);
+	CTR_TEST_CHECK(swaps == 4 && gpuEnds == 6, "queued screen completes GPU work immediately");
+	NativeScene_FlushSwap();
+	NativeScene_FlushSwap();
+	CTR_TEST_CHECK(swaps == 5, "a queued screen swaps once");
+	Begin();
+	NativeScene_Finish(true, true);
+	Begin();
+	CTR_TEST_CHECK(swaps == 6, "flush the previous screen before target reuse");
+	Platform_EndScene();
+	CTR_TEST_CHECK(swaps == 7, "immediate presentation resumes");
 	return CtrTest_Summary();
 }
