@@ -381,42 +381,20 @@ int NativeGpu_RestoreState(const void *src, int srcSize)
 	return 1;
 }
 
-internal void DrawEnvDimensionsInt(int *width, int *height)
+static inline void DrawEnvOffsetInt(int *x, int *y)
 {
-	if (activeDrawEnv.dfe)
-	{
-		*width = activeDispEnv.disp.w;
-		*height = activeDispEnv.disp.h;
-	}
-	else
-	{
-		*width = activeDrawEnv.clip.w;
-		*height = activeDrawEnv.clip.h;
-	}
+	// CTR alternates VRAM pages. On-screen offsets are display-relative.
+	const RECT16 *origin = activeDrawEnv.dfe ? &activeDispEnv.disp : &activeDrawEnv.clip;
+	*x = activeDrawEnv.ofs[0] - origin->x;
+	*y = activeDrawEnv.ofs[1] - origin->y;
 }
 
 void DrawEnvOffset(float *ofsX, float *ofsY)
 {
-	if (activeDrawEnv.dfe)
-	{
-		int w, h;
-		DrawEnvDimensionsInt(&w, &h);
-
-		if (w <= 0)
-		{
-			w = 1;
-		}
-
-		// NOTE(aalhendi): Convert PS1 VRAM-page draw offsets into display-relative host-screen offsets.
-		// CTR alternates draw pages at y=0 and y=0x128; using raw modulo VRAM offsets shifts every other native frame vertically.
-		*ofsX = activeDrawEnv.ofs[0] - activeDispEnv.disp.x;
-		*ofsY = activeDrawEnv.ofs[1] - activeDispEnv.disp.y;
-	}
-	else
-	{
-		*ofsX = activeDrawEnv.ofs[0] - activeDrawEnv.clip.x;
-		*ofsY = activeDrawEnv.ofs[1] - activeDrawEnv.clip.y;
-	}
+	int x, y;
+	DrawEnvOffsetInt(&x, &y);
+	*ofsX = x;
+	*ofsY = y;
 }
 
 void LineSwapSourceVerts(VERTTYPE **p0, VERTTYPE **p1, u8 **c0, u8 **c1)
@@ -1826,6 +1804,15 @@ static inline bool NativeGpu_TryPacket(const void *tag, int words, bool *opaqueR
 	const u8 code = ((const u8 *)tag)[offsetof(struct NativeLevelCommand, code)];
 	const bool append = *opaqueRun;
 	*opaqueRun = false;
+	if (words == NATIVE_LEVEL_WORDS && nativeLevelFaces.viewCount)
+	{
+		const int shape = code & ~(NATIVE_LEVEL_BLEND | NATIVE_LEVEL_VIEW_MASK);
+		if (shape == NATIVE_LEVEL_TRI || shape == NATIVE_LEVEL_QUAD)
+		{
+			*opaqueRun = NativeGpu_DrawLevelCommand(tag, append);
+			return true;
+		}
+	}
 	if ((words == NATIVE_MODEL_WORDS || (words == NATIVE_GHOST_WORDS && (code & NATIVE_MODEL_BLEND))) &&
 	    (code & ~(NATIVE_MODEL_TEXTURE | NATIVE_MODEL_BLEND)) == NATIVE_MODEL_TRI)
 	{
@@ -1942,15 +1929,6 @@ static inline bool NativeGpu_TryPacket(const void *tag, int words, bool *opaqueR
 	{
 		NativeGpu_DrawEffectQuad((const struct NativeEffectQuad *)tag);
 		return true;
-	}
-	if (words == NATIVE_LEVEL_WORDS && nativeLevelFaces.viewCount)
-	{
-		const int shape = code & ~(NATIVE_LEVEL_BLEND | NATIVE_LEVEL_VIEW_MASK);
-		if (shape == NATIVE_LEVEL_TRI || shape == NATIVE_LEVEL_QUAD)
-		{
-			*opaqueRun = NativeGpu_DrawLevelCommand(tag, append);
-			return true;
-		}
 	}
 	return false;
 }
@@ -2612,8 +2590,8 @@ static bool NativeGpu_DrawLevelCommand(const struct NativeLevelCommand *cmd, boo
 		}
 	}
 	const bool opaque = NativeGpu_WorldSplit(append, NATIVE_GEOMETRY_LEVEL, cmd->code & NATIVE_LEVEL_BLEND, true, clut);
-	float x, y;
-	DrawEnvOffset(&x, &y);
+	int x, y;
+	DrawEnvOffsetInt(&x, &y);
 	struct NativeLevelTriangle *first = &s_gpu.levelTriangles[s_gpu.levelCount++];
 	*first = (struct NativeLevelTriangle){
 		.base = base, .source = background | (priority << 3) | (NativeLevel_ViewIndex(cmd->code) << 1) | generated,
