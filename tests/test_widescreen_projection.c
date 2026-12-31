@@ -366,6 +366,15 @@ static void TestVerticalSplit(void)
 	g_config.verticalSplitScreen2P = false;
 	CTR_TEST_CHECK(SplitScreen_IsVertical2P(&game), "layout follows the initialized views until reload");
 	const struct UiElement2D *hud = UI_HudLayout_Get(&game);
+	const struct UiElement2D *lap = &hud[UI_HUD_SLOT_LAP_COUNT];
+	const struct UiElement2D *turbo = &hud[UI_HUD_SLOT_SLIDE_METER];
+	enum { LABEL_HEIGHT = 8, COUNT_HEIGHT = 17, TURBO_HEIGHT = 7, DIGIT_WIDTH = 17, WUMPA_PREFIX_WIDTH = 13 };
+	CTR_TEST_CHECK(lap->x == turbo->x && lap->y + LABEL_HEIGHT + COUNT_HEIGHT < turbo->y - TURBO_HEIGHT,
+	               "the two lap lines clear the turbo bar and share its right edge");
+	CTR_TEST_CHECK(hud[UI_HUD_SLOT_WEAPON].x < hud[UI_HUD_SLOT_BIG1].x &&
+	               hud[UI_HUD_SLOT_BATTLE_WEAPON_BG].x == hud[UI_HUD_SLOT_COUNT + UI_HUD_SLOT_BATTLE_WEAPON_BG].x &&
+	               hud[UI_HUD_SLOT_RACING_WEAPON_BG].x == hud[UI_HUD_SLOT_COUNT + UI_HUD_SLOT_RACING_WEAPON_BG].x,
+	               "items sit on the left and both drivers' shines use viewport coordinates");
 	const int slots[] = {UI_HUD_SLOT_WEAPON, UI_HUD_SLOT_LAP_COUNT, UI_HUD_SLOT_BIG1, UI_HUD_SLOT_RANK,
 	                     UI_HUD_SLOT_FRUIT_MODEL, UI_HUD_SLOT_WUMPA_COUNT, UI_HUD_SLOT_SLIDE_METER, UI_HUD_SLOT_BATTLE_SCORE};
 	for (size_t i = 0; i < len(slots); i++)
@@ -378,6 +387,9 @@ static void TestVerticalSplit(void)
 
 	game.gameMode1 = RELIC_RACE;
 	const struct UiElement2D *challenge = UI_HudLayout_Get(&game);
+	const int fruitRight = challenge[UI_HUD_SLOT_WUMPA_COUNT].x + WUMPA_PREFIX_WIDTH + 2 * DIGIT_WIDTH;
+	CTR_TEST_CHECK(fruitRight < challenge[UI_HUD_SLOT_LAP_COUNT].x - 5 * DIGIT_WIDTH,
+	               "challenge fruit counter clears even a two-digit lap count");
 	game.gameMode1 = CRYSTAL_CHALLENGE;
 	CTR_TEST_CHECK(UI_HudLayout_Get(&game) == challenge && challenge[UI_HUD_SLOT_WEAPON].y > 108 &&
 	               challenge[UI_HUD_SLOT_FRUIT_MODEL].y > 108, "challenge items clear shared counters and target times");
