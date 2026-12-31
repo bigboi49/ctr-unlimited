@@ -386,6 +386,17 @@ static void TestVerticalSplit(void)
 		               right->x == left->x + 259 && right->y == left->y, "HUD anchors stay in matching columns");
 	}
 
+	game.gameMode2 = TOKEN_RACE;
+	const struct UiElement2D c = UI_HudLayout_CtrLetter(&game, STATIC_C);
+	const struct UiElement2D t = UI_HudLayout_CtrLetter(&game, STATIC_T);
+	const struct UiElement2D r = UI_HudLayout_CtrLetter(&game, STATIC_R);
+	const struct UiElement2D *p2 = hud + UI_HUD_SLOT_COUNT;
+	CTR_TEST_CHECK(c.x > p2[UI_HUD_SLOT_WEAPON].x + UI_CTR_LETTER_STEP && r.x < SPLIT_WIDTH &&
+	               t.x - c.x == UI_CTR_LETTER_STEP && r.x - t.x == UI_CTR_LETTER_STEP,
+	               "the entire shared CTR row clears the divider and P2's weapon");
+	CTR_TEST_CHECK(t.y > p2[UI_HUD_SLOT_FRUIT_MODEL].y && c.y == r.y && c.y == t.y + 1 &&
+	               r.y < UI_CTR_VERTICAL_BOTTOM, "letters sit below P2's fruit and above Chaos notices");
+	game.gameMode2 = 0;
 	game.gameMode1 = RELIC_RACE;
 	const struct UiElement2D *relic = UI_HudLayout_Get(&game);
 	const struct UiElement2D *second = relic + UI_HUD_SLOT_COUNT;
@@ -444,6 +455,10 @@ static void TestVerticalSplit(void)
 	}
 	CTR_TEST_CHECK(SplitScreen_IsHorizontal2P(&game) && UI_HudLayout_Get(&game)[UI_HUD_SLOT_WEAPON].x == 20,
 	               "horizontal split uses the original HUD");
+	const struct UiElement2D horizontal = UI_HudLayout_CtrLetter(&game, STATIC_C);
+	const struct UiElement2D *solo = &UI_HudLayout_GetShared()[UI_HUD_SLOT_TOKEN_OR_CTR];
+	CTR_TEST_CHECK(horizontal.x == solo->x && horizontal.y == solo->y && horizontal.z == c.z,
+	               "switching back restores the original letter anchor without changing depth");
 	game.pushBuffer[0].distanceToScreen_PREV = 240;
 	CTR_TEST_CHECK(!PushBuffer_RefreshSplitScreen(&game) && game.pushBuffer[0].distanceToScreen_PREV == 240,
 	               "resuming with the same layout preserves a temporary zoom");

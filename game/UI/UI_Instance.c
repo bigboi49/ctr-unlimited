@@ -145,8 +145,31 @@ static void UI_INSTANCE_PlaceTimebox(const struct UiElement2D *slot)
 	}
 }
 
+static struct Instance *UI_INSTANCE_CtrLetter(int modelID)
+{
+	switch (modelID)
+	{
+	case STATIC_C: return sdata->ptrHudC;
+	case STATIC_T: return sdata->ptrHudT;
+	case STATIC_R: return sdata->ptrHudR;
+	default: return NULL;
+	}
+}
+
 void UI_INSTANCE_RefreshSplitScreen(struct GameTracker *game)
 {
+	if (game->gameMode2 & TOKEN_RACE)
+	{
+		for (int modelID = STATIC_C; modelID <= STATIC_R; modelID++)
+		{
+			struct Instance *letter = UI_INSTANCE_CtrLetter(modelID);
+			if (letter && !(letter->flags & HIDE_MODEL))
+			{
+				const struct UiElement2D slot = UI_HudLayout_CtrLetter(game, modelID);
+				UI_INSTANCE_SetScreenPosition(letter, slot.x, slot.y, slot.z);
+			}
+		}
+	}
 	if ((game->gameMode1 & RELIC_RACE) && SplitScreen_IsHorizontal2P(game))
 	{
 		UI_INSTANCE_PlaceTimebox(&UI_HudLayout_GetShared()[UI_HUD_SLOT_TIMEBOX]);

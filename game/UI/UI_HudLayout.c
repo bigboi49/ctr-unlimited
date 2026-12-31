@@ -64,6 +64,24 @@ const struct UiElement2D *UI_HudLayout_GetShared(void)
 	return &hudRetail[HUD_SOLO];
 }
 
+struct UiElement2D UI_HudLayout_CtrLetter(const struct GameTracker *game, int modelID)
+{
+	struct UiElement2D slot = UI_HudLayout_GetShared()[UI_HUD_SLOT_TOKEN_OR_CTR];
+	if (UI_HudLayout_IsVerticalToken(game))
+	{
+		// Anchor the R at the outer edge so the row clears the progress strip.
+		enum { R_INSET = 24 };
+		slot.x = SPLIT_WIDTH - R_INSET - 2 * UI_CTR_LETTER_STEP;
+		slot.y = UI_CTR_VERTICAL_Y;
+	}
+	slot.x += (modelID - STATIC_C) * UI_CTR_LETTER_STEP;
+	if (modelID == STATIC_T)
+	{
+		slot.y -= UI_CTR_T_RISE;
+	}
+	return slot;
+}
+
 struct UiElement2D UI_HudLayout_VerticalTimebox(int prefixX)
 {
 	enum { TEXT_GAP = 14 };

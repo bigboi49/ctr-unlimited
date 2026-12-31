@@ -102,11 +102,17 @@ static int UI_Chaos_FreeRowY(const struct UI_Chaos_ReservedRow *rows, int count,
 	return y;
 }
 
+static int UI_Chaos_RightMarginTop(const struct GameTracker *game)
+{
+	return UI_HudLayout_IsVerticalToken(game) ? UI_CTR_VERTICAL_BOTTOM : UI_CHAOS_SCREEN_MARGIN;
+}
+
 static s16 UI_Chaos_LayoutNotices(struct GameTracker *gGT, const struct ChaosActivation *const *entries,
                                 int count, const struct UI_Chaos_ReservedRow *reserved, int numReserved,
                                 int *rowY, int dockTop, int dockBottom)
 {
 	const bool stackDown = gGT->numPlyrCurrGame == 1;
+	const int top = UI_HudLayout_IsVerticalToken(gGT) ? dockBottom : UI_CHAOS_SCREEN_MARGIN;
 	const int soloHeight = gGT->pushBuffer[0].rect.h > 0 ? gGT->pushBuffer[0].rect.h : SCREEN_HEIGHT;
 	int y = gGT->numPlyrCurrGame > 1 ? UI_CHAOS_NOTICE_MULTIPLAYER_Y : soloHeight / 4;
 	for (int i = count - 1; i >= 0; i--)
@@ -118,10 +124,10 @@ static s16 UI_Chaos_LayoutNotices(struct GameTracker *gGT, const struct ChaosAct
 			continue;
 		}
 		y = UI_Chaos_FreeRowY(reserved, numReserved, y, UI_CHAOS_BANNER_ROW_HEIGHT, stackDown, true);
-		if (y < UI_CHAOS_SCREEN_MARGIN || y + UI_CHAOS_BANNER_ROW_HEIGHT > SCREEN_HEIGHT - UI_CHAOS_SCREEN_MARGIN)
+		if (y < top || y + UI_CHAOS_BANNER_ROW_HEIGHT > SCREEN_HEIGHT - UI_CHAOS_SCREEN_MARGIN)
 		{
 			// A crowded announcement stack uses compact rows below the docked list.
-			y = dockBottom > dockTop ? dockBottom + UI_CHAOS_ROW_GAP : UI_CHAOS_SCREEN_MARGIN;
+			y = dockBottom > dockTop ? dockBottom + UI_CHAOS_ROW_GAP : top;
 			for (int j = 0; j < count; j++)
 			{
 				if (entries[j]->noticeRemainingMS >
@@ -222,13 +228,14 @@ static bool UI_Chaos_LayoutPersonalRows(const RECT *viewport, int top, int heigh
 	return true;
 }
 
-static int UI_Chaos_ListTop(const struct GameTracker *game)
+static int UI_Chaos_ListTop(const struct GameTracker *game, int minimum)
 {
 	if (UI_HudLayout_IsVerticalRelic(game))
 	{
 		return UI_RELIC_VERTICAL_FRUIT_BOTTOM;
 	}
-	return game->numPlyrCurrGame > 1 ? UI_CHAOS_LIST_MULTIPLAYER_TOP : UI_CHAOS_LIST_TOP;
+	const int top = game->numPlyrCurrGame > 1 ? UI_CHAOS_LIST_MULTIPLAYER_TOP : UI_CHAOS_LIST_TOP;
+	return top < minimum ? minimum : top;
 }
 
 static void UI_Chaos_DrawPersonal(struct GameTracker *gGT)
@@ -247,10 +254,11 @@ static void UI_Chaos_DrawPersonal(struct GameTracker *gGT)
 		const int count = UI_Chaos_CollectPersonalEntries(player, gGT->numPlyrCurrGame, entries);
 		int rowY[UI_CHAOS_MAX_PERSONAL_ENTRIES];
 		int height = UI_CHAOS_LIST_ROW_HEIGHT;
-		if (!UI_Chaos_LayoutPersonalRows(viewport, UI_Chaos_ListTop(gGT), height, count, reserved, numReserved, rowY))
+		const int minimum = player == 1 ? UI_Chaos_RightMarginTop(gGT) : UI_CHAOS_SCREEN_MARGIN;
+		if (!UI_Chaos_LayoutPersonalRows(viewport, UI_Chaos_ListTop(gGT, minimum), height, count, reserved, numReserved, rowY))
 		{
 			// Compact the stack only when restart lights and a full pool require it.
-			while (!UI_Chaos_LayoutPersonalRows(viewport, UI_CHAOS_SCREEN_MARGIN, height, count, reserved, numReserved, rowY))
+			while (!UI_Chaos_LayoutPersonalRows(viewport, minimum, height, count, reserved, numReserved, rowY))
 			{
 				if (--height == 0)
 				{
@@ -300,7 +308,7 @@ void UI_Chaos_DrawActivation(struct GameTracker *gGT)
 	int rowY[UI_CHAOS_MAX_ENTRIES];
 	int docked[UI_CHAOS_MAX_DOCKED];
 	int numDocked = 0;
-	const int dockTop = UI_Chaos_ListTop(gGT);
+	const int dockTop = UI_Chaos_ListTop(gGT, UI_Chaos_RightMarginTop(gGT));
 	int dockBottom = dockTop;
 	struct UI_Chaos_ReservedRow reserved[CHAOS_MAX_HUMAN_PLAYERS * 2];
 	const int numReserved = UI_Chaos_CollectReservedRows(gGT, reserved);

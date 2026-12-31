@@ -86,7 +86,6 @@ void UI_RenderFrame_Racing()
 	struct UIMap *levPtrMap;
 	char cVar22;
 	SVec2 wumpaModelPos;
-	SVec2 letterCtrPos;
 	char string[24];
 	SVec2 turboCountPos;
 	s16 local_30[2];
@@ -331,53 +330,21 @@ void UI_RenderFrame_Racing()
 
 				if (playerStruct->PickupLetterHUD.cooldown != 0)
 				{
-					struct Instance *curr;
-					// The CTR letters are one shared display in adventure, so
-					// place them at the 1P layout slot and draw them once in
-					// the top half instead of on both split screens.
-					const struct UiElement2D *letters = &UI_HudLayout_GetShared()[UI_HUD_SLOT_TOKEN_OR_CTR];
-					letterCtrPos.x = letters->x;
-					letterCtrPos.y = letters->y;
-
-					// C-Letter
-					if (playerStruct->PickupLetterHUD.modelID == STATIC_C)
-					{
-						curr = sdata->ptrHudC;
-					}
-
-					// T-letter
-					else if (playerStruct->PickupLetterHUD.modelID == STATIC_T)
-					{
-						letterCtrPos.x += 0x1d;
-						letterCtrPos.y -= 1;
-						curr = sdata->ptrHudT;
-					}
-
-					// R-Letter
-					else
-					{
-						letterCtrPos.x += 0x3a;
-						curr = sdata->ptrHudR;
-					}
-
-					// make visible
-					curr->flags &= ~HIDE_MODEL;
-
-					// reduce frame counter
+					enum { PICKUP_FRAMES = 10 };
+					const int modelID = playerStruct->PickupLetterHUD.modelID;
+					struct Instance *letter = UI_INSTANCE_CtrLetter(modelID);
 					playerStruct->PickupLetterHUD.cooldown--;
-
-					// PickupLetterHUD.startX and PickupLetterHUD.startY are start position of animation
-
-					// Interpolate from start pos to end pos
-					UI_Lerp2D_HUD(CTR_VECTOR_DATA(&(letterCtrPos)), playerStruct->PickupLetterHUD.startX, playerStruct->PickupLetterHUD.startY,
-					              (int)letterCtrPos.x, (int)letterCtrPos.y, (int)playerStruct->PickupLetterHUD.cooldown, 10);
-
-					curr->matrix.t[0] = UI_ConvertX_2((int)letterCtrPos.x, 0x200);
-					curr->matrix.t[1] = UI_ConvertY_2((int)letterCtrPos.y, 0x200);
-					curr->matrix.t[2] = 0x200;
+					if (letter)
+					{
+						const struct UiElement2D target = UI_HudLayout_CtrLetter(gGT, modelID);
+						SVec2 pos;
+						UI_Lerp2D_HUD(CTR_VECTOR_DATA(&pos), playerStruct->PickupLetterHUD.startX, playerStruct->PickupLetterHUD.startY,
+						              target.x, target.y, playerStruct->PickupLetterHUD.cooldown, PICKUP_FRAMES);
+						letter->flags &= ~HIDE_MODEL;
+						UI_INSTANCE_SetScreenPosition(letter, pos.x, pos.y, target.z);
+					}
 				}
 			}
-
 			// Relic races can receive inventory through instant rewards too.
 			if ((gameMode1 & RELIC_RACE) == 0 || playerStruct->heldItemID != HELD_ITEM_NONE)
 			{

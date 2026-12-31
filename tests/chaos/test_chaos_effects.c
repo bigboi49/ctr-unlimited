@@ -1904,6 +1904,28 @@ static void TestPersonalViewportHud(void)
 		}
 	}
 
+	CTR_TEST_SECTION("vertical token races reserve P2's CTR row");
+	SetupPersonalRacers(&world, 2, 0);
+	s_tracker.backBuffer = &buffer;
+	s_tracker.hudFlags = HUD_FLAG_RACE_HUD;
+	s_tracker.gameMode2 |= TOKEN_RACE;
+	for (int player = 0; player < 2; player++)
+	{
+		s_tracker.pushBuffer[player].rect = (RECT){player * SPLIT_RIGHT_X, 0, SPLIT_COLUMN_WIDTH, SPLIT_HEIGHT};
+		struct ChaosPlayerRuntime *pool = &sdata->chaosRuntime.players[player];
+		pool->numActive = 1;
+		pool->active[0] = (struct ChaosActivation){.effect = CHAOS_EFFECT_SMALL_KART_ENERGY, .remainingMS = 10000};
+	}
+	DrawNotice();
+	CTR_TEST_CHECK(s_noticeDraws == 2 && s_drawY[0] == UI_CHAOS_LIST_MULTIPLAYER_TOP && s_drawY[1] >= UI_CTR_VERTICAL_BOTTOM,
+	               "only P2's personal list moves below the letters");
+	sdata->chaosSettings.distribution = CHAOS_DISTRIBUTION_SHARED;
+	DrawNotice();
+	CTR_TEST_CHECK(s_noticeDraws == 1 && s_drawY[0] >= UI_CTR_VERTICAL_BOTTOM, "the shared list clears the same letters");
+	s_tracker.gameMode2 &= ~TOKEN_RACE;
+	DrawNotice();
+	CTR_TEST_CHECK_EQ(s_drawY[0], UI_CHAOS_LIST_MULTIPLAYER_TOP, "ordinary races restore the shared list position");
+
 	SetupPersonalRacers(&world, 4, 0);
 	s_tracker.backBuffer = &buffer;
 	s_tracker.hudFlags = HUD_FLAG_RACE_HUD;

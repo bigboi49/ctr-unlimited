@@ -129,10 +129,6 @@ void AA_EndEvent_DrawMenu(void)
 	timeOffsetFrames = 0;
 	continueDelayOffset = 0;
 	driver = GAME_TRACKER->drivers[0];
-	// The CTR letters and the token are one shared display, laid out against the
-	// 1P HUD like the models themselves: the split-screen layouts leave that slot
-	// on the Wumpa model at the right edge, which would push the award over there.
-	const struct UiElement2D *letterSlot = &UI_HudLayout_GetShared()[UI_HUD_SLOT_TOKEN_OR_CTR];
 	pushBuffer = &GAME_TRACKER->pushBuffer[0];
 
 	UI_RaceEnd_SetMenuLayout(&gameMenuRetryExit, &promptPos);
@@ -155,6 +151,9 @@ void AA_EndEvent_DrawMenu(void)
 	// The letter and token HUD instances exist only during token races.
 	if ((adventureGameTracker->gameMode1 & ADVENTURE_MODE) != 0 && (adventureGameTracker->gameMode2 & TOKEN_RACE) != 0)
 	{
+		// Start at the current HUD position and keep the original award destinations.
+		const struct UiElement2D start = UI_HudLayout_CtrLetter(adventureGameTracker, STATIC_C);
+		const struct UiElement2D *letterSlot = &UI_HudLayout_GetShared()[UI_HUD_SLOT_TOKEN_OR_CTR];
 		if (!MainGameEnd_AdventureRaceWon(adventureGameTracker) ||
 		    !MainGameEnd_AllCTRLettersCollected(adventureGameTracker))
 		{
@@ -242,15 +241,15 @@ void AA_EndEvent_DrawMenu(void)
 				}
 				else
 				{
-					UI_Lerp2D_Linear(CTR_VECTOR_DATA(&pos), letterSlot->x, letterSlot->y, letterSlot->x + 0x10,
+					UI_Lerp2D_Linear(CTR_VECTOR_DATA(&pos), start.x, start.y, letterSlot->x + 0x10,
 					                 letterSlot->y + 0x10, ctrAnimationFrame, AA_CTR_LETTER_FLYIN_FRAMES);
 				}
 
 				gameHudC->matrix.t[0] = UI_ConvertX_2(pos.x, AA_SCREEN_DEPTH);
 				gameHudC->matrix.t[1] = UI_ConvertY_2(pos.y, AA_SCREEN_DEPTH);
-				gameHudT->matrix.t[0] = UI_ConvertX_2(pos.x + 0x1d, AA_SCREEN_DEPTH);
-				gameHudT->matrix.t[1] = UI_ConvertY_2(pos.y - 1, AA_SCREEN_DEPTH);
-				gameHudR->matrix.t[0] = UI_ConvertX_2(pos.x + 0x3a, AA_SCREEN_DEPTH);
+				gameHudT->matrix.t[0] = UI_ConvertX_2(pos.x + UI_CTR_LETTER_STEP, AA_SCREEN_DEPTH);
+				gameHudT->matrix.t[1] = UI_ConvertY_2(pos.y - UI_CTR_T_RISE, AA_SCREEN_DEPTH);
+				gameHudR->matrix.t[0] = UI_ConvertX_2(pos.x + 2 * UI_CTR_LETTER_STEP, AA_SCREEN_DEPTH);
 				gameHudR->matrix.t[1] = UI_ConvertY_2(pos.y, AA_SCREEN_DEPTH);
 			}
 			else
@@ -331,17 +330,17 @@ void AA_EndEvent_DrawMenu(void)
 					}
 					else
 					{
-						UI_Lerp2D_Linear(CTR_VECTOR_DATA(&pos), letterSlot->x, letterSlot->y, letterSlot->x + 0x10,
+						UI_Lerp2D_Linear(CTR_VECTOR_DATA(&pos), start.x, start.y, letterSlot->x + 0x10,
 						                 letterSlot->y + 0x10, ctrAnimationFrame, AA_CTR_LETTER_FLYIN_FRAMES);
 					}
 				}
 
 				gameHudC->matrix.t[0] = UI_ConvertX_2(pos.x + letterCOffsetX, AA_SCREEN_DEPTH);
 				gameHudC->matrix.t[1] = UI_ConvertY_2(pos.y, AA_SCREEN_DEPTH);
-				letterTPositionOffsetX = letterTOffsetX + 0x1d;
+				letterTPositionOffsetX = letterTOffsetX + UI_CTR_LETTER_STEP;
 				gameHudT->matrix.t[0] = UI_ConvertX_2(pos.x + letterTPositionOffsetX, AA_SCREEN_DEPTH);
-				gameHudT->matrix.t[1] = UI_ConvertY_2(pos.y - 1, AA_SCREEN_DEPTH);
-				letterRPositionOffsetX = letterROffsetX + 0x3a;
+				gameHudT->matrix.t[1] = UI_ConvertY_2(pos.y - UI_CTR_T_RISE, AA_SCREEN_DEPTH);
+				letterRPositionOffsetX = letterROffsetX + 2 * UI_CTR_LETTER_STEP;
 				gameHudR->matrix.t[0] = UI_ConvertX_2(pos.x + letterRPositionOffsetX, AA_SCREEN_DEPTH);
 				letterRPositionY = UI_ConvertY_2(pos.y, AA_SCREEN_DEPTH);
 				hudWork = gameHudR;
