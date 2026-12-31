@@ -1,5 +1,6 @@
 #include <shared/ctr_test.h>
 #include <common.h>
+#include <game/SplitScreen.h>
 
 struct sData sdata_static;
 struct Data data;
@@ -50,6 +51,53 @@ void DecalHUD_Arrow2D(struct Icon *icon, s32 x, s32 y, struct PrimMem *primMem, 
 	s_digitRotation = rotation;
 	s_digitX = x;
 	s_digitY = y;
+}
+
+static void TestVerticalResults(void)
+{
+	CTR_TEST_SECTION("vertical finish positions, clocks and shared menu");
+	struct Instance tens = {0};
+	struct Thread child = {.inst = &tens};
+	struct Thread parent = {.childThread = &child};
+	struct Instance number = {.thread = &parent};
+	number.scale.x = UI_VERTICAL_RESULT_NUMBER_SCALE;
+	number.matrix.m[0][0] = FP_ONE;
+	struct Driver driver = {.instBigNum = &number};
+	const int aspects[] = {1000, 833, 750, 563};
+	const int rowHeight = 8;
+	data.font_charPixHeight[FONT_SMALL] = rowHeight;
+	s_tracker.numPlyrCurrGame = 2;
+	s_tracker.gameMode1 = ARCADE_MODE;
+	for (size_t a = 0; a < len(aspects); a++)
+	{
+		s_aspectFactor = aspects[a];
+		for (int player = 0; player < 2; player++)
+		{
+			const RECT view = {player * SPLIT_RIGHT_X, 0, SPLIT_COLUMN_WIDTH, SPLIT_HEIGHT};
+			const int center = view.x + view.w / 2;
+			driver.driverID = player;
+			for (int rank = 0; rank < RACE_FIELD_CONFIG_MAX_RACERS; rank++)
+			{
+				driver.driverRank = rank;
+				number.flags = 0;
+				const struct UiPositionBlock block = UI_PositionBlockCentered(&driver, center, UI_VERTICAL_RESULT_NUMBER_Y, FONT_SMALL);
+				UI_DrawPositionBlock(&block, &driver, FONT_SMALL, ORANGE);
+				const int left = block.number.x - UI_PosSuffixDigitStep(&number) / 2;
+				const int right = s_suffixX + UI_PosSuffixWidth(&driver, FONT_SMALL);
+				CTR_TEST_CHECK(left > view.x && right < view.x + view.w && abs(left + right - 2 * center) <= 1,
+				               "digits and localized suffix center together inside the player's viewport");
+			}
+			for (int laps = 0; laps <= UI_LAP_TIME_SLOTS_PER_PLAYER; laps++)
+			{
+				const RECT box = UI_VerticalResults_Box(&view, laps, rowHeight, Widescreen_ScaleWidth(104), Widescreen_ScaleWidth(104));
+				const int menu = UI_ARCADE_RESULT_MENU_Y;
+				CTR_TEST_CHECK(box.x > view.x && box.x + box.w < view.x + view.w &&
+				               abs(2 * box.x + box.w - 2 * center) <= 1, "long labels and times stay centered");
+				CTR_TEST_CHECK(box.y > UI_VERTICAL_RESULT_NUMBER_Y + 20 && box.y + box.h < menu - 20 &&
+				               menu + 20 < SPLIT_HEIGHT, "total-only and full lap histories clear both rank and menu");
+			}
+		}
+	}
 }
 
 int main(void)
@@ -379,5 +427,6 @@ int main(void)
 	CTR_TEST_CHECK_EQ(UI_PosSuffix_ReverseWarmRamp(0x000000ff), 0x0000ffff, "the rotated model turns its upper red into yellow");
 	CTR_TEST_CHECK_EQ(UI_PosSuffix_ReverseWarmRamp(0x0000ffff), 0x000000ff, "the rotated model turns its lower yellow into red");
 	CTR_TEST_CHECK_EQ(UI_PosSuffix_ReverseWarmRamp(0x30000000), 0x30000000, "the black outline and packet flags remain unchanged");
+	TestVerticalResults();
 	return CtrTest_Summary();
 }

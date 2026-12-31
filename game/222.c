@@ -4,6 +4,7 @@
 #include <game/adventure-rules/AdventureSession.h>
 #include <character_icon.h>
 #include "UI/rank/UI_ResultGrid.h"
+#include "UI/rank/UI_VerticalResults.h"
 
 enum ArcadeAdventureEndMenuConstants
 {
@@ -76,7 +77,8 @@ extern struct RectMenu menuArcadeRaceEnd2P;
 
 static void AA_EndEvent_ShowArcadeMenu(void)
 {
-	RECTMENU_Show(GAME_TRACKER->numPlyrCurrGame == 1 ? &menuArcadeRaceEnd : &menuArcadeRaceEnd2P);
+	const bool fullHeight = GAME_TRACKER->numPlyrCurrGame == 1 || SplitScreen_IsVertical2P(GAME_TRACKER);
+	RECTMENU_Show(fullHeight ? &menuArcadeRaceEnd : &menuArcadeRaceEnd2P);
 }
 
 // NOTE(aalhendi): The matching build overrides these defaults through its
@@ -525,7 +527,7 @@ void AA_EndEvent_DrawMenu(void)
 	    // If you are in Arcade or VS cup
 	    ((GAME_TRACKER->gameMode2 & CUP_ANY_KIND) != 0))
 	{
-		if (GAME_TRACKER->numPlyrCurrGame == 2)
+		if (SplitScreen_IsHorizontal2P(GAME_TRACKER))
 		{
 			DecalFont_DrawLine(GAME_LANGUAGE_STRINGS[LNG_PRESS_TO_CONTINUE], 0x100, 100, FONT_BIG, (JUSTIFY_CENTER | ORANGE));
 		}
@@ -690,10 +692,51 @@ race_lost:
 		}
 	}
 }
+
+static void AA_EndEvent_DrawVerticalResult(struct GameTracker *game, struct Driver *driver)
+{
+	const RECT *view = &game->pushBuffer[driver->driverID].rect;
+	const int centerX = view->x + view->w / 2;
+	if (driver->instBigNum)
+	{
+		// Grow in place so the number never travels through the lap times.
+		const struct UiElement2D *hud = UI_HudLayout_Get(game) + driver->driverID * UI_HUD_SLOT_COUNT;
+		SVec2 size;
+		UI_Lerp2D_Linear(CTR_VECTOR_DATA(&size), hud[UI_HUD_SLOT_BIG1].scale, 0, UI_VERTICAL_RESULT_NUMBER_SCALE, 0,
+		                 driver->framesSinceRaceEnded_forThisDriver, AA_TIME_DISPLAY_FLYIN_FRAMES);
+		driver->instBigNum->scale = (SVec3){size.x, size.x, size.x};
+	}
+	const struct UiPositionBlock rank = UI_PositionBlockCentered(driver, centerX, UI_VERTICAL_RESULT_NUMBER_Y, FONT_SMALL);
+	UI_DrawPositionBlock(&rank, driver, FONT_SMALL, ORANGE);
+
+	const int laps = UI_GetRaceClockLapRows();
+	const int rowHeight = data.font_charPixHeight[FONT_SMALL];
+	int labelWidth = DecalFont_GetLineWidth(GAME_LANGUAGE_STRINGS[LNG_TOTAL], FONT_SMALL);
+	if (laps)
+	{
+		const int lapWidth = DecalFont_GetLineWidth(GAME_LANGUAGE_STRINGS[LNG_LAP], FONT_SMALL) + data.font_charPixWidth[FONT_SMALL];
+		if (lapWidth > labelWidth)
+		{
+			labelWidth = lapWidth;
+		}
+	}
+	RECT box = UI_VerticalResults_Box(view, laps, rowHeight, labelWidth, UI_GetRaceClockResultsWidth(true));
+	const int clockX = box.x + UI_VERTICAL_RESULT_PADDING_X + labelWidth;
+	const int clockY = box.y + UI_VERTICAL_RESULT_PADDING_Y + laps * rowHeight;
+	UI_DrawRaceClock(clockX, clockY, UI_RACE_CLOCK_SHOW_RESULTS | UI_RACE_CLOCK_COMPACT_RESULTS, driver);
+	RECTMENU_DrawInnerRect(&box, 4, game->backBuffer->otMem.uiOT);
+}
+
 void AA_EndEvent_DisplayTime(s16 driverId, s16 timeOffsetFrames)
 {
-	struct Driver *driver;
 	struct GameTracker *gGT = GAME_TRACKER;
+	struct Driver *driver = gGT->drivers[driverId];
+	driver->framesSinceRaceEnded_forThisDriver++;
+	if (SplitScreen_IsVertical2P(gGT))
+	{
+		AA_EndEvent_DrawVerticalResult(gGT, driver);
+		return;
+	}
 	RECT timeBoxRect;
 	SVec2 pos;
 	s16 timeBoxHeight;
@@ -703,7 +746,7 @@ void AA_EndEvent_DisplayTime(s16 driverId, s16 timeOffsetFrames)
 	s16 timeX = 0;
 	s32 suffixY = 0x89;
 	s32 clockY;
-	const bool compactResults = gGT->numPlyrCurrGame > 2 || SplitScreen_IsVertical2P(gGT);
+	const bool compactResults = gGT->numPlyrCurrGame > 2;
 
 	timeBoxHeight = AA_TIME_BOX_HEIGHT_7_LAPS;
 	if (gGT->numLaps != 7)
@@ -745,11 +788,6 @@ void AA_EndEvent_DisplayTime(s16 driverId, s16 timeOffsetFrames)
 	                                       : AA_TIME_BOX_TOP_OFFSET + AA_TIME_BOX_VERTICAL_PADDING;
 	// Centre the box vertically on the position number.
 	clockY = numberY + (timeBoxRise - timeBoxDrop) / 2;
-
-	driver = gGT->drivers[driverId];
-
-	// increment counter for number of frames since the player ended the race
-	driver->framesSinceRaceEnded_forThisDriver++;
 
 	if (
 	    // if player ended race less than 110 frames ago
@@ -900,7 +938,7 @@ struct MenuRow rowsArcadeRaceEnd[5] = {
 struct RectMenu menuArcadeRaceEnd = {
     .stringIndexTitle = RECTMENU_STRING_NONE,
     .posX_curr = 256,
-    .posY_curr = 170,
+    .posY_curr = UI_ARCADE_RESULT_MENU_Y,
     .unk1 = 0,
     .state = RECTMENU_STATE_SMALL_CENTERED,
     .rows = rowsArcadeRaceEnd,

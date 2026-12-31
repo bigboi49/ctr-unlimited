@@ -1,6 +1,7 @@
 #include <common.h>
 #include <game/UI/UI_HudLayout.h>
 #include "UI_RankColor.h"
+#include "UI_VerticalResults.h"
 
 enum
 {
@@ -105,6 +106,12 @@ int UI_PositionExtraWidth(const struct Driver *driver)
 	return twoDigits ? UI_PosSuffixDigitStep(driver->instBigNum) : 0;
 }
 
+static struct Instance *UI_PosSuffixTens(const struct Instance *model)
+{
+	struct Thread *child = model && model->thread ? model->thread->childThread : NULL;
+	return child ? child->inst : NULL;
+}
+
 static void UI_PosSuffixDrawExpanded(const struct UiPositionBlock *block, struct Driver *driver, s16 font, s16 flags)
 {
 	const int position = driver->driverRank + 1;
@@ -114,8 +121,7 @@ static void UI_PosSuffixDrawExpanded(const struct UiPositionBlock *block, struct
 	}
 	struct Instance *model = driver->instBigNum;
 	struct GameTracker *gGT = sdata->gGT;
-	struct Thread *child = model != NULL && model->thread != NULL ? model->thread->childThread : NULL;
-	struct Instance *tens = child != NULL ? child->inst : NULL;
+	struct Instance *tens = UI_PosSuffixTens(model);
 	const int modelX = block->number.x;
 	const int modelY = block->number.y;
 	int suffixX = block->suffix.x;
@@ -194,6 +200,29 @@ static int UI_PosSuffixRank(struct Driver *d)
 	return gGT->battleSetup.finishedRankOfEachTeam[d->BattleHUD.teamID];
 }
 
+static int UI_PosSuffixWidth(struct Driver *driver, int font)
+{
+	char *suffix = sdata->lngStrings[UI_PosSuffixStringIndex(UI_PosSuffixRank(driver))];
+	return suffix[0] == '&' && suffix[1] == '\0' ? Widescreen_ScaleWidth(UI_POS_SUFFIX_ORDINAL_VISIBLE_WIDTH)
+	                                           : DecalFont_GetLineWidth(suffix, font);
+}
+
+struct UiPositionBlock UI_PositionBlockCentered(struct Driver *driver, int centerX, int centerY, int font)
+{
+	const struct Instance *model = driver->instBigNum;
+	const bool twoDigits = driver->driverRank + 1 >= 10;
+	const bool useModels = model && (!twoDigits || (UI_PosSuffixTens(model) && !(model->flags & HIDE_MODEL)));
+	const int step = useModels ? abs(UI_PosSuffixDigitStep(model)) : Widescreen_ScaleWidth(UI_POS_SUFFIX_DIGIT_WIDTH);
+	const int extra = twoDigits ? step : 0;
+	const int numberX = centerX - (extra + UI_PosSuffixWidth(driver, font)) / 2;
+	// The model path advances the suffix with the second digit. Icon fallbacks draw backwards from it.
+	const int suffixX = numberX + step / 2 + (useModels ? 0 : extra);
+	return (struct UiPositionBlock){
+	    .number = {numberX, centerY},
+	    .suffix = {suffixX, centerY - data.font_charPixHeight[font] / 2},
+	};
+}
+
 int UI_PosSuffixOffset(s16 posX, struct Driver *d)
 {
 	struct GameTracker *gGT = sdata->gGT;
@@ -201,7 +230,6 @@ int UI_PosSuffixOffset(s16 posX, struct Driver *d)
 	{
 		const struct UiElement2D *leftHud = UI_HudLayout_Get(gGT) +
 		                              (d->driverID - 1) * UI_HUD_SLOT_COUNT;
-		char *suffix = sdata->lngStrings[UI_PosSuffixStringIndex(UI_PosSuffixRank(d))];
 		int leftRankX = leftHud[UI_HUD_SLOT_RANK].x;
 		int leftNumberX = leftRankX + Widescreen_ScaleWidth(leftHud[UI_HUD_SLOT_BIG1].x - leftRankX);
 		struct Driver *leftDriver = gGT->drivers[d->driverID - 1];
@@ -210,10 +238,7 @@ int UI_PosSuffixOffset(s16 posX, struct Driver *d)
 			leftNumberX -= Widescreen_ScaleWidth(UI_POS_SUFFIX_3P4P_MODEL_LEFT_OVERHANG);
 		}
 		int rightEdge = SCREEN_WIDTH - leftNumberX;
-		int suffixWidth = suffix[0] == '&' && suffix[1] == '\0'
-		                      ? Widescreen_ScaleWidth(UI_POS_SUFFIX_ORDINAL_VISIBLE_WIDTH)
-		                      : DecalFont_GetLineWidth(suffix, FONT_BIG);
-		return rightEdge - suffixWidth - posX;
+		return rightEdge - UI_PosSuffixWidth(d, FONT_BIG) - posX;
 	}
 	return 0;
 }
