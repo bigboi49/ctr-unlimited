@@ -41,6 +41,23 @@ static inline void NativeFrameClock_Advance(struct NativeFrameClock *clock)
 	}
 }
 
+// An immediate confirmed swap leaves less of the next interval for
+// simulation and interpolation. Keep headroom and avoid toggling on jitter.
+static inline bool NativeFrameClock_DeferPair(bool deferred, uint64_t sampleCost, uint64_t step)
+{
+	return sampleCost > step / (deferred ? 5 : 3);
+}
+
+// Submit both halves equally early, keeping a quarter interval in
+// reserve for variation in the cost of the next scene.
+static inline uint64_t NativeFrameClock_PairLead(uint64_t budget, uint64_t step)
+{
+	const uint64_t reserve = step / 4;
+	if (budget >= step - reserve) { return 0; }
+	const uint64_t available = step - reserve - budget;
+	return available < reserve ? available : reserve;
+}
+
 // Retain the peak draw cost with gradual decay. After a missed opportunity
 // decay once per idle tick as well, so an expensive scene cannot lock out
 // sampling forever. Costs beyond a whole VBlank are equally unschedulable.

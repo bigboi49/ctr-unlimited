@@ -250,6 +250,11 @@ int main(void)
 	CTR_TEST_CHECK(NativeFrameClock_SkipFlip(late, 33, 2, false) && !NativeFrameClock_SkipFlip(late, 64, 2, true),
 	               "a sustained overrun still presents every other confirmed tick");
 	CTR_TEST_CHECK(NativeFrameClock_SkipFlip(late, 32, 0, true), "zero earned slots still skip the swap");
+	CTR_TEST_CHECK(!NativeFrameClock_DeferPair(false, 4, 15) && NativeFrameClock_DeferPair(false, 6, 15) &&
+	               NativeFrameClock_DeferPair(true, 4, 15) && !NativeFrameClock_DeferPair(true, 3, 15),
+	               "defer heavy pairs and recover immediate swaps with headroom");
+	CTR_TEST_CHECK(NativeFrameClock_PairLead(6, 16) == 4 && NativeFrameClock_PairLead(10, 16) == 2 &&
+	               NativeFrameClock_PairLead(16, 16) == 0, "advance both swaps only within available slack");
 	const struct NativeFrameClock pair = {.next = 100, .step = 16};
 	CTR_TEST_CHECK(NativeFrameClock_PairedRate((struct NativeRefreshRate){60000, 1001}) &&
 	               NativeFrameClock_PairedRate((struct NativeRefreshRate){60, 1}) &&
