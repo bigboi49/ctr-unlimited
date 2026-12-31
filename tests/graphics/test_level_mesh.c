@@ -1,6 +1,7 @@
 #include <shared/ctr_test.h>
 #include <game/RenderLevel/LevelSectors.h>
 #include <game/226/R226.c>
+#include <platform/graphics/native_level_pages.h>
 
 struct sData sdata_static;
 
@@ -11,6 +12,49 @@ int NativePgxp_GetPosition(const void *key, const s16 *vector, float *out)
 	out[1] = vector[1];
 	out[2] = vector[2];
 	return 1;
+}
+
+static void TestCommandPages(void)
+{
+	enum { TEXELS = 65536, POINTS = 18000 };
+	static struct NativeLevelPoint points[POINTS];
+	static struct NativeLevelPage page;
+	static struct NativeLevelTriangle commands[POINTS / 3];
+	for (size_t i = 0; i < len(points); i++)
+	{
+		points[i].pos[0] = (float)i;
+		points[i].rgb[1] = (u8)i;
+	}
+	for (size_t i = 0; i < len(commands); i++)
+	{
+		commands[i] = (struct NativeLevelTriangle){.base = i * 3, .source = 0x47, .corners = {2, 0, 1}, .page = i};
+	}
+	CTR_TEST_CHECK(NativePoints_Capacity(TEXELS) == 16384 && NativeCommands_Capacity(TEXELS) == 43690,
+	               "bound both the normalized color fetch and the paired command fetch");
+	size_t start = 0;
+	bool equal = true;
+	while (start < len(commands))
+	{
+		size_t count = NativeCommands_Page(&page, commands + start, len(commands) - start, points, TEXELS);
+		if (!count || page.pointsUsed * 4 > TEXELS) { CtrTest_Bail("invalid page"); }
+		for (size_t i = 0; i < count; i++)
+		{
+			const struct NativeLevelTriangle *in = &commands[start + i], *out = &page.commands[i];
+			equal &= out->source == in->source && out->page == in->page;
+			for (size_t k = 0; k < len(in->corners); k++)
+			{
+				size_t slot = out->base + out->corners[k];
+				equal &= slot < page.pointsUsed && !memcmp(&page.points[slot], &points[in->base + in->corners[k]], sizeof(*points));
+			}
+		}
+		start += count;
+	}
+	CTR_TEST_CHECK(equal && start == len(commands), "all 18000 points retain position, color, view and order");
+	commands[1].source = 0;
+	CTR_TEST_CHECK(NativeCommands_Page(&page, commands, 4, points, 12) == 2 && page.pointsUsed == 3 &&
+	               !memcmp(&page.commands[1], &commands[1], sizeof(*commands)),
+	               "a resident triangle needs no generated storage and keeps its original base");
+	CTR_TEST_CHECK(!NativeCommands_Page(&page, commands, 1, points, 11), "reject an incomplete triangle");
 }
 
 static void TestPackedProjection(void)
@@ -872,6 +916,7 @@ int main(void)
 	CTR_TEST_CHECK(!wall.corners[0] && !wall.corners[1], "a low-detail order alone does not move the hub wall");
 	sdata->gGT = NULL;
 	TestProjectedFaces();
+	TestCommandPages();
 	TestPackedProjection();
 	TestGridTextureLod();
 	TestSurfaceUvSeams();

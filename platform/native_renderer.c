@@ -3487,17 +3487,17 @@ void NativeRenderer_DrawTriangles(int start_vertex, int triangles, enum NativeGe
 	}
 	// The empty VAO has no attribute reads. Its disjoint ID range selects
 	// command decoding without a uniform change at each stream boundary.
-	if (level)
+	if (level && pagedCommands)
 	{
-		start_vertex += MAX_VERTEX_BUFFER_SIZE;
+		NativeCommands_DrawPages(start_vertex, triangles);
 	}
-	if (indexedBatch && !level)
+	else if (indexedBatch && !level)
 	{
 		glDrawElements(GL_TRIANGLES, triangles * 3, GL_UNSIGNED_SHORT, (const void *)(uintptr_t)(start_vertex * sizeof(u16)));
 	}
 	else
 	{
-		glDrawArrays(GL_TRIANGLES, start_vertex, triangles * 3);
+		glDrawArrays(GL_TRIANGLES, level ? start_vertex + (int)MAX_VERTEX_BUFFER_SIZE : start_vertex, triangles * 3);
 	}
 	if (readOnlyDepth)
 	{
