@@ -146,6 +146,14 @@ struct NativeTickFrames
 	unsigned count;
 };
 
+// At 59.94 or 60 Hz the fractional excess over NTSC occasionally earns
+// a third image. Keep the two evenly spaced callbacks on those displays.
+static inline bool NativeFrameClock_PairedRate(struct NativeRefreshRate rate)
+{
+	return rate.denominator && rate.numerator <= 60ull * rate.denominator &&
+	       rate.numerator * NATIVE_VBLANK_GPU_CYCLES >= rate.denominator * NATIVE_GPU_CLOCK_HZ;
+}
+
 static inline struct NativeTickFrames NativeFrameClock_Rate(struct NativeRefreshRate rate,
                                                             uint32_t gpuHz, uint32_t cycles)
 {

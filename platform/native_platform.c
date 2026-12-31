@@ -638,7 +638,7 @@ int NikoGetEnterKey(void)
 
 static struct NativeFrameClock s_vblankClock;
 static struct NativeTickFrames s_tickFrames;
-static bool s_unlocked, s_paceQueuedSwap;
+static bool s_unlocked, s_paceQueuedSwap, s_pairedRate;
 static u64 s_sampleBudget;
 static unsigned s_lastAttemptedSlot;
 #if defined(CTR_DIAGNOSTICS)
@@ -834,6 +834,7 @@ static void Native_RefreshPresentation(void)
 	// If the driver refused VSync, pace the requested display rate in software.
 	s_unlocked = mode == NATIVE_PRESENT_UNLOCKED && !s_requestedVsync && !s_visualVsync;
 	s_tickFrames = (struct NativeTickFrames){.increment = 2, .divisor = 1};
+	s_pairedRate = !s_unlocked;
 	if (s_unlocked || (mode == NATIVE_PRESENT_60 && !s_visualVsync))
 	{
 		return;
@@ -850,6 +851,7 @@ static void Native_RefreshPresentation(void)
 	if (mode != NATIVE_PRESENT_60 || frames.increment < 2 * frames.divisor)
 	{
 		s_tickFrames = frames;
+		s_pairedRate = NativeFrameClock_PairedRate(rate);
 	}
 }
 
@@ -868,7 +870,7 @@ static bool Native_PresentSample(struct GameTracker *game, PlatformDrawSample dr
 	s_sampleBudget = NativeFrameClock_SampleBudget(s_sampleBudget, cost, s_vblankClock.step);
 	// Leave a submission margin for an asynchronous VSync queue.
 	const u64 submit = s_visualVsync && target > margin ? target - margin : target;
-	if (!s_unlocked && (!s_visualVsync || s_paceQueuedSwap) && ready < submit)
+	if (!s_unlocked && (s_evenPair || !s_visualVsync || s_paceQueuedSwap) && ready < submit)
 	{
 		Native_WaitUntilCounter(submit);
 	}
@@ -984,7 +986,7 @@ static int Native_VSync(int mode, struct GameTracker *game, int remaining, Platf
 		}
 		s_lastAttemptedSlot = 0;
 		NativeFrameClock_NextTick(&s_tickFrames);
-		s_evenPair = draw && s_tickFrames.count == 2 && !s_unlocked &&
+		s_evenPair = draw && s_pairedRate &&
 		             game->numPlyrCurrGame > 1 && g_config.renderer == RENDERER_NATIVE && !(game->gameMode1 & MAIN_MENU);
 	}
 	// A confirmed swap directly after submission leaves the following sample

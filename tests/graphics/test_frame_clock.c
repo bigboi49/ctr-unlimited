@@ -251,6 +251,10 @@ int main(void)
 	               "a sustained overrun still presents every other confirmed tick");
 	CTR_TEST_CHECK(NativeFrameClock_SkipFlip(late, 32, 0, true), "zero earned slots still skip the swap");
 	const struct NativeFrameClock pair = {.next = 100, .step = 16};
+	CTR_TEST_CHECK(NativeFrameClock_PairedRate((struct NativeRefreshRate){60000, 1001}) &&
+	               NativeFrameClock_PairedRate((struct NativeRefreshRate){60, 1}) &&
+	               !NativeFrameClock_PairedRate((struct NativeRefreshRate){50, 1}) &&
+	               !NativeFrameClock_PairedRate((struct NativeRefreshRate){75, 1}), "pair only NTSC-compatible 60 Hz refresh rates");
 	CTR_TEST_CHECK(NativeFrameClock_CanStartPairSample(pair, 95) && !NativeFrameClock_CanStartPairSample(pair, 96) &&
 	               !NativeFrameClock_CanStartPairSample(pair, 101), "allow brief pair overruns but bound accumulated lag");
 	CTR_TEST_CHECK(late.next == 16, "checking backlog consumes no callbacks");
