@@ -105,10 +105,6 @@
 #define GAME_TRAFFIC_LIGHT_PREVIOUS_TIMER (sdata->trafficLightsTimer_prevFrame)
 #endif
 
-#ifndef GAME_HUD_LAYOUTS
-#define GAME_HUD_LAYOUTS (data.hudStructPtr)
-#endif
-
 #ifndef GAME_LAP_MINUTE_UNITS
 #define GAME_LAP_MINUTE_UNITS      (sdata->LapTimes.minuteUnits)
 #define GAME_LAP_CENTISECOND_TENS  (sdata->LapTimes.centisecondTens)

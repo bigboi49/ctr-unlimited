@@ -1,4 +1,5 @@
 #include <common.h>
+#include "UI_VsResults.h"
 
 enum
 {
@@ -101,11 +102,7 @@ void UI_ThTick_CountPickup(struct Thread *bucket)
 
 	obj->rot.y += isTimeCrate ? UI_REWARD_PICKUP_ROT_SLOW : UI_REWARD_PICKUP_ROT_FAST;
 
-	MATRIX *mat = &inst->matrix;
-
-	ConvertRotToMatrix(mat, &obj->rot);
-
-	MatrixRotate(mat, &obj->m, mat);
+	ConvertRotToMatrix(&inst->matrix, &obj->rot);
 
 	u32 drawOtagState = CTR_ReadU32LE(&gGT->bool_DrawOTag_InProgress);
 	if (((drawOtagState & UI_REWARD_HUD_VISIBLE_WORD_MASK) == UI_REWARD_HUD_VISIBLE_WORD_VALUE) && !hideFinishedFruit)
@@ -127,11 +124,7 @@ static void UI_Reward_SpinAndShow(struct Instance *inst, struct UiElement3D *obj
 
 	Vector_SpecLightSpin2D(inst, &obj->rot, &obj->lightDir);
 
-	MATRIX *mat = &inst->matrix;
-
-	ConvertRotToMatrix(mat, &obj->rot);
-
-	MatrixRotate(mat, &obj->m, mat);
+	ConvertRotToMatrix(&inst->matrix, &obj->rot);
 
 	u32 drawOtagState = CTR_ReadU32LE(&gGT->bool_DrawOTag_InProgress);
 	if (((drawOtagState & UI_REWARD_HUD_VISIBLE_WORD_MASK) == UI_REWARD_HUD_VISIBLE_WORD_VALUE) &&
@@ -196,15 +189,19 @@ void UI_ThTick_CtrLetters(struct Thread *bucket)
 	rot.z = 0;
 
 	ConvertRotToMatrix(&inst->matrix, &rot);
-
-	MatrixRotate(&inst->matrix, &obj->m, &inst->matrix);
 }
 
 void UI_ThTick_big1(struct Thread *bucket)
 {
 	struct UiElement3D *obj = bucket->object;
 	struct Instance *inst = bucket->inst;
-	inst->model = sdata->gGT->modelPtr[STATIC_BIG1];
+	struct GameTracker *game = sdata->gGT;
+	if ((game->gameMode1 & BATTLE_MODE) && (!UI_VsResults_VerticalBattle(game) || !game->timerEndOfRaceVS))
+	{
+		inst->flags |= HIDE_MODEL;
+		return;
+	}
+	inst->model = game->modelPtr[STATIC_BIG1];
 	// The draw path reveals the second digit only for a two-digit rank.
 	if (bucket->childThread != NULL)
 	{
@@ -217,8 +214,6 @@ void UI_ThTick_big1(struct Thread *bucket)
 	CTR_WriteU32LE(&inst->matrix.m[1][1], scale);
 	CTR_WriteU32LE(&inst->matrix.m[2][0], 0);
 	inst->matrix.m[2][2] = scale;
-
-	MatrixRotate(&inst->matrix, &obj->m, &inst->matrix);
 
 	u32 drawOtagState = CTR_ReadU32LE(&sdata->gGT->bool_DrawOTag_InProgress);
 	if ((drawOtagState & UI_REWARD_HUD_VISIBLE_WORD_MASK) == UI_REWARD_HUD_VISIBLE_WORD_VALUE)

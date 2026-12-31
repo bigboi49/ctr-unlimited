@@ -184,11 +184,12 @@ See the [language player guide](LANGUAGE.md) for setup and custom translations.
 
 ## Multiplayer
 
-| Key                           | Values           | Description                                                                                              |
-|-------------------------------|------------------|----------------------------------------------------------------------------------------------------------|
+| Key                           | Values           | Description                                                                                             |
+|-------------------------------|------------------|---------------------------------------------------------------------------------------------------------|
 | `extended`                    | `true` / `false` | Allow 3P/4P Arcade races and use the configured field in multiplayer. Otherwise 2P is capped at 6 karts. |
-| `allow_oxide_station`         | `true` / `false` | Allow selecting Oxide Station in multiplayer                                                             |
-| `allow_race_tracks_in_battle` | `true` / `false` | Add race tracks to the Battle mode track selector                                                        |
+| `vertical_split_screen_2p`    | `true` / `false` | Show two players side by side instead of top and bottom.        |
+| `allow_oxide_station`         | `true` / `false` | Allow selecting Oxide Station in multiplayer                                                            |
+| `allow_race_tracks_in_battle` | `true` / `false` | Add race tracks to the Battle mode track selector                                                       |
 
 ## Adventure
 

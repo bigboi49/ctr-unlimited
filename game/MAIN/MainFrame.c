@@ -449,13 +449,8 @@ void MainFrame_GameLogic(struct GameTracker *gGT, struct GamepadSystem *gGamepad
 				    ((sdata->AnyPlayerTap & BTN_START) != 0))
 				{
 					RECTMENU_ClearInput();
-					gGT->gameMode1 &= ~PAUSE_1;
-
-					MainFrame_TogglePauseAudio(0);
-					OtherFX_Play(1, 1);
-
 					MainFreeze_SafeAdvDestroy();
-					ElimBG_Deactivate(gGT);
+					MainFreeze_Resume(gGT);
 
 					// A closed save menu must give its icons back to the instance pool.
 					SelectProfile_Close(sdata->ptrActiveMenu);

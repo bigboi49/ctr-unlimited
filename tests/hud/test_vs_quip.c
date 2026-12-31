@@ -7,8 +7,9 @@ struct sData sdata_static;
 struct Data data;
 static struct GameTracker s_tracker;
 static char s_quip[128];
+static int s_quipY, s_quipFont;
 
-s32 DecalFont_GetLineWidth(char *text, s16 font) { (void)font; return (s32)strlen(text); }
+s32 DecalFont_GetLineWidth(char *text, s16 font) { return (s32)strlen(text) * (font == FONT_SMALL ? 10 : 16); }
 const char *LANG_GetString(s32 index) { return sdata->lngStrings[index]; }
 const struct NativeCharacterMetadata *NativeCharacterLibrary_Find(const char *identity) { (void)identity; return NULL; }
 struct CharacterReference Character_FromDriver(int driver) { return (struct CharacterReference){.baseID = data.characterIDs[driver]}; }
@@ -22,9 +23,9 @@ void RECTMENU_DrawQuip(char *comment, s16 startX, s16 startY, s16 sizeX, s16 fon
 {
 	snprintf(s_quip, sizeof(s_quip), "%s", comment);
 	(void)startX;
-	(void)startY;
+	s_quipY = startY;
 	(void)sizeX;
-	(void)fontType;
+	s_quipFont = fontType;
 	(void)textFlag;
 	(void)boxFlag;
 }
@@ -74,5 +75,18 @@ int main(void)
 	UI_VsQuipDrawAll();
 	CTR_TEST_CHECK(strcmp(s_quip, "{PURA}") == 0, "is the one driving in the attacker's slot");
 
+	s_tracker.numPlyrCurrGame = 2;
+	s_tracker.pushBuffer[0].rect.w = SPLIT_COLUMN_WIDTH;
+	s_tracker.pushBuffer[1].rect.x = SPLIT_RIGHT_X;
+	s_tracker.gameMode1 = BATTLE_MODE | END_OF_RACE;
+	UI_VsQuipDrawAll();
+	CTR_TEST_CHECK(s_quipY == UI_BATTLE_RESULT_QUIP_Y && s_quipFont == FONT_CREDITS, "short battle quips retain their font below the rank");
+	named[0].flags = 0;
+	texts[QUIP] = "A LONG BATTLE COMMENT";
+	UI_VsQuipDrawAll();
+	CTR_TEST_CHECK(s_quipFont == FONT_SMALL && strcmp(s_quip, texts[QUIP]) == 0, "long quips use the smaller font before clipping");
+	s_tracker.gameMode1 = END_OF_RACE;
+	UI_VsQuipDrawAll();
+	CTR_TEST_CHECK(s_quipY == SPLIT_HEIGHT / 8 && s_quipFont == FONT_CREDITS, "vertical VS retains the original placement");
 	return CtrTest_Summary();
 }

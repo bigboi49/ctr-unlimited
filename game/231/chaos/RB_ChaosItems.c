@@ -116,7 +116,7 @@ void Chaos_GiveWumpas(struct Driver *driver)
 	// Relic races and crystal challenges start without the Wumpa HUD model.
 	if ((sdata->gGT->gameMode1 & (RELIC_RACE | CRYSTAL_CHALLENGE)) != 0 && driver->instFruitDisp == NULL)
 	{
-		UI_INSTANCE_BirthWithThread(STATIC_FRUITDISP, (int)UI_ThTick_CountPickup, UI_HUD_SLOT_FRUIT_MODEL, 1, sdata->ptrPushBufferUI,
+		UI_INSTANCE_BirthWithThread(STATIC_FRUITDISP, (int)UI_ThTick_CountPickup, UI_HUD_SLOT_FRUIT_MODEL, sdata->ptrPushBufferUI,
 		                            (int)rdata.s_fruitdisp);
 	}
 	if ((sdata->gGT->gameMode1 & CRYSTAL_CHALLENGE) != 0)

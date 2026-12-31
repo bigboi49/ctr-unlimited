@@ -14,6 +14,7 @@
 .allowOxideStationMultiplayer = false,
 .allowRaceTracksInBattle = false,
 .extendedMultiplayer = false,
+.verticalSplitScreen2P = false,
 .raceKartCount = RACE_FIELD_CONFIG_DEFAULT_RACERS,
 .startingPosition = 1,
 .crateRespawnHalfSeconds = CRATE_RESPAWN_DEFAULT,

@@ -1,6 +1,7 @@
 #include <common.h>
 #include <game/custom-characters/character_policy.h>
 #include <text/content_text.h>
+#include "UI_VsResults.h"
 
 u32 UI_VsQuipReadDriver(struct Driver *d, int offset, int size)
 {
@@ -436,7 +437,7 @@ void UI_VsQuipDrawAll(void)
 
 	// loop through player threads
 	int playerIndex = 0;
-	int fontType = FONT_CREDITS;
+	const bool verticalBattle = UI_VsResults_VerticalBattle(gGT);
 	thread = gGT->threadBuckets[0].thread;
 	pushBuffer = gGT->pushBuffer;
 	for (; thread != 0; playerIndex++, thread = thread->siblingThread, pushBuffer++)
@@ -450,7 +451,7 @@ void UI_VsQuipDrawAll(void)
 		// NOTE(aalhendi): Keep the viewport snapshot before skips and formatting.
 		r = &pushBuffer->rect;
 		centerX = r->x + (r->w >> 1);
-		centerY = r->y + (r->h >> 3);
+		centerY = r->y + (verticalBattle ? UI_BATTLE_RESULT_QUIP_Y : r->h >> 3);
 
 		// get player struct from thread
 		d = (struct Driver *)thread->object;
@@ -466,19 +467,32 @@ void UI_VsQuipDrawAll(void)
 			{
 				quip->priority = 0;
 
-				// NOTE(aalhendi): Keep each branch's formatting and draw arguments together.
-				if ((quip->flags & 1) != 0)
+				char *comment = GAME_LANGUAGE_STRINGS[(u16)quip->lngIndex];
+				int fontType = FONT_CREDITS;
+				if (quip->flags & 1)
 				{
-					// Retail takes the attacker's driver slot for a character ID, and names the wrong racer.
 					char attacker[UI_VS_QUIP_NAME_BYTES];
-					ContentText_Fit(attacker, sizeof(attacker), Character_Name(Character_FromDriver(d->EndOfRaceComment_characterID)), r->w, fontType);
-					snprintf(printBuffer, sizeof(printBuffer), GAME_LANGUAGE_STRINGS[(u16)quip->lngIndex], attacker);
-					RECTMENU_DrawQuip(printBuffer, centerX, centerY, 0, fontType, JUSTIFY_CENTER | ORANGE, 4);
+					ContentText_Fit(attacker, sizeof(attacker), Character_Name(Character_FromDriver(d->EndOfRaceComment_characterID)),
+					                r->w, verticalBattle ? FONT_SMALL : fontType);
+					snprintf(printBuffer, sizeof(printBuffer), comment, attacker);
+					comment = printBuffer;
 				}
-				else
+				if (verticalBattle)
 				{
-					RECTMENU_DrawQuip(GAME_LANGUAGE_STRINGS[(u16)quip->lngIndex], centerX, centerY, 0, fontType, JUSTIFY_CENTER | ORANGE, 4);
+					enum { BOX_PADDING_AND_MARGINS = 24 };
+					const int available = r->w - BOX_PADDING_AND_MARGINS;
+					if (DecalFont_GetLineWidth(comment, fontType) > available)
+					{
+						fontType = FONT_SMALL;
+						if (comment != printBuffer)
+						{
+							snprintf(printBuffer, sizeof(printBuffer), "%.*s", UI_VS_QUIP_FORMAT_BUFFER_SIZE - 1, comment);
+							comment = printBuffer;
+						}
+						ContentText_Trim(comment, available, fontType);
+					}
 				}
+				RECTMENU_DrawQuip(comment, centerX, centerY, 0, fontType, JUSTIFY_CENTER | ORANGE, 4);
 			}
 		}
 	}

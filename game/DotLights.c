@@ -1,5 +1,6 @@
 #include <common.h>
 #include "DotLights.h"
+#include "UI/UI_HudLayout.h"
 #include <widescreen.h>
 
 enum
@@ -45,13 +46,15 @@ size_t DotLights_Draw(struct GameTracker *gGT, const struct DotLightSequence *se
 	// Only the panel moves between ticks. Lamp changes stay on their audio cue.
 	const int timer = sequence->timer;
 	const int scale = DotLights_Scale(gGT);
+	const bool aboveClock = UI_HudLayout_IsVerticalChallenge(gGT);
 	for (s32 playerIndex = 0; playerIndex < gGT->numPlyrCurrGame; playerIndex++)
 	{
 		if ((sequence->players & (1u << playerIndex)) == 0)
 		{
 			continue;
 		}
-		struct PushBuffer *pb = &gGT->pushBuffer[playerIndex];
+		// Bounds are screen-relative. Use the same origin as the destination table.
+		const struct PushBuffer *pb = aboveClock ? &gGT->pushBuffer_UI : &gGT->pushBuffer[playerIndex];
 
 		RECT bounds;
 		if (!DotLights_GetBounds(gGT, playerIndex, timer, &bounds))

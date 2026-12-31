@@ -1,5 +1,6 @@
 #include <common.h>
 #include <widescreen.h>
+#include "UI_HudLayout.h"
 
 #define UI_NUM_X      sdata->s_x
 #define UI_NUM_INT    sdata->s_int
@@ -65,16 +66,32 @@ void UI_DrawNumWumpa(s16 posX, s16 posY, struct Driver *d)
 	}
 }
 
+static struct UiElement2D UI_DrawVerticalChallengeCounter(int id, int collected, int total)
+{
+	char string[UI_DRAWNUM_COUNTER_TEXT_BUFFER_SIZE];
+	snprintf(string, sizeof(string), rdata.s_lapString, collected, CTR_PRINTF_PSX_LONG(total));
+	const int countX = SPLIT_WIDTH - UI_CHALLENGE_VERTICAL_MARGIN - DecalFont_GetLineWidth(string, FONT_SMALL);
+	const int prefixX = countX - DecalFont_GetLineWidth(UI_NUM_X, FONT_SMALL);
+	const struct UiElement2D slot = UI_HudLayout_VerticalCounter(id, prefixX);
+	UI_INSTANCE_PlaceChallengeCounter(id, &slot);
+	DecalFont_DrawLine(UI_NUM_X, prefixX, UI_CHALLENGE_VERTICAL_TOP, FONT_SMALL, ORANGE);
+	DecalFont_DrawLine(string, countX, UI_CHALLENGE_VERTICAL_TOP, FONT_SMALL, ORANGE);
+	return slot;
+}
+
 // The collected count is passed in rather than read from the driver, because a
 // co-op relic race shares one crate pool between both racers.
 void UI_DrawNumTimebox(s16 posX, s16 posY, int collected)
 {
+	if (UI_HudLayout_IsVerticalChallenge(GAME_TRACKER))
+	{
+		UI_DrawVerticalChallengeCounter(UI_HUD_SLOT_TIMEBOX, collected, GAME_TRACKER->timeCratesInLEV);
+		return;
+	}
 	char string[UI_DRAWNUM_COUNTER_TEXT_BUFFER_SIZE];
+	snprintf(string, sizeof(string), rdata.s_lapString, collected, CTR_PRINTF_PSX_LONG(GAME_TRACKER->timeCratesInLEV));
 
 	DecalFont_DrawLine(UI_NUM_X, posX + Widescreen_ScaleWidth(UI_DRAWNUM_TIMEBOX_X_OFFSET_X), posY + UI_DRAWNUM_TIMEBOX_X_OFFSET_Y, FONT_SMALL, ORANGE);
-
-	sprintf(string, rdata.s_lapString, collected, CTR_PRINTF_PSX_LONG(GAME_TRACKER->timeCratesInLEV));
-
 	DecalFont_DrawLine(string, posX + Widescreen_ScaleWidth(UI_DRAWNUM_TIMEBOX_TEXT_OFFSET_X), posY + UI_DRAWNUM_TIMEBOX_TEXT_OFFSET_Y, FONT_BIG, ORANGE);
 }
 

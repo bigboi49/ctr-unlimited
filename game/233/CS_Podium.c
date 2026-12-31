@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/UI/UI_HudLayout.h>
 #include <game/adventure-rules/AdventureSession.h>
 #include <game/Podium.h>
 
@@ -576,7 +577,7 @@ static bool CS_Podium_BirthPrize(u32 prizeModel, const char *prizeName, const SV
 	struct Instance *inst;
 	struct Prize *prize;
 	s32 offsetX, offsetY, offsetZ;
-	struct UiElement2D *hud;
+	const struct UiElement2D *hud;
 
 	inst = INSTANCE_BirthWithThread(prizeModel, prizeName, MEDIUM, OTHER, CS_Podium_Prize_ThTick1, sizeof(struct Prize), NULL);
 	if (inst == NULL)
@@ -618,7 +619,7 @@ static bool CS_Podium_BirthPrize(u32 prizeModel, const char *prizeName, const SV
 	}
 	prize->targetScreenPos.z = PODIUM_PRIZE_DEFAULT_TARGET_Z;
 
-	hud = data.hudStructPtr[0];
+	hud = UI_HudLayout_GetShared();
 	switch (prizeModel)
 	{
 	case STATIC_RELIC:

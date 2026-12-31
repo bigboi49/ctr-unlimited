@@ -3,6 +3,7 @@
 #include <extended_lap_times.h>
 #include <widescreen.h>
 #include "UI_Clock.h"
+#include "UI_HudLayout.h"
 
 enum
 {
@@ -19,15 +20,21 @@ enum
 	UI_RACE_CLOCK_DEFAULT_SECONDS_TENS = 5,
 	UI_RACE_CLOCK_MAX_DISPLAY_DIGIT = 10,
 	UI_RACE_CLOCK_RESULTS_TIME_X_OFFSET = 0x11,
-	UI_RACE_CLOCK_HUD_TIME_Y_OFFSET = 8,
+	UI_RACE_CLOCK_HUD_TIME_Y_OFFSET = UI_CHALLENGE_VERTICAL_LINE_HEIGHT,
 	UI_RACE_CLOCK_LAP_ROW_Y_STEP = 8,
 	UI_RACE_CLOCK_LAP_ROW_Y_OFFSET = 0x10,
 	UI_RACE_CLOCK_LAP_TIME_X_OFFSET = 0x1a,
-	UI_RACE_CLOCK_RELIC_HUD_LABEL_Y_OFFSET = 0x18,
-	UI_RACE_CLOCK_RELIC_HUD_TIME_Y_OFFSET = 0x20,
+	UI_RACE_CLOCK_RELIC_ROW_SPACING = 24,
 	UI_RACE_CLOCK_RELIC_RESULTS_Y_OFFSET = 0x11,
 	UI_LIMIT_CLOCK_FLASH_THRESHOLD = 0x3840,
 };
+
+static u32 *UI_ClockLayer(bool compact)
+{
+	// Leave the foreground layer free for the starting lights.
+	u32 *ot = GAME_TRACKER->pushBuffer_UI.ptrOT;
+	return compact ? ot + UI_HUD_ORDERING_SLOT_BEHIND_HUD : ot;
+}
 
 int UI_GetRaceClockLapRows(void)
 {
@@ -72,9 +79,9 @@ int UI_GetRaceClockResultsWidth(b32 compactResults)
 	const int offset = compactResults ? 0 : Widescreen_ScaleWidth(UI_RACE_CLOCK_RESULTS_TIME_X_OFFSET);
 	char *timeField = compactResults || numLaps >= UI_RACE_CLOCK_EXTENDED_MINUTE_LAP_COUNT ? "00:00:00" : "0:00:00";
 	int width = offset + DecalFont_GetLineWidth(timeField, font);
-	if (UI_GetRaceClockLapRows() != 0)
+	if (!compactResults && UI_GetRaceClockLapRows() != 0)
 	{
-		const int lapFont = compactResults || numLaps > 3 ? FONT_SMALL : FONT_BIG;
+		const int lapFont = numLaps > 3 ? FONT_SMALL : FONT_BIG;
 		const int lapWidth = DecalFont_GetLineWidth("00:00:00", lapFont);
 		if (lapWidth > width)
 		{
@@ -129,6 +136,8 @@ void UI_DrawRaceClock(s16 labelPosX, s16 labelPosY, u32 flags, struct Driver *dr
 
 	gGT = sdata->gGT;
 	compactResults = (flags & UI_RACE_CLOCK_COMPACT_RESULTS) != 0;
+	const bool compactRelic = !(flags & UI_RACE_CLOCK_SHOW_RESULTS) && UI_HudLayout_IsVerticalChallenge(gGT);
+	u32 *clockOT = UI_ClockLayer(compactRelic);
 
 	minutesTens = '\0';
 
@@ -218,7 +227,7 @@ void UI_DrawRaceClock(s16 labelPosX, s16 labelPosY, u32 flags, struct Driver *dr
 	textPosX = labelPosX;
 	textPosY = labelPosY;
 
-	DecalFont_DrawLine(sdata->lngStrings[lngIndex], (int)(s16)labelPosX, (int)(s16)labelPosY, fontType, (int)labelFlags);
+	DecalFont_DrawLineOT(sdata->lngStrings[lngIndex], labelPosX, labelPosY, fontType, labelFlags, clockOT);
 
 	// set string to use data.ptrColor[1], which is the periwinkle gradient seen in the LAP text on the HUD
 	// particularly used for relic race when the time is frozen
@@ -295,8 +304,8 @@ void UI_DrawRaceClock(s16 labelPosX, s16 labelPosY, u32 flags, struct Driver *dr
 	}
 
 	// Draw String
-	DecalFont_DrawLine(totalTimeString, posX, numParamY >> 0x10,
-	                   compactResults ? FONT_SMALL : FONT_BIG, timeColor);
+	DecalFont_DrawLineOT(totalTimeString, posX, numParamY >> 0x10,
+	                     compactResults || compactRelic ? FONT_SMALL : FONT_BIG, timeColor, clockOT);
 	bool relicRace = (gGT->gameMode1 & RELIC_RACE) != 0;
 	const bool drawHudLaps = UI_RaceClock_ShowHudLaps(gGT->gameMode1);
 	const bool showLapRows = UI_RaceClock_LapRowsForFlags(flags) != 0;
@@ -437,14 +446,13 @@ void UI_DrawRaceClock(s16 labelPosX, s16 labelPosY, u32 flags, struct Driver *dr
 	static const int colors[] = {TROPY_LIGHT_BLUE, PAPU_YELLOW, SILVER};
 	if ((flags & UI_RACE_CLOCK_SHOW_RESULTS) == 0)
 	{
-		enum { RELIC_HUD_ROW_SPACING = 24 };
+		const int spacing = compactRelic ? 2 * UI_CHALLENGE_VERTICAL_LINE_HEIGHT : UI_RACE_CLOCK_RELIC_ROW_SPACING;
 		for (int i = 0; i < (int)len(labels); i++)
 		{
-			int rowY = textPosY + i * RELIC_HUD_ROW_SPACING;
-			DecalFont_DrawLine(sdata->lngStrings[labels[i]], textPosX,
-			                   rowY + UI_RACE_CLOCK_RELIC_HUD_LABEL_Y_OFFSET, FONT_SMALL, colors[i]);
-			DecalFont_DrawLine(RECTMENU_DrawTime(GAMEPROG_RelicTargetTime(gGT->levelID, i)),
-			                   textPosX, rowY + UI_RACE_CLOCK_RELIC_HUD_TIME_Y_OFFSET, FONT_BIG, colors[i]);
+			const int rowY = textPosY + (i + 1) * spacing;
+			DecalFont_DrawLineOT(sdata->lngStrings[labels[i]], textPosX, rowY, FONT_SMALL, colors[i], clockOT);
+			DecalFont_DrawLineOT(RECTMENU_DrawTime(GAMEPROG_RelicTargetTime(gGT->levelID, i)),
+			                     textPosX, rowY + UI_RACE_CLOCK_HUD_TIME_Y_OFFSET, compactRelic ? FONT_SMALL : FONT_BIG, colors[i], clockOT);
 		}
 		return;
 	}
@@ -493,7 +501,7 @@ void UI_DrawRaceClock(s16 labelPosX, s16 labelPosY, u32 flags, struct Driver *dr
 }
 
 // countdown clock, used for Battle Mode and Crystal Challenge
-void UI_DrawLimitClock(s16 posX, s16 posY, s16 fontType, s16 justify)
+static void UI_DrawLimitClockOT(s16 posX, s16 posY, s16 fontType, s16 justify, u32 *ot)
 {
 	char *str;
 	u32 flags;
@@ -554,5 +562,18 @@ void UI_DrawLimitClock(s16 posX, s16 posY, s16 fontType, s16 justify)
 	}
 
 	// put the time string on the screen
-	DecalFont_DrawLine(str, (int)posX, (int)posY, (int)fontType, flags | justify);
+	DecalFont_DrawLineOT(str, posX, posY, fontType, flags | justify, ot);
+}
+
+void UI_DrawLimitClock(s16 posX, s16 posY, s16 fontType, s16 justify)
+{
+	UI_DrawLimitClockOT(posX, posY, fontType, justify, GAME_TRACKER->pushBuffer_UI.ptrOT);
+}
+
+static void UI_DrawCrystalClock(bool compact)
+{
+	const SVec2 origin = UI_HudLayout_ClockOrigin(compact);
+	u32 *ot = UI_ClockLayer(compact);
+	DecalFont_DrawLineOT(sdata->lngStrings[LNG_TIME], origin.x, origin.y, FONT_SMALL, ORANGE, ot);
+	UI_DrawLimitClockOT(origin.x, origin.y + UI_RACE_CLOCK_HUD_TIME_Y_OFFSET, compact ? FONT_SMALL : FONT_BIG, 0, ot);
 }
