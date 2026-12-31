@@ -867,7 +867,10 @@ int main(void)
 	NativeGpu_TryPacket(&model.command, NATIVE_MODEL_WORDS, &run);
 	NativeGpu_TryPacket(&face, NATIVE_LEVEL_WORDS, &run);
 	face.uv[1] = (u32)TF_8_BIT << 23;
+	face.code |= NATIVE_LEVEL_BLEND;
+	s_clutBlend = NATIVE_CLUT_OPAQUE;
 	NativeGpu_TryPacket(&face, NATIVE_LEVEL_WORDS, &run);
+	CTR_TEST_CHECK(run && s_gpu.splitIndex == 2, "an opaque palette keeps a flagged track face in the same run");
 	NativeGpu_TryPacket(&sampleModel.command, NATIVE_MODEL_WORDS, &run);
 	CTR_TEST_CHECK(run && s_gpu.splitIndex == 3 && s_gpu.splits[2].geometry == NATIVE_GEOMETRY_LEVEL && s_gpu.splits[3].geometry == NATIVE_GEOMETRY_FLAT,
 	               "returning to model vertices after two level faces opens a new split");

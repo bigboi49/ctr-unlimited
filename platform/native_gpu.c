@@ -2485,6 +2485,13 @@ internal int ProcessFlatPoly(P_TAG *polyTag)
 static inline bool NativeGpu_WorldSplit(bool append, enum NativeGeometry geometry, bool blended, bool textured, int clut)
 {
 	const bool feedback = textured && NativeGpu_TPageOverlapsActiveDrawPage(activeDrawEnv.tpage);
+	// A PSX blend flag on an all-opaque track palette still belongs to
+	// the current opaque run. Resolve it before constructing a new split.
+	if (geometry == NATIVE_GEOMETRY_LEVEL && blended && !feedback && NativeGpu_HasPrimitiveSpace() &&
+	    NativeGpu_TextureBlend(GetTPageFormat(activeDrawEnv.tpage), clut) == NATIVE_CLUT_OPAQUE)
+	{
+		blended = false;
+	}
 	const bool opaque = !blended && !feedback && !s_gpu.overrideTexture && !s_gpu.viewStyle.textureless && activeDrawEnv.dfe;
 	if (append && opaque && s_gpu.splits[s_gpu.splitIndex].geometry == geometry && NativeGpu_HasPrimitiveSpace())
 	{
@@ -2590,16 +2597,11 @@ static bool NativeGpu_DrawLevelCommand(const struct NativeLevelCommand *cmd, boo
 	const u8 priority = cmd->corners[1] >> NATIVE_LEVEL_PRIORITY_SHIFT;
 	const u8 background = cmd->corners[0] & NATIVE_LEVEL_BACKGROUND;
 	const u8 corner1 = cmd->corners[1] & NATIVE_LEVEL_CORNER_MASK;
-	if (generated)
+	const u8 corner0 = cmd->corners[0] & NATIVE_LEVEL_CORNER_MASK;
+	if (generated && (base + corner0 >= nativeLevelFaces.pointCount || base + corner1 >= nativeLevelFaces.pointCount ||
+	                  base + cmd->corners[2] >= nativeLevelFaces.pointCount || (quad && base + cmd->corners[3] >= nativeLevelFaces.pointCount)))
 	{
-		for (int i = 0; i < (quad ? 4 : 3); i++)
-		{
-			const u32 index = base + (i < 2 ? cmd->corners[i] & NATIVE_LEVEL_CORNER_MASK : cmd->corners[i]);
-			if (index >= nativeLevelFaces.pointCount)
-			{
-				return false;
-			}
-		}
+		return false;
 	}
 	const bool opaque = NativeGpu_WorldSplit(append, NATIVE_GEOMETRY_LEVEL, cmd->code & NATIVE_LEVEL_BLEND, true, clut);
 	int x, y;
@@ -2607,7 +2609,7 @@ static bool NativeGpu_DrawLevelCommand(const struct NativeLevelCommand *cmd, boo
 	struct NativeLevelTriangle *first = &s_gpu.levelTriangles[s_gpu.levelCount++];
 	*first = (struct NativeLevelTriangle){
 		.base = base, .source = background | (priority << 3) | (NativeLevel_ViewIndex(cmd->code) << 1) | generated,
-		.corners = {cmd->corners[0] & NATIVE_LEVEL_CORNER_MASK, corner1, cmd->corners[quad ? 3 : 2]},
+		.corners = {corner0, corner1, cmd->corners[quad ? 3 : 2]},
 		.page = GetTPageBase(page), .clut = clut, .format = (s8)s_gpu.pendingFormat,
 		.offsetX = (s16)x, .offsetY = (s16)y, .dither = GET_TPAGE_DITHER(page) || activeDrawEnv.dtd,
 		.uv = {(u16)cmd->uv[0], (u16)cmd->uv[1], (u16)cmd->uv[2]},
