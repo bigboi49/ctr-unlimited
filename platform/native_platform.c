@@ -897,10 +897,12 @@ static bool Native_PresentSample(struct GameTracker *game, PlatformDrawSample dr
 	return true;
 }
 
+enum { SWAP_MARGIN_US = 500 };
+
 static void Native_TryPresent(struct GameTracker *game, unsigned remaining, PlatformDrawSample draw)
 {
 	const u64 freq = SDL_GetPerformanceFrequency();
-	enum { FIRST_SAMPLE_US = 4000, SWAP_MARGIN_US = 500 };
+	enum { FIRST_SAMPLE_US = 4000 };
 	const u64 margin = Native_CounterFromMicroseconds(freq, SWAP_MARGIN_US);
 	if (!s_sampleBudget)
 	{
@@ -982,16 +984,17 @@ static int Native_VSync(int mode, struct GameTracker *game, int remaining, Platf
 		}
 		s_lastAttemptedSlot = 0;
 		NativeFrameClock_NextTick(&s_tickFrames);
-		s_evenPair = draw && s_tickFrames.count == 2 && !s_unlocked && !s_visualVsync &&
+		s_evenPair = draw && s_tickFrames.count == 2 && !s_unlocked &&
 		             game->numPlyrCurrGame > 1 && g_config.renderer == RENDERER_NATIVE && !(game->gameMode1 & MAIN_MENU);
 	}
 	// A confirmed swap directly after submission leaves the following sample
 	// waiting for both scene builds. Instead swap at consecutive callbacks.
 	if (pacedFlip && s_evenPair)
 	{
+		const u64 margin = s_visualVsync ? Native_CounterFromMicroseconds(SDL_GetPerformanceFrequency(), SWAP_MARGIN_US) : 0;
 		if (remaining == 2)
 		{
-			Native_WaitUntilCounter(s_vblankClock.next);
+			Native_WaitUntilCounter(s_vblankClock.next - margin);
 			NativeScene_FlushSwap();
 		}
 		else if (draw)
@@ -1001,7 +1004,7 @@ static int Native_VSync(int mode, struct GameTracker *game, int remaining, Platf
 			const u64 step = s_vblankClock.step;
 			if (now < target && target - now > step / 2)
 			{
-				Native_PresentSample(game, draw, FP_ONE / 2, now, target, 0, target + step / 4);
+				Native_PresentSample(game, draw, FP_ONE / 2, now, target, margin, target + step / 4);
 			}
 			s_deferSwap = true;
 		}
