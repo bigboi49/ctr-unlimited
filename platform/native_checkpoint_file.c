@@ -36,15 +36,14 @@ struct NativeCheckpointFileRecordHeader
 	u32 payloadSize;
 	u32 checksum;
 	u32 payloadOffsetHigh;
-	u32 reserved[2];
+	u32 zeroOffset;
+	u32 zeroSize;
 };
 
-internal u32 NativeCheckpointFile_Checksum(const void *src, int size)
+internal u32 NativeCheckpointFile_Checksum(u32 hash, const void *src, u32 size)
 {
 	const u8 *bytes = (const u8 *)src;
-	u32 hash = NATIVE_CHECKPOINT_FILE_FNV_OFFSET;
-
-	for (int i = 0; i < size; i++)
+	for (u32 i = 0; i < size; i++)
 	{
 		hash ^= bytes[i];
 		hash *= NATIVE_CHECKPOINT_FILE_FNV_PRIME;
@@ -127,42 +126,67 @@ internal void NativeCheckpointFile_FillInfo(struct NativeCheckpointFileRecordInf
 	info->checksum = record->checksum;
 }
 
-internal int NativeCheckpointFile_ChecksumStream(SDL_IOStream *file, u32 payloadSize, u32 *checksumOut)
+// Keep the longest page-aligned run of zeroes implicit. The unused part
+// of MEMPACK is usually the largest gap. Never discard stale nonzero data.
+static void NativeCheckpointFile_FindGap(struct NativeCheckpointFileRecordHeader *record, const u8 *bytes)
 {
-	u8 buffer[NATIVE_CHECKPOINT_FILE_CHUNK_SIZE];
+	static const u8 zeros[NATIVE_CHECKPOINT_FILE_CHUNK_SIZE];
+	u32 run = 0;
+	for (u32 end = sizeof(zeros); end <= record->payloadSize; end += sizeof(zeros))
+	{
+		run = memcmp(bytes + end - sizeof(zeros), zeros, sizeof(zeros)) ? 0 : run + sizeof(zeros);
+		if (run > record->zeroSize)
+		{
+			record->zeroOffset = end - run;
+			record->zeroSize = run;
+		}
+	}
+}
+
+// Include the gap description in the checksum. Old records have no gap.
+static u32 NativeCheckpointFile_Seed(const struct NativeCheckpointFileRecordHeader *record)
+{
 	u32 hash = NATIVE_CHECKPOINT_FILE_FNV_OFFSET;
-	u32 remaining = payloadSize;
-
-	if ((file == NULL) || (checksumOut == NULL))
+	if (record->zeroSize)
 	{
-		return 0;
+		hash = (hash ^ record->zeroOffset) * NATIVE_CHECKPOINT_FILE_FNV_PRIME;
+		hash = (hash ^ record->zeroSize) * NATIVE_CHECKPOINT_FILE_FNV_PRIME;
 	}
+	return hash;
+}
 
-	while (remaining != 0)
+static bool NativeCheckpointFile_ValidRecord(const struct NativeCheckpointFileRecordHeader *record, Sint64 offset)
+{
+	return offset >= 0 && NativeCheckpointFile_Offset(record) == (u64)offset && record->payloadSize &&
+	       record->zeroSize <= record->payloadSize && record->zeroOffset <= record->payloadSize - record->zeroSize;
+}
+
+// Validation streams through a scratch buffer. Loading fills the caller's
+// buffer in place and restores the omitted bytes at their original offsets.
+static bool NativeCheckpointFile_ReadPayload(SDL_IOStream *file, const struct NativeCheckpointFileRecordHeader *record,
+                                             u8 *dst, u32 capacity)
+{
+	if (dst && record->payloadSize > capacity) { return false; }
+	u8 buffer[NATIVE_CHECKPOINT_FILE_CHUNK_SIZE];
+	u32 hash = NativeCheckpointFile_Seed(record);
+	const u32 tail = record->zeroOffset + record->zeroSize;
+	for (u32 pos = 0; pos < record->payloadSize;)
 	{
-		u32 chunkSize = remaining;
-
-		if (chunkSize > sizeof(buffer))
+		if (pos == record->zeroOffset && record->zeroSize)
 		{
-			chunkSize = sizeof(buffer);
+			if (dst) { memset(dst + pos, 0, record->zeroSize); }
+			pos = tail;
+			continue;
 		}
-
-		if (!NativeCheckpointFile_ReadExact(file, buffer, chunkSize))
-		{
-			return 0;
-		}
-
-		for (u32 i = 0; i < chunkSize; i++)
-		{
-			hash ^= buffer[i];
-			hash *= NATIVE_CHECKPOINT_FILE_FNV_PRIME;
-		}
-
-		remaining -= chunkSize;
+		const u32 end = pos < record->zeroOffset ? record->zeroOffset : record->payloadSize;
+		u32 count = end - pos;
+		if (!dst && count > sizeof(buffer)) { count = sizeof(buffer); }
+		u8 *out = dst ? dst + pos : buffer;
+		if (!NativeCheckpointFile_ReadExact(file, out, count)) { return false; }
+		hash = NativeCheckpointFile_Checksum(hash, out, count);
+		pos += count;
 	}
-
-	*checksumOut = hash;
-	return 1;
+	return hash == record->checksum;
 }
 
 int NativeCheckpointFile_BeginWrite(struct NativeCheckpointFileWriter *writer, const char *path)
@@ -219,13 +243,18 @@ int NativeCheckpointFile_AppendRecord(struct NativeCheckpointFileWriter *writer,
 	record.payloadOffsetLow = (u32)payloadOffset;
 	record.payloadOffsetHigh = (u32)(payloadOffset >> 32);
 	record.payloadSize = (u32)payloadSize;
-	record.checksum = NativeCheckpointFile_Checksum(payload, payloadSize);
+	NativeCheckpointFile_FindGap(&record, payload);
+	const u32 tail = record.zeroOffset + record.zeroSize;
+	const u8 *bytes = payload;
+	const u32 hash = NativeCheckpointFile_Checksum(NativeCheckpointFile_Seed(&record), bytes, record.zeroOffset);
+	record.checksum = NativeCheckpointFile_Checksum(hash, bytes + tail, record.payloadSize - tail);
 
 	if (!NativeCheckpointFile_WriteExact(file, &record, sizeof(record)))
 	{
 		return 0;
 	}
-	if (!NativeCheckpointFile_WriteExact(file, payload, (size_t)payloadSize))
+	if (!NativeCheckpointFile_WriteExact(file, bytes, record.zeroOffset) ||
+	    !NativeCheckpointFile_WriteExact(file, bytes + tail, record.payloadSize - tail))
 	{
 		return 0;
 	}
@@ -312,7 +341,6 @@ int NativeCheckpointFile_Validate(const char *path, struct NativeCheckpointFileR
 	{
 		struct NativeCheckpointFileRecordHeader record;
 		Sint64 expectedPayloadOffset;
-		u32 checksum;
 
 		if (!NativeCheckpointFile_ReadExact(file, &record, sizeof(record)))
 		{
@@ -320,15 +348,11 @@ int NativeCheckpointFile_Validate(const char *path, struct NativeCheckpointFileR
 		}
 
 		expectedPayloadOffset = SDL_TellIO(file);
-		if ((expectedPayloadOffset < 0) || (NativeCheckpointFile_Offset(&record) != (u64)expectedPayloadOffset) || (record.payloadSize == 0))
+		if (!NativeCheckpointFile_ValidRecord(&record, expectedPayloadOffset))
 		{
 			goto cleanup;
 		}
-		if (!NativeCheckpointFile_ChecksumStream(file, record.payloadSize, &checksum))
-		{
-			goto cleanup;
-		}
-		if (checksum != record.checksum)
+		if (!NativeCheckpointFile_ReadPayload(file, &record, NULL, 0))
 		{
 			goto cleanup;
 		}
@@ -391,22 +415,14 @@ int NativeCheckpointFile_ReadRecord(const char *path, u32 checkpointIndex, void 
 		}
 
 		expectedPayloadOffset = SDL_TellIO(file);
-		if ((expectedPayloadOffset < 0) || (NativeCheckpointFile_Offset(&record) != (u64)expectedPayloadOffset) || (record.payloadSize == 0))
+		if (!NativeCheckpointFile_ValidRecord(&record, expectedPayloadOffset))
 		{
 			goto cleanup;
 		}
 
 		if (record.checkpointIndex == checkpointIndex)
 		{
-			if (record.payloadSize > (u32)payloadSize)
-			{
-				goto cleanup;
-			}
-			if (!NativeCheckpointFile_ReadExact(file, payload, record.payloadSize))
-			{
-				goto cleanup;
-			}
-			if (NativeCheckpointFile_Checksum(payload, (int)record.payloadSize) != record.checksum)
+			if (!NativeCheckpointFile_ReadPayload(file, &record, payload, payloadSize))
 			{
 				goto cleanup;
 			}
@@ -416,7 +432,7 @@ int NativeCheckpointFile_ReadRecord(const char *path, u32 checkpointIndex, void 
 			goto cleanup;
 		}
 
-		if (SDL_SeekIO(file, record.payloadSize, SDL_IO_SEEK_CUR) < 0)
+		if (SDL_SeekIO(file, record.payloadSize - record.zeroSize, SDL_IO_SEEK_CUR) < 0)
 		{
 			goto cleanup;
 		}
@@ -482,15 +498,8 @@ int NativeCheckpointFile_ReadSingle(const char *path, void *payload, int payload
 	{
 		goto cleanup;
 	}
-	if ((NativeCheckpointFile_Offset(&record) != (u64)(sizeof(header) + sizeof(record))) || (record.payloadSize == 0) || (record.payloadSize > (u32)payloadSize))
-	{
-		goto cleanup;
-	}
-	if (!NativeCheckpointFile_ReadExact(file, payload, record.payloadSize))
-	{
-		goto cleanup;
-	}
-	if (NativeCheckpointFile_Checksum(payload, (int)record.payloadSize) != record.checksum)
+	if (!NativeCheckpointFile_ValidRecord(&record, SDL_TellIO(file)) ||
+	    !NativeCheckpointFile_ReadPayload(file, &record, payload, payloadSize))
 	{
 		goto cleanup;
 	}

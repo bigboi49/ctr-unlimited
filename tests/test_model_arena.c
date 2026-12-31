@@ -69,6 +69,29 @@ static void TestShorterRecords(const char *path)
 	               "a record larger than the buffer is rejected");
 }
 
+static void TestSparseRecords(const char *path)
+{
+	static u8 dataBytes[5 * NATIVE_CHECKPOINT_FILE_CHUNK_SIZE + 1], restored[sizeof(dataBytes)];
+	dataBytes[0] = 17;
+	dataBytes[sizeof(dataBytes) - 1] = 21;
+	struct NativeCheckpointFileWriter writer;
+	struct NativeCheckpointFileRecordInfo records[2];
+	int count = 0;
+	CTR_TEST_CHECK(NativeCheckpointFile_BeginWrite(&writer, path), "open sparse checkpoint stream");
+	CTR_TEST_CHECK(NativeCheckpointFile_AppendRecord(&writer, dataBytes, sizeof(dataBytes), 0, 0, NULL), "write gap");
+	CTR_TEST_CHECK(NativeCheckpointFile_AppendRecord(&writer, dataBytes, sizeof(dataBytes), 1, 300, NULL), "append after gap");
+	CTR_TEST_CHECK(NativeCheckpointFile_EndWrite(&writer), "close stream");
+	CTR_TEST_CHECK(NativeCheckpointFile_Validate(path, records, 2, &count) && count == 2 &&
+	               records[1].payloadOffset < sizeof(dataBytes), "omitted pages reduce physical offsets");
+	memset(restored, 1, sizeof(restored));
+	CTR_TEST_CHECK(NativeCheckpointFile_ReadRecord(path, 1, restored, sizeof(restored), NULL) &&
+	               !memcmp(dataBytes, restored, sizeof(restored)), "skip compressed records and restore both edges");
+	memset(dataBytes, 0, sizeof(dataBytes));
+	CTR_TEST_CHECK(NativeCheckpointFile_WriteSingle(path, dataBytes, sizeof(dataBytes) - 1, 0, 0) &&
+	               NativeCheckpointFile_ReadSingle(path, restored, sizeof(restored), NULL) &&
+	               !memcmp(dataBytes, restored, sizeof(restored) - 1), "an entirely zero payload needs no data pages");
+}
+
 int main(void)
 {
 	char directory[1024], path[1200];
@@ -76,6 +99,7 @@ int main(void)
 	snprintf(path, sizeof(path), "%srecord.ctrstates", directory);
 	TestArena();
 	TestShorterRecords(path);
+	TestSparseRecords(path);
 	const struct NativeCheckpointFileRecordHeader large = {.payloadOffsetLow = 17, .payloadOffsetHigh = 1};
 	CTR_TEST_CHECK(NativeCheckpointFile_Offset(&large) == (1ull << 32) + 17, "retain offsets above four GiB");
 	CtrTestScratch_Remove("test-model-arena", "record.ctrstates");

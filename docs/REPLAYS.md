@@ -10,6 +10,12 @@ Use this for bug reports in internal builds.
 Loading a quick state rewinds the game but leaves the memory card on disk alone.
 The larger level memory arena requires checkpoint version 25. Create a new
 quick state or recording for this build. Memory card saves are unaffected.
+
+Checkpoint files store 64-bit record offsets. Each record can omit its
+longest run of zero-filled 4 KiB pages. The loader restores those bytes
+before applying the checkpoint. Existing uncompressed records remain
+readable with the same checkpoint layout. Older builds cannot read
+compacted records.
 If the card has changed since the quick save, autosave refuses to replace it.
 Restart the game and load the newer save to continue from it.
 
