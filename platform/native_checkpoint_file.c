@@ -4,6 +4,11 @@
 
 #if defined(CTR_INTERNAL)
 #include <SDL3/SDL_iostream.h>
+#include <platform/native_win32.h>
+#if defined(__APPLE__)
+#include <limits.h>
+#include <mach-o/dyld.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -13,7 +18,7 @@
 // can grow to rolling checkpoint records without changing the `.ctrstates`
 // extension introduced by this single-record persistence slice.
 #define NATIVE_CHECKPOINT_FILE_MAGIC              NATIVE_CHECKPOINT_FILE_FOURCC('C', 'T', 'S', 'T')
-#define NATIVE_CHECKPOINT_FILE_VERSION            1u
+#define NATIVE_CHECKPOINT_FILE_VERSION            2u
 #define NATIVE_CHECKPOINT_FILE_CHUNK_SIZE         4096u
 #define NATIVE_CHECKPOINT_FILE_FNV_OFFSET         2166136261u
 #define NATIVE_CHECKPOINT_FILE_FNV_PRIME          16777619u
@@ -25,7 +30,7 @@ struct NativeCheckpointFileHeader
 	u32 headerSize;
 	u32 recordHeaderSize;
 	u32 recordCount;
-	u32 reserved[3];
+	u32 executableLow, executableHigh, reserved;
 };
 
 struct NativeCheckpointFileRecordHeader
@@ -52,11 +57,54 @@ internal u32 NativeCheckpointFile_Checksum(u32 hash, const void *src, u32 size)
 	return hash;
 }
 
+// A revision string cannot distinguish different link layouts of the same
+// sources. Check the actual executable before accepting any saved pointers.
+static FILE *NativeCheckpointFile_OpenExecutable(void)
+{
+#if defined(_WIN32)
+	static wchar_t path[32768];
+	DWORD length = GetModuleFileNameW(NULL, path, len(path));
+	return length && length < len(path) ? _wfopen(path, L"rb") : NULL;
+#elif defined(__APPLE__)
+	char path[PATH_MAX];
+	uint32_t size = sizeof(path);
+	return _NSGetExecutablePath(path, &size) == 0 ? fopen(path, "rb") : NULL;
+#else
+	return fopen("/proc/self/exe", "rb");
+#endif
+}
+
+static u64 NativeCheckpointFile_ExecutableId(void)
+{
+	static u64 cached;
+	if (cached) { return cached; }
+	FILE *file = NativeCheckpointFile_OpenExecutable();
+	if (!file) { return 0; }
+
+	u8 block[16384];
+	u64 hash = 14695981039346656037ull;
+	size_t count;
+	while ((count = fread(block, 1, sizeof(block), file)) != 0)
+	{
+		for (size_t i = 0; i < count; i++)
+		{
+			hash = (hash ^ block[i]) * 1099511628211ull;
+		}
+	}
+	const bool ok = feof(file) && !ferror(file);
+	fclose(file);
+	if (ok) { cached = hash; }
+	return cached;
+}
+
 internal void NativeCheckpointFile_InitHeader(struct NativeCheckpointFileHeader *header)
 {
 	memset(header, 0, sizeof(*header));
 	header->magic = NATIVE_CHECKPOINT_FILE_MAGIC;
 	header->version = NATIVE_CHECKPOINT_FILE_VERSION;
+	const u64 id = NativeCheckpointFile_ExecutableId();
+	header->executableLow = (u32)id;
+	header->executableHigh = (u32)(id >> 32);
 	header->headerSize = (u32)sizeof(*header);
 	header->recordHeaderSize = (u32)sizeof(struct NativeCheckpointFileRecordHeader);
 }
@@ -73,7 +121,9 @@ internal int NativeCheckpointFile_ReadExact(SDL_IOStream *file, void *dst, size_
 
 internal int NativeCheckpointFile_ValidateHeader(const struct NativeCheckpointFileHeader *header)
 {
-	return (header->magic == NATIVE_CHECKPOINT_FILE_MAGIC) && (header->version == NATIVE_CHECKPOINT_FILE_VERSION) && (header->headerSize == sizeof(*header)) &&
+	const u64 id = NativeCheckpointFile_ExecutableId();
+	return id && header->executableLow == (u32)id && header->executableHigh == (u32)(id >> 32) &&
+	       (header->magic == NATIVE_CHECKPOINT_FILE_MAGIC) && (header->version == NATIVE_CHECKPOINT_FILE_VERSION) && (header->headerSize == sizeof(*header)) &&
 	       (header->recordHeaderSize == sizeof(struct NativeCheckpointFileRecordHeader));
 }
 
@@ -201,6 +251,7 @@ int NativeCheckpointFile_BeginWrite(struct NativeCheckpointFileWriter *writer, c
 	memset(writer, 0, sizeof(*writer));
 	NativeCheckpointFile_InitHeader(&header);
 
+	if (!header.executableLow && !header.executableHigh) { return 0; }
 	SDL_IOStream *file = SDL_IOFromFile(path, "wb+");
 	if (file == NULL)
 	{
@@ -453,8 +504,8 @@ int NativeCheckpointFile_WriteSingle(const char *path, const void *payload, int 
 	}
 
 	memset(&writer, 0, sizeof(writer));
-	int ok = NativeCheckpointFile_BeginWrite(&writer, path) &&
-	         NativeCheckpointFile_AppendRecord(&writer, payload, payloadSize, checkpointIndex, replayFrame, NULL) && NativeCheckpointFile_EndWrite(&writer);
+	if (!NativeCheckpointFile_BeginWrite(&writer, path)) { return 0; }
+	int ok = NativeCheckpointFile_AppendRecord(&writer, payload, payloadSize, checkpointIndex, replayFrame, NULL) && NativeCheckpointFile_EndWrite(&writer);
 
 	if (!ok)
 	{

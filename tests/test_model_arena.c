@@ -1,6 +1,7 @@
 // The host arena behind custom driver models, and the checkpoint container that
 // stores only its live part.
 
+#include <platform/native_win32.h>
 #include <shared/ctr_test.h>
 #include <shared/ctr_test_scratch.h>
 
@@ -99,6 +100,17 @@ int main(void)
 	snprintf(path, sizeof(path), "%srecord.ctrstates", directory);
 	TestArena();
 	TestShorterRecords(path);
+	struct NativeCheckpointFileHeader foreign;
+	NativeCheckpointFile_InitHeader(&foreign);
+	foreign.recordCount = 1;
+	foreign.executableHigh ^= 1;
+	SDL_IOStream *file = SDL_IOFromFile(path, "r+b");
+	CTR_TEST_CHECK(file && NativeCheckpointFile_WriteHeader(file, &foreign) && SDL_CloseIO(file), "simulate a different executable");
+	u8 sentinel[8] = {77};
+	CTR_TEST_CHECK(!NativeCheckpointFile_Validate(path, NULL, 0, NULL) &&
+	               !NativeCheckpointFile_ReadRecord(path, 0, sentinel, sizeof(sentinel), NULL) &&
+	               !NativeCheckpointFile_ReadSingle(path, sentinel, sizeof(sentinel), NULL) && sentinel[0] == 77,
+	               "reject foreign builds before reading the payload");
 	TestSparseRecords(path);
 	const struct NativeCheckpointFileRecordHeader large = {.payloadOffsetLow = 17, .payloadOffsetHigh = 1};
 	CTR_TEST_CHECK(NativeCheckpointFile_Offset(&large) == (1ull << 32) + 17, "retain offsets above four GiB");
