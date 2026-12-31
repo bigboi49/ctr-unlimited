@@ -5,6 +5,8 @@
 #include "RenderLevelLod.h"
 #include <platform/native_bench.h>
 #include <platform/native_perf.h>
+#include <platform/native_task.h>
+#include <platform/native_task_cursor.h>
 #include <platform/native_pgxp.h>
 #include <platform/native_renderer.h>
 #include <platform/native_log.h>
@@ -149,10 +151,8 @@ static const struct LevelRenderer classicLevelRenderer = {.draw = RenderLevel_Dr
 
 enum { LEVEL_SECTOR_MIN_BLOCKS = 3072 };
 static struct LevelSectorJob sectorViews[len(nativeLevelFaces.viewRows)];
-static struct LevelSectorWorker
-{
-	struct NativeWorker *worker;
-} sectorWorkers[2 * len(sectorViews)];
+static struct NativeWorker *sectorWorkers[2 * len(sectorViews)];
+static struct NativeTaskCursor sectorCursor;
 static size_t sectorWorkerCount, sectorViewCount;
 
 // Neighbouring cameras often see the same blocks. Walk a small slice in all
@@ -160,10 +160,11 @@ static size_t sectorWorkerCount, sectorViewCount;
 static void RenderLevel_PrepareSlice(void *context)
 {
 	enum { BLOCKS_PER_SLICE = 64 };
-	const size_t index = (struct LevelSectorWorker *)context - sectorWorkers;
 	const size_t count = sectorViews[0].count;
-	for (size_t start = index * BLOCKS_PER_SLICE; start < count; start += sectorWorkerCount * BLOCKS_PER_SLICE)
+	for (;;)
 	{
+		const size_t start = NativeTask_Claim(context, BLOCKS_PER_SLICE);
+		if (start >= count) { break; }
 		const size_t end = start + BLOCKS_PER_SLICE;
 		for (size_t i = 0; i < sectorViewCount; i++)
 		{
@@ -281,7 +282,7 @@ static void RenderLevel_PrepareWorkers(const struct LevelView *view, const struc
 		{
 			break;
 		}
-		sectorWorkers[sectorWorkerCount++].worker = worker;
+		sectorWorkers[sectorWorkerCount++] = worker;
 	}
 	if (!sectorWorkerCount) { return; }
 	for (int i = 0; i < view->players; i++)
@@ -471,9 +472,10 @@ static bool RenderLevel_StartSectors(struct GameTracker *game, struct Level *lev
 		job->vertices = residentVertices;
 		job->mesh = &residentMesh;
 	}
+	sectorCursor = (struct NativeTaskCursor){0};
 	for (size_t i = 0; i < sectorWorkerCount; i++)
 	{
-		NativeWorker_Start(sectorWorkers[i].worker, RenderLevel_PrepareSlice, &sectorWorkers[i]);
+		NativeWorker_Start(sectorWorkers[i], RenderLevel_PrepareSlice, &sectorCursor);
 	}
 	return true;
 }
@@ -481,9 +483,10 @@ static bool RenderLevel_StartSectors(struct GameTracker *game, struct Level *lev
 static void RenderLevel_FinishSectors(void)
 {
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_SECTOR_WAIT);
+	RenderLevel_PrepareSlice(&sectorCursor);
 	for (size_t i = 0; i < sectorWorkerCount; i++)
 	{
-		NativeWorker_Finish(sectorWorkers[i].worker);
+		NativeWorker_Finish(sectorWorkers[i]);
 	}
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_SECTOR_WAIT);
 	sectorsReady = true;
@@ -572,8 +575,8 @@ static void RenderLevel_ReleaseMesh(void)
 #endif
 	for (size_t i = 0; i < sectorWorkerCount; i++)
 	{
-		NativeWorker_Destroy(sectorWorkers[i].worker);
-		sectorWorkers[i].worker = NULL;
+		NativeWorker_Destroy(sectorWorkers[i]);
+		sectorWorkers[i] = NULL;
 	}
 	for (size_t i = 0; i < sectorViewCount; i++)
 	{

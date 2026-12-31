@@ -3,7 +3,6 @@
 
 #include "LevelFaces.h"
 #include "ViewProjection.h"
-#include <platform/native_task.h>
 
 struct LevelSurfaceResult
 {
