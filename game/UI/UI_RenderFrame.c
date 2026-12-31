@@ -6,6 +6,7 @@
 #include <custom-tracks/track_map_view.h>
 #include <widescreen.h>
 #include "UI_Clock.h"
+#include "UI_VsResults.h"
 
 void UI_DrawWrongWay(const struct Driver *driver)
 {
@@ -72,12 +73,9 @@ void UI_RenderFrame_Racing()
 	s16 sVar2;
 	u8 bVar3;
 	int partTimeVariable1;
-	u32 *ptrColor;
 	char *pbVar6;
 	int i;
 	struct PushBuffer *pb;
-	u32 partTimeVariable5;
-	struct Icon *iconPtr;
 	u32 *primMemCurr;
 	char *fmt;
 	POLY_G4 *TurboCounterBar;
@@ -105,6 +103,7 @@ void UI_RenderFrame_Racing()
 
 	int numPlyr = gGT->numPlyrCurrGame;
 	int gameMode1 = gGT->gameMode1;
+	const bool verticalBattle = UI_VsResults_VerticalBattle(gGT);
 	const bool compactRelic = UI_HudLayout_IsVerticalChallenge(gGT);
 	const SVec2 clockOrigin = UI_HudLayout_ClockOrigin(compactRelic);
 
@@ -190,6 +189,7 @@ void UI_RenderFrame_Racing()
 			// pointer to player structure
 			playerStruct = (struct Driver *)playerThread->object;
 			screenElements.scope = (uintptr_t)playerStruct;
+			const int scoreY = hudStructPtr[UI_HUD_SLOT_BATTLE_SCORE].y;
 			// if player has not driven backwards very far,
 			if ((playerStruct->distanceDrivenBackwards < 0x1f5)
 
@@ -429,7 +429,7 @@ void UI_RenderFrame_Racing()
 					sprintf((char *)&string[0], fmt, partTimeVariable1);
 
 					UI_Lerp2D_HUD(CTR_VECTOR_DATA(&(wumpaModelPos)), (int)playerStruct->BattleHUD.startX, (int)playerStruct->BattleHUD.startY,
-					              (int)(hudStructPtr[UI_HUD_SLOT_BATTLE_SCORE].x + 0x20), (int)(hudStructPtr[UI_HUD_SLOT_BATTLE_SCORE].y + 8),
+					              (int)(hudStructPtr[UI_HUD_SLOT_BATTLE_SCORE].x + 0x20), scoreY + 8,
 					              playerStruct->BattleHUD.cooldown, 5);
 
 					// subtract one from the number of frames that the animation lasts
@@ -451,7 +451,7 @@ void UI_RenderFrame_Racing()
 			else
 			{
 				// Draw how many points or lifes the player has
-				UI_DrawBattleScores((int)hudStructPtr[UI_HUD_SLOT_BATTLE_SCORE].x, (int)hudStructPtr[UI_HUD_SLOT_BATTLE_SCORE].y, playerStruct);
+				UI_DrawBattleScores((int)hudStructPtr[UI_HUD_SLOT_BATTLE_SCORE].x, scoreY, playerStruct);
 			}
 
 			// A relic race has no placing to announce: it is run against the tier
@@ -464,7 +464,8 @@ void UI_RenderFrame_Racing()
 				AA_EndEvent_DisplayTime((u32)playerStruct->driverID, 0);
 			}
 
-			partTimeVariable5 = gameMode1;
+			struct Icon *rankIcon = NULL;
+			s16 rankColor = ORANGE;
 
 			// Adventure co-op has no winner to announce: once a racer is done,
 			// AA_EndEvent_DisplayTime owns its final position, so the in-race
@@ -474,7 +475,6 @@ void UI_RenderFrame_Racing()
 
 			if ((gameMode1 & (RELIC_RACE | BATTLE_MODE | TIME_TRIAL)) == 0)
 			{
-				s16 rankColor = ORANGE;
 				const bool finished = (playerStruct->actionsFlagSet & ACTION_RACE_FINISHED) != 0;
 				const bool twoPlayerVs = numPlyr == 2 && !coopFinishedRacer && !(gameMode1 & ARCADE_MODE);
 				if (finished && !twoPlayerVs)
@@ -498,47 +498,52 @@ void UI_RenderFrame_Racing()
 				if (numPlyr > 2 && playerStruct->instBigNum == NULL &&
 				    (unsigned int)playerStruct->driverRank < RACE_FIELD_FULL_GRID_RACERS)
 				{
-					// Get Color Data
-					ptrColor = data.ptrColor[rankColor];
-
-					// icon pointer, specifically for the big rank icons that start at 0x19
-					iconPtr = gGT->ptrIcons[(int)playerStruct->driverRank + 0x19];
-
-				LAB_80053aec:
-					DecalHUD_DrawPolyGT4(
-					    // icon pointer
-					    iconPtr,
-
-					    // position
-					    UI_PosSuffixNumberX(hudStructPtr[UI_HUD_SLOT_RANK].x, hudStructPtr[UI_HUD_SLOT_BIG1].x, playerStruct),
-					    (int)hudStructPtr[UI_HUD_SLOT_BIG1].y,
-
-					    &gGT->backBuffer->primMem, gGT->pushBuffer_UI.ptrOT,
-
-					    // color data
-					    ColorCode_Load(&ptrColor[0]), ColorCode_Load(&ptrColor[1]), ColorCode_Load(&ptrColor[2]), ColorCode_Load(&ptrColor[3]),
-
-					    0, FP(1.0));
+					rankIcon = UI_PosSuffixDigitIcon(playerStruct->driverRank + 1);
 				}
 			}
-
-			// If you're in end-of-race and Battle
-			else if ((partTimeVariable5 & 0x200020) == 0x200020)
+			else if ((gameMode1 & (END_OF_RACE | BATTLE_MODE)) == (END_OF_RACE | BATTLE_MODE))
 			{
-				partTimeVariable5 = (u32)((gGT->timer & 1) == 0) << 2;
-
-				// Draw the "st", "nd", "rd" suffix after "1st, 2nd, 3rd, etc"
-				UI_DrawPosSuffix(hudStructPtr[UI_HUD_SLOT_RANK].x, hudStructPtr[UI_HUD_SLOT_RANK].y, playerStruct, (s16)partTimeVariable5);
-
-				// Get Color Data
-				ptrColor = data.ptrColor[partTimeVariable5];
-
-				// pointer to icon
-				// get rank icon of each battle team after battle is over
-				// OH GOD THIS IS CONVOLUTED and probably wrong --Super
-				iconPtr = gGT->ptrIcons[gGT->battleSetup.finishedRankOfEachTeam[playerStruct->BattleHUD.teamID] + 0x19];
-
-				goto LAB_80053aec;
+				rankColor = (gGT->timer & 1) ? ORANGE : WHITE;
+				if (verticalBattle && playerStruct->instBigNum)
+				{
+					const RECT *view = &gGT->pushBuffer[playerStruct->driverID].rect;
+					UI_INSTANCE_SetScale(playerStruct->instBigNum, UI_VERTICAL_RESULT_NUMBER_SCALE);
+					const struct UiPositionBlock block = UI_PositionBlockCentered(playerStruct, view->x + view->w / 2,
+					                                                             UI_VERTICAL_RESULT_NUMBER_Y, FONT_SMALL);
+					UI_DrawPositionBlock(&block, playerStruct, FONT_SMALL, rankColor);
+				}
+				else
+				{
+					rankIcon = UI_PosSuffixDigitIcon(UI_PosSuffixRank(playerStruct) + 1);
+					if (!verticalBattle)
+					{
+						UI_DrawPosSuffix(hudStructPtr[UI_HUD_SLOT_RANK].x, hudStructPtr[UI_HUD_SLOT_RANK].y, playerStruct, rankColor);
+					}
+				}
+			}
+			if (rankIcon)
+			{
+				int x, y;
+				int scale = FP_ONE;
+				if (verticalBattle)
+				{
+					const RECT *view = &gGT->pushBuffer[playerStruct->driverID].rect;
+					const struct UiPositionBlock block = UI_VsResults_BattleRank(view, rankIcon, UI_PosSuffixWidth(playerStruct, FONT_SMALL),
+					                                                            data.font_charPixHeight[FONT_SMALL]);
+					UI_DrawPositionBlock(&block, playerStruct, FONT_SMALL, rankColor);
+					x = block.number.x;
+					y = block.number.y;
+					scale = UI_BATTLE_RESULT_ICON_SCALE;
+				}
+				else
+				{
+					x = UI_PosSuffixNumberX(hudStructPtr[UI_HUD_SLOT_RANK].x, hudStructPtr[UI_HUD_SLOT_BIG1].x, playerStruct);
+					y = hudStructPtr[UI_HUD_SLOT_BIG1].y;
+				}
+				const u32 *colors = data.ptrColor[rankColor];
+				DecalHUD_DrawPolyGT4(rankIcon, x, y, &gGT->backBuffer->primMem, gGT->pushBuffer_UI.ptrOT,
+				                     ColorCode_Load(&colors[0]), ColorCode_Load(&colors[1]), ColorCode_Load(&colors[2]), ColorCode_Load(&colors[3]),
+				                     0, scale);
 			}
 		LAB_80053af4:
 

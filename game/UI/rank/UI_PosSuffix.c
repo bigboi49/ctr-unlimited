@@ -118,10 +118,8 @@ struct UiPositionDigits
 	int step;
 };
 
-static struct UiPositionDigits UI_PosSuffixDigits(const struct Driver *driver)
+static struct UiPositionDigits UI_PosSuffixDigits(const struct Instance *model, int position)
 {
-	const struct Instance *model = driver->instBigNum;
-	const int position = driver->driverRank + 1;
 	bool useModel = model != NULL;
 	if (useModel && position == 9)
 	{
@@ -146,7 +144,7 @@ static void UI_PosSuffixDrawExpanded(const struct UiPositionBlock *block, struct
 	}
 	struct Instance *model = driver->instBigNum;
 	struct GameTracker *gGT = sdata->gGT;
-	const struct UiPositionDigits digits = UI_PosSuffixDigits(driver);
+	const struct UiPositionDigits digits = UI_PosSuffixDigits(model, position);
 	const int modelX = block->number.x;
 	const int modelY = block->number.y;
 	int suffixX = block->suffix.x;
@@ -235,8 +233,9 @@ static int UI_PosSuffixWidth(struct Driver *driver, int font)
 
 struct UiPositionBlock UI_PositionBlockCentered(struct Driver *driver, int centerX, int centerY, int font)
 {
-	const struct UiPositionDigits digits = UI_PosSuffixDigits(driver);
-	const int extra = driver->driverRank + 1 >= 10 ? digits.step : 0;
+	const int position = UI_PosSuffixRank(driver) + 1;
+	const struct UiPositionDigits digits = UI_PosSuffixDigits(driver->instBigNum, position);
+	const int extra = position >= 10 ? digits.step : 0;
 	const int numberX = centerX - (extra + UI_PosSuffixWidth(driver, font)) / 2;
 	// The model path advances the suffix with the second digit. Icon fallbacks draw backwards from it.
 	const int suffixX = numberX + digits.step / 2 + (digits.useModel ? 0 : extra);
@@ -295,6 +294,10 @@ struct UiPositionBlock UI_PositionBlockFromAnchors(SVec2 number, SVec2 suffix)
 void UI_DrawPositionBlock(const struct UiPositionBlock *block, struct Driver *driver, s16 font, s16 flags)
 {
 	const int rank = UI_PosSuffixRank(driver);
+	if (driver->instBigNum && (sdata->gGT->numPlyrCurrGame >= UI_POS_SUFFIX_SPLIT_PLAYER_COUNT || (sdata->gGT->gameMode1 & BATTLE_MODE)))
+	{
+		driver->instBigNum->colorRGBA = flags == WHITE ? UI_RANK_FLASH_WHITE : 0;
+	}
 	if ((sdata->gGT->gameMode1 & BATTLE_MODE) == 0 && (unsigned int)rank >= RACE_FIELD_FULL_GRID_RACERS)
 	{
 		UI_PosSuffixDrawExpanded(block, driver, font, flags);
@@ -307,7 +310,7 @@ void UI_DrawPositionBlock(const struct UiPositionBlock *block, struct Driver *dr
 	{
 		UI_PosSuffixOrientModel(driver->instBigNum, false);
 		// setting the depth changes which number draws
-		UI_PosSuffixPlaceModel(driver->instBigNum, driver->driverRank, block->number.x, block->number.y);
+		UI_PosSuffixPlaceModel(driver->instBigNum, rank, block->number.x, block->number.y);
 	}
 }
 
@@ -320,10 +323,6 @@ void UI_DrawPosSuffix(s16 posX, s16 posY, struct Driver *d, s16 flags)
 	if (players >= UI_POS_SUFFIX_SPLIT_PLAYER_COUNT)
 	{
 		block.rightAligned = (d->driverID & 1) != 0;
-		if (d->instBigNum != NULL)
-		{
-			d->instBigNum->colorRGBA = flags == WHITE ? UI_RANK_FLASH_WHITE : 0;
-		}
 	}
 	else
 	{

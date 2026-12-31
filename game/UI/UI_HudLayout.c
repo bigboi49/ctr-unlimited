@@ -109,7 +109,7 @@ static void UI_HudLayout_MoveItems(struct UiElement2D *hud, int weaponX, int wea
 static const struct UiElement2D *UI_HudLayout_Vertical(bool relic, bool crystal)
 {
 	enum { TURBO_RIGHT = 239, TURBO_BOTTOM = 206, LAP_OFFSET_X = 3, LAP_OFFSET_Y = 36,
-	       SCORE_WIDTH = 72, SCORE_OFFSET_Y = 36 };
+	       SCORE_WIDTH = 64, SCORE_MARGIN = 8, SCORE_OFFSET_Y = 16 };
 	static struct UiElement2D race[2 * UI_HUD_SLOT_COUNT] = {
 	    [UI_HUD_SLOT_WEAPON] = {10, 10, 0, 4096},
 	    [UI_HUD_SLOT_LAP_COUNT] = {TURBO_RIGHT + LAP_OFFSET_X, TURBO_BOTTOM - LAP_OFFSET_Y, 0, 0},
@@ -120,7 +120,7 @@ static const struct UiElement2D *UI_HudLayout_Vertical(bool relic, bool crystal)
 	    [UI_HUD_SLOT_SLIDE_METER] = {TURBO_RIGHT, TURBO_BOTTOM, 0, 0},
 	    [UI_HUD_SLOT_BATTLE_WEAPON_BG] = {-13, 0, 0, 4096},
 	    [UI_HUD_SLOT_RACING_WEAPON_BG] = {148, 6, 0, 2457},
-	    [UI_HUD_SLOT_BATTLE_SCORE] = {TURBO_RIGHT - SCORE_WIDTH, TURBO_BOTTOM - SCORE_OFFSET_Y, 0, 0},
+	    [UI_HUD_SLOT_BATTLE_SCORE] = {SPLIT_COLUMN_WIDTH - SCORE_MARGIN - SCORE_WIDTH, TURBO_BOTTOM - SCORE_OFFSET_Y, 0, 0},
 	};
 	static struct UiElement2D relicHud[len(race)];
 	static struct UiElement2D crystalHud[len(race)];

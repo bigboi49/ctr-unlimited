@@ -87,6 +87,20 @@ static void TestVerticalResults(void)
 				CTR_TEST_CHECK(left > view.x && right < view.x + view.w && abs(left + right - 2 * center) <= 1,
 				               "digits and localized suffix center together inside the player's viewport");
 			}
+			s_tracker.gameMode1 = BATTLE_MODE | END_OF_RACE;
+			driver.driverRank = 15;
+			driver.BattleHUD.teamID = player;
+			s_tracker.battleSetup.finishedRankOfEachTeam[player] = 1 - player;
+			const struct UiPositionBlock battle = UI_PositionBlockCentered(&driver, center, UI_VERTICAL_RESULT_NUMBER_Y, FONT_SMALL);
+			UI_DrawPositionBlock(&battle, &driver, FONT_SMALL, WHITE);
+			CTR_TEST_CHECK(number.matrix.t[2] == UI_POS_SUFFIX_BIG_NUM_Z_BASE + 1 - player &&
+			               number.colorRGBA == UI_RANK_FLASH_WHITE && number.alphaScale == 0,
+			               "battle flashes the team rank without fading the model");
+			CTR_TEST_CHECK(abs(2 * battle.number.x + UI_PosSuffixWidth(&driver, FONT_SMALL) - 2 * center) <= 1,
+			               "battle centers one digit even when the race rank is stale");
+			UI_DrawPositionBlock(&battle, &driver, FONT_SMALL, ORANGE);
+			CTR_TEST_CHECK_EQ(number.colorRGBA, 0, "battle restores the original colors between flashes");
+			s_tracker.gameMode1 = ARCADE_MODE;
 			struct Model *nine = s_tracker.modelPtr[STATIC_BIG9];
 			struct Icon six = {0};
 			s_tracker.modelPtr[STATIC_BIG9] = NULL;

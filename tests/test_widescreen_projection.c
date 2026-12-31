@@ -362,6 +362,21 @@ static void TestVersusResults(void)
 			               "battle statistics stay centered in each viewport");
 			CTR_TEST_CHECK(UI_VsResults_StatX(&view.rect, 4, 60) == view.rect.x + 60,
 			               "four-player statistics keep the original column offsets");
+			if (vertical)
+			{
+				struct Icon icon = {0};
+				icon.texLayout.u1 = 32;
+				icon.texLayout.v2 = 24;
+				const int suffix = 24;
+				const struct UiPositionBlock rank = UI_VsResults_BattleRank(&view.rect, &icon, suffix, 8);
+				const int width = Widescreen_ScaleWidth(48);
+				const int left = rank.number.x + (48 - width) / 2;
+				CTR_TEST_CHECK(left + width == rank.suffix.x && abs(left + rank.suffix.x + suffix - 2 * view.rect.x - view.rect.w) <= 1,
+				               "battle rank and suffix center together without overlap");
+				CTR_TEST_CHECK(rank.number.y > 0 && rank.number.y + 36 < UI_BATTLE_RESULT_QUIP_Y &&
+				               UI_BATTLE_RESULT_QUIP_Y + 19 < UI_BATTLE_RESULT_PROMPT_Y,
+				               "rank, comment and stats header have separate space");
+			}
 			for (int frame = 0; frame < 25; frame++)
 			{
 				UI_VsResults_ResizeWinner2P(&view);
@@ -401,9 +416,9 @@ static void TestVerticalSplit(void)
 	               hud[UI_HUD_SLOT_RACING_WEAPON_BG].x == hud[UI_HUD_SLOT_COUNT + UI_HUD_SLOT_RACING_WEAPON_BG].x,
 	               "items sit on the left and both drivers' shines use viewport coordinates");
 	const struct UiElement2D *score = &hud[UI_HUD_SLOT_BATTLE_SCORE];
-	CTR_TEST_CHECK(score->x > SPLIT_COLUMN_WIDTH / 2 && score->x + 64 < SPLIT_COLUMN_WIDTH &&
-	               score->y + 24 < turbo->y - TURBO_HEIGHT && hud[UI_HUD_SLOT_RANK].x < SPLIT_COLUMN_WIDTH / 2,
-	               "points and lives clear the final rank and turbo meter");
+	CTR_TEST_CHECK(score->x + 64 == SPLIT_COLUMN_WIDTH - 8 &&
+	               score->y + 16 == turbo->y && hud[UI_HUD_SLOT_RANK].x < SPLIT_COLUMN_WIDTH / 2,
+	               "points and lives sit at the bottom right in battle");
 	const int slots[] = {UI_HUD_SLOT_WEAPON, UI_HUD_SLOT_LAP_COUNT, UI_HUD_SLOT_BIG1, UI_HUD_SLOT_RANK,
 	                     UI_HUD_SLOT_FRUIT_MODEL, UI_HUD_SLOT_WUMPA_COUNT, UI_HUD_SLOT_SLIDE_METER, UI_HUD_SLOT_BATTLE_SCORE};
 	for (size_t i = 0; i < len(slots); i++)

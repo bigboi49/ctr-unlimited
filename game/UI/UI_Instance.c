@@ -235,6 +235,10 @@ struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudS
 		if (createdModelID == STATIC_BIG1)
 		{
 			driver->instBigNum = inst;
+			if (gGT->gameMode1 & BATTLE_MODE)
+			{
+				inst->flags |= HIDE_MODEL;
+			}
 		}
 
 		// fruitDisp
@@ -269,7 +273,7 @@ struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudS
 		{
 			ui3D->scale = UI_INSTANCE_3P4P_BIG_NUM_SCALE;
 		}
-		if (createdModelID == STATIC_BIG1 && gGT->numPlyrCurrGame + gGT->numBotsNextGame >= 10)
+		if (createdModelID == STATIC_BIG1 && !(gGT->gameMode1 & BATTLE_MODE) && gGT->numPlyrCurrGame + gGT->numBotsNextGame >= 10)
 		{
 			UI_INSTANCE_BirthRankTens(inst);
 		}
@@ -457,8 +461,8 @@ void UI_INSTANCE_InitAll(void)
 	sdata->ptrFruitDisp = (int)UI_INSTANCE_BirthWithThread(STATIC_FRUITDISP, (int)UI_ThTick_CountPickup, UI_HUD_SLOT_FRUIT_MODEL, sdata->ptrPushBufferUI,
 	                                                       (int)rdata.s_fruitdisp);
 
-	// Every racing viewport uses the same 3D rank-number model.
-	if ((gameMode1 & BATTLE_MODE) == 0)
+	// Allocate for either 2P orientation so switching in pause can reveal the result model.
+	if (!(gameMode1 & BATTLE_MODE) || gGT->numPlyrCurrGame == 2)
 	{
 		UI_INSTANCE_BirthWithThread(STATIC_BIG1, (int)UI_ThTick_big1, UI_HUD_SLOT_BIG1, 0, (int)sdata->s_big1);
 	}

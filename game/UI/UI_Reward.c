@@ -1,4 +1,5 @@
 #include <common.h>
+#include "UI_VsResults.h"
 
 enum
 {
@@ -194,7 +195,13 @@ void UI_ThTick_big1(struct Thread *bucket)
 {
 	struct UiElement3D *obj = bucket->object;
 	struct Instance *inst = bucket->inst;
-	inst->model = sdata->gGT->modelPtr[STATIC_BIG1];
+	struct GameTracker *game = sdata->gGT;
+	if ((game->gameMode1 & BATTLE_MODE) && (!UI_VsResults_VerticalBattle(game) || !game->timerEndOfRaceVS))
+	{
+		inst->flags |= HIDE_MODEL;
+		return;
+	}
+	inst->model = game->modelPtr[STATIC_BIG1];
 	// The draw path reveals the second digit only for a two-digit rank.
 	if (bucket->childThread != NULL)
 	{
