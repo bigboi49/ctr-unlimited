@@ -91,6 +91,7 @@ static void MusicRetail_Release(void)
 
 static void MusicRetail_Shutdown(void)
 {
+	Bank_EndTransfer();
 	MusicRetail_Release();
 	Bank_FreeSamples(&s_commonSamples);
 	Bank_FreeSamples(&s_songSamples);

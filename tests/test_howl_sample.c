@@ -139,13 +139,13 @@ void *MEMPACK_ReallocMem(s32 size)
 	CtrTest_Bail("sample cache must not use MEMPACK");
 	return NULL;
 }
+static bool s_bankRead;
 int LOAD_HowlSectorChainStart(CdlFILE *file, void *destination, int sector, int count)
 {
-	(void)file; (void)destination; (void)sector; (void)count;
-	CtrTest_Bail("sample cache must not use the retail CD chain");
-	return 0;
+	if (!s_bankRead) { CtrTest_Bail("sample cache must not use the retail CD chain"); }
+	return NativeCD_ReadFileSectorsAt(file, sector, count, destination);
 }
-int LOAD_HowlSectorChainEnd(void) { CtrTest_Bail("sample cache must not use the retail CD chain"); return 0; }
+int LOAD_HowlSectorChainEnd(void) { return s_bankRead; }
 
 int NativeCD_ReadFileSectorsAt(const CdlFILE *file, unsigned int sector, unsigned int count, void *destination)
 {
@@ -292,6 +292,27 @@ static void Reset(void)
 
 int main(void)
 {
+	CTR_TEST_SECTION("native bank transfer without MEMPACK");
+	Reset();
+	s_bankRead = true;
+	struct Bank *bank = &sdata->bank[0];
+	bank->flags = 0;
+	CTR_TEST_CHECK(Bank_Alloc(0, bank), "start common bank");
+	CTR_TEST_CHECK(!Bank_AssignSpuAddrs() && !Bank_AssignSpuAddrs(), "read header and payload");
+	CTR_TEST_CHECK_EQ(sdata->numAudioSectors, 2, "round a partial final sector up");
+	CTR_TEST_CHECK(!Bank_AssignSpuAddrs() && Bank_AssignSpuAddrs(), "finish SPU upload");
+	CTR_TEST_CHECK(!s_bankTransfer && s_commonSamples, "release only the temporary buffer");
+	CTR_TEST_CHECK(s_writtenCount == sizeof(s_written) && !memcmp(s_written, s_disc + 6136, sizeof(s_written)),
+	               "upload the effect spanning two sectors");
+	CTR_TEST_CHECK(Bank_Alloc(0, bank), "start another transfer");
+	Bank_ResetAllocator();
+	CTR_TEST_CHECK(!s_bankTransfer && !s_commonSamples && Bank_AssignSpuAddrs(), "reset cancels the transfer");
+	sdata->bankLoadStage = 2;
+	memset(s_disc + LOAD_CD_DATA_SECTOR_SIZE, 0, LOAD_CD_DATA_SECTOR_SIZE);
+	CTR_TEST_CHECK(!Bank_AssignSpuAddrs() && sdata->bankLoadStage == 1, "restore rereads the missing header");
+	CTR_TEST_CHECK(Bank_AssignSpuAddrs() && !s_bankTransfer, "empty bank releases its header");
+	s_bankRead = false;
+
 	CTR_TEST_SECTION("shared music and FX banks");
 	Reset();
 	u16 mixed[sizeof(s_disc) / sizeof(u16)];

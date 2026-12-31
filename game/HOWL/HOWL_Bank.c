@@ -104,72 +104,39 @@ static void Bank_RestoreSamples(u16 **samples, int id)
 	}
 }
 
+// The sector chain spans frames and must be independent of the active hub pack.
+static u16 *s_bankTransfer;
+
+static void Bank_EndTransfer(void)
+{
+	Bank_FreeSamples(&s_bankTransfer);
+	sdata->bankLoadStage = 4;
+}
+
 void Bank_ResetAllocator()
 {
+	Bank_EndTransfer();
 	Bank_FreeSamples(&s_commonSamples);
 	Bank_FreeSamples(&s_songSamples);
 	Bank_InvalidateLocalizedVoices();
 	sdata->numAudioBanks = 0;
 	sdata->audioAllocPtr = CTR_SPU_UNITS(0x1010);
-	sdata->bankLoadStage = 4; // Stage 4: Finished
-	CTR_PSX_OBSERVE_MEMORY(sdata->bankLoadStage);
 }
 
 int Bank_Alloc(int bankID, struct Bank *ptrBank)
 {
-	struct SampleBlockHeader *sampleBlock;
-	int bankOffset;
-	register int result CTR_PSX_REGISTER("$2");
+	Bank_EndTransfer();
+	if (!GAME_AUDIO_ENABLED) { return 1; }
 
-	if (GAME_AUDIO_ENABLED == 0)
-	{
-		// Stage 4: Complete
-		sdata->bankLoadStage = 4;
-		return 1;
-	}
+	s_bankTransfer = malloc(LOAD_CD_DATA_SECTOR_SIZE);
+	if (!s_bankTransfer) { return 0; }
 
-	// is last bank needed for level?
-	if (ptrBank->flags & 1)
-	{
-		sdata->bankFlags = 1;
-		// NOTE(aalhendi): Keep this store ahead of the join's jump delay slot.
-		CTR_PSX_OBSERVE_MEMORY(sdata->bankFlags);
-	}
-	else
-	{
-		sdata->bankFlags = 0;
-	}
-
-	bankOffset = GAME_HOWL_BANK_OFFSETS[bankID & 0xffff];
+	sdata->bankFlags = ptrBank->flags & 1;
 	s_loadingSongBank = false;
 	sdata->ptrLastBank = ptrBank;
-	sdata->bankSectorOffset = bankOffset;
-	// NOTE(aalhendi): Retail publishes the sector offset before pushing the allocator state.
-	CTR_PSX_OBSERVE_MEMORY(sdata->bankSectorOffset);
-
-	// temporary for loading banks to RAM,
-	// sending data to SPU, then erasing RAM
-	MEMPACK_PushState();
-
-	sampleBlock = MEMPACK_AllocMem(0x800, GAME_HOWL_SAMPLE_BLOCK_NAME);
-	sdata->ptrSampleBlock2 = sampleBlock;
-	// NOTE(aalhendi): Retail stores the allocation before testing it for failure.
-	CTR_PSX_MEMORY_BARRIER();
-	if (sampleBlock == 0)
-	{
-		MEMPACK_PopState();
-		return 0;
-	}
-
-	// Stage 0: Start loading the bank into RAM, then transfer it to SPU.
-	result = 1;
-	// NOTE(aalhendi): Keep success in v0 for the allocation-failure branch slot.
-	CTR_PSX_OBSERVE_VALUE(result);
-	sdata->ptrSampleBlock1 = sampleBlock;
+	sdata->bankSectorOffset = GAME_HOWL_BANK_OFFSETS[bankID & 0xffff];
 	sdata->bankLoadStage = 0;
-	// NOTE(aalhendi): Finish the stage write before the return jump.
-	CTR_PSX_MEMORY_BARRIER();
-	return result;
+	return 1;
 }
 
 int Bank_AssignSpuAddrs()
@@ -186,14 +153,17 @@ int Bank_AssignSpuAddrs()
 		return 1;
 	}
 
-	// Stage 0: Load to RAM (1/2)
+	// A restored checkpoint has the loader stage but no native transfer buffer.
+	if (!s_bankTransfer && sdata->bankLoadStage < 3)
+	{
+		s_bankTransfer = malloc(LOAD_CD_DATA_SECTOR_SIZE);
+		if (!s_bankTransfer) { Bank_EndTransfer(); return 1; }
+		sdata->bankLoadStage = 0;
+	}
+
 	if (sdata->bankLoadStage == 0)
 	{
-		ret = LOAD_HowlSectorChainStart(&sdata->KartHWL_CdFile,         // CdLoc of HOWL
-		                                (void *)sdata->ptrSampleBlock2, // destination in RAM for banks
-		                                sdata->bankSectorOffset,        // bank offset on disc, from CdLoc
-		                                1                               // one sector
-		);
+		ret = LOAD_HowlSectorChainStart(&sdata->KartHWL_CdFile, s_bankTransfer, sdata->bankSectorOffset, 1);
 
 		if (ret != 0)
 		{
@@ -208,7 +178,7 @@ int Bank_AssignSpuAddrs()
 	if (sdata->bankLoadStage == 1)
 	{
 		if (LOAD_HowlSectorChainEnd() == 0) { return 0; }
-		sdata->audioAllocSize = Bank_BlockBytes((const u16 *)sdata->ptrSampleBlock1);
+		sdata->audioAllocSize = Bank_BlockBytes(s_bankTransfer);
 		if (!sdata->bankFlags)
 		{
 			sdata->ptrLastBank->min = sdata->audioAllocPtr;
@@ -216,20 +186,21 @@ int Bank_AssignSpuAddrs()
 		}
 		if (!sdata->audioAllocSize || (sdata->bankFlags && sdata->ptrLastBank->max < sdata->audioAllocSize))
 		{
-			MEMPACK_PopState();
-			sdata->bankLoadStage = 4;
+			Bank_EndTransfer();
 			return 1;
 		}
 
-		sdata->numAudioSectors = (sdata->audioAllocSize + 0x7ff) >> 0xb;
-
-		MEMPACK_ReallocMem(((sdata->audioAllocSize + 0x7ff) & 0xfffff800) + 0x800);
-
-		ret = LOAD_HowlSectorChainStart(&sdata->KartHWL_CdFile,                        // CdLoc of HOWL
-		                                (void *)((int)sdata->ptrSampleBlock2 + 0x800), // destination
-		                                sdata->bankSectorOffset + 1,                   // offset of howl
-		                                sdata->numAudioSectors                         // number of sectors
-		);
+		const size_t sector = LOAD_CD_DATA_SECTOR_SIZE;
+		sdata->numAudioSectors = (sdata->audioAllocSize + sector - 1) / sector;
+		u16 *block = realloc(s_bankTransfer, (1 + sdata->numAudioSectors) * sector);
+		if (!block)
+		{
+			Bank_EndTransfer();
+			return 1;
+		}
+		s_bankTransfer = block;
+		ret = LOAD_HowlSectorChainStart(&sdata->KartHWL_CdFile, (u8 *)block + sector,
+		                                sdata->bankSectorOffset + 1, sdata->numAudioSectors);
 
 		if (ret == 0)
 		{
@@ -249,15 +220,14 @@ int Bank_AssignSpuAddrs()
 		if (!sdata->bankFlags && (bank->bankID == 0 || s_loadingSongBank))
 		{
 			Bank_SplitMusic(bank->bankID ? &s_songSamples : &s_commonSamples,
-			                (u16 *)sdata->ptrSampleBlock1, sdata->audioAllocSize);
+			                s_bankTransfer, sdata->audioAllocSize);
 		}
 
 		audioAllocPtr = bank->min;
 		Smart_EnterCriticalSection();
-		for (i = 0; i < sdata->ptrSampleBlock1->numSamples; i++)
+		for (i = 0; i < s_bankTransfer[0]; i++)
 		{
-			u16 *spuIndexArr = SBHEADER_GETARR(sdata->ptrSampleBlock1);
-			sae = &sdata->howl_spuAddrs[spuIndexArr[i]];
+			sae = &sdata->howl_spuAddrs[s_bankTransfer[i + 1]];
 			if (!sae->spuAddr) { sae->spuAddr = audioAllocPtr; }
 			audioAllocPtr += CTR_SPU_SIZE_UNITS(sae->spuSize);
 		}
@@ -275,7 +245,7 @@ int Bank_AssignSpuAddrs()
 			// start transfer
 			SpuSetTransferStartAddr(spuAddrStart);
 
-			SpuWrite((u8 *)((int)sdata->ptrSampleBlock2 + 0x800), (u32)sdata->audioAllocSize);
+			SpuWrite((u8 *)s_bankTransfer + LOAD_CD_DATA_SECTOR_SIZE, (u32)sdata->audioAllocSize);
 		}
 
 		sdata->bankLoadStage++;
@@ -298,10 +268,7 @@ int Bank_AssignSpuAddrs()
 
 		sdata->ptrLastBank->flags |= 2;
 
-		// SPU Transfer done, remove bank from RAM
-		MEMPACK_PopState();
-
-		sdata->bankLoadStage++;
+		Bank_EndTransfer();
 		return 1;
 	}
 
