@@ -270,6 +270,53 @@ static void RenderLevel_FindSharedPages(struct LevelMesh *mesh, const struct mes
 	free(usage);
 }
 
+static void RenderLevel_PrepareWorkers(const struct LevelView *view, const struct mesh_info *source)
+{
+	const int cores = NativeWorker_ProcessorCount();
+	const size_t limit = view->players > 1 ? 2 * view->players : view->players;
+	while (sectorWorkerCount < limit && (int)sectorWorkerCount + 1 < cores)
+	{
+		struct NativeWorker *worker = NativeWorker_Create();
+		if (!worker)
+		{
+			break;
+		}
+		sectorWorkers[sectorWorkerCount++].worker = worker;
+	}
+	if (!sectorWorkerCount) { return; }
+	for (int i = 0; i < view->players; i++)
+	{
+		struct LevelSectorJob *job = &sectorViews[i];
+		job->count = source->numQuadBlock;
+		job->results = malloc(job->count * sizeof(*job->results));
+		if (!job->results)
+		{
+			if (!sectorViewCount) { return; }
+			break;
+		}
+		sectorViewCount++;
+	}
+	residentMesh.farGrids = calloc(source->numQuadBlock, sizeof(*residentMesh.farGrids));
+	if (residentMesh.farGrids)
+	{
+		residentMesh.farBases = malloc(source->numQuadBlock * sizeof(*residentMesh.farBases));
+		for (int i = 0; i < source->numQuadBlock; i++)
+		{
+			const struct LevelSurface *s = &residentMesh.surfaces[i];
+			const struct QuadBlock *block = &source->ptrQuadBlockArray[i];
+			bool standard = s->directGrid && !residentMesh.animated[i] && !s->animatedTexture && s->repeat != LEVEL_REPEAT_NONE;
+			for (int face = 0; standard && face < (int)len(block->ptr_texture_mid); face++)
+			{
+				standard = DrawLevelOvr1P_GridMode(block, face) == 0;
+			}
+			if (standard)
+			{
+				LevelMesh_BuildFarGrid(&residentMesh.farGrids[i], residentVertices, residentMesh.indices[i]);
+			}
+		}
+	}
+}
+
 static bool RenderLevel_PrepareMesh(const struct LevelView *view)
 {
 	struct LevelMesh mesh = {0};
@@ -348,47 +395,7 @@ static bool RenderLevel_PrepareMesh(const struct LevelView *view)
 		if (source->numQuadBlock > LEVEL_SECTOR_MIN_BLOCKS &&
 		    (NativeBench_ParallelSectors() || view->game->levelID >= NATIVE_TRACK_CUSTOM_ID_BASE))
 		{
-			residentMesh.farGrids = calloc(source->numQuadBlock, sizeof(*residentMesh.farGrids));
-			if (residentMesh.farGrids)
-			{
-				residentMesh.farBases = malloc(source->numQuadBlock * sizeof(*residentMesh.farBases));
-				for (int i = 0; i < source->numQuadBlock; i++)
-				{
-					const struct LevelSurface *s = &mesh.surfaces[i];
-					const struct QuadBlock *block = &source->ptrQuadBlockArray[i];
-					bool standard = s->directGrid && !mesh.animated[i] && !s->animatedTexture && s->repeat != LEVEL_REPEAT_NONE;
-					for (int face = 0; standard && face < (int)len(block->ptr_texture_mid); face++)
-					{
-						standard = DrawLevelOvr1P_GridMode(block, face) == 0;
-					}
-					if (standard)
-					{
-						LevelMesh_BuildFarGrid(&residentMesh.farGrids[i], residentVertices, mesh.indices[i]);
-					}
-				}
-			}
-			for (int i = 0; i < view->players; i++)
-			{
-				struct LevelSectorJob *job = &sectorViews[i];
-				job->count = source->numQuadBlock;
-				job->results = malloc(job->count * sizeof(*job->results));
-				if (!job->results)
-				{
-					break;
-				}
-				sectorViewCount++;
-			}
-			const int cores = NativeWorker_ProcessorCount();
-			const size_t limit = sectorViewCount > 1 ? 2 * sectorViewCount : sectorViewCount;
-			while (sectorWorkerCount < limit && (int)sectorWorkerCount + 1 < cores)
-			{
-				struct NativeWorker *worker = NativeWorker_Create();
-				if (!worker)
-				{
-					break;
-				}
-				sectorWorkers[sectorWorkerCount++].worker = worker;
-			}
+			RenderLevel_PrepareWorkers(view, source);
 		}
 	}
 	else
@@ -431,7 +438,7 @@ static void RenderLevel_Projection(const struct PushBuffer *camera, float rows[3
 static bool RenderLevel_StartSectors(struct GameTracker *game, struct Level *level, struct mesh_info *mesh)
 {
 	sectorsReady = false;
-	if (!sectorWorkerCount || !(game->renderFlags & RENDER_FLAG_DRAW_LEVEL) || !renderCapture.renderer.nativeWorld ||
+	if (!sectorViewCount || !(game->renderFlags & RENDER_FLAG_DRAW_LEVEL) || !renderCapture.renderer.nativeWorld ||
 	    !LevelRenderRoute_CanSample(&levelRenderRoute, level, mesh, game->numPlyrCurrGame))
 	{
 		return false;

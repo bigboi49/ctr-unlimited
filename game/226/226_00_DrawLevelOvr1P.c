@@ -7988,7 +7988,19 @@ static bool DrawLevelOvr1P_SubmitFarGrid(struct PushBuffer *pb, struct PrimMem *
 	const bool exterior = extended && surface->structuralWall;
 	const struct LevelPriority priority = LevelFaces_Priority(block);
 	u32 farBase = residentMesh.farBases ? residentMesh.farBases[number] : UINT32_MAX;
-	if (farBase == UINT32_MAX)
+	// Resolve the faces before emitting commands so allocation failure can
+	// still fall back without submitting any face twice.
+	bool generated[len(result->faces)] = {false};
+	bool needsPoints = false;
+	for (size_t face = 0; face < len(result->faces); face++)
+	{
+		const struct LevelSurfaceResult f = result->faces[face];
+		if (f.outside || (!exterior && !f.first && !f.second)) { continue; }
+		const int *corners = sDrawLevelOvr1PGridFaceIndices[face];
+		generated[face] = f.generated || (exterior && (grid->changed[corners[0]] || grid->changed[corners[3]]));
+		needsPoints |= generated[face];
+	}
+	if (needsPoints && farBase == UINT32_MAX)
 	{
 		farBase = nativeLevelFaces.pointCount;
 		struct NativeLevelPoint *points = NativeLevelFaces_AppendPoints(&nativeLevelFaces, len(grid->points));
@@ -8001,12 +8013,11 @@ static bool DrawLevelOvr1P_SubmitFarGrid(struct PushBuffer *pb, struct PrimMem *
 		const struct LevelSurfaceResult f = result->faces[face];
 		if (f.outside || (!exterior && !f.first && !f.second)) { continue; }
 		const int *corners = sDrawLevelOvr1PGridFaceIndices[face];
-		const bool generated = f.generated || (exterior && (grid->changed[corners[0]] || grid->changed[corners[3]]));
-		const u32 base = generated ? farBase : number * len(block->index);
+		const u32 base = generated[face] ? farBase : number * len(block->index);
 		const struct TextureLayout *texture = block->ptr_texture_mid[face];
 		struct NativeLevelCommand *cmd = memory->cursor;
 		LevelFaces_GridCommand(cmd, base, corners, texture, exterior || f.first, exterior || f.second, false, DrawLevelOvr1P_SurfaceBlend(texture));
-		DrawLevelOvr1P_QueueGridFace(memory, slots, block, face, f.farthest, cmd, priority, generated);
+		DrawLevelOvr1P_QueueGridFace(memory, slots, block, face, f.farthest, cmd, priority, generated[face]);
 	}
 	return true;
 }
