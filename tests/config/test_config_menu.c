@@ -66,6 +66,10 @@ static bool s_hubLoaded;
 static int s_hubDestroys;
 static int s_hubUpdates;
 static int s_unpauses;
+static int s_layoutChecks;
+static int s_layoutRefreshes;
+static int s_cameraCuts;
+static bool s_layoutChanged;
 static int s_backgroundDeactivations;
 static int s_trackImportOpened;
 static int s_trackRefreshCalls;
@@ -498,6 +502,18 @@ void RaceFlag_BeginTransition(s32 direction) { (void)direction; }
 void ElimBG_Activate(struct GameTracker *tracker) { (void)tracker; }
 void ElimBG_Deactivate(struct GameTracker *tracker) { (void)tracker; s_backgroundDeactivations++; }
 void MainFrame_TogglePauseAudio(b32 paused) { s_unpauses += !paused; }
+bool PushBuffer_RefreshSplitScreen(struct GameTracker *game)
+{
+	CTR_TEST_CHECK(!(game->gameMode1 & PAUSE_ALL), "layout is checked after unpausing");
+	s_layoutChecks++;
+	return s_layoutChanged;
+}
+void UI_INSTANCE_RefreshSplitScreen(struct GameTracker *game)
+{
+	CTR_TEST_CHECK(game == &s_tracker, "refresh the resumed game's HUD");
+	s_layoutRefreshes++;
+}
+void RenderHistory_CameraCut(void) { s_cameraCuts++; }
 void RECTMENU_Show(struct RectMenu *menu) { sdata->ptrDesiredMenu = menu; }
 void RECTMENU_Hide(struct RectMenu *menu) { (void)menu; }
 b32 LOAD_IsOpen_AdvHub(void) { return s_hubLoaded; }
@@ -2603,6 +2619,8 @@ static void TestPauseEntryPoints(void)
 				s_hubDestroys = 0;
 				s_hubUpdates = 0;
 				s_unpauses = 0;
+				s_layoutChecks = s_layoutRefreshes = s_cameraCuts = 0;
+				s_layoutChanged = players == 2 && !chaos && !(modes[index] & ADVENTURE_ARENA);
 				s_backgroundDeactivations = 0;
 				struct RectMenu *caller = MainFreeze_GetMenuPtr();
 				caller->rowSelected = 2;
@@ -2624,6 +2642,7 @@ static void TestPauseEntryPoints(void)
 				CTR_TEST_CHECK(s_tracker.gameMode1 == mode && s_unpauses == 0 && s_backgroundDeactivations == 0,
 				               "Options exit keeps the game, audio and captured background paused");
 				CTR_TEST_CHECK(sdata->AnyPlayerTap == 0, "Start is consumed before returning to pause");
+				CTR_TEST_CHECK(s_layoutChecks == 0, "leaving Options alone keeps the active layout");
 				sdata->ptrActiveMenu = caller;
 				CTR_TEST_CHECK(!MM_ConfigMenu_IsActive(), "Start can resume again after returning to the pause menu");
 				caller->funcState = RECTMENU_FUNC_STATE_UPDATE;
@@ -2635,6 +2654,8 @@ static void TestPauseEntryPoints(void)
 				MainFreeze_MenuPtrDefault(caller);
 				CTR_TEST_CHECK((s_tracker.gameMode1 & PAUSE_ALL) == 0 && s_unpauses == 1 && s_backgroundDeactivations == 1,
 				               "Resume still unpauses the game and audio and releases the captured background");
+				CTR_TEST_CHECK(s_layoutChecks == 1 && s_layoutRefreshes == s_layoutChanged && s_cameraCuts == s_layoutChanged,
+				               "only a changed layout refreshes the HUD and cuts interpolation on Resume");
 			}
 		}
 	}

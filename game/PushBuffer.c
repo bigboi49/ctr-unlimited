@@ -9,27 +9,8 @@
 #include <platform/native_pgxp.h>
 
 
-void PushBuffer_Init(struct PushBuffer *pb, int id, int total)
+static void PushBuffer_SetLayout(struct PushBuffer *pb, int id, int total)
 {
-	pb->fade_step = 0x88;
-	pb->matrix_Proj.m[0][0] = 0x1c71;
-	*(u8 *)&pb->cameraID = (u8)id;
-
-	pb->fadeFromBlack_currentValue = 0x1000;
-	pb->fadeFromBlack_desiredResult = 0x1000;
-
-	pb->matrix_Proj.m[0][1] = 0;
-	pb->matrix_Proj.m[0][2] = 0;
-	pb->matrix_Proj.m[1][0] = 0;
-	pb->matrix_Proj.m[1][1] = 0x1000;
-	pb->matrix_Proj.m[1][2] = 0;
-	pb->matrix_Proj.m[2][0] = 0;
-	pb->matrix_Proj.m[2][1] = 0;
-	pb->matrix_Proj.m[2][2] = 0x1000;
-	pb->matrix_Proj.t[0] = 0;
-	pb->matrix_Proj.t[1] = 0;
-	pb->matrix_Proj.t[2] = 0;
-
 	if (total < 1 || total > 4 || (total == 2 && id >= 2))
 	{
 		return;
@@ -54,6 +35,46 @@ void PushBuffer_Init(struct PushBuffer *pb, int id, int total)
 	pb->aspectY = 3;
 }
 
+void PushBuffer_Init(struct PushBuffer *pb, int id, int total)
+{
+	pb->fade_step = 0x88;
+	pb->matrix_Proj.m[0][0] = 0x1c71;
+	*(u8 *)&pb->cameraID = (u8)id;
+
+	pb->fadeFromBlack_currentValue = 0x1000;
+	pb->fadeFromBlack_desiredResult = 0x1000;
+
+	pb->matrix_Proj.m[0][1] = 0;
+	pb->matrix_Proj.m[0][2] = 0;
+	pb->matrix_Proj.m[1][0] = 0;
+	pb->matrix_Proj.m[1][1] = 0x1000;
+	pb->matrix_Proj.m[1][2] = 0;
+	pb->matrix_Proj.m[2][0] = 0;
+	pb->matrix_Proj.m[2][1] = 0;
+	pb->matrix_Proj.m[2][2] = 0x1000;
+	pb->matrix_Proj.t[0] = 0;
+	pb->matrix_Proj.t[1] = 0;
+	pb->matrix_Proj.t[2] = 0;
+
+	PushBuffer_SetLayout(pb, id, total);
+}
+
+bool PushBuffer_RefreshSplitScreen(struct GameTracker *game)
+{
+	if (game->numPlyrCurrGame != 2 || SplitScreen_IsVertical2P(game) == g_config.verticalSplitScreen2P ||
+	    (game->gameMode1 & (PAUSE_ALL | LOADING | MAIN_MENU | ADVENTURE_ARENA | GAME_CUTSCENE | END_OF_RACE)) != 0)
+	{
+		return false;
+	}
+
+	// Keep the live camera pose, fades and ordering tables until the next camera tick.
+	for (int i = 0; i < game->numPlyrCurrGame; i++)
+	{
+		PushBuffer_SetLayout(&game->pushBuffer[i], i, game->numPlyrCurrGame);
+		game->cameraDC[i].flags |= CAMERA_FLAG_DIRECTION_CHANGED | CAMERA_FLAG_RESET_RAIN_POS;
+	}
+	return true;
+}
 
 void PushBuffer_SetPsyqGeom(struct PushBuffer *pb)
 {

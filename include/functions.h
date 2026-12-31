@@ -476,6 +476,7 @@ void StateZero(void);
 void startSP(void);
 
 void MainFreeze_SafeAdvDestroy(void);
+void MainFreeze_Resume(struct GameTracker *game);
 void MainFreeze_MenuPtrQuit(struct RectMenu *menu);
 void MainFreeze_MenuPtrDefault(struct RectMenu *menu);
 void MainFreeze_IfPressStart(void);
@@ -690,6 +691,7 @@ void PROC_StartSearch_Self(struct ScratchpadStruct *sps);
 void ThTick_SetAndExec(struct Thread *thread, void (*funcThTick)(struct Thread *));
 
 void PushBuffer_Init(struct PushBuffer *pb, int id, int total);
+bool PushBuffer_RefreshSplitScreen(struct GameTracker *game);
 s32 PushBuffer_GetFrustumSavedCameraZ(void);
 void PushBuffer_SetPsyqGeom(struct PushBuffer *pb);
 void PushBuffer_SetUIProjection(struct PushBuffer *pb);
@@ -734,6 +736,7 @@ int UI_ConvertY_2(int posY, int scale);
 u32 UI_AdventurePrizeColor(int reward);
 char *UI_ChallengeAwardText(void);
 void UI_INSTANCE_InitAll(void);
+void UI_INSTANCE_RefreshSplitScreen(struct GameTracker *game);
 struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudSlot, int rotateToHud, int pushBuffer, int threadName);
 
 void UI_DrawBattleScores(int posX, int posY, struct Driver *d);

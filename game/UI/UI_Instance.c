@@ -113,7 +113,6 @@ static void UI_INSTANCE_SetScreenPosition(struct Instance *inst, int x, int y, i
 	inst->matrix.t[1] = UI_ConvertY_2(y, depth);
 	inst->matrix.t[2] = depth;
 }
-
 // Sizes a placed HUD model and, when asked, turns it toward the camera.
 static void UI_INSTANCE_Orient(struct Instance *inst, struct UiElement3D *ui3D, s16 scale, int rotateToHud)
 {
@@ -122,25 +121,57 @@ static void UI_INSTANCE_Orient(struct Instance *inst, struct UiElement3D *ui3D, 
 	inst->scale.x = scale;
 	inst->scale.y = scale;
 	inst->scale.z = scale;
-	inst->depthBiasNormal = UI_INSTANCE_DEPTH_BIAS;
-	inst->depthBiasSecondary = UI_INSTANCE_DEPTH_BIAS;
 	if (rotateToHud != UI_INSTANCE_ROTATE_NONE)
 	{
 		rot.x = -(s16)ratan2(inst->matrix.t[1], inst->matrix.t[2]);
 	}
 
-	// converted to TEST in rebuildPS1
 	ConvertRotToMatrix(&ui3D->m, &rot);
+}
 
-	ui3D->rot.x = 0;
-	ui3D->rot.y = 0;
-	ui3D->rot.z = 0;
-	ui3D->scale = UI_INSTANCE_SCALE;
+void UI_INSTANCE_RefreshSplitScreen(struct GameTracker *game)
+{
+	const struct UiElement2D *hud = UI_HudLayout_Get(game);
+	for (int i = 0; i < game->numPlyrCurrGame; i++, hud += UI_HUD_SLOT_COUNT)
+	{
+		struct Driver *driver = game->drivers[i];
+		if (!driver)
+		{
+			continue;
+		}
+		struct Instance *number = driver->instBigNum;
+		if (number)
+		{
+			const struct UiElement2D *slot = &hud[UI_HUD_SLOT_BIG1];
+			UI_INSTANCE_SetScreenPosition(number, slot->x, slot->y, slot->z);
+			UI_INSTANCE_Orient(number, number->thread->object, slot->scale, UI_INSTANCE_ROTATE_NONE);
+		}
+
+		// The low-detail fruit stays in its offscreen buffer. Its quad reads the new HUD coordinates.
+		struct Instance *fruit = driver->instFruitDisp;
+		if (fruit && !(fruit->flags & PUSHBUFFER_EXISTS))
+		{
+			const struct UiElement2D *slot = &hud[UI_HUD_SLOT_FRUIT_MODEL];
+			struct UiElement3D *ui3D = fruit->thread->object;
+			UI_INSTANCE_SetScreenPosition(fruit, slot->x, slot->y, slot->z);
+			UI_INSTANCE_Orient(fruit, ui3D, slot->scale, true);
+			UI_Reward_ApplyRotation(fruit, ui3D);
+		}
+	}
 }
 
 static struct Instance *UI_INSTANCE_BirthModel(int modelID, ThreadFunc tick, const char *name)
 {
-	return INSTANCE_Birth2DWithThread(modelID, name, SMALL, HUD, tick, sizeof(struct UiElement3D), NULL);
+	struct Instance *inst = INSTANCE_Birth2DWithThread(modelID, name, SMALL, HUD, tick, sizeof(struct UiElement3D), NULL);
+	if (inst)
+	{
+		inst->depthBiasNormal = UI_INSTANCE_DEPTH_BIAS;
+		inst->depthBiasSecondary = UI_INSTANCE_DEPTH_BIAS;
+		struct UiElement3D *ui3D = inst->thread->object;
+		ui3D->rot = (SVec3){0};
+		ui3D->scale = UI_INSTANCE_SCALE;
+	}
+	return inst;
 }
 
 struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudSlot, int rotateToHud, int pushBuffer, int threadName)

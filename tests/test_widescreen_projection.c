@@ -394,15 +394,49 @@ static void TestVerticalSplit(void)
 	game.gameMode1 = CRYSTAL_CHALLENGE;
 	CTR_TEST_CHECK(UI_HudLayout_Get(&game) == challenge && challenge[UI_HUD_SLOT_WEAPON].y > 108 &&
 	               challenge[UI_HUD_SLOT_FRUIT_MODEL].y > 108, "challenge items clear shared counters and target times");
-	game.gameMode1 = 0;
+	game.gameMode1 = ARCADE_MODE | PAUSE_1;
+	CTR_TEST_CHECK(!PushBuffer_RefreshSplitScreen(&game), "editing the preference keeps both paused views intact");
+	game.gameMode1 = ARCADE_MODE;
+	u32 ot[2] = {0};
 	for (int i = 0; i < 2; i++)
 	{
-		PushBuffer_Init(&game.pushBuffer[i], i, 2);
-		const RECT rect = game.pushBuffer[i].rect;
+		game.pushBuffer[i].ptrOT = &ot[i];
+		game.pushBuffer[i].pos.x = 100 + i;
+		game.pushBuffer[i].fadeFromBlack_currentValue = 123;
+		game.cameraDC[i].flags = CAMERA_FLAG_REVERSE;
+	}
+	CTR_TEST_CHECK(PushBuffer_RefreshSplitScreen(&game), "resume updates both active views");
+	for (int i = 0; i < 2; i++)
+	{
+		const struct PushBuffer *view = &game.pushBuffer[i];
+		const RECT rect = view->rect;
 		CTR_TEST_CHECK(rect.x == 0 && rect.y == i * 110 && rect.w == 512 && rect.h == 106, "restore horizontal split");
+		CTR_TEST_CHECK(view->aspectX == 8 && view->distanceToScreen_PREV == 256 && view->distanceToScreen_CURR == 256,
+		               "both cameras return to the horizontal lens");
+		CTR_TEST_CHECK(view->ptrOT == &ot[i] && view->pos.x == 100 + i && view->fadeFromBlack_currentValue == 123,
+		               "relayout preserves the ordering table, camera position and fade");
+		CTR_TEST_CHECK((game.cameraDC[i].flags & CAMERA_FLAG_DIRECTION_CHANGED) && (game.cameraDC[i].flags & CAMERA_FLAG_REVERSE),
+		               "the next camera tick snaps to the new framing without dropping reverse view");
 	}
 	CTR_TEST_CHECK(SplitScreen_IsHorizontal2P(&game) && UI_HudLayout_Get(&game)[UI_HUD_SLOT_WEAPON].x == 20,
 	               "horizontal split uses the original HUD");
+	game.pushBuffer[0].distanceToScreen_PREV = 240;
+	CTR_TEST_CHECK(!PushBuffer_RefreshSplitScreen(&game) && game.pushBuffer[0].distanceToScreen_PREV == 240,
+	               "resuming with the same layout preserves a temporary zoom");
+	g_config.verticalSplitScreen2P = true;
+	game.gameMode1 = BATTLE_MODE;
+	CTR_TEST_CHECK(PushBuffer_RefreshSplitScreen(&game) && SplitScreen_IsVertical2P(&game) &&
+	               game.pushBuffer[0].distanceToScreen_PREV == 184 && UI_HudLayout_Get(&game) == hud,
+	               "battle can return to the vertical layout without a reload");
+	g_config.verticalSplitScreen2P = false;
+	for (int players = 1; players <= 4; players++)
+	{
+		if (players != 2)
+		{
+			game.numPlyrCurrGame = players;
+			CTR_TEST_CHECK(!PushBuffer_RefreshSplitScreen(&game), "other player counts ignore the 2P option");
+		}
+	}
 }
 
 static void TestSplitProjections(void)
