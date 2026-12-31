@@ -7976,13 +7976,21 @@ static inline void DrawLevelOvr1P_QueueGridFace(struct PrimMem *memory, u32 *slo
 #endif
 }
 
-// Only static, unrotated grids reach this path. All four faces are beyond
+static bool DrawLevelOvr1P_GridTextures(const struct QuadBlock *block, struct TextureLayout **textures, bool *inlineDetail);
+
+// Only static, unrotated geometry reaches this path. All four faces are beyond
 // the fade and texture thresholds, so no tile selection or clipping remains.
 static bool DrawLevelOvr1P_SubmitFarGrid(struct PushBuffer *pb, struct PrimMem *memory, const struct QuadBlock *block, size_t number)
 {
 	const struct LevelFarGrid *grid = &residentMesh.farGrids[number];
 	const struct LevelSurface *surface = &residentMesh.surfaces[number];
 	const struct LevelSectorResult *result = &preparedSurfaces[number];
+	struct TextureLayout *textures[4];
+	bool inlineDetail = false;
+	if (surface->animatedTexture && !DrawLevelOvr1P_GridTextures(block, textures, &inlineDetail))
+	{
+		return false;
+	}
 	const bool extended = LevelOrder_Extended(block);
 	u32 *slots = extended ? levelOrder[nativeLevelFaces.currentView].slots : pb->ptrOT;
 	const bool exterior = extended && surface->structuralWall;
@@ -8014,7 +8022,7 @@ static bool DrawLevelOvr1P_SubmitFarGrid(struct PushBuffer *pb, struct PrimMem *
 		if (f.outside || (!exterior && !f.first && !f.second)) { continue; }
 		const int *corners = sDrawLevelOvr1PGridFaceIndices[face];
 		const u32 base = generated[face] ? farBase : number * len(block->index);
-		const struct TextureLayout *texture = block->ptr_texture_mid[face];
+		const struct TextureLayout *texture = surface->animatedTexture ? textures[face] : block->ptr_texture_mid[face];
 		struct NativeLevelCommand *cmd = memory->cursor;
 		LevelFaces_GridCommand(cmd, base, corners, texture, exterior || f.first, exterior || f.second, false, DrawLevelOvr1P_SurfaceBlend(texture));
 		DrawLevelOvr1P_QueueGridFace(memory, slots, block, face, f.farthest, cmd, priority, generated[face]);

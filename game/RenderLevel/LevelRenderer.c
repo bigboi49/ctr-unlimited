@@ -304,7 +304,7 @@ static void RenderLevel_PrepareWorkers(const struct LevelView *view, const struc
 		{
 			const struct LevelSurface *s = &residentMesh.surfaces[i];
 			const struct QuadBlock *block = &source->ptrQuadBlockArray[i];
-			bool standard = s->directGrid && !residentMesh.animated[i] && !s->animatedTexture && s->repeat != LEVEL_REPEAT_NONE;
+			bool standard = s->directGrid && !residentMesh.animated[i] && s->repeat != LEVEL_REPEAT_NONE;
 			for (int face = 0; standard && face < (int)len(block->ptr_texture_mid); face++)
 			{
 				standard = DrawLevelOvr1P_GridMode(block, face) == 0;
