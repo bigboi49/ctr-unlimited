@@ -330,6 +330,24 @@ static bool RenderLevel_PrepareMesh(const struct LevelView *view)
 		if (source->numQuadBlock > LEVEL_SECTOR_MIN_BLOCKS &&
 		    (NativeBench_ParallelSectors() || view->game->levelID >= NATIVE_TRACK_CUSTOM_ID_BASE))
 		{
+			residentMesh.farGrids = calloc(source->numQuadBlock, sizeof(*residentMesh.farGrids));
+			if (residentMesh.farGrids)
+			{
+				for (int i = 0; i < source->numQuadBlock; i++)
+				{
+					const struct LevelSurface *s = &mesh.surfaces[i];
+					const struct QuadBlock *block = &source->ptrQuadBlockArray[i];
+					bool standard = s->directGrid && !mesh.animated[i] && !s->animatedTexture && s->repeat != LEVEL_REPEAT_NONE;
+					for (int face = 0; standard && face < (int)len(block->ptr_texture_mid); face++)
+					{
+						standard = DrawLevelOvr1P_GridMode(block, face) == 0;
+					}
+					if (standard)
+					{
+						LevelMesh_BuildFarGrid(&residentMesh.farGrids[i], residentVertices, mesh.indices[i]);
+					}
+				}
+			}
 			for (int i = 0; i < view->players; i++)
 			{
 				struct LevelSectorView *sector = &sectorViews[i];
@@ -407,6 +425,12 @@ static bool RenderLevel_StartSectors(struct GameTracker *game, struct Level *lev
 		LevelSurface_Begin(&job->view, rows, lens);
 		job->threshold = lod.depthScale;
 		job->bspThreshold = lod.bspLodDistanceThreshold;
+		job->fadeEnd = LevelSurface_FadeEnd(&lod);
+		const struct CameraProjection *projection = CameraView_Projection(camera);
+		job->projection = projection ? *projection : (struct CameraProjection){0};
+		job->width = camera->rect.w;
+		job->height = camera->rect.h;
+		job->lens = (u16)camera->distanceToScreen_PREV;
 		job->matrix = camera->matrix_ViewProj;
 		job->vertices = residentVertices;
 		job->mesh = &residentMesh;

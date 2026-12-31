@@ -37,10 +37,15 @@ static inline int LevelProjection_Pixel(int axis, int extent, double scale)
 	return pixel < -1024 ? -1024 : pixel > 1023 ? 1023 : (int)floor(pixel);
 }
 
+static inline double ViewProjection_Axis(int extent, double value, double scale)
+{
+	return extent * 0.5 + scale * (value < INT16_MIN ? INT16_MIN : value > INT16_MAX ? INT16_MAX : value);
+}
+
 static inline NativeProjectionVertex ViewProjection_Precise(const struct PushBuffer *pb, const double precise[3], double scale, float w)
 {
-	double x = pb->rect.w * 0.5 + scale * (precise[0] < -32768 ? -32768 : precise[0] > 32767 ? 32767 : precise[0]);
-	double y = pb->rect.h * 0.5 + scale * (precise[1] < -32768 ? -32768 : precise[1] > 32767 ? 32767 : precise[1]);
+	double x = ViewProjection_Axis(pb->rect.w, precise[0], scale);
+	double y = ViewProjection_Axis(pb->rect.h, precise[1], scale);
 	if (w <= 0 || fabs(x) > 16384 || fabs(y) > 16384)
 	{
 		x = x < -1024 ? -1024 : x > 1023 ? 1023 : x;

@@ -153,6 +153,25 @@ static void TestSurfaceVisibility(void)
 	surface.repeat = LEVEL_REPEAT_GRID;
 	LevelSectors_Prepare(&job);
 	CTR_TEST_CHECK(results[0].gridPrepared && results[0].depth[8] == 100, "distant repeated grid still uses inner depths");
+	struct LevelFarGrid farGrid = {0};
+	struct PushBuffer camera = {0};
+	vertices[0].color_lo[0] = 77;
+	LevelMesh_BuildFarGrid(&farGrid, vertices, indices);
+	mesh.farGrids = &farGrid;
+	job.projection.source = &camera;
+	job.projection.rotation[0] = job.projection.rotation[4] = job.projection.rotation[8] = FP_ONE;
+	job.width = 100;
+	job.height = 50;
+	job.lens = 100;
+	job.fadeEnd = 100;
+	LevelSectors_Prepare(&job);
+	CTR_TEST_CHECK(results[0].farPrepared && results[0].farFaces[0].first && results[0].farFaces[0].second &&
+	               results[0].farFaces[0].farthest == 100, "fully faded repeated faces retain winding and ordering depth");
+	CTR_TEST_CHECK(farGrid.points[4].pos[0] == 0 && farGrid.points[4].rgb[0] == 77 && farGrid.changed[4],
+	               "far edges use the endpoint midpoint and low color");
+	job.fadeEnd++;
+	LevelSectors_Prepare(&job);
+	CTR_TEST_CHECK(!results[0].farPrepared, "partial fades retain the original transition path");
 	job.matrix.t[2] = UINT16_MAX;
 	LevelSectors_Prepare(&job);
 	CTR_TEST_CHECK(results[0].surface.farthest == UINT16_MAX, "saturated ordering depth");

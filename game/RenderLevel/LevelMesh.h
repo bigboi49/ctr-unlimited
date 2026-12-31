@@ -12,10 +12,47 @@
 // Keep the source block number as the lookup key for visibility lists.
 typedef u16 LevelBlockIndices[len(((struct QuadBlock *)0)->index)];
 
+struct LevelFarGrid
+{
+	struct NativeLevelPoint points[len(((struct QuadBlock *)0)->index)];
+	SVec3 integer[len(((struct QuadBlock *)0)->index)];
+	bool changed[len(((struct QuadBlock *)0)->index)];
+	bool enabled;
+};
+
+// Fully faded edges use the low color and the exact midpoint of the two
+// outer vertices. The same geometry is shared by every camera and tick.
+static inline void LevelMesh_BuildFarGrid(struct LevelFarGrid *grid, const struct LevVertex *vertices, const u16 *indices)
+{
+	static const u8 edges[][2] = {{0, 1}, {0, 2}, {1, 2}, {1, 3}, {2, 3}};
+	for (int i = 0; i < 4; i++)
+	{
+		const struct LevVertex *v = &vertices[indices[i]];
+		grid->integer[i] = v->pos;
+		grid->points[i] = (struct NativeLevelPoint){.pos = {v->pos.x, v->pos.y, v->pos.z}};
+		memcpy(grid->points[i].rgb, v->color_hi, sizeof(grid->points[i].rgb));
+	}
+	for (size_t i = 0; i < len(edges); i++)
+	{
+		struct NativeLevelPoint *mid = &grid->points[4 + i];
+		const struct LevVertex *v = &vertices[indices[4 + i]];
+		for (int axis = 0; axis < 3; axis++)
+		{
+			mid->pos[axis] = (grid->points[edges[i][0]].pos[axis] + grid->points[edges[i][1]].pos[axis]) * 0.5f;
+		}
+		memcpy(mid->rgb, v->color_lo, sizeof(mid->rgb));
+		grid->integer[4 + i] = (SVec3){(s16)floorf(mid->pos[0]), (s16)floorf(mid->pos[1]), (s16)floorf(mid->pos[2])};
+		grid->changed[4 + i] = memcmp(&grid->integer[4 + i], &v->pos, sizeof(v->pos)) ||
+		                       memcmp(mid->rgb, v->color_hi, sizeof(mid->rgb));
+	}
+	grid->enabled = true;
+}
+
 struct LevelMesh
 {
 	struct NativeLevelTexture pages[NATIVE_LEVEL_PAGES];
 	LevelBlockIndices *indices;
+	struct LevelFarGrid *farGrids;
 	int *extendedFaces;
 	const struct TrackSkyTable *areaTable;
 	bool *animated;
@@ -32,6 +69,7 @@ struct LevelMesh
 static inline void LevelMesh_Free(struct LevelMesh *mesh)
 {
 	free(mesh->indices);
+	free(mesh->farGrids);
 	free(mesh->extendedFaces);
 	free(mesh->animated);
 	free(mesh->surfaces);

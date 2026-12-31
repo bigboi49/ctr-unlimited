@@ -4,6 +4,13 @@
 #include <common.h>
 #include "../ProjectionEye.h"
 
+enum { LEVEL_FADE_RATE = 4 };
+
+static inline int LevelSurface_FadeEnd(const struct MainRenderLevelGeometryScratch *lod)
+{
+	return lod->fullDynamicFadeDepthStart + FP_ONE / LEVEL_FADE_RATE;
+}
+
 // The fourth slot can hold either an inline texture or a mosaic pointer.
 static inline int LevelSurface_MidLod(const struct MainRenderLevelGeometryScratch *lod, int depth, bool inlineDetail)
 {
