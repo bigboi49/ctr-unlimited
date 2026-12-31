@@ -279,6 +279,7 @@ bool Music_OnHubChange(void)
 void MusicCheckpoint_Capture(struct MusicCheckpoint *state)
 {
 	*state = (struct MusicCheckpoint){0};
+	MusicRetail_Capture(state);
 	if (!s_activeMusic) { return; }
 	state->finalLapItem = s_finalLapItem;
 	state->song = s_activeMusic->songId;
@@ -327,7 +328,7 @@ static bool MusicCheckpoint_Rebase(const struct MusicCheckpoint *state, const st
 void MusicCheckpoint_Restore(const struct MusicCheckpoint *state)
 {
 	s_finalLapItem = state->finalLapItem;
-	MusicRetail_Restore();
+	MusicRetail_Restore(state);
 	for (size_t i = 0; i < len(sdata->songPool); i++)
 	{
 		struct Song *song = &sdata->songPool[i];

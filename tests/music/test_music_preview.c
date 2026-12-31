@@ -34,7 +34,9 @@ void howl_UnPauseChannel(struct ChannelStats *stats)
 #include <platform/custom-tracks/native_track_library.h>
 #include <game/adventure-rules/AdventureSession.h>
 static void MusicRetail_Shutdown(void) {}
-static void MusicRetail_Restore(void) {}
+#include <game/HOWL/MusicCheckpoint.h>
+static void MusicRetail_Capture(struct MusicCheckpoint *state) { (void)state; }
+static void MusicRetail_Restore(const struct MusicCheckpoint *state) { (void)state; }
 static void Music_ApplyAssignment(bool resume);
 #include <game/HOWL/HOWL_MusicPreview.c>
 #include <game/HOWL/HOWL_Assignments.c>
