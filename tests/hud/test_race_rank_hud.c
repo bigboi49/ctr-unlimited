@@ -19,6 +19,9 @@ static int s_rankFlags;
 static int s_labels;
 static int s_portraits;
 static int s_arrows;
+static SVec2 s_trackIcons[2];
+static uint64_t s_trackKeys[2];
+static int s_trackCount;
 
 #include <game/widescreen.c>
 #include <game/UI/rank/UI_Rank.c>
@@ -161,8 +164,13 @@ void UI_Lerp2D_Angular(SVec2 *pos, s16 from, s16 to, s16 frame)
 void DecalHUD_DrawPolyGT4(struct Icon *icon, s32 x, s32 y, struct PrimMem *prim, u32 *ot,
                           Color c0, Color c1, Color c2, Color c3, u8 transparency, s16 scale)
 {
-	(void)icon; (void)x; (void)y; (void)prim; (void)ot; (void)c0; (void)c1; (void)c2; (void)c3; (void)transparency; (void)scale;
-	CtrTest_Bail("fixture should not draw multiplayer progress");
+	(void)icon; (void)prim; (void)ot; (void)c0; (void)c1; (void)c2; (void)c3; (void)transparency; (void)scale;
+	if (s_trackCount >= (int)len(s_trackIcons))
+	{
+		CtrTest_Bail("a portrait can cross at most one edge");
+	}
+	s_trackIcons[s_trackCount] = (SVec2){x, y};
+	s_trackKeys[s_trackCount++] = screenElements.scope;
 }
 
 void DecalHUD_DrawWeapon(struct Icon *icon, s32 x, s32 y, struct PrimMem *prim, u32 *ot, u8 transparency, s16 scale, s16 rotation)
@@ -479,13 +487,47 @@ int main(void)
 	CTR_TEST_SECTION("multiplayer track progress follows the divider");
 	s_tracker.numPlyrCurrGame = 2;
 	s_tracker.pushBuffer[1].rect.x = SPLIT_RIGHT_X;
-	const SVec2 start = UI_RankTrackPosition(&s_tracker, 0);
-	const SVec2 finish = UI_RankTrackPosition(&s_tracker, UI_RANK_TRACK_SCREEN_DIVISOR);
-	CTR_TEST_CHECK(start.x == finish.x && start.y > finish.y, "vertical progress moves up the divider");
+	struct Icon portrait = {0};
+	portrait.texLayout.v2 = 24;
+	const int height = FP_Mult(24, UI_RANK_TRACK_ICON_SCALE);
+	const int period = UI_RANK_TRACK_SCREEN_DIVISOR;
+	const Color color = {0};
+	const int length = 10001;
+	CTR_TEST_CHECK_EQ(UI_RankTrackProgress(length, length, true), 0, "start is at the bottom");
+	CTR_TEST_CHECK_EQ(UI_RankTrackProgress(0, length, true), 0, "finish wraps to the start");
+	CTR_TEST_CHECK_EQ(UI_RankTrackProgress(1, length, true), period - 1, "no early wrap on a non-divisible track");
+	CTR_TEST_CHECK_EQ(UI_RankTrackProgress(-1, length, true), 0, "signed remainder wraps after the line");
+	CTR_TEST_CHECK_EQ(UI_RankTrackStep(period - 1, 1, true), 0, "forward crossing takes the short route");
+	CTR_TEST_CHECK_EQ(UI_RankTrackStep(0, period - 2, true), period - 1, "reverse crossing takes the short route");
+	int previous = SPLIT_HEIGHT - height;
+	uint64_t bottomKey = 0;
+	for (int progress = 0; progress < period; progress++)
+	{
+		s_trackCount = 0;
+		UI_RankDrawTrackIcon(&s_tracker, &portrait, progress, &color);
+		const int y = s_trackIcons[0].y;
+		CTR_TEST_CHECK(y == previous || y == previous - 1, "portrait moves upward without skipping a row");
+		if (progress == 0)
+		{
+			CTR_TEST_CHECK_EQ(y + height, SPLIT_HEIGHT, "portrait touches the bottom edge at the start");
+			bottomKey = s_trackKeys[0];
+		}
+		CTR_TEST_CHECK_EQ(s_trackCount, y < 0 ? 2 : 1, "only crossing portraits need a second draw");
+		if (y < 0)
+		{
+			CTR_TEST_CHECK(s_trackIcons[1].y == y + SPLIT_HEIGHT && s_trackIcons[0].x == s_trackIcons[1].x,
+			               "the clipped part reappears on the same axis at the bottom");
+			CTR_TEST_CHECK(s_trackKeys[0] != bottomKey && s_trackKeys[1] == bottomKey,
+			               "interpolation keeps opposite edges separate");
+		}
+		previous = y;
+	}
+	CTR_TEST_CHECK_EQ(previous + height, 1, "the last visible row exits at the top");
 	s_tracker.numPlyrCurrGame = 4;
-	const SVec2 grid = UI_RankTrackPosition(&s_tracker, 0);
-	CTR_TEST_CHECK(grid.x == UI_RANK_TRACK_ICON_POS_X_OFFSET && grid.y == UI_RANK_TRACK_ICON_POS_Y,
-	               "four players keep the horizontal progress strip");
+	s_trackCount = 0;
+	UI_RankDrawTrackIcon(&s_tracker, &portrait, 0, &color);
+	CTR_TEST_CHECK(s_trackCount == 1 && s_trackIcons[0].x == UI_RANK_TRACK_ICON_POS_X_OFFSET &&
+	               s_trackIcons[0].y == UI_RANK_TRACK_ICON_POS_Y, "four players keep the horizontal progress strip");
 	return CtrTest_Summary();
 }
 
