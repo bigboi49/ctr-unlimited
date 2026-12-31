@@ -735,18 +735,11 @@ void NativePerf_CountTick(void)
 	s_windowPresents = 0;
 }
 
-static u64 s_lastPoll, s_tickInput, s_confirmedInput;
-static u32 s_confirmedFrame;
+static u64 s_lastPoll, s_tickInput;
 
 void NativePerf_InputPolled(void)
 {
 	if (s_enabled) { s_lastPoll = SDL_GetPerformanceCounter(); }
-}
-
-void NativePerf_QueueConfirmed(void)
-{
-	s_confirmedFrame = s_frameIndex;
-	s_confirmedInput = s_tickInput;
 }
 
 void NativePerf_CountPresent(int phase, int width, int height)
@@ -759,11 +752,9 @@ void NativePerf_CountPresent(int phase, int width, int height)
 	u64 now = SDL_GetPerformanceCounter();
 	f64 interval = s_lastPresent ? NativePerf_CounterToMs(now - s_lastPresent) : 0;
 	s_lastPresent = now;
-	const bool queued = phase == 0 && s_confirmedInput;
-	const u64 input = queued ? s_confirmedInput : s_tickInput;
+	// Keep the source column compatible with traces from deferred-swap builds.
 	fprintf(s_presentCsvFile, "%u,%d,%.3f,%d,%d,%u,%.3f\n", s_frameIndex, phase, interval, width, height,
-	        queued ? s_confirmedFrame : s_frameIndex, input ? NativePerf_CounterToMs(now - input) : -1.0);
-	if (!phase) { s_confirmedInput = 0; }
+	        s_frameIndex, s_tickInput ? NativePerf_CounterToMs(now - s_tickInput) : -1.0);
 	s_framePresents++;
 }
 

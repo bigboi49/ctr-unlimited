@@ -137,7 +137,6 @@ static void NativeScene_Finish(bool present)
 	NativeRenderer_EndGpuFrame();
 	if (present)
 	{
-		NativePerf_QueueConfirmed();
 		NativeRenderer_SwapWindow(0);
 	}
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_PLATFORM_END_SCENE);

@@ -120,7 +120,6 @@ void NativePerf_RecordGpuFrame(u32 frameIndex, f64 gpuMs, u32 tick, const struct
 void NativePerf_CountBatch(u32 vertices, u32 splits, u32 emptyPasses);
 void NativePerf_CountTick(void);
 void NativePerf_InputPolled(void);
-void NativePerf_QueueConfirmed(void);
 void NativePerf_CountPresent(int phase, int width, int height);
 void NativePerf_RecordGrid(u32 spawned, u32 submitted, u32 moving);
 // Optional --perf-detail timings on the render thread. A zero token is inactive.
@@ -153,7 +152,6 @@ static inline int NativePerf_IsEnabled(void)
 }
 
 static inline void NativePerf_InputPolled(void) {}
-static inline void NativePerf_QueueConfirmed(void) {}
 static inline void NativePerf_CountPresent(int phase, int width, int height)
 {
 	(void)phase;
