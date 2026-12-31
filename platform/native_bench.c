@@ -145,9 +145,11 @@ void NativeBench_ConfigureFromArgs(int argc, char **argv)
 	}
 	for (int i = 1; i < argc; i++)
 	{
-		if (strcmp(argv[i], "--bench-4p") == 0)
+		for (int players = 2; players <= 4; players++)
 		{
-			s_demoPlayers = 4;
+			char option[] = "--bench-2p";
+			option[sizeof("--bench-") - 1] = '0' + players;
+			if (strcmp(argv[i], option) == 0) { s_demoPlayers = players; }
 		}
 		if (strcmp(argv[i], "--bench-parallel-sectors") == 0)
 		{

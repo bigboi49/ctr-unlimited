@@ -568,7 +568,7 @@ int NativePerf_ConfigureFromArgs(int argc, char **argv)
 		return 1;
 	}
 	s_lastPresent = 0;
-	fprintf(s_presentCsvFile, "frame_index,phase,interval_ms,width,height\n");
+	fprintf(s_presentCsvFile, "frame_index,phase,interval_ms,width,height,source_frame_index,input_to_swap_ms\n");
 	fprintf(s_gpuCsvFile, "renderer_frame_index,gpu_ms,frame_index");
 	if (gpuPhasesEnabled)
 	{
@@ -735,6 +735,20 @@ void NativePerf_CountTick(void)
 	s_windowPresents = 0;
 }
 
+static u64 s_lastPoll, s_tickInput, s_confirmedInput;
+static u32 s_confirmedFrame;
+
+void NativePerf_InputPolled(void)
+{
+	if (s_enabled) { s_lastPoll = SDL_GetPerformanceCounter(); }
+}
+
+void NativePerf_QueueConfirmed(void)
+{
+	s_confirmedFrame = s_frameIndex;
+	s_confirmedInput = s_tickInput;
+}
+
 void NativePerf_CountPresent(int phase, int width, int height)
 {
 	s_windowPresents++;
@@ -745,7 +759,11 @@ void NativePerf_CountPresent(int phase, int width, int height)
 	u64 now = SDL_GetPerformanceCounter();
 	f64 interval = s_lastPresent ? NativePerf_CounterToMs(now - s_lastPresent) : 0;
 	s_lastPresent = now;
-	fprintf(s_presentCsvFile, "%u,%d,%.3f,%d,%d\n", s_frameIndex, phase, interval, width, height);
+	const bool queued = phase == 0 && s_confirmedInput;
+	const u64 input = queued ? s_confirmedInput : s_tickInput;
+	fprintf(s_presentCsvFile, "%u,%d,%.3f,%d,%d,%u,%.3f\n", s_frameIndex, phase, interval, width, height,
+	        queued ? s_confirmedFrame : s_frameIndex, input ? NativePerf_CounterToMs(now - input) : -1.0);
+	if (!phase) { s_confirmedInput = 0; }
 	s_framePresents++;
 }
 
@@ -784,6 +802,7 @@ void NativePerf_BeginFrame(const struct NativePerfFrameInfo *info)
 	memset(s_scopeDepth, 0, sizeof(s_scopeDepth));
 	memset(s_scopeStartCounter, 0, sizeof(s_scopeStartCounter));
 
+	s_tickInput = s_lastPoll;
 	s_frameBeginInfo = *info;
 	NativeAudio_GetOutputStats(&s_beginUnderrunFrames, &s_beginOverflowFrames, &s_beginQueuedFrames);
 	s_frameStartCounter = SDL_GetPerformanceCounter();

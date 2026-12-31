@@ -149,6 +149,7 @@ static void NativeScene_Finish(bool present, bool deferSwap)
 	NativeRenderer_EndGpuFrame();
 	if (present)
 	{
+		NativePerf_QueueConfirmed();
 		s_swapPending = true;
 		if (!deferSwap)
 		{

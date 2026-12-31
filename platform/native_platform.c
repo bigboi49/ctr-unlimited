@@ -615,6 +615,7 @@ int Platform_PollInput(void)
 {
 	Platform_PollHostEvents();
 	Platform_InputUpdate();
+	NativePerf_InputPolled();
 	return 1;
 }
 

@@ -49,7 +49,12 @@ the sum of intermediate level draws (`sample_level_geometry_ms`), including
 attempts that missed their presentation deadline.
 
 `present_times.csv` records successful window swaps during measured ticks.
-Join on `frame_index`. Phase zero identifies a confirmed scene. Positive
+Join on `source_frame_index` for the originating simulation tick. The
+`frame_index` column identifies the tick in which the swap completed.
+`input_to_swap_ms` measures from the last host pad poll before the source
+tick to swap completion (-1 if unavailable). Demo drivers are simulated.
+This measures pipeline delay, excluding device and display latency.
+Phase zero identifies a confirmed scene. Positive
 phases are interpolation fractions in units of 1/4096. Width and height
 describe the main render target. Intervals measure time between completed
 swap calls, which can differ from physical display timings.
@@ -100,16 +105,15 @@ preparation, vertex upload and split submission. Submission includes the
 triangle draw calls. CPU timings can include driver waits and do not measure
 GPU execution directly.
 
-Add `--bench-4p` to run a four-camera demo. Use `--bench-present-60` and
+Use `--bench-2p`, `--bench-3p` or `--bench-4p` for split-screen demos. Use `--bench-present-60` and
 inspect `present_times.csv` for both confirmed and intermediate swaps.
 
-Use `--bench-parallel-sectors` with `renderer = Native` to test parallel
-projection on tracks with more than 3,072 blocks. Custom tracks above
-that threshold already enable it. Workers divide the mesh into ranges
-and prepare depths for all cameras in each range
-while the main thread draws models. Each interpolated camera gets a separate
-job. Check the log for parallel batches and compare `sector_wait_ms` and
-`work_ms` against the same run without the flag. Geometry time alone excludes
+Use `--bench-parallel-sectors` with `renderer = Native` on retail tracks
+with more than 3,072 blocks. Compare `sector_wait_ms` and `work_ms` with
+and without the flag. Custom tracks above that threshold already enable
+parallel projection. Both confirmed and interpolated scenes divide the
+mesh into ranges and prepare all cameras for each range. Check the log
+for parallel batches. Geometry time alone excludes
 work moved to the worker. With `--bench-redraws`, work is measured per tick
 including the extra draws. This does not measure monitor refresh rate.
 
