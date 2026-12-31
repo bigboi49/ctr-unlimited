@@ -46,9 +46,9 @@ static void TestFaceOrder(void)
 	SceneOrder_Begin(&slot, 1);
 	const u32 step = FP_ONE / 3;
 	RenderFaceOrder_Queue(&order, &slot, &near, depth);
-	SceneOrder_PrependOpaque(&slot, &faces[0]);
+	SceneOrder_PrependRun(&slot, &faces[0]);
 	RenderFaceOrder_Queue(&order, &slot, &far, depth + step);
-	SceneOrder_PrependOpaque(&slot, &faces[1]);
+	SceneOrder_PrependRun(&slot, &faces[1]);
 	RenderFaceOrder_Queue(&order, &slot, &tie, depth + step);
 	RenderFaceOrder_Flush(&order);
 	u32 *expected[] = {&faces[1], &faces[0], &tie, &far, &near};
@@ -76,7 +76,7 @@ static void TestFaceOrder(void)
 	u32 opaque[2 * FACE_FINE_COUNT], blends[2 * FACE_FINE_COUNT], wheel;
 	for (size_t i = 0; i < len(opaque); i++)
 	{
-		SceneOrder_PrependOpaque(&slot, &opaque[i]);
+		SceneOrder_PrependRun(&slot, &opaque[i]);
 		const unsigned bin = FACE_FINE_COUNT - 1 - i % FACE_FINE_COUNT;
 		RenderFaceOrder_Queue(&order, &slot, &blends[i], bin << (FACE_OT_SHIFT - FACE_FINE_BITS));
 	}
