@@ -363,7 +363,7 @@ u32 CTR_Main(void)
 				{
 					if (NativeBench_Active())
 					{
-						NativeBench_Finish();
+						NativeBench_Finish(true);
 					}
 
 					// leave demo mode, go to main menu

@@ -372,7 +372,8 @@ void LOAD_NextQueuedFile()
 				sdata->load_inProgress = 0;
 				if (NativeBench_Active())
 				{
-					exit(EXIT_FAILURE);
+					NativeBench_Finish(false);
+					break;
 				}
 				sdata->mainMenuState = sdata->gGT->boolDemoMode ? MAIN_MENU_TITLE : MAIN_MENU_TRACK_SELECT;
 				sdata->gGT->boolDemoMode = 0;

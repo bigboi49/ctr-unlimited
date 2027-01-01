@@ -28,6 +28,6 @@ enum NativePresentationMode NativePresentation_Mode(void);
 bool NativePresentation_Enabled(void);
 int NativeBench_LevelID(void);
 int NativeBench_RaceFrames(void);
-void NativeBench_Finish(void);
+void NativeBench_Finish(bool success);
 
 #endif
