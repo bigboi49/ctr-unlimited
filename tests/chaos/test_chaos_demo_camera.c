@@ -141,7 +141,7 @@ static void TestBrokenMeshes(void)
 	CTR_TEST_CHECK(!Chaos_IsMeshUsable(&s_world.mesh), "a node past the end");
 	root->data.branch.childID[1] = 0;
 	CTR_TEST_CHECK(!Chaos_IsMeshUsable(&s_world.mesh), "a tree that loops");
-	static struct BSP chain[CHAOS_DEMO_BSP_PENDING_MAX * 2 + 3];
+	static struct BSP chain[COLL_BSP_PENDING_MAX * 2 + 3];
 	for (int i = 0; i < (int)len(chain) - 1; i += 2)
 	{
 		// The search follows the second child and leaves the first one pending.
@@ -153,6 +153,12 @@ static void TestBrokenMeshes(void)
 	s_world.mesh.bspRoot = chain;
 	s_world.mesh.numBspNodes = (int)len(chain);
 	CTR_TEST_CHECK(!Chaos_IsMeshUsable(&s_world.mesh), "a tree deeper than the search stack");
+	for (int i = 0; i < (int)len(chain) - 1; i += 2)
+	{
+		chain[i].data.branch.childID[1] = chain[i].data.branch.childID[0];
+		chain[i].data.branch.childID[0] = (BspChildId)(i + 2);
+	}
+	CTR_TEST_CHECK(Chaos_IsMeshUsable(&s_world.mesh), "visiting the leaf first keeps the mirrored tree within capacity");
 }
 
 static void TestLevelCameras(void)

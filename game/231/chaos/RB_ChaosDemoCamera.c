@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/CollBsp.h>
 #include "RB_ChaosDemoCamera.h"
 #include "RB_ChaosRuntime.h"
 
@@ -27,9 +28,6 @@ enum
 	CHAOS_DEMO_HIGH_PENALTY = 300,
 	CHAOS_DEMO_NO_GROUND_PENALTY = 500,
 	CHAOS_DEMO_DISTANCE_PENALTY_DIVISOR = 4,
-
-	// Pending nodes COLL_SearchBSP_CallbackPARAM can hold before it reaches the search bounds at 0x108.
-	CHAOS_DEMO_BSP_PENDING_MAX = (0x108 - 0x70) / sizeof(BspChildId),
 };
 
 CTR_STATIC_ASSERT(sizeof(struct ChaosDemoShot) == 4 * sizeof(s16));
@@ -130,7 +128,7 @@ static s16 Chaos_ClampS16(int value)
 
 static bool Chaos_IsSightBlocked(const struct mesh_info *mesh, Vec3 from, Vec3 to)
 {
-	struct ScratchpadStruct *sps = CTR_SCRATCHPAD_PTR(struct ScratchpadStruct, 0x108);
+	struct ScratchpadStruct *sps = CTR_SCRATCHPAD_PTR(struct ScratchpadStruct, COLL_BSP_SCRATCH_OFFSET);
 	sps->bbox.min.x = Chaos_ClampS16(from.x < to.x ? from.x : to.x);
 	sps->bbox.min.y = Chaos_ClampS16(from.y < to.y ? from.y : to.y);
 	sps->bbox.min.z = Chaos_ClampS16(from.z < to.z ? from.z : to.z);
@@ -175,49 +173,10 @@ static bool Chaos_IsLeafUsable(const struct mesh_info *mesh, const struct BSP *l
 	return true;
 }
 
-// Custom levels can hold anything. Walks all nodes once, in the order and with the stack of the collision search.
 static bool Chaos_IsMeshUsable(const struct mesh_info *mesh)
 {
-	if (mesh == NULL || mesh->bspRoot == NULL || mesh->ptrVertexArray == NULL || mesh->ptrQuadBlockArray == NULL ||
-	    mesh->numBspNodes <= 0 || mesh->numQuadBlock <= 0)
-	{
-		return false;
-	}
-	u16 pending[CHAOS_DEMO_BSP_PENDING_MAX];
-	int count = 0;
-	const struct BSP *node = mesh->bspRoot;
-	// More steps than nodes means the tree loops.
-	for (int steps = 0; steps < mesh->numBspNodes; steps++)
-	{
-		for (int i = 0; node != NULL && i < 2; i++)
-		{
-			const u16 child = (u16)node->data.branch.childID[i];
-			if (child == BSP_CHILD_ID_NONE)
-			{
-				continue;
-			}
-			if (count == CHAOS_DEMO_BSP_PENDING_MAX || (child & BSP_CHILD_ID_INDEX_MASK) >= mesh->numBspNodes)
-			{
-				return false;
-			}
-			pending[count++] = child;
-		}
-		if (count == 0)
-		{
-			return true;
-		}
-		const u16 next = pending[--count];
-		node = &mesh->bspRoot[next & BSP_CHILD_ID_INDEX_MASK];
-		if ((next & BSP_CHILD_ID_LEAF_FLAG) != 0)
-		{
-			if (!Chaos_IsLeafUsable(mesh, node))
-			{
-				return false;
-			}
-			node = NULL;
-		}
-	}
-	return false;
+	return mesh != NULL && mesh->ptrVertexArray != NULL && mesh->ptrQuadBlockArray != NULL &&
+	       mesh->numVertex > 0 && mesh->numQuadBlock > 0 && COLL_ValidateBsp(mesh, Chaos_IsLeafUsable);
 }
 
 static bool Chaos_IsShotCramped(const struct mesh_info *mesh, Vec3 eye)
