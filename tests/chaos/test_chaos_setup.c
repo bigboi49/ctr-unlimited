@@ -698,7 +698,7 @@ static void TestCompatibleEffectRows(void)
 					    (def->scope != CHAOS_SCOPE_BOTS || bots) &&
 					    (id != CHAOS_EFFECT_EARLY_VERDICT || (teleports && !(modes[mode] & (RELIC_RACE | TIME_TRIAL)))) &&
 					    ((id != CHAOS_EFFECT_YARDRAT_TRAINING && id != CHAOS_EFFECT_DEFECTIVE_TELEPORT &&
-					      id != CHAOS_EFFECT_DEMO_CAMERA) || teleports);
+					      id != CHAOS_EFFECT_DIRECTORS_CUT) || teleports);
 					if (expected)
 					{
 						CTR_TEST_CHECK_EQ(Chaos_EffectForRow(row++), id,

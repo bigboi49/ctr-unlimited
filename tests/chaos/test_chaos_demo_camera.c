@@ -81,7 +81,7 @@ static void SetupWorld(void)
 		s_tracker.pushBuffer[i].cameraID = (s8)i;
 		s_tracker.cameraDC[i] = (struct CameraDC){.cameraID = i, .driverToFollow = s_tracker.drivers[i], .pushBuffer = &s_tracker.pushBuffer[i]};
 	}
-	sdata->chaosSettings.effects[CHAOS_EFFECT_DEMO_CAMERA] = true;
+	sdata->chaosSettings.effects[CHAOS_EFFECT_DIRECTORS_CUT] = true;
 	sdata->chaosSettings.enabledCount = (u8)ChaosEffect_CountEnabled(sdata->chaosSettings.effects);
 }
 
@@ -118,7 +118,7 @@ static void TestPlacedShots(void)
 
 	s_world.level.ptr_restart_points = NULL;
 	Chaos_PrepareDemoCamera(&s_world.level);
-	CTR_TEST_CHECK(!Chaos_HasDemoShots() && !Chaos_Activate(CHAOS_EFFECT_DEMO_CAMERA, EFFECT_MS), "a level with nothing to film refuses the effect");
+	CTR_TEST_CHECK(!Chaos_HasDemoShots() && !Chaos_Activate(CHAOS_EFFECT_DIRECTORS_CUT, EFFECT_MS), "a level with nothing to film refuses the effect");
 }
 
 static void TestBrokenMeshes(void)
@@ -212,13 +212,13 @@ static void StartDemo(struct CameraDC *camera)
 {
 	SetupWorld();
 	Chaos_PrepareDemoCamera(&s_world.level);
-	Chaos_Activate(CHAOS_EFFECT_DEMO_CAMERA, EFFECT_MS);
+	Chaos_Activate(CHAOS_EFFECT_DIRECTORS_CUT, EFFECT_MS);
 	ShowShot(camera);
 }
 
 static void TestHandover(void)
 {
-	CTR_TEST_SECTION("Demo Camera borrows the camera and gives it back");
+	CTR_TEST_SECTION("Director's Cut borrows the camera and gives it back");
 	struct CameraDC *camera = &s_tracker.cameraDC[0];
 	StartDemo(camera);
 	CTR_TEST_CHECK(camera->cameraMode == CHAOS_DEMO_MODE_LOOK_AT, "the first shot appears at once");

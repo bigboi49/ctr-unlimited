@@ -78,7 +78,7 @@ typedef enum {
 	CHAOS_EFFECT_SHUFFLE_HAPPENS = 53,
 	CHAOS_EFFECT_WRONG_ORCHESTRA = 54,
 	CHAOS_EFFECT_EARLY_VERDICT = 55,
-	CHAOS_EFFECT_DEMO_CAMERA = 56,
+	CHAOS_EFFECT_DIRECTORS_CUT = 56,
 	
 	// IDs are saved bit positions: never renumber existing effects.
 	// Growth within the saved bitset capacity does not change its layout.
@@ -173,7 +173,7 @@ static const ChaosEffectDef g_chaosEffectDefs[CHAOS_EFFECT_COUNT] =
 	[CHAOS_EFFECT_SHUFFLE_HAPPENS] = { "shuffle-happens", "Shuffle Happens", CHAOS_SCOPE_ALL },
 	[CHAOS_EFFECT_WRONG_ORCHESTRA] = { "wrong-orchestra", "Wrong Orchestra", CHAOS_SCOPE_ALL },
 	[CHAOS_EFFECT_EARLY_VERDICT] = { "early-verdict", "Early Verdict", CHAOS_SCOPE_ALL },
-	[CHAOS_EFFECT_DEMO_CAMERA] = { "demo-camera", "Demo Camera", CHAOS_SCOPE_HUMANS },
+	[CHAOS_EFFECT_DIRECTORS_CUT] = { "directors-cut", "Director's Cut", CHAOS_SCOPE_HUMANS },
 };
 
 static inline bool ChaosEffect_IsInstant(ChaosEffectId id)

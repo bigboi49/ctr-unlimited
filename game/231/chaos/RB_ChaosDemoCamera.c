@@ -428,7 +428,7 @@ static bool Chaos_WantsDemoCamera(const struct CameraDC *camera)
 {
 	const struct Driver *driver = camera->driverToFollow;
 	return sdata->chaosRuntime.raceInitialized && driver != NULL && (driver->actionsFlagSet & ACTION_BOT) == 0 &&
-	       Chaos_HasEffectForDriver(CHAOS_EFFECT_DEMO_CAMERA, driver);
+	       Chaos_HasEffectForDriver(CHAOS_EFFECT_DIRECTORS_CUT, driver);
 }
 
 void Chaos_EndDemoCamera(struct CameraDC *camera)

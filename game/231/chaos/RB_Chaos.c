@@ -132,7 +132,7 @@ static bool Chaos_HasActivation(ChaosEffectId effect);
 
 bool Chaos_IsEffectReady(ChaosEffectId effect, int player)
 {
-	if (effect == CHAOS_EFFECT_DEMO_CAMERA && !Chaos_HasDemoShots()) { return false; }
+	if (effect == CHAOS_EFFECT_DIRECTORS_CUT && !Chaos_HasDemoShots()) { return false; }
 	if (effect == CHAOS_EFFECT_WRONG_ORCHESTRA && !Music_CanChangeBank()) { return false; }
 	if (effect == CHAOS_EFFECT_EARLY_VERDICT && sdata->numPlayersFinishedRace) { return false; }
 	if (effect == CHAOS_EFFECT_TILT_PANIC || effect == CHAOS_EFFECT_EARLY_VERDICT || effect == CHAOS_EFFECT_SHUFFLE_HAPPENS)
@@ -363,7 +363,7 @@ void Chaos_BeginRace(struct GameTracker *gGT)
 	// Initialization may precede unpausing; GO gates updates, not race setup.
 	const bool eligible = sdata->chaosSettings.armed && !gGT->boolDemoMode &&
 	    ChaosGate_IsRaceEligible(gGT->gameMode1 & ~(PAUSE_ALL | LOADING), gGT->overlayIndex_Threads, true);
-	if (eligible && sdata->chaosSettings.effects[CHAOS_EFFECT_DEMO_CAMERA] && Chaos_EffectFitsRace(gGT, CHAOS_EFFECT_DEMO_CAMERA))
+	if (eligible && sdata->chaosSettings.effects[CHAOS_EFFECT_DIRECTORS_CUT] && Chaos_EffectFitsRace(gGT, CHAOS_EFFECT_DIRECTORS_CUT))
 	{
 		Chaos_PrepareDemoCamera(gGT->level1);
 	}
@@ -478,7 +478,7 @@ static void Chaos_RemoveReplacedEffects(ChaosEffectId effect, int player)
 		{CHAOS_EFFECT_ARENA_CHAMPIONS, CHAOS_EFFECT_ARENA_CHUMPS},
 		{CHAOS_EFFECT_ZA_WARUDO, CHAOS_EFFECT_KING_CRIMSON},
 		{CHAOS_EFFECT_FAIR_MODE, CHAOS_EFFECT_BOTTOMLESS_BAG},
-		{CHAOS_EFFECT_CLASSIC_GTA, CHAOS_EFFECT_DEMO_CAMERA},
+		{CHAOS_EFFECT_CLASSIC_GTA, CHAOS_EFFECT_DIRECTORS_CUT},
 	};
 	for (int i = 0; i < (int)len(opposites); i++)
 	{

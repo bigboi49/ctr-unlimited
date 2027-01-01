@@ -122,7 +122,7 @@ struct ChaosDemoShot
 	SVec3 pos;
 };
 
-// Demo Camera's trackside shots, placed at race start on levels without their own.
+// Director's Cut's trackside shots, placed at race start on levels without their own.
 struct ChaosDemoShots
 {
 	struct ChaosDemoShot shots[CHAOS_DEMO_SHOT_MAX];

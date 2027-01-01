@@ -8,7 +8,7 @@
 | Save encoding and runtime layouts             | `include/chaos/chaos_save.h`, `include/namespace_Memcard.h`, `include/chaos/chaos_runtime.h` |
 | Eligibility and runtime                       | `include/chaos/chaos_gate.h`, `game/231/chaos/RB_Chaos.c`                                    |
 | Effect implementations                        | `game/231/chaos/RB_ChaosEffects.c`                                                      |
-| Demo Camera shots                             | `game/231/chaos/RB_ChaosDemoCamera.c`                                                  |
+| Director's Cut shots                          | `game/231/chaos/RB_ChaosDemoCamera.c`                                                  |
 | Thread and particle ownership                 | `game/231/chaos/RB_ChaosOwnership.c`                                                   |
 | Audio attribution, freezing and effect cues   | `game/231/chaos/RB_ChaosAudio.c`                                                       |
 | Shared driving-class constant loader          | `game/Vehicle/VehBirth_Consts.c` (included by `VehBirth.c`)                       |
@@ -638,7 +638,7 @@ they extend above the cutaway plane. Threaded gameplay objects are preserved.
 These are per-viewport whole-object cutaways; they do not change collision data
 or shared flags, and do not require checkpoint-owned camera state.
 
-Demo Camera (ID 56, `demo-camera`) requests the end-of-race camera in `CAM_ThTick`
+Director's Cut (ID 56, `directors-cut`) requests the end-of-race camera in `CAM_ThTick`
 while the race continues. `Chaos_BeginRace` chooses its shots once, when the effect is
 enabled: a valid list in the level is used as it is, otherwise `RB_ChaosDemoCamera.c`
 places look-at shots along the checkpoints. Each stretch tries a fixed grid of spots
