@@ -403,6 +403,8 @@ static bool CAM_Demo_HasLevelCameras(const struct Level *level)
 void CAM_PrepareDemoCamera(const struct Level *level)
 {
 	struct CamDemoCamera *runtime = &sdata->demoCamera;
+	// The menu clears boolDemoMode before the transition has covered the track.
+	runtime->titleDemo = sdata->gGT->boolDemoMode;
 	runtime->usesLevelCameras = level != NULL && CAM_Demo_HasLevelCameras(level);
 	if (runtime->usesLevelCameras)
 	{
@@ -425,7 +427,7 @@ bool CAM_HasDemoShots(void)
 
 bool CAM_FilmsDemoRace(void)
 {
-	return sdata->gGT->boolDemoMode && !sdata->demoCamera.usesLevelCameras && CAM_HasDemoShots();
+	return sdata->demoCamera.titleDemo && !sdata->demoCamera.usesLevelCameras && CAM_HasDemoShots();
 }
 
 static bool CAM_Demo_WantsDemoCamera(const struct CameraDC *camera)
@@ -465,8 +467,7 @@ void CAM_UpdateDemoCamera(struct CameraDC *camera)
 {
 	if (!CAM_Demo_WantsDemoCamera(camera))
 	{
-		// The chase camera cannot leave the shot's position during a mask grab, and a title demo keeps its shot while it unloads.
-		if (!sdata->gGT->boolDemoMode && !CAM_Demo_HoldsDemoShot(camera))
+		if (!CAM_Demo_HoldsDemoShot(camera))
 		{
 			CAM_EndDemoCamera(camera);
 		}

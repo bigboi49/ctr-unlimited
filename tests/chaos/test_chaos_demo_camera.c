@@ -267,6 +267,10 @@ static void TestTitleDemos(void)
 	Chaos_Reset();
 	CTR_TEST_CHECK(CAM_FilmsDemoRace() && camera->cameraMode == CAM_DEMO_MODE_LOOK_AT,
 	               "resetting Chaos leaves the active title shot intact");
+	s_tracker.boolDemoMode = 0;
+	ShowShot(camera);
+	CTR_TEST_CHECK(camera->cameraMode == CAM_DEMO_MODE_LOOK_AT && camera->currEOR != NULL,
+	               "the shot stays on screen while the transition covers the track");
 	Main_ResetRaceSystems();
 	CTR_TEST_CHECK(!CAM_HasDemoShots() && HasNormalCamera(camera), "race teardown clears title shots and restores the camera");
 }

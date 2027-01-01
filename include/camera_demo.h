@@ -28,6 +28,7 @@ struct CamDemoShots
 struct CamDemoCamera
 {
 	bool active[len(((struct GameTracker *)0)->cameraDC)];
+	bool titleDemo;
 	bool usesLevelCameras;
 	union
 	{
