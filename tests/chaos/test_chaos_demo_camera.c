@@ -256,6 +256,10 @@ static void TestTitleDemos(void)
 	Main_BeginRaceSystems(&s_tracker);
 	CTR_TEST_CHECK(!CAM_FilmsDemoRace(), "off by default");
 	g_config.customTrackDemos = true;
+	s_benchActive = true;
+	Main_BeginRaceSystems(&s_tracker);
+	CTR_TEST_CHECK(!CAM_HasDemoShots(), "benchmarks ignore the title demo camera option");
+	s_benchActive = false;
 	Main_BeginRaceSystems(&s_tracker);
 	CTR_TEST_CHECK(CAM_FilmsDemoRace(), "a custom track without cameras is filmed");
 	struct CameraDC *camera = &s_tracker.cameraDC[0];

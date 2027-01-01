@@ -27,6 +27,9 @@ const char *LANG_GetString(s32 index)
 	snprintf(value, sizeof(values[0]), "TEXT ID %d", (int)index);
 	return value;
 }
+static bool s_benchActive;
+bool NativeBench_Active(void) { return s_benchActive; }
+
 static struct GameTracker s_tracker;
 static struct GamepadSystem s_gamepads;
 static struct Driver s_defaultDrivers[2];
