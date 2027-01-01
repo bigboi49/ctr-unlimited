@@ -5,6 +5,7 @@
 #include "chaos/RB_ChaosOwnership.c"
 #include "chaos/RB_ChaosAudio.c"
 #include "chaos/RB_ChaosTimeStop.c"
+#include "chaos/RB_ChaosDemoCamera.c"
 #include "chaos/RB_ChaosCamera.c"
 #include "chaos/RB_ChaosControls.c"
 #include "chaos/RB_ChaosRestart.c"

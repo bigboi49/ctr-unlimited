@@ -106,6 +106,30 @@ struct ChaosIdentity
 	s32 transformRemainingMS;
 };
 
+enum
+{
+	CHAOS_DEMO_SHOT_MAX = 96,
+	// Checkpoint links are bytes, with 0xff meaning no link.
+	CHAOS_DEMO_CHECKPOINT_MAX = 255,
+	// Shared by every uncovered checkpoint, so the camera does not restart between them.
+	CHAOS_DEMO_SHOT_CHASE = 0,
+};
+
+// Same layout as a mode and its data in a level's end-of-race camera list.
+struct ChaosDemoShot
+{
+	s16 mode;
+	SVec3 pos;
+};
+
+// Director's Cut's trackside shots, placed at race start on levels without their own.
+struct ChaosDemoShots
+{
+	struct ChaosDemoShot shots[CHAOS_DEMO_SHOT_MAX];
+	int count;
+	u8 shotAtCheckpoint[CHAOS_DEMO_CHECKPOINT_MAX];
+};
+
 struct ChaosPlayerRuntime
 {
 	struct ChaosActivation active[CHAOS_MAX_ACTIVATIONS];
@@ -155,6 +179,14 @@ struct ChaosRuntime
 	struct ChaosIdentity identity[RACE_FIELD_CONFIG_MAX_RACERS];
 	// Partner slot plus one; zero means this controller owns its original kart.
 	bool cameraBlendPending[CHAOS_MAX_HUMAN_PLAYERS];
+	bool demoCameraActive[CHAOS_MAX_HUMAN_PLAYERS];
+	bool demoUsesLevelCameras;
+	union
+	{
+		struct ChaosDemoShots demoShots;
+		// Offsets in s16 units from the level camera list. Zero is unresolved, negative is absent.
+		s32 demoCameraOffsets[CHAOS_DEMO_CHECKPOINT_MAX + 1];
+	};
 	u8 teleportForwardCrossings[RACE_FIELD_CONFIG_MAX_RACERS];
 	enum ChaosAudioOwner audioOwner;
 	enum ChaosAudioOwner xaOwner;

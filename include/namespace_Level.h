@@ -595,6 +595,9 @@ enum ST1
 	ST1_CREDITS
 };
 
+// Custom levels can independently lack usable geometry or an end-of-race camera list.
+enum { TRACK_NO_GENERATED_CAMERAS = 1 << 27, TRACK_NO_END_CAMERAS = 1 << 28 };
+
 struct SpawnType1
 {
 	int count;

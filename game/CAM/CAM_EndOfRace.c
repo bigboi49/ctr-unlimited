@@ -1,12 +1,32 @@
 /* Some custom levels omit the end-of-race camera list altogether. */
-static s16 *CAM_EndOfRace_Cameras(const struct Level *level)
+s16 *CAM_EndOfRace_Cameras(const struct Level *level)
 {
-	if (level == NULL || level->ptrSpawnType1 == NULL || level->ptrSpawnType1->count <= ST1_CAMERA_EOR)
+	if (level == NULL || level->ptrSpawnType1 == NULL || (level->configFlags & TRACK_NO_END_CAMERAS) ||
+	    level->ptrSpawnType1->count <= ST1_CAMERA_EOR)
 	{
 		return NULL;
 	}
 	void **pointers = ST1_GETPOINTERS(level->ptrSpawnType1);
 	return pointers[ST1_CAMERA_EOR];
+}
+
+// The last camera on the checkpoint or on one linked to it; points at the mode, before its data.
+s16 *CAM_EndOfRace_FindCamera(const struct Level *level, s16 *cameras, int checkpoint)
+{
+	s16 *found = NULL;
+	s16 *camera = &cameras[1];
+	for (int remaining = cameras[0]; remaining != 0; remaining--)
+	{
+		const int cameraCheckpoint = camera[0];
+		const struct CheckpointNode *node = &level->ptr_restart_points[cameraCheckpoint];
+		if (checkpoint == cameraCheckpoint || checkpoint == node->nextIndex_forward || checkpoint == node->nextIndex_left ||
+		    checkpoint == node->nextIndex_backward || checkpoint == node->nextIndex_right)
+		{
+			found = &camera[1];
+		}
+		camera += 2 + data.EndOfRace_Camera_Size[abs(camera[1])] / (int)sizeof(s16);
+	}
+	return found;
 }
 
 void CAM_EndOfRace_Battle(struct CameraDC *cDC, struct Driver *d)
@@ -28,6 +48,7 @@ void CAM_EndOfRace_Battle(struct CameraDC *cDC, struct Driver *d)
 
 void CAM_EndOfRace(struct CameraDC *cDC, struct Driver *d)
 {
+	Chaos_EndDemoCamera(cDC);
 	struct GameTracker *gGT = sdata->gGT;
 	if ((gGT->gameMode1 & BATTLE_MODE) == 0 && gGT->numPlyrCurrGame < 3 &&
 	    CAM_EndOfRace_Cameras(gGT->level1) != NULL)

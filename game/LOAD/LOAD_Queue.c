@@ -5,6 +5,7 @@
 #include <platform/custom-tracks/native_track_motion.h>
 #include "../RenderLevel/TrackSky.h"
 #include <stdio.h>
+#include <stdlib.h>
 
 CTR_STATIC_ASSERT(NATIVE_TRACK_LEV_HEADER_MIN_BYTES == offsetof(struct Level, visMem) + sizeof(((struct Level *)0)->visMem));
 
@@ -80,6 +81,107 @@ static void LOAD_ResolveTrackCamera(struct Level *level, size_t length)
 	}
 }
 
+// What CAM_ThTick would index or divide by.
+static bool LOAD_EndCameraDataValid(const struct Level *level, int mode, const s16 *values)
+{
+	enum { TRACK_PATH = 9, ZOOM = 11, POINT_PATH = 12, TRACK_PATH_LOOK_AT = 13, NO_MODE = 17 };
+	switch (mode)
+	{
+	case TRACK_PATH:
+	case TRACK_PATH_LOOK_AT:
+		return values[0] >= 0 && values[0] < level->cnt_restart_points;
+	case ZOOM:
+		return values[5] != 0;
+	case POINT_PATH:
+	{
+		// The length is taken in 32 bits.
+		s64 lengthSquared = 0;
+		for (int i = 3; i < 6; i++)
+		{
+			const s64 step = values[i + 3] - values[i];
+			lengthSquared += step * step;
+		}
+		return lengthSquared > 0 && lengthSquared <= INT32_MAX;
+	}
+	case NO_MODE:
+		return false;
+	default:
+		return true;
+	}
+}
+
+// Walks the list as the end of race does: a count, then a checkpoint, a mode and its data for each camera.
+static bool LOAD_EndCamerasValid(const struct Level *level, size_t length, const s16 *cameras)
+{
+	const size_t offset = (uintptr_t)cameras - (uintptr_t)level;
+	if (offset > length - sizeof(s16) || offset % sizeof(s16) != 0 || cameras[0] < 0)
+	{
+		return false;
+	}
+	const size_t available = (length - offset) / sizeof(s16);
+	size_t next = 1;
+	for (int i = 0; i < cameras[0]; i++)
+	{
+		if (next + 2 > available)
+		{
+			return false;
+		}
+		const int checkpoint = cameras[next];
+		const int mode = abs(cameras[next + 1]);
+		if (checkpoint < 0 || checkpoint >= level->cnt_restart_points || mode >= (int)len(data.EndOfRace_Camera_Size) ||
+		    data.EndOfRace_Camera_Size[mode] < 0)
+		{
+			return false;
+		}
+		const s16 *values = &cameras[next + 2];
+		next += 2 + data.EndOfRace_Camera_Size[mode] / sizeof(s16);
+		if (next > available || !LOAD_EndCameraDataValid(level, mode, values))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+// Custom levels can carry anything in this slot.
+static void LOAD_CheckEndCameras(struct Level *level, size_t length)
+{
+	struct SpawnType1 *spawn = level->ptrSpawnType1;
+	level->configFlags &= ~(TRACK_NO_END_CAMERAS | TRACK_NO_GENERATED_CAMERAS);
+	if (level->ptr_restart_points == NULL || level->cnt_restart_points < 0 ||
+	    !LOAD_TrackRange(level, length, level->ptr_restart_points, level->cnt_restart_points, sizeof(struct CheckpointNode)))
+	{
+		level->configFlags |= TRACK_NO_END_CAMERAS | TRACK_NO_GENERATED_CAMERAS;
+		return;
+	}
+	const struct mesh_info *mesh = level->ptr_mesh_info;
+	if (!LOAD_TrackRange(level, length, mesh, 1, sizeof(*mesh)) ||
+	    !LOAD_TrackRange(level, length, mesh->bspRoot, mesh->numBspNodes, sizeof(struct BSP)) ||
+	    !LOAD_TrackRange(level, length, mesh->ptrQuadBlockArray, mesh->numQuadBlock, sizeof(struct QuadBlock)) ||
+	    !LOAD_TrackRange(level, length, mesh->ptrVertexArray, mesh->numVertex, sizeof(struct LevVertex)))
+	{
+		level->configFlags |= TRACK_NO_GENERATED_CAMERAS;
+	}
+	if (spawn == NULL)
+	{
+		return;
+	}
+	if (!LOAD_TrackRange(level, length, spawn, ST1_CAMERA_EOR + 2, sizeof(void *)))
+	{
+		level->configFlags |= TRACK_NO_END_CAMERAS;
+		return;
+	}
+	if (spawn->count <= ST1_CAMERA_EOR)
+	{
+		return;
+	}
+	const s16 *cameras = (ST1_GETPOINTERS(spawn))[ST1_CAMERA_EOR];
+	if (cameras != NULL && !LOAD_EndCamerasValid(level, length, cameras))
+	{
+		level->configFlags |= TRACK_NO_END_CAMERAS;
+	}
+}
+
 static bool LOAD_TrackMotionsValid(const struct Level *level, size_t length)
 {
 	if (!level->numInstances ||
@@ -152,6 +254,7 @@ static int LOAD_NativeTrackFile(struct LoadQueueSlot *slot)
 		LOAD_DramFileCallback(slot);
 		struct Level *level = slot->ptrDestination;
 		LOAD_ResolveTrackCamera(level, length);
+		LOAD_CheckEndCameras(level, length);
 		if (level->motionTag == NATIVE_TRACK_MOTION_TAG && !LOAD_TrackMotionsValid(level, length)) { level->motionTag = 0; }
 	}
 	return 1;

@@ -1,6 +1,7 @@
 #include <common.h>
 #include <chaos/chaos_gate.h>
 #include <game/Vehicle/VehPhysForce.h>
+#include "RB_ChaosDemoCamera.h"
 #include "RB_ChaosRuntime.h"
 
 enum
@@ -74,10 +75,10 @@ static bool Chaos_TopDownHidesInstance(const struct Driver *driver, const struct
 	return nearestDepth < (pushBuffer->pos.y - ceiling) * 4;
 }
 
-static void Chaos_SetTopDownVisibility(struct VisMem *visibility, const struct mesh_info *mesh, int playerIndex)
+static void Chaos_ShowWholeLevel(struct VisMem *visibility, const struct mesh_info *mesh, int playerIndex)
 {
 	// Ground-level PVS omits road hidden behind crests and tunnel entrances.
-	// Let the overhead camera's frustum select geometry instead.
+	// Let the raised camera's frustum select geometry instead.
 	memset(visibility->visLeafList[playerIndex], 0xff, ((mesh->numBspNodes + 0x1f) >> 5) * sizeof(int));
 	memset(visibility->visFaceList[playerIndex], 0xff, ((mesh->numQuadBlock + 0x1f) >> 5) * sizeof(int));
 	// Force retail lists to be decoded again after expiry, even on the same block.
@@ -136,9 +137,15 @@ bool Chaos_HideCameraQuadBlock(const struct PushBuffer *pushBuffer, const struct
 void Chaos_ApplyLevelVisibilityRules(const struct PushBuffer *pushBuffer, struct VisMem *visibility,
                                    const struct mesh_info *mesh, int playerIndex)
 {
-	if (Chaos_TopDownDriver(pushBuffer) != NULL)
+	struct CameraDC *camera = &sdata->gGT->cameraDC[playerIndex];
+	const bool placedShot = Chaos_ShowsPlacedShot(camera);
+	if (placedShot)
 	{
-		Chaos_SetTopDownVisibility(visibility, mesh, playerIndex);
+		camera->visInstSrc = (struct Instance **)sdata->gGT->level1->ptrInstDefPtrArray;
+	}
+	if (placedShot || Chaos_TopDownDriver(pushBuffer) != NULL)
+	{
+		Chaos_ShowWholeLevel(visibility, mesh, playerIndex);
 	}
 }
 

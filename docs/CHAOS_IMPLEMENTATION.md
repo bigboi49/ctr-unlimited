@@ -8,6 +8,7 @@
 | Save encoding and runtime layouts             | `include/chaos/chaos_save.h`, `include/namespace_Memcard.h`, `include/chaos/chaos_runtime.h` |
 | Eligibility and runtime                       | `include/chaos/chaos_gate.h`, `game/231/chaos/RB_Chaos.c`                                    |
 | Effect implementations                        | `game/231/chaos/RB_ChaosEffects.c`                                                      |
+| Director's Cut shots                          | `game/231/chaos/RB_ChaosDemoCamera.c`                                                  |
 | Thread and particle ownership                 | `game/231/chaos/RB_ChaosOwnership.c`                                                   |
 | Audio attribution, freezing and effect cues   | `game/231/chaos/RB_ChaosAudio.c`                                                       |
 | Shared driving-class constant loader          | `game/Vehicle/VehBirth_Consts.c` (included by `VehBirth.c`)                       |
@@ -20,8 +21,9 @@ External protocol: [Chaos external file provider](features/CHAOS_EXTERNAL_PROVID
 
 Asset-free regression suites mirror these responsibilities:
 `tests/chaos/test_chaos_runtime.c` covers scheduling, activation, triggers, IPC and HUD;
-`tests/chaos/test_chaos_effects.c` covers gameplay modifiers and instant rewards.
-Both use `tests/chaos/chaos_fixture.h` for the shared world, real module include
+`tests/chaos/test_chaos_effects.c` covers gameplay modifiers and instant rewards;
+`tests/chaos/test_chaos_demo_camera.c` covers shot placement and the camera handover.
+All use `tests/chaos/chaos_fixture.h` for the shared world, real module include
 chain and integration doubles. `tests/test_warpball.c` independently covers orb
 launch and teardown without loading the Chaos runtime. Visual/audio presentation,
 AI movement after time skip and combined 2P/rescue/retry/quick-state
@@ -635,6 +637,23 @@ models whose projected bounds cover the kart are culled before OT allocation if
 they extend above the cutaway plane. Threaded gameplay objects are preserved.
 These are per-viewport whole-object cutaways; they do not change collision data
 or shared flags, and do not require checkpoint-owned camera state.
+
+Director's Cut (ID 56, `directors-cut`) requests the end-of-race camera in `CAM_ThTick`
+while the race continues. `Chaos_BeginRace` chooses its shots once, when the effect is
+enabled: a valid list in the level is used as it is, otherwise `RB_ChaosDemoCamera.c`
+places look-at shots along the checkpoints. Each stretch tries a fixed grid of spots
+beside the road and keeps the best one that sees at least 75% of its checkpoints through
+drawn geometry; a stretch without one is halved, and what remains shares one chase shot, so the camera
+does not restart inside it. A level with a broken BSP or vertex index gets no placed shots.
+Scenery models are not tested. The same level always gets the same shots. They live in
+`chaosRuntime`, so quick states keep them. A level with no shot at all refuses the effect.
+Authored lists normally switch on their own checkpoint; when the effect starts between
+two, `Chaos_FindDemoCamera` walks back to the previous one. Placed shots draw the whole
+level, because the ground-level PVS does not cover their positions. Expiry, race finish
+and `Chaos_Reset` call `Chaos_EndDemoCamera`, which returns to the chase camera without
+a blend. A shot on screen during a mask grab outlasts the effect until the grab ends.
+`LOAD_CheckEndCameras` marks custom levels whose camera slot does not hold a valid list,
+which also protects the ordinary end of race.
 
 Arena Champions (ID 30, `arena-champions`) uses bots-only scope. Normal
 rank/distance/leader-stat rubber-banding, boost, terrain and damage rules still

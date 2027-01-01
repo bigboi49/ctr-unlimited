@@ -1588,6 +1588,8 @@ void UI_RaceEnd_GetDriverClock(struct Driver *d);
 void GAMEPAD_JogCon2(struct Driver *d, u8 val, s16 timeMS);
 void GAMEPAD_JogCon1(struct Driver *d, s32 val, u16 timeMS);
 void CAM_EndOfRace(struct CameraDC *cDC, struct Driver *d);
+s16 *CAM_EndOfRace_Cameras(const struct Level *level);
+s16 *CAM_EndOfRace_FindCamera(const struct Level *level, s16 *cameras, int checkpoint);
 u32 COLL_FIXED_INSTANC_TestPoint(struct ScratchpadStruct *sps, struct BSP *node);
 void COLL_FIXED_BSPLEAF_TestInstance(struct BSP *node, struct ScratchpadStruct *sps);
 void COLL_FIXED_BotsSearch(const SVec3 *posCurr, const SVec3 *posPrev, struct ScratchpadStruct *sps);

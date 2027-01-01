@@ -835,115 +835,7 @@ void CAM_StartLine_FlyIn(struct FlyInData *flyInData, s16 maxFrames, s32 frame, 
 	desiredRot->z = 0;
 }
 
-static s32 CAM_FollowDriver_TrackPath_MulLo(s32 a, s32 b)
-{
-	return (s32)(u32)((s64)a * (s64)b);
-}
-
-static struct CheckpointNode *CAM_FollowDriver_TrackPath_GetNode(struct CameraDC *cDC, struct CheckpointNode *node, s32 speed)
-{
-	struct CheckpointNode *nodes = sdata->gGT->level1->ptr_restart_points;
-	u8 nodeIndex;
-
-	if (speed > 0)
-	{
-		nodeIndex = node->nextIndex_backward;
-		if ((cDC->flags & CAMERA_FLAG_TRACK_PATH_ALT_BRANCH) != 0 && node->nextIndex_right != 0xff)
-		{
-			nodeIndex = node->nextIndex_right;
-		}
-	}
-	else
-	{
-		nodeIndex = node->nextIndex_forward;
-		if ((cDC->flags & CAMERA_FLAG_TRACK_PATH_ALT_BRANCH) != 0 && node->nextIndex_left != 0xff)
-		{
-			nodeIndex = node->nextIndex_left;
-		}
-	}
-
-	return &nodes[nodeIndex];
-}
-
-static s32 CAM_FollowDriver_TrackPath_Length(struct CheckpointNode *from, struct CheckpointNode *to, s32 *dx, s32 *dy, s32 *dz)
-{
-	*dx = to->pos.x - from->pos.x;
-	*dy = to->pos.y - from->pos.y;
-	*dz = to->pos.z - from->pos.z;
-
-	s32 sum = CTR_MipsAddLo(CAM_FollowDriver_TrackPath_MulLo(*dx, *dx), CAM_FollowDriver_TrackPath_MulLo(*dy, *dy));
-	return SquareRoot0_stub(CTR_MipsAddLo(sum, CAM_FollowDriver_TrackPath_MulLo(*dz, *dz)));
-}
-
-u32 CAM_FollowDriver_TrackPath(struct CameraDC *cDC, SVec3 *pos, s32 speed, s32 update)
-{
-	struct CheckpointNode *curr = cDC->trackPathNode;
-	struct CheckpointNode *next = CAM_FollowDriver_TrackPath_GetNode(cDC, curr, speed);
-	struct CheckpointNode *angleNext;
-	s32 pathProgress;
-	s32 segmentLength;
-	s32 ratio;
-	s32 dx;
-	s32 dy;
-	s32 dz;
-	s32 yaw;
-	s32 nextYaw;
-	s32 yawDelta;
-
-	segmentLength = CAM_FollowDriver_TrackPath_Length(curr, next, &dx, &dy, &dz);
-
-	if ((sdata->gGT->gameMode1 & PAUSE_ALL) != 0)
-	{
-		pathProgress = 0;
-	}
-	else if (speed > 0)
-	{
-		pathProgress = CTR_MipsAddLo(cDC->trackPathProgress, speed);
-	}
-	else
-	{
-		pathProgress = CTR_MipsSubLo(cDC->trackPathProgress, speed);
-	}
-
-	while (pathProgress >= segmentLength)
-	{
-		pathProgress = CTR_MipsSubLo(pathProgress, segmentLength);
-		curr = next;
-		next = CAM_FollowDriver_TrackPath_GetNode(cDC, curr, speed);
-		segmentLength = CAM_FollowDriver_TrackPath_Length(curr, next, &dx, &dy, &dz);
-	}
-
-	if (update)
-	{
-		cDC->trackPathProgress = pathProgress;
-		cDC->trackPathNode = curr;
-	}
-
-	if (segmentLength != 0)
-	{
-		ratio = CTR_MipsDiv(CTR_MipsSll(pathProgress, 12), segmentLength);
-	}
-	else
-	{
-		ratio = 0;
-	}
-
-	pos->x = curr->pos.x + (s16)((CAM_FollowDriver_TrackPath_MulLo(dx, ratio)) >> 12);
-	pos->y = curr->pos.y + (s16)((CAM_FollowDriver_TrackPath_MulLo(dy, ratio)) >> 12) + 0x80;
-	pos->z = curr->pos.z + (s16)((CAM_FollowDriver_TrackPath_MulLo(dz, ratio)) >> 12);
-
-	yaw = (s16)ratan2(dx, dz) + 0x800;
-	angleNext = CAM_FollowDriver_TrackPath_GetNode(cDC, next, speed);
-	nextYaw = (s16)ratan2(angleNext->pos.x - next->pos.x, angleNext->pos.z - next->pos.z) + 0x800;
-
-	yawDelta = (nextYaw - yaw) & 0xfff;
-	if (yawDelta >= 0x800)
-	{
-		yawDelta -= 0x1000;
-	}
-
-	return (yaw + (CAM_FollowDriver_TrackPath_MulLo(yawDelta, ratio) >> 12)) & 0xfff;
-}
+#include "CAM/CAM_TrackPath.c"
 
 void CAM_LookAtPosition(struct CameraScratchWork *scratchWork, Vec3 *positions, SVec3 *desiredPos, SVec3 *desiredRot)
 {
@@ -1753,11 +1645,9 @@ void CAM_ThTick(struct Thread *t)
 	s32 *piVar12;
 	struct Instance **ppsVar13;
 	struct CheckpointNode *psVar15;
-	u32 uVar16;
 	s32 iVar17;
 	s32 iVar18;
 	s16 *psVar19;
-	s16 *psVar20;
 	s16 *psVar21;
 	u32 uVar22;
 	struct CameraDC *cDC;
@@ -1780,11 +1670,14 @@ void CAM_ThTick(struct Thread *t)
 	{
 		return;
 	}
+	Chaos_UpdateDemoCamera(cDC);
 
-	if (((((gGT->gameMode1 & (PAUSE_ALL | START_OF_RACE | MAIN_MENU | GAME_CUTSCENE)) == 0) && (d->instSelf->thread->funcThTick == 0 && !MM_TrackPreviewCapture_SceneOnly())) &&
+	// Changing the zoom would drop a cinematic shot.
+	if ((cDC->flags & CAMERA_FLAG_ARCADE_END_OF_RACE_REQUESTED) == 0 &&
+	    (((((gGT->gameMode1 & (PAUSE_ALL | START_OF_RACE | MAIN_MENU | GAME_CUTSCENE)) == 0) && (d->instSelf->thread->funcThTick == 0 && !MM_TrackPreviewCapture_SceneOnly())) &&
 	     ((d->actionsFlagSet & ACTION_BOT) == 0)) &&
 	    (((d->kartState != KS_WARP_PAD && (d->kartState != KS_FREEZE)) &&
-	      (((gGT->gameMode2 & 4) == 0 && ((sdata->gGamepads->gamepad[cDC->cameraID].buttonsTapped & BTN_L2_one) != 0))))))
+	      (((gGT->gameMode2 & 4) == 0 && ((sdata->gGamepads->gamepad[cDC->cameraID].buttonsTapped & BTN_L2_one) != 0)))))))
 	{
 		uVar4 = cDC->zoomToggleState + 1;
 		cDC->zoomToggleState = uVar4;
@@ -1822,50 +1715,14 @@ void CAM_ThTick(struct Thread *t)
 		goto SkipNewCameraEOR;
 	}
 
-	psVar21 = 0;
-	psVar19 = CAM_EndOfRace_Cameras(gGT->level1);
-	if (psVar19 == NULL)
+	if (!Chaos_FindDemoCamera(cDC, &psVar21))
 	{
-		goto SkipNewCameraEOR;
-	}
-
-	// number of EOR cameras
-	sVar6 = *psVar19;
-
-	// advance to first EOR
-	psVar20 = psVar19 + 1;
-
-	if (sVar6 != 0)
-	{
-		uVar22 = (u32)d->checkpoint.currentIndex;
-
-		// pointer to modeID in EOR camera
-		psVar19 += 2;
-
-		for (; sVar6 != 0; sVar6--)
+		psVar19 = CAM_EndOfRace_Cameras(gGT->level1);
+		if (psVar19 == NULL)
 		{
-			// camera mode
-			iVar7 = (s32)*psVar19;
-			if (iVar7 < 0)
-			{
-				iVar7 = -iVar7;
-			}
-
-			// respawnPoint
-			uVar16 = (u32)*psVar20;
-
-			// +2 to include respawnPoint and modeID
-			psVar20 = (s16 *)((s32)psVar19 + data.EndOfRace_Camera_Size[iVar7] + 2);
-
-			psVar15 = &gGT->level1->ptr_restart_points[uVar16];
-
-			if ((uVar22 == uVar16) || (uVar22 == psVar15->nextIndex_forward) || (uVar22 == psVar15->nextIndex_left) ||
-			    (uVar22 == psVar15->nextIndex_backward) || (uVar22 == psVar15->nextIndex_right))
-			{
-				psVar21 = psVar19;
-			}
-			psVar19 = psVar20 + 1;
+			goto SkipNewCameraEOR;
 		}
+		psVar21 = CAM_EndOfRace_FindCamera(gGT->level1, psVar19, d->checkpoint.currentIndex);
 	}
 
 	// if no EOR found, or EOR is already in-use
@@ -2171,46 +2028,43 @@ SkipNewCameraEOR:
 							{
 								SVec3 *trackPathPos = &scratchWork->trackPathPos;
 								SVec3 *trackPathLookaheadPos = &scratchWork->trackPathLookaheadPos;
-
-
-								uVar9 = CAM_FollowDriver_TrackPath(cDC, trackPathPos, cDC->eorModeData.trackPathSpeed, 1);
-
-								iVar7 = -0xc0;
-								if (-1 < cDC->eorModeData.trackPathSpeed)
+								if (!CAM_TrackPathSample(cDC, trackPathPos, trackPathLookaheadPos, &uVar9, &uVar10))
 								{
-									iVar7 = 0xc0;
+									cDC->cameraMode = 0;
+									cDC->flags |= CAMERA_FLAG_DIRECTION_CHANGED | CAMERA_FLAG_RESET_RAIN_POS;
+									CAM_FollowDriver_Normal(cDC, d, &pb->pos, scratchWork, ptrZoomData);
 								}
+								else
+								{
+									// interpolate two rotations
 
-								uVar10 = CAM_FollowDriver_TrackPath(cDC, trackPathLookaheadPos, iVar7, 0);
+									iVar8 = ((s32)((((uVar10 - uVar9) + 0x800U) & 0xfff) - 0x800) >> 1);
+									camThTick->rot.x = 0x800;
+									camThTick->rot.y = (s16)uVar9 + (s16)iVar8;
+									camThTick->rot.z = 0;
 
-								// interpolate two rotations
+									// interpolate two positions
+									trackPathPos->x = (s16)(((s32)trackPathPos->x + (s32)trackPathLookaheadPos->x) >> 1);
+									trackPathPos->y = (s16)(((s32)trackPathPos->y + (s32)trackPathLookaheadPos->y) >> 1);
+									trackPathPos->z = (s16)(((s32)trackPathPos->z + (s32)trackPathLookaheadPos->z) >> 1);
+									ConvertRotToMatrix(&camThTick->matrix, &camThTick->rot);
+									gte_SetRotMatrix(&camThTick->matrix);
+									CTR_GteLoadSVec3V0(&cDC->transitionTo.pos);
+									gte_rtv0();
 
-								iVar8 = ((s32)((((uVar10 - uVar9) + 0x800U) & 0xfff) - 0x800) >> 1);
-								camThTick->rot.x = 0x800;
-								camThTick->rot.y = (s16)uVar9 + (s16)iVar8;
-								camThTick->rot.z = 0;
+									VECTOR pathOffset;
+									CTR_GteStoreMAC(&pathOffset.vx);
+									uVar9 = pathOffset.vx;
+									iVar7 = pathOffset.vy;
+									iVar8 = pathOffset.vz;
 
-								// interpolate two positions
-								trackPathPos->x = (s16)(((s32)trackPathPos->x + (s32)trackPathLookaheadPos->x) >> 1);
-								trackPathPos->y = (s16)(((s32)trackPathPos->y + (s32)trackPathLookaheadPos->y) >> 1);
-								trackPathPos->z = (s16)(((s32)trackPathPos->z + (s32)trackPathLookaheadPos->z) >> 1);
-								ConvertRotToMatrix(&camThTick->matrix, &camThTick->rot);
-								gte_SetRotMatrix(&camThTick->matrix);
-								CTR_GteLoadSVec3V0(&cDC->transitionTo.pos);
-								gte_rtv0();
-
-								VECTOR pathOffset;
-								CTR_GteStoreMAC(&pathOffset.vx);
-								uVar9 = pathOffset.vx;
-								iVar7 = pathOffset.vy;
-								iVar8 = pathOffset.vz;
-
-								pb->pos.x = trackPathPos->x + (s16)uVar9;
-								pb->pos.y = trackPathPos->y + (s16)iVar7;
-								pb->pos.z = trackPathPos->z + (s16)iVar8;
-								pb->rot.x = camThTick->rot.x + cDC->transitionTo.rot.x;
-								pb->rot.y = camThTick->rot.y + cDC->transitionTo.rot.y;
-								pb->rot.z = camThTick->rot.z + cDC->transitionTo.rot.z;
+									pb->pos.x = trackPathPos->x + (s16)uVar9;
+									pb->pos.y = trackPathPos->y + (s16)iVar7;
+									pb->pos.z = trackPathPos->z + (s16)iVar8;
+									pb->rot.x = camThTick->rot.x + cDC->transitionTo.rot.x;
+									pb->rot.y = camThTick->rot.y + cDC->transitionTo.rot.y;
+									pb->rot.z = camThTick->rot.z + cDC->transitionTo.rot.z;
+								}
 							}
 							psVar21 = scratchpad;
 							if (cDC->cameraMode == 0xd)

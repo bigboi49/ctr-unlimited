@@ -1,6 +1,7 @@
 #include <common.h>
 #include <ctr_scratchpad.h>
 #include "CollHitbox.h"
+#include "CollBsp.h"
 
 struct MetaDataMODEL *COLL_LevModelMeta(u32 id)
 {
@@ -103,8 +104,10 @@ internal void COLL_SearchBSP_CallbackPARAM_PushChild(struct BSP *root, BspChildI
 internal void COLL_SearchBSP_CallbackPARAM_PushChildren(struct BSP *root, struct BSP *node, const struct BoundingBox *bounds, BspChildId **stackTop)
 {
 	// Retail pushes child 0 then child 1; the scratchpad stack pops child 1 first.
-	COLL_SearchBSP_CallbackPARAM_PushChild(root, node->data.branch.childID[0], bounds, stackTop);
-	COLL_SearchBSP_CallbackPARAM_PushChild(root, node->data.branch.childID[1], bounds, stackTop);
+	for (int i = 0; i < COLL_BSP_CHILDREN; i++)
+	{
+		COLL_SearchBSP_CallbackPARAM_PushChild(root, node->data.branch.childID[i], bounds, stackTop);
+	}
 }
 
 void COLL_SearchBSP_CallbackPARAM(struct BSP *root, struct BoundingBox *bbox, CollBspLeafCallback callback, struct ScratchpadStruct *sps)
@@ -118,7 +121,7 @@ void COLL_SearchBSP_CallbackPARAM(struct BSP *root, struct BoundingBox *bbox, Co
 
 	// Retail stores pending child IDs at scratchpad 0x1f800070 and pops them
 	// LIFO, preserving the original BSP traversal order without host recursion.
-	BspChildId *stackBase = CTR_SCRATCHPAD_PTR(BspChildId, 0x70);
+	BspChildId *stackBase = CTR_SCRATCHPAD_PTR(BspChildId, COLL_BSP_STACK_OFFSET);
 	BspChildId *stackTop = stackBase;
 
 	COLL_SearchBSP_CallbackPARAM_PushChildren(root, root, &bounds, &stackTop);
@@ -1325,7 +1328,7 @@ void COLL_FIXED_PlayerSearch(struct Thread *t, struct Driver *d)
 {
 	struct GameTracker *gGT = sdata->gGT;
 	struct Level *level = gGT->level1;
-	struct ScratchpadStruct *sps = CTR_SCRATCHPAD_PTR(struct ScratchpadStruct, 0x108);
+	struct ScratchpadStruct *sps = CTR_SCRATCHPAD_PTR(struct ScratchpadStruct, COLL_BSP_SCRATCH_OFFSET);
 	s32 normalBlendWeight;
 
 	COLL_FIXED_PlayerSearch_SetupSearch(sps, d);

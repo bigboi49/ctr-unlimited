@@ -18,7 +18,8 @@ static inline bool ChaosEvent_EffectFits(ChaosEffectId effect, int gameMode1, in
 	{
 		return players + bots < characters;
 	}
-	if (effect == CHAOS_EFFECT_YARDRAT_TRAINING || effect == CHAOS_EFFECT_DEFECTIVE_TELEPORT)
+	if (effect == CHAOS_EFFECT_YARDRAT_TRAINING || effect == CHAOS_EFFECT_DEFECTIVE_TELEPORT ||
+	    effect == CHAOS_EFFECT_DIRECTORS_CUT)
 	{
 		return (gameMode1 & (BATTLE_MODE | CRYSTAL_CHALLENGE)) == 0;
 	}

@@ -650,6 +650,14 @@ void Smart_EnterCriticalSection(void) {}
 void Smart_ExitCriticalSection(void) {}
 #include <game/231/chaos/RB_ChaosAudio.c>
 #include <game/231/chaos/RB_ChaosTimeStop.c>
+// The leaf after the root stands for the whole level.
+void COLL_SearchBSP_CallbackPARAM(struct BSP *root, struct BoundingBox *bbox, CollBspLeafCallback callback, struct ScratchpadStruct *sps)
+{
+	(void)bbox;
+	callback(&root[1], sps);
+}
+#include <game/CAM/CAM_EndOfRace.c>
+#include <game/231/chaos/RB_ChaosDemoCamera.c>
 #include <game/231/chaos/RB_ChaosCamera.c>
 #include <game/231/chaos/RB_ChaosControls.c>
 #include <game/231/chaos/RB_ChaosRestart.c>
@@ -941,6 +949,7 @@ void VehTurbo_ThDestroy(struct Thread *thread)
 	(void)thread;
 }
 
+#include <game/MATH/MATH_1_Cos.c>
 #include <game/MATH/MATH_2_FastSqrt.c>
 
 // These full-physics paths are outside the asset-free scale/contact checks.
