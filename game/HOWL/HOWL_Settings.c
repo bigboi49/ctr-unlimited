@@ -1,4 +1,5 @@
 #include <common.h>
+#include <platform/native_audio.h>
 
 #define HOWL_AUDIO_ENABLED   sdata->boolAudioEnabled
 #define HOWL_STEREO          sdata->boolStereoEnabled
@@ -137,6 +138,7 @@ void UpdateChannelVol_EngineFX_All(void)
 
 void UpdateChannelVol_Music_All(void)
 {
+	NativeAudio_SetTrackMusicVolume(sdata->vol_Music);
 	struct ChannelStats *curr;
 	struct ChannelAttr *attr;
 

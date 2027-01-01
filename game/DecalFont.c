@@ -107,7 +107,7 @@ static void DecalFont_SetGlyphGeometry(POLY_GT4 *glyph, const struct Icon *icon,
 }
 
 
-static void DecalFont_DrawLineStrlenScaled(char *str, s16 len, s16 posX, s16 posY, s16 fontType, s16 flags, s32 scale)
+static void DecalFont_DrawLineStrlenScaled(char *str, s16 len, s16 posX, s16 posY, s16 fontType, s16 flags, s32 scale, s32 vertical, const Color *tint)
 {
 	s16 x = posX;
 	u8 *character;
@@ -150,7 +150,7 @@ static void DecalFont_DrawLineStrlenScaled(char *str, s16 len, s16 posX, s16 pos
 		u16 iconID = 0xff;
 		s16 extraY = 0;
 		s16 iconGroupID = FONT_ICON_GROUP[fontType];
-		Color *colors = (Color *)FONT_COLORS[flags];
+		const Color *colors = tint ? tint : (const Color *)FONT_COLORS[flags];
 		s16 charWidth = FONT_CHAR_WIDTH[fontType];
 		s16 iconScale = FP(1.0);
 		int copies = 1;
@@ -246,7 +246,7 @@ static void DecalFont_DrawLineStrlenScaled(char *str, s16 len, s16 posX, s16 pos
 					{
 						int glyphOffset = advance + extraX + i * copyOffset;
 						int glyphX = startX + DecalFont_ScaleX(glyphOffset, scale);
-						int glyphY = posY + extraY * scale / FP(1.0);
+						int glyphY = posY + extraY * vertical / FP(1.0);
 						if (inverted)
 						{
 							DecalHUD_Arrow2D(icons[iconID], glyphX, glyphY, &gGT->backBuffer->primMem, gGT->pushBuffer_UI.ptrOT,
@@ -258,8 +258,8 @@ static void DecalFont_DrawLineStrlenScaled(char *str, s16 len, s16 posX, s16 pos
 							POLY_GT4 *glyph = gGT->backBuffer->primMem.cursor;
 							FONT_DRAW_POLY_GT4(icons[iconID], glyphX, glyphY, &gGT->backBuffer->primMem,
 							                   gGT->pushBuffer_UI.ptrOT, colors[0], colors[1], colors[2], colors[3],
-							                   0, iconScale * scale / FP(1.0));
-							if (icons[iconID] != NULL && (aspectFactor != 1000 || scale != FP(1.0)))
+							                   0, iconScale * vertical / FP(1.0));
+							if (icons[iconID] != NULL && (aspectFactor != 1000 || scale != FP(1.0) || vertical != scale))
 							{
 								DecalFont_SetGlyphGeometry(glyph, icons[iconID], glyphX, glyphOffset, startX, preciseStartX,
 								                           horizontalScale, iconScale, scale, aspectFactor);
@@ -275,17 +275,28 @@ static void DecalFont_DrawLineStrlenScaled(char *str, s16 len, s16 posX, s16 pos
 
 void DecalFont_DrawLineStrlen(char *str, s16 len, s16 posX, s16 posY, s16 fontType, s16 flags)
 {
-	DecalFont_DrawLineStrlenScaled(str, len, posX, posY, fontType, flags, FP(1.0));
+	DecalFont_DrawLineStrlenScaled(str, len, posX, posY, fontType, flags, FP(1.0), FP(1.0), NULL);
 }
 
 void DecalFont_DrawLineScaledOT(char *str, s16 posX, s16 posY, s16 fontType, s16 flags, s32 scale, u32 *ot)
 {
 	u32 *backupOT = GAME_TRACKER->pushBuffer_UI.ptrOT;
 	GAME_TRACKER->pushBuffer_UI.ptrOT = ot;
-	DecalFont_DrawLineStrlenScaled(str, -1, posX, posY, fontType, flags, scale);
+	DecalFont_DrawLineStrlenScaled(str, -1, posX, posY, fontType, flags, scale, scale, NULL);
 	GAME_TRACKER->pushBuffer_UI.ptrOT = backupOT;
 }
 
+
+// Use the regular glyph/spacing path for arbitrary custom driver colours.
+// The tint belongs to this draw only. Never edit a shared palette entry.
+void DecalFont_DrawTintedOT(char *str, s16 x, s16 y, s16 font, s16 alignment, s32 scale, s32 heightScale, Color tint, u32 *ot)
+{
+	const Color corners[] = {tint,tint,tint,tint};
+	u32 *backup = GAME_TRACKER->pushBuffer_UI.ptrOT;
+	GAME_TRACKER->pushBuffer_UI.ptrOT = ot;
+	DecalFont_DrawLineStrlenScaled(str,-1,x,y,font,alignment,scale,heightScale,corners);
+	GAME_TRACKER->pushBuffer_UI.ptrOT = backup;
+}
 
 void DecalFont_DrawLine(char *str, s16 posX, s16 posY, s16 fontType, s16 flags)
 {

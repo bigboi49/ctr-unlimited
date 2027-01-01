@@ -30,26 +30,6 @@ static bool MM_Characters_WindowAtScreenBottom(int playerIndex)
 	return !MM_CharactersExpanded_IsActive() && GAME_TRACKER->numPlyrNextGame == 4 && playerIndex >= 2;
 }
 
-// L1/R1 cycle an unconfirmed player's engine class when engine selection is enabled.
-static void MM_Characters_HandleEngineInput(int playerIndex)
-{
-	if (!g_config.engineSelection || MM_CHARACTER_SELECT_MENU_STATE != IN_MENU ||
-	    (MM_CHARACTER_SELECT_FLAGS & (1 << playerIndex)) != 0)
-	{
-		return;
-	}
-	const u32 engineButtons = MM_GAME_BUTTON_TAPS[playerIndex] & (BTN_L1 | BTN_R1);
-	if (engineButtons != 0)
-	{
-		const int defaultClass = Character_DriverEngine(playerIndex);
-		int engineClass = VehBirth_EngineClassForPlayer(playerIndex, defaultClass);
-		engineClass = (engineClass + ((engineButtons & BTN_L1) != 0 ? NUM_CLASSES - 1 : 1)) % NUM_CLASSES;
-		sdata->selectedEngineClass[playerIndex] = engineClass + 1;
-		MM_GAME_BUTTON_TAPS[playerIndex] &= ~(BTN_L1 | BTN_R1);
-		OtherFX_Play(0, 1);
-	}
-}
-
 // The pressed D-pad direction; also sets which side the preview model slides out to.
 static int MM_Characters_ReadDirection(int playerIndex, u32 button)
 {
@@ -79,6 +59,7 @@ static void MM_Characters_Confirm(int playerIndex)
 	u32 selectedPlayerMask = ((0xffU << numPlyrNextGame) ^ 0xffU) & 0xffU;
 	OtherFX_Play(1, 1);
 
+    if (g_twin.crew && MM_CharactersExpanded_IsActive()) { return; }
 	// once every player has confirmed, exit toward cup or track selection
 	if ((u32)(int)(s16)MM_CHARACTER_SELECT_FLAGS == selectedPlayerMask)
 	{
@@ -107,6 +88,20 @@ static void MM_Characters_HandleButtons(int playerIndex, u32 button, bool select
 		MM_CHARACTER_SELECT_MENU_STATE = EXITING_MENU;
 		OtherFX_Play(2, 1);
 	}
+}
+
+// The shared picker keeps its usual palette outside League. Use the visible
+// entry's paint while browsing, before the player's choice has been committed.
+static void MM_Characters_NameLabel(char *name, int x, int y, int font, int scale, int base,
+                                    const struct NativeCharacterMetadata *custom)
+{
+	u32 *ot = GAME_TRACKER->pushBuffer_UI.ptrOT;
+	if (GAME_TRACKER->leagueRace)
+	{
+		Color tint = LeagueMenu_Readable(LeagueSession_Paint(base,custom));
+		DecalFont_DrawTintedOT(name,x,y,font,JUSTIFY_CENTER,scale,scale,tint,ot);
+	}
+	else { DecalFont_DrawLineScaledOT(name,x,y,font,JUSTIFY_CENTER | ORANGE,scale,ot); }
 }
 
 // The player's character name, skin name and author once its preview has settled.
@@ -194,11 +189,13 @@ static void MM_Characters_DrawName(s32 menuPlayerIndex, s16 playerIcon)
 			                (MM_CHARACTER_SELECT_WINDOW_WIDTH - 2 * MM_CHARACTER_SELECT_AUTHOR_MARGIN_X) * FP(1.0) / rowScale,
 			                FONT_SMALL);
 			int skinY = namePosY - (data.font_charPixHeight[FONT_SMALL] * rowScale / FP(1.0));
-			DecalFont_DrawLineScaledOT(skinName, namePosX, skinY, FONT_SMALL, JUSTIFY_CENTER | ORANGE,
-			                           rowScale, GAME_TRACKER->pushBuffer_UI.ptrOT);
+			MM_Characters_NameLabel(skinName,namePosX,skinY,FONT_SMALL,rowScale,
+			                        MM_Characters_GetReference(playerIcon).baseID,customName);
 			aboveNameY = skinY;
 		}
-		DecalFont_DrawLine((char *)name, namePosX, namePosY, fontType, (JUSTIFY_CENTER | ORANGE));
+		MM_Characters_NameLabel((char *)name,namePosX,namePosY,fontType,FP(1.0),
+		                        isSkin && !parent ? retailParent : MM_Characters_GetReference(playerIcon).baseID,
+		                        isSkin ? parent : customName);
 		MM_Characters_DrawAuthor(customName, namePosX, aboveNameY, authorNameScale);
 	}
 }
@@ -226,8 +223,7 @@ static void MM_Characters_DrawWindowFrames(void)
 		windowRect.h = MM_CHARACTER_SELECT_WINDOW_HEIGHT;
 		if (g_config.engineSelection && MM_CHARACTER_SELECT_MENU_STATE == IN_MENU)
 		{
-			const int defaultClass = Character_DriverEngine(playerIndex);
-			const int engine = VehBirth_EngineClassForPlayer(playerIndex, defaultClass);
+            const int engine = Character_DriverEngine(playerIndex);
 			if (windowRect.w >= 120 && windowRect.h >= 48)
 			{
 				const int overlayY = MM_Characters_WindowAtScreenBottom(playerIndex)
@@ -316,6 +312,11 @@ static bool MM_Characters_UpdateMenuState(void)
 			if (MM_CHARACTER_SELECT_EXITS_FORWARD != 0)
 			{
 				MM_Characters_HideDrivers();
+				if (GAME_TRACKER->leagueRace==LEAGUE_SCHEDULED)
+				{
+					LeagueMenu_FinishSetup(GAME_TRACKER->numPlyrNextGame);
+					return false;
+				}
 
 				if (g_config.expandedAdventureOptions &&
 				    ((GAME_TRACKER->gameMode1 & ADVENTURE_MODE) != 0))
@@ -351,6 +352,7 @@ static bool MM_Characters_UpdateMenuState(void)
 			}
 
 			MM_Characters_HideDrivers();
+            if (g_twin.crew) { Twin_Quit(); GAME_TRACKER->numPlyrNextGame=1; }
 			return false;
 		}
 		break;

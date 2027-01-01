@@ -57,6 +57,13 @@ static const ConfigEnumValue kAspectRatioValues[] = {
 };
 #define NUM_ASPECT_RATIOS (sizeof(kAspectRatioValues) / sizeof(kAspectRatioValues[0]))
 
+static const ConfigEnumValue kCharacterDetailValues[] = {
+    {"Auto", CHARACTER_DETAIL_AUTO, 0},
+    {"Full", CHARACTER_DETAIL_FULL, 0},
+    {"Balanced", CHARACTER_DETAIL_BALANCED, 0},
+    {"Low", CHARACTER_DETAIL_LOW, 0},
+};
+
 static const ConfigEnumValue kRenderScaleValues[] = {
     {"Original", 1, LNG_EXPANDED_CONFIG_ORIGINAL},
     {"2X", 2, 0},
@@ -164,6 +171,14 @@ const ConfigEntry g_configEntries[] = {
         .valuePtr = &g_config.loadingScreen,
         .enumValues = kLoadingScreenValues,
         .numEnumValues = sizeof(kLoadingScreenValues) / sizeof(kLoadingScreenValues[0]),
+    },
+    {
+        .section = "General",
+        .key = "nitro_kart_gauge",
+        .availableDuringPause = true,
+        .lngKey = LNG_EXPANDED_CONFIG_NITRO_KART_GAUGE,
+        .type = CFG_BOOL,
+        .valuePtr = &g_config.nitroKartGauge
     },
     {
         .section = "General",
@@ -476,6 +491,11 @@ const ConfigEntry g_configEntries[] = {
         .type = CFG_BOOL,
         .valuePtr = &g_config.allowWeaponsDuringClock
     },
+#define RACE_BOX_OPTION(id, optionKey) \
+    { .section = "RaceItems", .key = optionKey, .type = CFG_BOOL, .availableDuringPause = true, \
+      .lngKey = LNG_EXPANDED_CONFIG_BOX_##id, .valuePtr = &g_config.raceBoxEnabled[RACE_BOX_##id] },
+#include <race_item_options.inc>
+#undef RACE_BOX_OPTION
     {
         .section = "Unlocks",
         .key = "unlock_all_characters",
@@ -518,6 +538,24 @@ const ConfigEntry g_configEntries[] = {
     },
     {
         .section = "Graphics",
+        .key = "performance_mode",
+        .availableDuringPause = true,
+        .lngKey = LNG_EXPANDED_CONFIG_PERFORMANCE_MODE,
+        .type = CFG_BOOL,
+        .valuePtr = &g_config.performanceMode
+    },
+    {
+        .section = "Graphics",
+        .key = "character_detail",
+        .availableDuringPause = false,
+        .lngKey = LNG_EXPANDED_CONFIG_CHARACTER_DETAIL,
+        .type = CFG_ENUM,
+        .valuePtr = &g_config.characterDetail,
+        .enumValues = kCharacterDetailValues,
+        .numEnumValues = sizeof(kCharacterDetailValues) / sizeof(kCharacterDetailValues[0])
+    },
+    {
+        .section = "Graphics",
         .key = "increase_draw_distance",
         .availableDuringPause = true,
         .lngKey = LNG_EXPANDED_CONFIG_DRAW_DISTANCE,
@@ -555,6 +593,14 @@ const ConfigEntry g_configEntries[] = {
         .lngKey = LNG_EXPANDED_CONFIG_FULLSCREEN,
         .type = CFG_BOOL,
         .valuePtr = &g_config.fullscreen
+    },
+    {
+        .section = "Graphics",
+        .key = "race_60fps",
+        .availableDuringPause = true,
+        .lngKey = LNG_EXPANDED_CONFIG_RACE_60FPS,
+        .type = CFG_BOOL,
+        .valuePtr = &g_config.race60fps
     },
     {
         .section = "Graphics",

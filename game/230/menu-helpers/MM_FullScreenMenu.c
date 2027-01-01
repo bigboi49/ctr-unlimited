@@ -1,3 +1,4 @@
+#include <game/SharedMenuInput.h>
 #include <common.h>
 
 #ifndef CTR_NATIVE_MM_FULLSCREEN_MENU_C

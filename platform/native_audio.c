@@ -45,7 +45,7 @@
 // NOTE(aalhendi): Little-endian tag `CTRA` = CTR native Audio snapshot.
 #define NATIVE_AUDIO_STATE_MAGIC             0x41525443
 // v2: voices snapshot streaming decode state, not decoded-PCM indices -penta3
-#define NATIVE_AUDIO_STATE_VERSION           5
+#define NATIVE_AUDIO_STATE_VERSION           7
 #define NATIVE_AUDIO_CUSTOM_PATH_BYTES       1024
 #define NATIVE_AUDIO_ADSR_MIN                (-0x8000)
 #define NATIVE_AUDIO_ADSR_MAX                0x7fff
@@ -242,6 +242,8 @@ struct NativeAudioXaSource
 	int sectorSize;
 	int sectorBase;
 	int totalSectors;
+	// Only music preloaded during audio setup can use resident sectors.
+	const struct NativeAudioXaPreparedStream *resident;
 };
 
 struct NativeAudioXaPreparedStream
@@ -261,6 +263,7 @@ struct NativeAudioXaPreparedStream
 struct NativeAudioXaStream
 {
 	u8 *sectors;
+	bool borrowed;
 	int sectorSize;
 	int sectorBase;
 	int sectorCount;
@@ -269,6 +272,50 @@ struct NativeAudioXaStream
 	u64 decodedFrames;
 	struct NativeAudioXaDecodeState adpcm;
 	s16 ring[NATIVE_AUDIO_XA_RING_FRAMES * NATIVE_AUDIO_CHANNELS];
+};
+
+struct NativeAudioTrackMusicState
+{
+	char path[NATIVE_AUDIO_CUSTOM_PATH_BYTES];
+	u32 frame;
+	int volume;
+	int duck;
+	b32 playing;
+	b32 paused;
+};
+
+struct NativeAudioTrackVoiceState
+{
+	char path[NATIVE_AUDIO_CUSTOM_PATH_BYTES];
+	u32 frame, clip, nextMs, sequence;
+	int gain, volume;
+	b32 playing;
+};
+
+// The staged sequence uses one bit per dialogue source.
+enum { NATIVE_TRACK_STAGE_SOURCES = 16 };
+struct NativeAudioTrackVoiceBank
+{
+	u8 *data;
+	u32 count, radius, intervalMs;
+	s32 position[3];
+	u32 frames[NATIVE_TRACK_STAGE_SOURCES], offsets[NATIVE_TRACK_STAGE_SOURCES];
+	bool spatial, staged;
+	struct { s32 position[3]; u32 radius, interval, first, last; bool dialogue; u8 event; } sources[NATIVE_TRACK_STAGE_SOURCES];
+	// Short effects have their own playback cursors and never duck the music.
+	struct { u32 frame; int gain; bool logged; } impact[NATIVE_TRACK_STAGE_SOURCES];
+	bool hasImpacts;
+};
+
+// A short compressed-air release. Local noise keeps this cue independent of
+// the current level's available sound bank and of the gameplay RNG.
+enum { SMOKE_DROP_FRAMES = NATIVE_AUDIO_SAMPLE_RATE * 3 / 5, SMOKE_DROP_VOICES = 4 };
+
+struct NativeSmokeDrop
+{
+	int frame, volume;
+	u32 seed;
+	float low, body, air;
 };
 
 struct NativeAudioState
@@ -292,6 +339,15 @@ struct NativeAudioState
 	struct NativeAudioXA xa;
 	struct NativeAudioXaStream xaStream;
 	struct NativeAudioOutput output;
+	struct NativeAudioTrackMusicState music;
+	s16 *musicSamples;
+	u32 musicFrames;
+	u32 musicCue[3];
+	u32 musicStart, musicEnd;
+	struct NativeAudioTrackVoiceState trackVoice;
+	struct NativeAudioTrackVoiceBank *trackVoiceBank;
+	struct NativeSmokeDrop smoke[SMOKE_DROP_VOICES];
+	struct { struct NativeAudioTrackVoiceBank *bank; u32 clip,frame; int volume,level; } crowd;
 };
 
 struct NativeAudioByteBuffer
@@ -313,6 +369,17 @@ struct NativeAudioXaTrackInfo
 	int channelFilter;
 	int numSectors;
 };
+
+// Only the explicitly requested, language-independent music cues live
+// until shutdown. Voice overrides and arbitrary paths stay per-playback.
+enum { NATIVE_XA_MUSIC_CATEGORY = 0, NATIVE_XA_PRELOAD_SLOTS = 2 };
+struct NativeAudioMusicCue
+{
+	int track;
+	struct NativeAudioXaTrackInfo info;
+	struct NativeAudioXaPreparedStream stream;
+};
+static struct NativeAudioMusicCue s_musicCues[NATIVE_XA_PRELOAD_SLOTS];
 
 struct NativeAudioVoiceState
 {
@@ -365,6 +432,8 @@ struct NativeAudioSnapshot
 	SpuCommonAttr commonAttr;
 	struct NativeAudioVoiceState voices[NATIVE_AUDIO_SPU_VOICE_COUNT];
 	struct NativeAudioXAState xa;
+	struct NativeAudioTrackMusicState music;
+	struct NativeAudioTrackVoiceState trackVoice;
 	u8 spuSampleMem[NATIVE_AUDIO_SPU_MEMSIZE];
 };
 
@@ -396,6 +465,158 @@ internal void NativeAudio_UnlockOutput(void)
 		SDL_UnlockAudioStream(s_audio.output.stream);
 	}
 }
+
+// An optional trailing RIFF cue chunk selects three separate stage loops.
+// Ignore ordinary editor cue points and malformed or out-of-range offsets.
+internal void NativeAudio_StageCues(const u32 *chunk, u32 frames, u32 *cue)
+{
+	if (memcmp(chunk, "cue ", 4) || chunk[1] != 76 || chunk[2] != 3) { return; }
+	u32 previous = 0;
+	for (int i = 0; i < 3; ++i)
+	{
+		const u32 *entry = chunk + 3 + 6 * i;
+		if (entry[0] != 0x43545201u + i || memcmp(entry + 2, "data", 4) ||
+		    entry[3] || entry[4] || entry[1] != entry[5] || entry[5] >= frames ||
+		    (i == 0 ? entry[5] != 0 : entry[5] <= previous))
+		{
+			return;
+		}
+		previous = entry[5];
+	}
+	cue[1] = chunk[14];
+	cue[2] = chunk[20];
+}
+
+internal void NativeAudio_MusicRange(const u32 *cue, u32 frame)
+{
+	memcpy(s_audio.musicCue, cue, sizeof(s_audio.musicCue));
+	const int index = !cue[1] || frame < cue[1] ? 0 : frame < cue[2] ? 1 : 2;
+	s_audio.musicStart = cue[index];
+	s_audio.musicEnd = cue[1] && index < 2 ? cue[index + 1] : s_audio.musicFrames;
+}
+
+internal s16 *NativeAudio_LoadTrackMusic(const char *path, u32 *frames, u32 *cue)
+{
+	enum { TRACK_MUSIC_MAX_BYTES = 96 * 1024 * 1024 };
+	SDL_IOStream *io = SDL_IOFromFile(path, "rb");
+	if (io == NULL) { return NULL; }
+	Sint64 size = SDL_GetIOSize(io);
+	char magic[4];
+	if (size < 48 || size > TRACK_MUSIC_MAX_BYTES || SDL_ReadIO(io, magic, sizeof(magic)) != sizeof(magic) || memcmp(magic, "SCA\2", 4) != 0)
+	{
+		SDL_CloseIO(io);
+		return NULL;
+	}
+	u32 chunk[21] = {0};
+	if (size >= 48 + (Sint64)sizeof(chunk) &&
+	    (SDL_SeekIO(io, -(Sint64)sizeof(chunk), SDL_IO_SEEK_END) < 0 ||
+	     SDL_ReadIO(io, chunk, sizeof(chunk)) != sizeof(chunk) ||
+	     SDL_SeekIO(io, 4, SDL_IO_SEEK_SET) != 4))
+	{
+		SDL_CloseIO(io);
+		return NULL;
+	}
+	SDL_AudioSpec spec;
+	u8 *bytes = NULL;
+	u32 count = 0;
+	if (!SDL_LoadWAV_IO(io, true, &spec, &bytes, &count)) { return NULL; }
+	if (spec.freq != NATIVE_AUDIO_SAMPLE_RATE || spec.channels != NATIVE_AUDIO_CHANNELS || spec.format != SDL_AUDIO_S16LE || count < 4 || count > TRACK_MUSIC_MAX_BYTES || count % 4 != 0)
+	{
+		SDL_free(bytes);
+		return NULL;
+	}
+	*frames = count / 4;
+	NativeAudio_StageCues(chunk, *frames, cue);
+	return (s16 *)bytes;
+}
+
+void NativeAudio_ClearTrackMusic(void)
+{
+	NativeAudio_LockOutput();
+	SDL_free(s_audio.musicSamples);
+	s_audio.musicSamples = NULL;
+	s_audio.musicFrames = 0;
+	memset(s_audio.musicCue, 0, sizeof(s_audio.musicCue));
+	memset(&s_audio.music, 0, sizeof(s_audio.music));
+	NativeAudio_UnlockOutput();
+}
+
+int NativeAudio_PrepareTrackMusic(const char *path)
+{
+	if (path == NULL || strlen(path) >= sizeof(s_audio.music.path)) { return 0; }
+	u32 frames = 0;
+	u32 cue[3] = {0};
+	s16 *samples = NativeAudio_LoadTrackMusic(path, &frames, cue);
+	if (samples == NULL) { return 0; }
+	NativeAudio_LockOutput();
+	SDL_free(s_audio.musicSamples);
+	s_audio.musicSamples = samples;
+	s_audio.musicFrames = frames;
+	NativeAudio_MusicRange(cue, 0);
+	memset(&s_audio.music, 0, sizeof(s_audio.music));
+	memcpy(s_audio.music.path, path, strlen(path) + 1);
+	s_audio.music.duck = 190;
+	NativeAudio_UnlockOutput();
+	return 1;
+}
+
+int NativeAudio_HasTrackMusic(void) { return s_audio.musicFrames != 0; }
+
+void NativeAudio_SetTrackMusicStage(int stage)
+{
+	if (stage < 0 || stage >= 3) { return; }
+	NativeAudio_LockOutput();
+	const bool change = s_audio.musicCue[1] && s_audio.musicCue[stage] != s_audio.musicStart;
+	if (change)
+	{
+		s_audio.musicStart = s_audio.musicCue[stage];
+		s_audio.musicEnd = stage < 2 ? s_audio.musicCue[stage + 1] : s_audio.musicFrames;
+		s_audio.music.frame = s_audio.musicStart;
+	}
+	NativeAudio_UnlockOutput();
+	if (change) { Platform_Log("[CUSTOM MUSIC] Stage %d selected\n", stage + 1); }
+}
+
+void NativeAudio_PlayTrackMusic(int musicVolume)
+{
+	NativeAudio_LockOutput();
+	int starting = !s_audio.music.playing && s_audio.musicFrames != 0;
+	s_audio.music.volume = musicVolume < 0 ? 0 : musicVolume > 255 ? 255 : musicVolume;
+	s_audio.music.playing = s_audio.musicFrames != 0;
+	s_audio.music.paused = false;
+	NativeAudio_UnlockOutput();
+	if (starting) { Platform_Log("[CUSTOM MUSIC] PCM playback started\n"); }
+}
+
+void NativeAudio_StopTrackMusic(void)
+{
+	NativeAudio_LockOutput();
+	s_audio.music.playing = false;
+	NativeAudio_UnlockOutput();
+}
+
+void NativeAudio_PauseTrackMusic(int paused)
+{
+	NativeAudio_LockOutput();
+	s_audio.music.paused = paused != 0;
+	NativeAudio_UnlockOutput();
+}
+
+void NativeAudio_SetTrackMusicVolume(int musicVolume)
+{
+	NativeAudio_LockOutput();
+	s_audio.music.volume = musicVolume < 0 ? 0 : musicVolume > 255 ? 255 : musicVolume;
+	NativeAudio_UnlockOutput();
+}
+
+void NativeAudio_SetTrackMusicDuck(int volume)
+{
+	NativeAudio_LockOutput();
+	s_audio.music.duck = volume < 0 ? 0 : volume > 255 ? 255 : volume;
+	NativeAudio_UnlockOutput();
+}
+
+#include "custom-tracks/native_track_voice_audio.c"
 
 global_variable const int s_posTable[5] = {0, 60, 115, 98, 122};
 global_variable const int s_negTable[5] = {0, 0, -52, -55, -60};
@@ -1462,7 +1683,7 @@ internal int NativeAudio_VoiceStreamAdvanceBlock(struct NativeAudioVoice *voice)
 internal void NativeAudio_CloseXANoLock(void)
 {
 	memset(&s_audio.xa, 0, sizeof(s_audio.xa));
-	free(s_audio.xaStream.sectors);
+	if (!s_audio.xaStream.borrowed) { free(s_audio.xaStream.sectors); }
 	memset(&s_audio.xaStream, 0, sizeof(s_audio.xaStream));
 }
 
@@ -2022,6 +2243,16 @@ internal int NativeAudio_ResolveRetailXATrack(int category, int track, struct Na
 	return 0;
 }
 
+internal const struct NativeAudioMusicCue *NativeAudio_FindMusicCue(int track)
+{
+	for (int i=0; i<NATIVE_XA_PRELOAD_SLOTS; ++i)
+	{
+		const struct NativeAudioMusicCue *cue=&s_musicCues[i];
+		if (cue->stream.sectors && cue->track==track) { return cue; }
+	}
+	return NULL;
+}
+
 internal int NativeAudio_ResolveXATrack(int category, int track, struct NativeAudioXaTrackInfo *info,
                                       struct NativeAudioXaSource *source, bool localizedOnly, char *customPath)
 {
@@ -2032,6 +2263,16 @@ internal int NativeAudio_ResolveXATrack(int category, int track, struct NativeAu
 	{
 		memcpy(customPath, override, strlen(override) + 1);
 		return 1;
+	}
+	if (category==NATIVE_XA_MUSIC_CATEGORY && !localizedOnly)
+	{
+		const struct NativeAudioMusicCue *cue=NativeAudio_FindMusicCue(track);
+		if (cue)
+		{
+			*info=cue->info;
+			*source=(struct NativeAudioXaSource){.resident=&cue->stream};
+			return 1;
+		}
 	}
 	return NativeAudio_ResolveRetailXATrack(category, track, info, source, localizedOnly);
 }
@@ -2148,13 +2389,34 @@ internal int NativeAudio_PrepareXAStream(struct NativeAudioXaSource *src, int ch
 	return 1;
 }
 
-internal void NativeAudio_XaStreamStartNoLock(struct NativeAudioXaPreparedStream *prepared)
+void NativeAudio_PreloadMusicXA(int track)
+{
+	if (track<0 || NativeAudio_FindMusicCue(track)) { return; }
+	for (int i=0; i<NATIVE_XA_PRELOAD_SLOTS; ++i)
+	{
+		struct NativeAudioMusicCue *cue=&s_musicCues[i];
+		if (cue->stream.sectors) { continue; }
+		struct NativeAudioXaSource source;
+		struct NativeAudioXaTrackInfo info;
+		if (!NativeAudio_ResolveRetailXATrack(NATIVE_XA_MUSIC_CATEGORY,track,&info,&source,false)) { return; }
+		struct NativeAudioXaPreparedStream stream;
+		if (NativeAudio_PrepareXAStream(&source,info.channelFilter,info.numSectors,&stream))
+		{
+			*cue=(struct NativeAudioMusicCue){track,info,stream};
+		}
+		NativeAudio_XaSourceClose(&source);
+		return;
+	}
+}
+
+internal void NativeAudio_XaStreamStartNoLock(struct NativeAudioXaPreparedStream *prepared, bool borrowed)
 {
 	struct NativeAudioXaStream *xs = &s_audio.xaStream;
 
 	memset(xs, 0, sizeof(*xs));
 
 	xs->sectors = prepared->sectors;
+	xs->borrowed = borrowed;
 	xs->sectorSize = prepared->sectorSize;
 	xs->sectorBase = prepared->sectorBase;
 	xs->sectorCount = prepared->sectorCount;
@@ -2568,6 +2830,8 @@ int NativeAudio_CaptureState(void *dst, int dstSize)
 		NativeAudio_CopyVoiceToState(&snapshot->voices[i], &s_audio.voices[i]);
 	}
 	NativeAudio_CopyXAToState(&snapshot->xa, &s_audio.xa);
+	snapshot->music = s_audio.music;
+	snapshot->trackVoice = s_audio.trackVoice;
 	memcpy(snapshot->spuSampleMem, s_audio.spu.memory, sizeof(snapshot->spuSampleMem));
 
 	NativeAudio_UnlockOutput();
@@ -2618,6 +2882,11 @@ int NativeAudio_RestoreState(const void *src, int srcSize)
 	{
 		return 0;
 	}
+	if (memchr(snapshot->music.path, '\0', sizeof(snapshot->music.path)) == NULL ||
+	    snapshot->music.volume < 0 || snapshot->music.volume > 255 || snapshot->music.duck < 0 || snapshot->music.duck > 255)
+	{
+		return 0;
+	}
 
 	int restoreInit = snapshot->init != 0;
 	if (restoreInit && !NativeAudio_OpenDevice())
@@ -2642,9 +2911,44 @@ int NativeAudio_RestoreState(const void *src, int srcSize)
 		NativeAudio_XaSourceClose(&xaSource);
 	}
 
+	u32 musicFrames = 0;
+	u32 cue[3] = {0};
+	s16 *musicSamples = NULL;
+	if (snapshot->music.path[0] != '\0')
+	{
+		musicSamples = NativeAudio_LoadTrackMusic(snapshot->music.path, &musicFrames, cue);
+		if (musicSamples == NULL || snapshot->music.frame >= musicFrames)
+		{
+			SDL_free(musicSamples);
+			NativeAudio_XaPreparedStreamClose(&xaPrepared);
+			return 0;
+		}
+	}
+	else if (snapshot->music.playing || snapshot->music.frame != 0)
+	{
+		NativeAudio_XaPreparedStreamClose(&xaPrepared);
+		return 0;
+	}
+	struct NativeAudioTrackVoiceBank *voiceBank = NULL;
+	if (!NativeAudio_RestoreTrackVoiceBank(&snapshot->trackVoice, &voiceBank))
+	{
+		SDL_free(musicSamples);
+		NativeAudio_XaPreparedStreamClose(&xaPrepared);
+		return 0;
+	}
 	NativeAudio_LockOutput();
 
 	NativeAudio_CloseXANoLock();
+	SDL_free(s_audio.musicSamples);
+	s_audio.musicSamples = musicSamples;
+	s_audio.musicFrames = musicFrames;
+	NativeAudio_MusicRange(cue, snapshot->music.frame);
+	s_audio.music = snapshot->music;
+	NativeAudio_FreeTrackVoiceBank(s_audio.trackVoiceBank);
+	s_audio.trackVoiceBank = voiceBank;
+	s_audio.trackVoice = snapshot->trackVoice;
+	// Transient host effects must not carry across a quick-state load.
+	memset(s_audio.smoke, 0, sizeof(s_audio.smoke));
 
 	s_audio.init = restoreInit;
 	s_audio.muted = snapshot->muted;
@@ -2671,7 +2975,7 @@ int NativeAudio_RestoreState(const void *src, int srcSize)
 
 	if (snapshot->xa.active && snapshot->xa.hasTrackIdentity)
 	{
-		NativeAudio_XaStreamStartNoLock(&xaPrepared);
+		NativeAudio_XaStreamStartNoLock(&xaPrepared,false);
 		s_audio.xa.frameCount = xaPrepared.frameCount;
 		s_audio.xa.sampleRate = xaPrepared.sampleRate;
 		s_audio.xa.categoryID = snapshot->xa.categoryID;
@@ -2715,6 +3019,103 @@ void NativeAudio_SetPausedVoices(u32 voices, b32 pauseXA)
 	s_audio.pausedVoices = voices;
 	s_audio.pauseXA = pauseXA;
 	NativeAudio_UnlockOutput();
+}
+
+// Presentation-only applause uses its own cursor. It cannot displace an XA
+// voice or change the track's emitter bank. Only the game thread loads data.
+void NativeAudio_PlayCrowd(unsigned clip,int volume)
+{
+	if (!s_audio.init || volume<=0) { return; }
+	if (!s_audio.crowd.bank)
+	{
+		char path[NATIVE_AUDIO_CUSTOM_PATH_BYTES];
+		if (!NativeAssets_ResolvePath("league/crowd.ctv",path,sizeof(path))) { return; }
+		struct NativeAudioTrackVoiceBank *bank=NativeAudio_LoadTrackVoiceBank(path);
+		if (!bank) { return; }
+		NativeAudio_LockOutput();
+		s_audio.crowd.bank=bank;
+		NativeAudio_UnlockOutput();
+	}
+	NativeAudio_LockOutput();
+	if (clip<s_audio.crowd.bank->count)
+	{
+		s_audio.crowd.clip=clip;
+		s_audio.crowd.frame=0;
+		s_audio.crowd.level=0;
+		s_audio.crowd.volume=volume>255?255:volume;
+	}
+	NativeAudio_UnlockOutput();
+}
+
+void NativeAudio_FadeCrowd(void)
+{
+	NativeAudio_LockOutput();
+	s_audio.crowd.volume=0;
+	NativeAudio_UnlockOutput();
+}
+
+static void NativeAudio_MixCrowd(int *left,int *right)
+{
+	const struct NativeAudioTrackVoiceBank *bank=s_audio.crowd.bank;
+	if (!bank || (!s_audio.crowd.volume && !s_audio.crowd.level) || s_audio.pauseXA) { return; }
+	const u32 clip=s_audio.crowd.clip;
+	const s16 *pcm=(const s16 *)(bank->data+bank->offsets[clip]);
+	const u32 i=s_audio.crowd.frame++;
+	// Ramp down under speech, ease back up between lines. Fixed-point gain
+	// keeps the two channels in phase and avoids steps on skip or exit.
+	int target=s_audio.crowd.volume*(s_audio.xa.active ? 18:44);
+	int change=target-s_audio.crowd.level;
+	s_audio.crowd.level+=change< -4?-4:change>2?2:change;
+	if (!s_audio.muted)
+	{
+		*left+=NativeAudio_ApplyMasterVolume(pcm[i*2]*s_audio.crowd.level/32768,s_audio.masterVolumeLeft);
+		*right+=NativeAudio_ApplyMasterVolume(pcm[i*2+1]*s_audio.crowd.level/32768,s_audio.masterVolumeRight);
+	}
+	if (s_audio.crowd.frame>=bank->frames[clip]) { s_audio.crowd.volume=s_audio.crowd.level=0; }
+}
+
+void NativeAudio_PlaySmokeDrop(int volume)
+{
+	if (volume <= 0 || !s_audio.init)
+	{
+		return;
+	}
+	NativeAudio_LockOutput();
+	struct NativeSmokeDrop *voice = &s_audio.smoke[0];
+	for (int i = 1; i < SMOKE_DROP_VOICES; i++)
+	{
+		if (s_audio.smoke[i].volume < voice->volume ||
+		    (s_audio.smoke[i].volume == voice->volume && s_audio.smoke[i].frame > voice->frame))
+		{
+			voice = &s_audio.smoke[i];
+		}
+	}
+	if (volume >= voice->volume || voice->frame >= SMOKE_DROP_FRAMES / 2)
+	{
+		*voice = (struct NativeSmokeDrop){.volume = volume > 255 ? 255 : volume, .seed = 0x594782edu};
+	}
+	NativeAudio_UnlockOutput();
+}
+
+internal int NativeAudio_SmokeSample(struct NativeSmokeDrop *voice)
+{
+	// The first 80 ms give a low pop. A softer, higher hiss decays behind it.
+	const float t = (float)voice->frame / SMOKE_DROP_FRAMES;
+	const float rise = t < 0.009f ? t / 0.009f : 1.0f;
+	const float pop = t < 0.135f ? 1.0f - t / 0.135f : 0.0f;
+	const float tail = (1.0f - t) * (1.0f - t);
+	voice->seed = voice->seed * 1664525u + 1013904223u;
+	const float noise = (float)(voice->seed >> 16) / 32768.0f - 1.0f;
+	voice->low += 0.032f * (noise - voice->low);
+	voice->body += 0.16f * (noise - voice->body);
+	voice->air += (0.62f - 0.38f * t) * (noise - voice->air);
+	const float pressure = voice->low * pop * 370.0f + voice->body * tail * 52.0f;
+	const int sample = (int)(rise * voice->volume * (pressure + (voice->air - voice->body) * tail * 23.0f));
+	if (++voice->frame >= SMOKE_DROP_FRAMES)
+	{
+		voice->volume = 0;
+	}
+	return sample;
 }
 
 internal void NativeAudio_MixFrame(s16 *outLeft, s16 *outRight)
@@ -2811,6 +3212,58 @@ internal void NativeAudio_MixFrame(s16 *outLeft, s16 *outRight)
 	NativeAudio_MixSample(&mixLeft, &mixRight, NativeAudio_ApplyMasterVolume(reverbWetLeft, s_audio.masterVolumeLeft),
 	                      NativeAudio_ApplyMasterVolume(reverbWetRight, s_audio.masterVolumeRight));
 
+	if (s_audio.music.playing && !s_audio.music.paused && !s_audio.pauseXA && s_audio.musicFrames != 0)
+	{
+		u32 index = s_audio.music.frame * NATIVE_AUDIO_CHANNELS;
+		/* Half-scale leaves headroom for engines, items and voices. */
+		int gain = s_audio.music.volume * s_audio.music.duck;
+		if (s_audio.trackVoice.playing && s_audio.trackVoice.gain > 0 && s_audio.trackVoice.volume > 0 &&
+		    !NativeAudio_StageAmbience(s_audio.trackVoiceBank,s_audio.trackVoice.clip)) { gain /= 2; }
+		mixLeft += NativeAudio_ApplyMasterVolume(s_audio.musicSamples[index] * gain / (255 * 255 * 2), s_audio.masterVolumeLeft);
+		mixRight += NativeAudio_ApplyMasterVolume(s_audio.musicSamples[index + 1] * gain / (255 * 255 * 2), s_audio.masterVolumeRight);
+		if (++s_audio.music.frame >= s_audio.musicEnd) { s_audio.music.frame = s_audio.musicStart; }
+	}
+	if (s_audio.trackVoice.playing && !s_audio.pauseXA && s_audio.trackVoiceBank != NULL)
+	{
+		struct NativeAudioTrackVoiceState *voice = &s_audio.trackVoice;
+		const struct NativeAudioTrackVoiceBank *bank = s_audio.trackVoiceBank;
+		const s16 *pcm = (const s16 *)(bank->data + bank->offsets[voice->clip]);
+		int gain = voice->volume * voice->gain;
+		mixLeft += NativeAudio_ApplyMasterVolume(pcm[voice->frame * 2] * gain / (255 * 255), s_audio.masterVolumeLeft);
+		mixRight += NativeAudio_ApplyMasterVolume(pcm[voice->frame * 2 + 1] * gain / (255 * 255), s_audio.masterVolumeRight);
+		if (++voice->frame >= bank->frames[voice->clip])
+		{
+			voice->playing = false;
+			voice->frame = 0;
+		}
+	}
+	if (!s_audio.muted && !s_audio.pauseXA)
+	{
+		struct NativeAudioTrackVoiceBank *bank = s_audio.trackVoiceBank;
+		if (bank && bank->hasImpacts)
+		{
+			for (u32 cue=0; cue<bank->count; ++cue)
+			{
+				const int gain = bank->impact[cue].gain;
+				if (!gain) { continue; }
+				const s16 *pcm = (const s16 *)(bank->data + bank->offsets[cue]);
+				const u32 frame = bank->impact[cue].frame++;
+				mixLeft += NativeAudio_ApplyMasterVolume(pcm[frame*2] * gain / 255, s_audio.masterVolumeLeft);
+				mixRight += NativeAudio_ApplyMasterVolume(pcm[frame*2+1] * gain / 255, s_audio.masterVolumeRight);
+				if (bank->impact[cue].frame >= bank->frames[cue]) { bank->impact[cue].gain = 0; }
+			}
+		}
+		for (int slot = 0; slot < SMOKE_DROP_VOICES; slot++)
+		{
+			if (s_audio.smoke[slot].volume)
+			{
+				const int sample = NativeAudio_SmokeSample(&s_audio.smoke[slot]);
+				mixLeft += NativeAudio_ApplyMasterVolume(sample, s_audio.masterVolumeLeft);
+				mixRight += NativeAudio_ApplyMasterVolume(sample, s_audio.masterVolumeRight);
+			}
+		}
+	}
+	NativeAudio_MixCrowd(&mixLeft,&mixRight);
 	*outLeft = (s16)NativeAudio_Clamp16(mixLeft);
 	*outRight = (s16)NativeAudio_Clamp16(mixRight);
 }
@@ -2973,6 +3426,8 @@ internal int NativeAudio_OpenDevice(void)
 
 void NativeAudio_Shutdown(void)
 {
+	NativeAudio_ClearTrackMusic();
+	NativeAudio_ClearTrackVoice();
 	if (s_audio.output.stream != NULL)
 	{
 		SDL_DestroyAudioStream(s_audio.output.stream);
@@ -2980,7 +3435,13 @@ void NativeAudio_Shutdown(void)
 		s_audio.output.device = 0;
 	}
 
+	NativeAudio_FreeTrackVoiceBank(s_audio.crowd.bank);
+	memset(&s_audio.crowd,0,sizeof(s_audio.crowd));
 	NativeAudio_CloseXANoLock();
+	for (int i=0; i<NATIVE_XA_PRELOAD_SLOTS; ++i)
+	{
+		NativeAudio_XaPreparedStreamClose(&s_musicCues[i].stream);
+	}
 	SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 
@@ -3395,7 +3856,14 @@ internal int NativeAudio_PlayXATrackInternal(int categoryID, int xaID, int volum
 	{
 		return 0;
 	}
-	if (!NativeAudio_PrepareXAStream(&source, info.channelFilter, info.numSectors, &prepared))
+	const bool borrowed=source.resident!=NULL;
+	if (borrowed)
+	{
+		// Copy the description only. Every play gets fresh decoder state,
+		// volume and position while retaining the original compressed data.
+		prepared=*source.resident;
+	}
+	else if (!NativeAudio_PrepareXAStream(&source, info.channelFilter, info.numSectors, &prepared))
 	{
 		NativeAudio_XaSourceClose(&source);
 		if (customPath[0] == '\0' || !NativeAudio_ResolveRetailXATrack(categoryID, xaID, &info, &source, localizedOnly))
@@ -3414,7 +3882,7 @@ internal int NativeAudio_PlayXATrackInternal(int categoryID, int xaID, int volum
 	NativeAudio_LockOutput();
 
 	NativeAudio_CloseXANoLock();
-	NativeAudio_XaStreamStartNoLock(&prepared);
+	NativeAudio_XaStreamStartNoLock(&prepared,borrowed);
 	s_audio.xa.frameCount = prepared.frameCount;
 	s_audio.xa.sampleRate = prepared.sampleRate;
 	s_audio.xa.categoryID = categoryID;
@@ -3491,7 +3959,7 @@ int NativeAudio_PlayXAFile(const char *relativePath, int channelFilter, int volu
 	NativeAudio_LockOutput();
 
 	NativeAudio_CloseXANoLock();
-	NativeAudio_XaStreamStartNoLock(&prepared);
+	NativeAudio_XaStreamStartNoLock(&prepared,false);
 	s_audio.xa.frameCount = prepared.frameCount;
 	s_audio.xa.sampleRate = prepared.sampleRate;
 	s_audio.xa.categoryID = 0;

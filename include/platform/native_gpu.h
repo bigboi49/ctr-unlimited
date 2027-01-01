@@ -16,6 +16,9 @@ extern DRAWENV activeDrawEnv;
 extern int g_GPUDisabledState;
 
 int NativeGpu_HasPendingSplits(void);
+void NativeGpu_BeginPresentation(void);
+void NativeGpu_ReleasePresentation(void);
+void NativeGpu_ReplayPresentation(void);
 void NativeGpu_SetTimeStopPaletteBoundary(const void *boundary);
 void NativeGpu_SetUiBoundary(const void *boundary);
 void NativeGpu_SetTextX(POLY_GT4 *poly, float left, float right);

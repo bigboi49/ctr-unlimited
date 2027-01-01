@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     Collects the binary, the third-party notices and a README into
-    a directory with local track import tools, zips it, and writes a sha256
+    a directory with the pack installer if available, zips it, and writes a sha256
     beside the archive.
 
     The game uses built-in defaults until config.ini and controls.ini are saved.
@@ -56,11 +56,10 @@ $staging = Join-Path ([System.IO.Path]::GetTempPath()) ('ctr-package-' + [guid]:
 New-Item -ItemType Directory -Path $staging -Force | Out-Null
 
 try {
-    $assets = Join-Path $RepoRoot 'assets'
-    & (Join-Path $RepoRoot 'scripts/setup-track-tools.ps1') -Assets $assets -VerifyOnly
     $copies = @(
         @{ From = $Executable; To = $executableName }
         @{ From = 'THIRD_PARTY_NOTICES.md'; To = 'THIRD_PARTY_NOTICES.md' }
+        @{ From = 'LICENSE'; To = 'LICENSE' }
     )
     foreach ($copy in $copies) {
         $source = Join-Path $RepoRoot $copy.From
@@ -76,7 +75,7 @@ try {
         Copy-Item -LiteralPath (Join-Path $RepoRoot "resources/presets/$name") -Destination $presetDestination
     }
 
-     # Shipped translations live beside the executable, not under assets.
+    # Shipped translations live beside the executable, not under assets.
     $catalogRoot = Join-Path $RepoRoot 'resources/text'
     $catalogs = @(Get-ChildItem -LiteralPath $catalogRoot -File -Recurse | Where-Object { $_.Name -in @('expanded.toml', 'retail.toml', 'language.toml') })
     if (-not ($catalogs | Where-Object { $_.Name -eq 'expanded.toml' -and $_.Directory.Name -eq 'en' -and $_.Directory.Parent.FullName -eq $catalogRoot })) {
@@ -91,18 +90,11 @@ try {
         Copy-Item -LiteralPath $catalog.FullName -Destination (Join-Path $destination $catalog.Name)
     }
 
-    # Explicit files only: never package the user's ROM, tracks or tool caches.
-    $toolFiles = @(
-        'xdelta3.exe', 'bigtool.exe', 'CTRFramework.dll', 'NAudio.dll', 'Newtonsoft.Json.dll',
-        'xdelta-LICENSE.txt', 'CTR-tools-LICENSE.txt', 'NAudio-LICENSE.txt',
-        'Newtonsoft.Json-LICENSE.txt', 'Kaitai-LICENSE.txt', 'PlyImporter-LICENSE.txt',
-        'README.txt', 'sources/CTR-tools-r14.zip'
-    )
-    foreach ($file in $toolFiles) {
-        $source = Join-Path (Join-Path $assets 'tools') $file
-        $destination = Join-Path (Join-Path $staging 'assets/tools') $file
-        New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
-        Copy-Item -LiteralPath $source -Destination $destination
+    # Only the built executables, presets, catalogues and notices are eligible.
+    # Do not copy local settings, installed add-ons, tools or game data.
+    $installer = Join-Path (Split-Path -Parent (Join-Path $RepoRoot $Executable)) 'Install Packs.exe'
+    if (Test-Path -LiteralPath $installer -PathType Leaf) {
+        Copy-Item -LiteralPath $installer -Destination $staging
     }
 
     # The version is the one thing in the README that is not known until release
@@ -139,5 +131,10 @@ try {
     Get-ChildItem -LiteralPath $staging | ForEach-Object { Write-Host "  $($_.Name)" }
 }
 finally {
-    Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
+    $resolved = [IO.Path]::GetFullPath($staging)
+    $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd([IO.Path]::DirectorySeparatorChar)
+    if ([IO.Path]::GetDirectoryName($resolved) -eq $tempRoot -and
+        [IO.Path]::GetFileName($resolved) -match '^ctr-package-[a-f0-9]{32}$') {
+        Remove-Item -LiteralPath $resolved -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }

@@ -1,11 +1,20 @@
+#include <platform/native_launch.h>
+#include <game/twin-turbo/TwinTurbo.h>
 #include <common.h>
+#include <game/Vehicle/VehStages.h>
 #include <platform/graphics/native_draw_distance.h>
+#include <platform/graphics/native_scenery.h>
+#include <platform/custom-tracks/native_track_registry.h>
 #include "../RenderLevel/RenderLevelLod.h"
 #include <platform/native_pgxp.h>
+#include <platform/custom-tracks/native_track_library.h>
+#include <platform.h>
 #include <platform/native_gpu.h>
+#include <platform/graphics/native_presentation.h>
 
 #if defined(CTR_INTERNAL)
 #include <platform/native_perf.h>
+#include <platform/native_race_validation.h>
 #define MAINFRAME_PERF_BEGIN(bucket) NativePerf_BeginScope(bucket)
 #define MAINFRAME_PERF_END(bucket)   NativePerf_EndScope(bucket)
 #else
@@ -34,6 +43,17 @@ static void MainFrame_UpdateUIProjection(struct GameTracker *gGT)
 
 void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamepads)
 {
+	// In a section trial skip the 3D packets on retries. --practice-fast
+	// also skips them in the uninterrupted control, grid countdown and full trial fields.
+	// HUD, landing rewards, timing and lap logic must run on every attempt.
+#if defined(CTR_INTERNAL)
+	const struct NativeLaunchOptions *launch = NativeLaunch_Get();
+	const bool activeField = launch->practiceFast && gGT->level1 && gGT->drivers[0] &&
+	                         !(gGT->gameMode1 & (MAIN_MENU | LOADING | PAUSE_ALL));
+	const bool drawWorld = !activeField && (!launch->practicePlan[0] || !NativePractice_Retrying());
+#else
+	const bool drawWorld = true;
+#endif
 	struct Level *lev = gGT->level1;
 	struct mesh_info *ptr_mesh_info = 0;
 	int decalEntries = 0;
@@ -54,6 +74,7 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 	DrawUnpluggedMsg(gGT, gGamepads);
 
 	ElimBG_HandleState(gGT);
+	if (g_twin.racing) { Twin_PrepareViews(gGT); }
 
 	if (lev != 0)
 	{
@@ -111,7 +132,7 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 	RenderAllConfetti(gGT);
 	if (((gGT->renderFlags & RENDER_FLAG_STARS) != 0) && (gGT->stars.numStars != 0))
 	{
-		RenderStars(&gGT->pushBuffer[0], &gGT->backBuffer->primMem, &gGT->stars, gGT->numPlyrCurrGame);
+		RenderStars(&gGT->pushBuffer[0], &gGT->backBuffer->primMem, &gGT->stars, Twin_Views(gGT));
 	}
 
 	if (useMultiplayerDecals)
@@ -125,7 +146,10 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 	MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_HUD);
 	if ((gGT->gameMode1 & PAUSE_ALL) == 0 || !g_config.livePauseBackground)
 	{
-		RenderAllHUD(gGT);
+		if (!NativeLaunch_Get()->captureViews || NativeLaunch_Get()->captureHud || (gGT->gameMode1 & MAIN_MENU))
+		{
+			RenderAllHUD(gGT);
+		}
 		// HUD layout reserves Final Lap's row before drawing decrements its timer.
 		DrawFinalLap(gGT);
 	}
@@ -140,7 +164,7 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 	MAINFRAME_PERF_END(NATIVE_PERF_BUCKET_MAINFRAME_EFFECTS);
 
 	MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_QUEUE_INSTANCES);
-	RenderBucket_QueueAllInstances(gGT);
+	if (drawWorld) { RenderBucket_QueueAllInstances(gGT); }
 	MAINFRAME_PERF_END(NATIVE_PERF_BUCKET_MAINFRAME_QUEUE_INSTANCES);
 
 	MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_EFFECTS);
@@ -158,13 +182,15 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 	MAINFRAME_PERF_END(NATIVE_PERF_BUCKET_MAINFRAME_EFFECTS);
 
 	MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_EXECUTE_INSTANCES);
-	RenderBucket_ExecuteAllInstances(gGT);
+	Platform_SceneryCheckpoint();
+	if (drawWorld) { RenderBucket_ExecuteAllInstances(gGT); }
+	Platform_SceneryCheckpoint();
 	MAINFRAME_PERF_END(NATIVE_PERF_BUCKET_MAINFRAME_EXECUTE_INSTANCES);
 
 	MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_EFFECTS);
-	RenderAllTires(gGT);
+	if (drawWorld) { RenderAllTires(gGT); }
 
-	RenderAllShadows(gGT);
+	if (drawWorld) { RenderAllShadows(gGT); }
 
 	RenderAllHeatParticles(gGT);
 
@@ -174,11 +200,12 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 	if (((gGT->renderFlags & RENDER_FLAG_DRAW_LEVEL) != 0) && (ptr_mesh_info != 0))
 	{
 #ifdef CTR_INTERNAL
-		if (gCtrDebugSkipLevelGeometry == 0)
+		if (gCtrDebugSkipLevelGeometry == 0 && drawWorld)
 #endif
 		{
 			MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_LEVEL_GEOMETRY);
 			RenderAllLevelGeometry(gGT, lev, ptr_mesh_info);
+			Platform_SceneryCheckpoint();
 			MAINFRAME_PERF_END(NATIVE_PERF_BUCKET_MAINFRAME_LEVEL_GEOMETRY);
 		}
 
@@ -211,7 +238,7 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 			Chaos_DrawStartLights(gGT);
 		}
 
-		if ((gGT->renderFlags & RENDER_FLAG_SPLIT_SCREEN_LINES) != 0)
+		if (g_twin.split || (gGT->renderFlags & RENDER_FLAG_SPLIT_SCREEN_LINES) != 0)
 		{
 			WindowBoxLines(gGT);
 
@@ -279,6 +306,12 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 
 void DrawUnpluggedMsg(struct GameTracker *gGT, struct GamepadSystem *gGamepads)
 {
+    // Only automated split races and menu previews run without local devices.
+    const struct NativeLaunchOptions *launch = NativeLaunch_Get();
+    if (launch->validationSplit || (LOAD_IsOpen_MainMenu() && launch->testCharacterSelect && launch->previewPlayers > 1))
+    {
+        return;
+    }
 	int posY;
 	int lngArrStart;
 	int skipMainMenuTopLevel;
@@ -305,7 +338,8 @@ void DrawUnpluggedMsg(struct GameTracker *gGT, struct GamepadSystem *gGamepads)
 		return;
 	}
 
-	if (MainFrame_HaveAllPads(gGT->numPlyrNextGame))
+	const int pads = Twin_LocalPads(gGT->numPlyrNextGame);
+	if (MainFrame_HaveAllPads(pads))
 	{
 		return;
 	}
@@ -332,13 +366,13 @@ void DrawUnpluggedMsg(struct GameTracker *gGT, struct GamepadSystem *gGamepads)
 	window.h = 0;
 
 	// if more than 2 players, or if multitap used
-	if ((gGT->numPlyrNextGame > 2) || (gGamepads->slotBuffer[0].controllerData == (PAD_ID_MULTITAP << 4)))
+	if ((pads > 2) || (gGamepads->slotBuffer[0].controllerData == (PAD_ID_MULTITAP << 4)))
 	{
 		// change to "1A", "1B", "1C", "1D",
 		lngArrStart = 2;
 	}
 
-	for (i = 0; i < gGT->numPlyrNextGame; i++)
+	for (i = 0; i < pads; i++)
 	{
 		struct ControllerPacket *ptrControllerPacket = gGamepads->gamepad[i].ptrControllerPacket;
 
@@ -435,7 +469,7 @@ void DrawFinalLap(struct GameTracker *gGT)
 
 		// need to specify OT, or else "FINAL LAP" will draw on top of character icons,
 		// and by doing this, "FINAL LAP" draws under the character icons instead
-		DecalFont_DrawLineOT(sdata->lngStrings[LNG_FINAL_LAP], resultPos.x, resultPos.y, FONT_BIG, (JUSTIFY_CENTER | ORANGE), pb->ptrOT);
+		DecalFont_DrawLineOT(VehStages_IsStaged(gGT) ? "FINAL STAGE" : sdata->lngStrings[LNG_FINAL_LAP], resultPos.x, resultPos.y, FONT_BIG, (JUSTIFY_CENTER | ORANGE), pb->ptrOT);
 
 		sdata->finalLapTextTimer[i]--;
 	}
@@ -447,7 +481,7 @@ void RainLogic(struct GameTracker *gGT)
 	struct QuadBlock *camQB;
 	int numPlyrCurrGame;
 
-	numPlyrCurrGame = gGT->numPlyrCurrGame;
+	numPlyrCurrGame = Twin_Views(gGT);
 
 	for (i = 0; i < numPlyrCurrGame; i++)
 	{
@@ -487,7 +521,7 @@ void MenuHighlight()
 
 void RenderAllWeather(struct GameTracker *gGT)
 {
-	int numPlyrCurrGame = gGT->numPlyrCurrGame;
+	int numPlyrCurrGame = Twin_Views(gGT);
 
 	// only if rain is enabled
 	if ((gGT->renderFlags & RENDER_FLAG_RAIN) == 0)
@@ -696,7 +730,7 @@ void RenderAllHUD(struct GameTracker *gGT)
 
 void RenderAllBeakerRain(struct GameTracker *gGT)
 {
-	int numPlyrCurrGame = gGT->numPlyrCurrGame;
+	int numPlyrCurrGame = Twin_Views(gGT);
 
 	// only if beaker rain is enabled
 	if ((gGT->renderFlags & RENDER_FLAG_BEAKER_RAIN) == 0)
@@ -729,7 +763,7 @@ void RenderBucket_QueueAllInstances(struct GameTracker *gGT)
 {
 	int lod;
 	int *RBI;
-	int numPlyrCurrGame = gGT->numPlyrCurrGame;
+	int numPlyrCurrGame = Twin_Views(gGT);
 
 	if ((gGT->renderFlags & RENDER_FLAG_RENDER_BUCKET) == 0)
 	{
@@ -756,6 +790,8 @@ void RenderBucket_QueueAllInstances(struct GameTracker *gGT)
 	*RBI = 0;
 }
 
+#include "SmokeScreen.c"
+
 void RenderAllNormalParticles(struct GameTracker *gGT)
 {
 	int i;
@@ -765,9 +801,10 @@ void RenderAllNormalParticles(struct GameTracker *gGT)
 		return;
 	}
 
-	for (i = 0; i < gGT->numPlyrCurrGame; i++)
+	for (i = 0; i < Twin_Views(gGT); i++)
 	{
 		Particle_RenderList(&gGT->pushBuffer[i], gGT->particleList_ordinary);
+		Smoke_RenderScreens(gGT, i);
 	}
 }
 
@@ -775,7 +812,7 @@ void RenderDispEnv_World(struct GameTracker *gGT)
 {
 	int i;
 	struct PushBuffer *pb;
-	for (i = 0; i < gGT->numPlyrCurrGame; i++)
+	for (i = 0; i < Twin_Views(gGT); i++)
 	{
 		pb = &gGT->pushBuffer[i];
 		PushBuffer_SetDrawEnv_Normal(&pb->ptrOT[0x3ff], pb, gGT->backBuffer, 0, 0);
@@ -814,7 +851,7 @@ void RenderAllFlag0x40(struct GameTracker *gGT)
 
 	int i;
 	struct PushBuffer *pb;
-	for (i = 0; i < gGT->numPlyrCurrGame; i++)
+	for (i = 0; i < Twin_Views(gGT); i++)
 	{
 		pb = &gGT->pushBuffer[i];
 		VehGroundSkids_Main(gGT->threadBuckets[PLAYER].thread, pb);
@@ -856,7 +893,7 @@ void RenderAllTires(struct GameTracker *gGT)
 	}
 
 	gGT_primMem = &gGT->backBuffer->primMem;
-	numPlyrCurrGame = gGT->numPlyrCurrGame;
+	numPlyrCurrGame = Twin_Views(gGT);
 
 	if (gGT->threadBuckets[PLAYER].thread != 0)
 	{
@@ -900,7 +937,7 @@ void RenderAllHeatParticles(struct GameTracker *gGT)
 		return;
 	}
 
-	Torch_Main(gGT->particleList_heatWarp, &gGT->pushBuffer[0], &gGT->backBuffer->primMem, gGT->numPlyrCurrGame, gGT->swapchainIndex * 0x128);
+	Torch_Main(gGT->particleList_heatWarp, &gGT->pushBuffer[0], &gGT->backBuffer->primMem, Twin_Views(gGT), gGT->swapchainIndex * 0x128);
 }
 
 static void RenderAllLevelGeometry_Init1PLodScratch(struct GameTracker *gGT)
@@ -908,12 +945,35 @@ static void RenderAllLevelGeometry_Init1PLodScratch(struct GameTracker *gGT)
 	struct MainRenderLevelGeometryScratch *scratch = CTR_SCRATCHPAD_PTR(struct MainRenderLevelGeometryScratch, 0);
 	struct PushBuffer *pushBuffer = &gGT->pushBuffer[0];
 	RenderLevelLod_Init1P(scratch, gGT->levelID, gGT->gameMode1, pushBuffer->distanceToScreen_PREV, g_config.increaseDrawDistance);
+	if (g_config.increaseDrawDistance && NATIVE_PGXP_TEXTURES_ACTIVE())
+	{
+		const struct NativeTrackMetadata *track = NativeTrackRegistry_Get(NativeTrackLibrary_Current(), gGT->levelID);
+		const bool saphi = track && track->identity && !strncmp(track->identity, "saphi:", 6);
+		if (saphi || (g_config.performanceMode && !(gGT->gameMode1 & (MAIN_MENU | GAME_CUTSCENE))))
+		{
+			// Saphi repeats near UVs. In performance mode also bound these
+			// two subdivision passes on other circuits. Leave the distant
+			// mesh, collision, visibility and texture ranges unchanged.
+			scratch->topLevelNearDepthThreshold /= NATIVE_DRAW_DISTANCE_SCALE;
+			scratch->recursiveNearDepthThreshold /= NATIVE_DRAW_DISTANCE_SCALE;
+			// Perspective correction keeps the near road readable with
+			// fewer splits. Keep the first pass near the camera and
+			// preserve the authored distant mesh (including ice overlays).
+			if (g_config.performanceMode && !(gGT->gameMode1 & (MAIN_MENU | GAME_CUTSCENE)))
+			{
+				scratch->topLevelNearDepthThreshold /= 2;
+				scratch->recursiveNearDepthThreshold /= 2;
+			}
+		}
+	}
 
 	RenderLists_PreInit();
 }
 
 void RenderAllLevelGeometry(struct GameTracker *gGT, struct Level *level1, struct mesh_info *ptr_mesh_info)
 {
+	const struct NativeSkyMesh *backdrop = gGT->levelID >= NATIVE_TRACK_CUSTOM_ID_BASE && level1 != NULL
+	    ? NativeTrackEnvironment_Backdrop(level1->null2) : NULL;
 	int i;
 	int numPlyrCurrGame;
 	struct PushBuffer *pushBuffer;
@@ -928,7 +988,7 @@ void RenderAllLevelGeometry(struct GameTracker *gGT, struct Level *level1, struc
 		return;
 	}
 
-	numPlyrCurrGame = gGT->numPlyrCurrGame;
+	numPlyrCurrGame = Twin_Views(gGT);
 	if ((numPlyrCurrGame == 1) || sdata->highDetailSplitScreenLevel)
 	{
 		RenderAllLevelGeometry_Init1PLodScratch(gGT);
@@ -963,10 +1023,17 @@ void RenderAllLevelGeometry(struct GameTracker *gGT, struct Level *level1, struc
 		                                           gGT->visMem1->bspList[0], numPlyrCurrGame);
 
 		// 226-229
+		NativePresentation_BeginStatic(pushBuffer, false);
 		DrawLevelOvr1P(&gGT->LevRenderLists[0], pushBuffer, (struct BSP *)ptr_mesh_info, &gGT->backBuffer->primMem, gGT->visMem1->visFaceList[0],
 		               level1->ptr_tex_waterEnvMap); // waterEnvMap?
 
-		DrawSky_Full(level1->ptr_skybox, pushBuffer, &gGT->backBuffer->primMem);
+		NativePresentation_EndObject();
+		NativePresentation_BeginStatic(pushBuffer, true);
+		if (!backdrop || !NativeScenery_DrawBackdrop(backdrop, pushBuffer, &gGT->backBuffer->primMem))
+		{
+			DrawSky_Full(level1->ptr_skybox, pushBuffer, &gGT->backBuffer->primMem);
+		}
+		NativePresentation_EndObject();
 
 		// skybox gradient
 		if ((level1->configFlags & 1) != 0)
@@ -1011,6 +1078,7 @@ void RenderAllLevelGeometry(struct GameTracker *gGT, struct Level *level1, struc
 			DrawLevelOvr2P(&gGT->LevRenderLists[0], &gGT->pushBuffer[0], (struct BSP *)ptr_mesh_info, &gGT->backBuffer->primMem, visFaceLists[0],
 			               visFaceLists[1], level1->ptr_tex_waterEnvMap);
 		}
+		NativePresentation_EndObject();
 
 		goto SkyboxGlow;
 	}
@@ -1091,6 +1159,10 @@ SkyboxGlow:
 	for (i = 0; i < numPlyrCurrGame; i++)
 	{
 		pushBuffer = &gGT->pushBuffer[i];
+		if (backdrop && numPlyrCurrGame > 1)
+		{
+			NativeScenery_DrawBackdrop(backdrop, pushBuffer, &gGT->backBuffer->primMem);
+		}
 		CAM_SkyboxGlow(&level1->glowGradient[0], pushBuffer, &gGT->backBuffer->primMem, &pushBuffer->ptrOT[0x3ff]);
 	}
 
@@ -1135,7 +1207,7 @@ void WindowDivsionLines(struct GameTracker *gGT)
 	POLY_F4 *p;
 	int numPlyrCurrGame;
 
-	numPlyrCurrGame = gGT->numPlyrCurrGame;
+	numPlyrCurrGame = Twin_Views(gGT);
 
 	// horizontal bar
 	if (numPlyrCurrGame > 1)
@@ -1254,6 +1326,9 @@ int ReadyToFlip(struct GameTracker *gGT)
 void RenderVSYNC(struct GameTracker *gGT)
 {
 	gGT->clockDurationStall = Timer_GetTime_Total();
+	// Prepare the interpolated image ahead of its presentation deadline.
+	// Platform_EndFrame owns both waits; simulation still gets two VBlanks.
+	if (NativePresentation_Active()) { return; }
 
 	// render checkered flag
 	if ((gGT->renderFlags & RENDER_FLAG_CHECKERED_FLAG) != 0)

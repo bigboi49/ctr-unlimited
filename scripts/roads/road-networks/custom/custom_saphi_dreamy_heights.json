@@ -1,0 +1,196 @@
+{
+  "symbol": "custom_saphi_dreamy_heights",
+  "identity": "saphi:2",
+  "directory": "saphi-dreamy-heights",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "boundary_cost": 2,
+  "links": [
+    {
+      "from_quad": 716,
+      "to_quad": 677,
+      "takeoff": [-13015, 1073, -6825],
+      "landing": [-13702, 798, -6374],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [-3426, 0, 2244],
+      "jump_cues": [
+        {
+          "engines": ["turn"],
+          "precision": 100,
+          "lane": -50
+        }
+      ]
+    },
+    {
+      "from_quad": 715,
+      "to_quad": 676,
+      "takeoff": [-12635, 1082, -6555],
+      "landing": [-13372, 789, -6083],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [-3451, 0, 2206],
+      "jump_cues": [
+        {
+          "engines": ["turn"],
+          "precision": 100,
+          "lane": -50
+        }
+      ]
+    },
+    {
+      "from_quad": 678,
+      "to_quad": 271,
+      "takeoff": [-14379, 1170, -5557],
+      "landing": [-15536, 1082, -4773],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [-3391, 0, 2298],
+      "jump_cues": [
+        {
+          "engines": ["speed"],
+          "precision": 100,
+          "lane": 59
+        }
+      ]
+    },
+    {
+      "from_quad": 273,
+      "to_quad": 365,
+      "takeoff": [
+        -16093,
+        1473,
+        -3871
+      ],
+      "landing": [
+        -17070,
+        1275,
+        -2544
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -2429,
+        0,
+        3298
+      ]
+    },
+    {
+      "from_quad": 272,
+      "to_quad": 363,
+      "takeoff": [
+        -16380,
+        1502,
+        -4010
+      ],
+      "landing": [
+        -17537,
+        1287,
+        -2640
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -2642,
+        0,
+        3130
+      ]
+    },
+    {
+      "from_quad": 368,
+      "to_quad": 1168,
+      "takeoff": [
+        -17546,
+        1690,
+        -854
+      ],
+      "landing": [
+        -17552,
+        1371,
+        466
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -17,
+        0,
+        4096
+      ]
+    },
+    {
+      "from_quad": 2644,
+      "to_quad": 2641,
+      "takeoff": [-1891, 278, -103],
+      "landing": [-1662, 21, -94],
+      "width": 190,
+      "kind": 2,
+      "jump_cues": [
+        {
+          "engines": ["speed"],
+          "precision": 100,
+          "lane": -20
+        }
+      ]
+    }
+  ],
+  "areas": [],
+  "ramp_sectors": [
+    45,
+    55
+  ],
+  "branch_checkpoints": [],
+  "practised_arcs": [
+    {
+      "entries": [57, 58],
+      "points": [
+        [-17500, 1850, -75],
+        [-17475, 1650, 450],
+        [-17350, 1475, 975],
+        [-17200, 1475, 1475],
+        [-17025, 1550, 1975],
+        [-16775, 1575, 2450],
+        [-16500, 1550, 2900],
+        [-16125, 1500, 3250],
+        [-15675, 1450, 3500],
+        [-15150, 1375, 3650],
+        [-14650, 1325, 3750],
+        [-14125, 1250, 3750],
+        [-13625, 1175, 3550],
+        [-13200, 1075, 3250],
+        [-12825, 1000, 2875],
+        [-12550, 900, 2425],
+        [-12350, 825, 1950],
+        [-12225, 725, 1425],
+        [-12075, 600, 925],
+        [-11950, 500, 400],
+        [-11800, 425, -100]
+      ],
+      "enter_until": 4,
+      "release": 19,
+      "radius": 990,
+      "speed": 8150,
+      "sight": [
+        [0, 900]
+      ],
+      "narrow": true,
+      "engines": ["turn"],
+      "charge": {
+        "begin": 1,
+        "end": 19,
+        "target": 2880
+      }
+    }
+  ]
+}

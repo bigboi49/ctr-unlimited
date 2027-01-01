@@ -103,11 +103,30 @@ The split is intentional:
 | Game, `MEMPACK_Init` | Keeps the retail allocator lifecycle and initializes `sdata->PtrMempack` from the platform-provided arena |
 
 Native retains the retail `0xba9f0` start offset and `0x800` end guard, but
-extends the backing storage by 6 MiB. The usable allocation window is derived from those values rather than hard-coded:
+uses a 256 MiB host backing buffer. `NATIVE_MEMPACK_BACKING_MIB` in
+`include/platform/native_memory.h` owns this budget. The usable allocation
+window is derived from those values rather than hard-coded:
 
 | Backing Buffer   | Exposed Mempack Window | Usable Size |
 |------------------|------------------------|-------------|
-| `0x800000` bytes | `0xba9f0`-`0x27f800` | `0x1c4e10` bytes |
+| `0x10000000` bytes (256 MiB) | `0xba9f0`-`0xffff800` | `0xff44e10` bytes |
+
+Custom track capacity policy lives in
+`include/platform/custom-tracks/native_track_capacity.h`: 192 MiB of relocatable
+level data, 512 MiB per package including host textures, and 8,192 level instances.
+The local exporter reads the same policy values. Runtime pools retain separate
+space for racers and live objects; custom track draw queues are allocated with
+the pools and sized for both instance lists in every viewport. Retail queues
+retain their existing allocation. GPU packet arenas and their 24-bit link-token
+budgets are independent of the enlarged MEMPACK.
+
+Custom geometry supports 262,144 collision vertices and 65,535 quad blocks.
+Small exports retain retail unsigned 16-bit vertex references. Larger exports
+use the tagged QIX1 extension described in `CUSTOM_TRACK_GEOMETRY.md`; all
+collision, camera, respawn and render consumers resolve indices through
+`QuadBlock_VertexIndex`. Quad IDs are unsigned 16-bit visibility-list indices.
+World geometry still uses signed 16-bit coordinates. Quick-state snapshots
+include the backing arena and the relocated QIX1 arrays with the level.
 
 The PS1 path does not call the platform arena hook; it computes the allocator window from retail overlay symbols.
 
@@ -119,6 +138,12 @@ Native keeps the PS1-visible VRAM contract at `1024x512x16`, but the platform la
 |-------|----------------|
 | Native renderer/platform | Owns the CPU VRAM mirror, OpenGL textures, uploads, and native presentation bridge |
 | Game/GPU compatibility layer | Keeps retail `LoadImage`, `MoveImage`, `StoreImage`, draw packets, asset rects, and upload timing |
+
+The two reusable adventure hub packs are 8 MiB each. Their shared size constants
+also reserve this space before custom racer admission. The inactive hub pack hosts
+podium models; it can hold detailed imported celebrations while leaving the
+active hub intact. These allocations stay within the same native backing and
+checkpoint lifecycle.
 
 ## Scratchpad
 

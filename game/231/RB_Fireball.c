@@ -1,4 +1,5 @@
 #include "RB_Collision.h"
+#include <game/ParticleBudget.h>
 
 
 int RB_Fireball_ThCollide(struct Thread *fireballThread, struct Thread *driverTh, void *funcThCollide, struct ScratchpadStruct *sps)
@@ -18,7 +19,7 @@ struct ParticleEmitter emSet_Fireball[10] = {
                           {
                               .particle_funcPtr = 0,
                               .particle_colorFlags = 0x4A1,
-                              .particle_lifespan = 4,
+                              .particle_lifespan = PARTICLE_FIREBALL_LIFE,
                               .particle_Type = 0,
                           }},
     },
@@ -90,7 +91,7 @@ void RB_Fireball_ThTick(struct Thread *t)
 		}
 
 		// fire particles
-		particle = Particle_Init(0, GAME_TRACKER->iconGroup[0xA], &emSet_Fireball[0]);
+		particle = Particle_Init(PARTICLE_PRIORITY_HAZARD, GAME_TRACKER->iconGroup[0xA], &emSet_Fireball[0]);
 
 		if (particle != 0)
 		{

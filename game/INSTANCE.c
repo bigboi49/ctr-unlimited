@@ -1,4 +1,6 @@
 #include <common.h>
+#include <game/twin-turbo/TwinTurbo.h>
+#include <spectator_race.h>
 
 void INSTANCE_Birth(struct Instance *inst, struct Model *model, const char *name, struct Thread *th, u32 flags)
 {
@@ -40,7 +42,7 @@ void INSTANCE_Birth(struct Instance *inst, struct Model *model, const char *name
 	inst->thread = th;
 	inst->compressedNormalAndDriverIndex = 0;
 
-	for (i = 0; i < gGT->numPlyrCurrGame; i++)
+	for (i = 0; i < Twin_Views(gGT); i++)
 	{
 		inst->idpp[i].mh = 0;
 		inst->idpp[i].pushBuffer = &gGT->pushBuffer[i];
@@ -85,7 +87,7 @@ struct Instance *INSTANCE_Birth2D(struct Model *model, const char *name, struct 
 	inst->idpp[0].pushBuffer = &gGT->pushBuffer_UI;
 
 	i = 1;
-	if (i < gGT->numPlyrCurrGame)
+	if (i < Twin_Views(gGT))
 	{
 		// NOTE(aalhendi): Keep retail's separate pre-loop and loop pointer lifetimes.
 		struct GameTracker *loopTracker = gGT;
@@ -94,7 +96,7 @@ struct Instance *INSTANCE_Birth2D(struct Model *model, const char *name, struct 
 		{
 			inst->idpp[i].pushBuffer = 0;
 			i++;
-		} while (i < loopTracker->numPlyrCurrGame);
+		} while (i < Twin_Views(loopTracker));
 	}
 
 	return inst;
@@ -257,7 +259,7 @@ void INSTANCE_LevInitAll(struct InstDef *definitions, s32 count)
 
 		inst->thread = NULL;
 
-		for (j = 0; j < gGT->numPlyrCurrGame; j++)
+		for (j = 0; j < Twin_Views(gGT); j++)
 		{
 			inst->idpp[j].mh = 0;
 			inst->idpp[j].pushBuffer = &gGT->pushBuffer[j];
@@ -276,7 +278,7 @@ void INSTANCE_LevInitAll(struct InstDef *definitions, s32 count)
 		// Time trials hide pickups and time crates; relic races count time crates.
 		// NOTE(aalhendi): Separate predicates preserve retail's signed loads
 		// and branch sharing; the callback above may also replace the model.
-		if ((GAME_TRACKER->gameMode1 & TIME_TRIAL) != 0 &&
+		if (SpectatorRace_TrialRules(GAME_TRACKER) &&
 		    ((u32)((u16)levInstDef->model->id - PU_FRUIT_CRATE) < 2 || levInstDef->model->id == PU_WUMPA_FRUIT ||
 		     levInstDef->model->id == STATIC_TIME_CRATE_01 || levInstDef->model->id == STATIC_TIME_CRATE_02 || levInstDef->model->id == STATIC_TIME_CRATE_03))
 		{

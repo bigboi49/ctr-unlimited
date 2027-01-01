@@ -1,0 +1,161 @@
+{
+  "directory": "saphi-snowy-valley",
+  "symbol": "custom_saphi_snowy_valley",
+  "identity": "saphi:62",
+  "terrain_aware": true,
+  "boundary_cost": 2,
+  "links": [
+    {
+      "from_quad": 1227,
+      "to_quad": 1280,
+      "takeoff": [
+        -151,
+        -493,
+        -7052
+      ],
+      "landing": [
+        -1140,
+        -959,
+        -7356
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -3915,
+        0,
+        -1203
+      ]
+    },
+    {
+      "from_quad": 1225,
+      "to_quad": 1257,
+      "takeoff": [
+        -141,
+        -493,
+        -6573
+      ],
+      "landing": [
+        -1152,
+        -959,
+        -6716
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -4056,
+        0,
+        -574
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "quad": 1225,
+      "checkpoint": 112
+    },
+    {
+      "quad": 1227,
+      "checkpoint": 112
+    },
+    {
+      "quad": 1963,
+      "checkpoint": 126,
+      "exclude": true
+    },
+    {
+      "quad": 1965,
+      "checkpoint": 126,
+      "exclude": true
+    },
+    {
+      "quad": 1964,
+      "checkpoint": 125,
+      "exclude": true
+    },
+    {
+      "quad": 1966,
+      "checkpoint": 126,
+      "exclude": true
+    },
+    {
+      "quad": 1967,
+      "checkpoint": 127,
+      "exclude": true
+    },
+    {
+      "quad": 1969,
+      "checkpoint": 127,
+      "exclude": true
+    },
+    {
+      "quad": 1968,
+      "checkpoint": 128,
+      "exclude": true
+    },
+    {
+      "quad": 1993,
+      "checkpoint": 127,
+      "exclude": true
+    },
+    {
+      "quad": 2138,
+      "checkpoint": 132,
+      "exclude": true
+    },
+    {
+      "quad": 1992,
+      "checkpoint": 128,
+      "exclude": true
+    },
+    {
+      "quad": 1995,
+      "checkpoint": 128,
+      "exclude": true
+    },
+    {
+      "quad": 1994,
+      "checkpoint": 129,
+      "exclude": true
+    },
+    {
+      "quad": 2173,
+      "checkpoint": 130,
+      "exclude": true
+    },
+    {
+      "quad": 2172,
+      "checkpoint": 130,
+      "exclude": true
+    },
+    {
+      "quad": 651,
+      "checkpoint": 169,
+      "exclude": true
+    },
+    {
+      "quad": 669,
+      "checkpoint": 168,
+      "exclude": true
+    },
+    {
+      "quad": 1085,
+      "checkpoint": 106,
+      "exclude": true
+    },
+    {
+      "quad": 1103,
+      "checkpoint": 107,
+      "exclude": true
+    },
+    {
+      "quad": 2021,
+      "checkpoint": 145,
+      "exclude": true
+    }
+  ],
+  "manoeuvres": true
+}

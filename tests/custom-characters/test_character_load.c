@@ -2,10 +2,51 @@
 #include <common.h>
 #include <custom-characters/character_resources.h>
 #include <platform/custom-characters/native_character_library.h>
+#include <platform/native_model_textures.h>
+#include <platform/graphics/native_character_detail.h>
+#include <platform/custom-characters/native_character_preview.h>
+
+// Simulate a pending selection without a GPU or worker thread.
+struct NativeCharacterPreviewJob { int polls; };
+static struct NativeCharacterPreviewJob s_previewJob;
+static int s_workerAvailable, s_starts, s_discards;
+struct NativeCharacterPreviewJob *NativeCharacterPreview_Begin(const char *path, size_t limit)
+{
+	(void)path; (void)limit;
+	if (!s_workerAvailable) { return NULL; }
+	s_starts++;
+	s_previewJob.polls = 0;
+	return &s_previewJob;
+}
+void NativeCharacterPreview_Discard(struct NativeCharacterPreviewJob *job)
+{
+	if (job) { s_discards++; }
+}
+bool NativeCharacterPreview_Poll(struct NativeCharacterPreviewJob **job, void **buffer, struct NativeModelTextureLease **lease)
+{
+	(void)buffer; (void)lease;
+	(*job)->polls++;
+	return false;
+}
 
 struct sData sdata_static;
 struct Data data;
 NativeConfig g_config;
+bool NativeModelTextures_Prepare(const void *bytes, size_t size, size_t *arenaBytes)
+{ (void)bytes; *arenaBytes = size; return true; }
+static size_t s_previewTextureLeases;
+bool NativeModelTextures_PreparePreview(const void *bytes, size_t size, size_t *arenaBytes,
+                                       struct NativeModelTextureLease **lease)
+{
+	(void)bytes; *arenaBytes = size;
+	*lease = malloc(1);
+	if (*lease != NULL) { s_previewTextureLeases++; }
+	return *lease != NULL;
+}
+void NativeModelTextures_ReleasePreview(struct NativeModelTextureLease *lease)
+{
+	if (lease != NULL) { free(lease); s_previewTextureLeases--; }
+}
 static u32 s_buffer[1024];
 static int s_freeBytes;
 static int s_allocations;
@@ -215,6 +256,7 @@ static void TestModelCandidates(const char *path)
 	CTR_TEST_CHECK(LOAD_GetCharacterModelCandidate(PAPU_PAPU, NULL, NULL) == &s_retailModel,
 	               "the fallback choice previews the retail base");
 	LOAD_ReleaseCharacterModelCandidate();
+	CTR_TEST_CHECK(s_previewTextureLeases == 0, "closing a content preview releases its texture ownership");
 	CTR_TEST_CHECK(LOAD_GetCharacterModelCandidate(-1, path, NULL) == NULL, "an invalid base has nothing to preview");
 }
 
@@ -267,6 +309,8 @@ static void TestMultiplayerModels(const char *path, struct GameTracker *tracker)
 		               "every viewport can load each custom preview");
 	}
 	CTR_TEST_CHECK(s_allocations == before, "previews live in host memory, never in the menu's pack");
+	CTR_TEST_CHECK(s_previewTextureLeases == LOAD_CHARACTER_PREVIEW_CACHE_COUNT,
+	               "browsing more racers than the preview cache releases evicted texture ownership");
 	const size_t newest = s_characterCount - LOAD_CHARACTER_PREVIEW_CACHE_COUNT;
 	for (size_t index = newest; index < s_characterCount; index++)
 	{
@@ -284,6 +328,7 @@ static void TestMultiplayerModels(const char *path, struct GameTracker *tracker)
 	}
 	CTR_TEST_CHECK(recentKept, "reloading one preview evicts only the least recently used entry");
 	LOAD_ResetCharacterModelCache();
+	CTR_TEST_CHECK(s_previewTextureLeases == 0, "reset releases all cached preview textures");
 }
 
 enum { TEST_ANIM_WORDS = 256, TEST_ANIM_RETAIL_SHIFT = 10, TEST_ANIM_RETAIL_FRAMES = 2 };
@@ -457,8 +502,94 @@ static void TestAnimationTransfer(void)
 	               "delta frames decode as the renderer reads them");
 }
 
-int main(void)
+static int CountDetailTriangles(const struct ModelHeader *h)
 {
+	const u32 *cmd=(const u32 *)(uintptr_t)h->ptrCommandList+1;
+	int corners=0;
+	while (cmd[corners]!=0xffffffffu) { corners++; }
+	return corners/3;
+}
+
+static void TestCharacterDetail(void)
+{
+	CTR_TEST_SECTION("render-only character detail");
+	CTR_TEST_CHECK(NativeCharacterDetail_Reduced(CHARACTER_DETAIL_LOW,false,true,1,false), "Low includes the followed driver");
+	CTR_TEST_CHECK(!NativeCharacterDetail_Reduced(CHARACTER_DETAIL_FULL,true,false,9000,true), "Full overrides Performance Mode");
+	CTR_TEST_CHECK(!NativeCharacterDetail_Reduced(CHARACTER_DETAIL_AUTO,true,true,9000,true), "Auto protects the camera target");
+	CTR_TEST_CHECK(NativeCharacterDetail_Reduced(CHARACTER_DETAIL_AUTO,true,false,500,false) &&
+	               !NativeCharacterDetail_Reduced(CHARACTER_DETAIL_AUTO,false,false,500,false), "Auto switches earlier in Performance Mode");
+	CTR_TEST_CHECK(!NativeCharacterDetail_Reduced(CHARACTER_DETAIL_BALANCED,true,false,680,false) &&
+	               NativeCharacterDetail_Reduced(CHARACTER_DETAIL_BALANCED,true,false,680,true), "Balanced keeps a stable transition band");
+	enum { SIDE=37, FACES=(SIDE-1)*(SIDE-1)*2, CORNERS=FACES*3 };
+	static u32 commands[CORNERS+2];
+	static struct TextureLayout uv[FACES], *table[FACES];
+	static struct { struct ModelFrame f; u8 xyz[CORNERS][3]; } frame;
+	static struct { struct ModelAnim a; u8 frames[2*sizeof(frame)]; } animation;
+	struct ModelAnim *clips[]={&animation.a};
+	struct ModelHeader h={.flags=NATIVE_MODEL_TEXTURE_INDEX16,.scale={1,1,1},
+	    .ptrCommandList=(u32)(uintptr_t)commands,.ptrFrameData=&frame.f,.ptrTexLayout=table,
+	    .numAnimations=1,.ptrAnimations=clips};
+	struct Model model={.headers=&h,.numHeaders=1};
+	frame.f.vertexOffset=sizeof(frame.f);
+	commands[0]=1;
+	commands[CORNERS+1]=0xffffffffu;
+	for (int i=0;i<CORNERS;i++)
+	{
+		const int delta[]={0,1,2,1,3,2};
+		int cell=i/6, x=cell%(SIDE-1)+(delta[i%6]&1), z=cell/(SIDE-1)+(delta[i%6]>>1);
+		frame.xyz[i][0]=(u8)(x*3);
+		frame.xyz[i][1]=(u8)(z*3);
+		commands[1+i]=(i%3 ? 0 : 0x80000000u)|((64+i%192)<<16)|(i/3+1);
+		table[i/3]=&uv[i/3];
+		CharacterLod_SetUV(table[i/3],i%3,x|(z<<8));
+	}
+	animation.a.numFrames=2;
+	animation.a.frameSize=sizeof(frame);
+	memcpy(animation.frames,&frame,sizeof(frame));
+	memcpy(animation.frames+sizeof(frame),&frame,sizeof(frame));
+	struct ModelFrame *moving=CharacterAnim_Frame(clips[0],1);
+	for (int i=0;i<CORNERS;i++) { ((u8 *)(moving+1))[i*3+2]=7; }
+	CTR_TEST_CHECK(!CharacterLod_Build(&model,MEMPACK_GetFreeBytes()),"reserve prevents optional allocation");
+	struct ModelHeader *low=CharacterLod_Build(&model,-1);
+	CTR_TEST_CHECK(low && CountDetailTriangles(low)<FACES*3/4,"dense grid is simplified");
+	CTR_TEST_CHECK(CountDetailTriangles(&h)==FACES && CharacterAnim_VertexCount(&h)==CORNERS,"source model is intact");
+	if (low)
+	{
+		int count=CharacterAnim_VertexCount(low);
+		bool ok=low->ptrAnimations[0]->numFrames==2 && count<CORNERS && count>0;
+		const struct ModelFrame *pose=CharacterAnim_Frame(low->ptrAnimations[0],1);
+		for (int i=0;i<count;i++)
+		{
+			const u8 *a=CharacterLod_XYZ(low->ptrFrameData,i), *b=CharacterLod_XYZ(pose,i);
+			ok=ok && a[0]==b[0] && a[1]==b[1] && a[2]==0 && b[2]==7;
+		}
+		CTR_TEST_CHECK(ok,"every reduced point follows the original animation");
+		free(low);
+	}
+	h.flags=0;
+	CTR_TEST_CHECK(!CharacterLod_Build(&model,-1),"original models are untouched");
+}
+
+// Optional offline inventory. No console data is required for the unit tests.
+static int MeasureCharacterDetail(int count,char **paths)
+{
+	for (int i=0;i<count;i++)
+	{
+		size_t size;
+		char *buffer=LOAD_ReadCustomCharacterFile(paths[i],LOAD_CHARACTER_MODEL_HOST_MAX_BYTES,&size);
+		if (!buffer) { return 1; }
+		struct Model *model=LOAD_RelocateCustomCharacterModel(buffer);
+		struct ModelHeader *low=CharacterLod_Build(model,-1);
+		if (low) { printf("%s,%d,%d,%d\n",paths[i],CountDetailTriangles(model->headers),CountDetailTriangles(low),CharacterAnim_VertexCount(low)); }
+		free(low);
+		free(buffer);
+	}
+	return 0;
+}
+
+int main(int argc, char **argv)
+{
+	if (argc>2 && !strcmp(argv[1],"--measure-detail")) { return MeasureCharacterDetail(argc-2,argv+2); }
 	char directory[1024], path[1200];
 	CtrTestScratch_Open(directory, sizeof(directory), "test-character-load", "model.ctr");
 	snprintf(path, sizeof(path), "%smodel.ctr", directory);
@@ -565,12 +696,22 @@ int main(void)
 	CTR_TEST_CHECK(strcmp(sdata->customCharacters[0].identity, "fixture") == 0 && sdata->customCharacters[0].baseID == PAPU_PAPU &&
 	               strcmp(sdata->customCharacters[0].modelPaths[NATIVE_CHARACTER_MODEL_HI], path) == 0,
 	               "level cache teardown preserves the selected character snapshot");
+	CTR_TEST_SECTION("a pending preview stays shared across players and is released on teardown");
+	s_workerAvailable = 1;
+	CTR_TEST_CHECK(LOAD_GetCharacterPreviewModel(0, PAPU_PAPU, "fixture") == NULL &&
+	               LOAD_GetCharacterPreviewModel(1, PAPU_PAPU, "fixture") == NULL &&
+	               s_starts == 1 && s_previewJob.polls == 2, "no retail replacement or duplicate job while loading");
+	LOAD_ResetCharacterModelCache();
+	CTR_TEST_CHECK(s_discards == 1 && s_characterPreviews[0].pending == NULL, "release the worker before clearing its slot");
+	s_workerAvailable = 0;
+
 	TestModelDetails(path);
 	TestSharedModelDetail(path);
 	TestModelCandidates(path);
 	TestAnimationTransfer();
 	TestModelFootprint();
 	TestMultiplayerModels(path, &tracker);
+	TestCharacterDetail();
 
 	WriteModel(path, false);
 	s_freeBytes = 4096;

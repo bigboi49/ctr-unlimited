@@ -107,11 +107,60 @@ static void TestScroll(void)
 	CTR_TEST_CHECK(CharacterSelectList_ScrollTo(&shortList, 2, 4) == 0, "a list shorter than the window never scrolls");
 }
 
+static void TestGrowingRoster(void)
+{
+	CTR_TEST_SECTION("compact rosters show new racers and navigate incomplete rows");
+	struct CharacterSelectList list = MakeList(26, 10, 3);
+	for (int entry = 0; entry < list.count; entry++)
+	{
+		CTR_TEST_CHECK(CharacterSelectList_ScrollTo(&list, 0, entry) == 0,
+		               "the full 26-racer roster remains visible without scrolling");
+	}
+	CTR_TEST_CHECK(CharacterSelectList_Move(&list, 25, CHARACTER_SELECT_DIR_RIGHT) == 20,
+	               "the final partial row wraps without highlighting empty cells");
+	CTR_TEST_CHECK(CharacterSelectList_Move(&list, 5, CHARACTER_SELECT_DIR_UP) == 25,
+	               "the last new racer remains reachable by wrapping vertically");
+	list = MakeList(43, 10, 4);
+	CTR_TEST_CHECK(CharacterSelectList_ScrollTo(&list, 0, 42) == 1,
+	               "a roster beyond forty scrolls to reveal its last partial row");
+	CTR_TEST_CHECK(CharacterSelectList_Move(&list, 42, CHARACTER_SELECT_DIR_DOWN) == 2,
+	               "the larger roster still wraps to its first row");
+}
+
+static void TestRandomAndScroll(void)
+{
+    CTR_TEST_SECTION("random roster action and scrollbar");
+    struct CharacterSelectList list = MakeList(8, TEST_LIST_COLUMNS, 2);
+    s_blocked[2] = s_blocked[3] = s_blocked[7] = true;
+    int counts[8] = {0};
+    for (unsigned draw = 0; draw < 40; draw++)
+    {
+        int cell = CharacterSelectList_Roll(&list, draw);
+        CTR_TEST_CHECK(cell >= 1 && cell < list.count, "rolls cannot choose the action itself");
+        if (cell >= 1 && cell < list.count) { counts[cell]++; }
+    }
+    for (int i = 1; i < list.count; i++)
+    {
+        CTR_TEST_CHECK(counts[i] == (s_blocked[i] ? 0 : 10), "each free family has one ticket");
+        s_blocked[i] = true;
+    }
+    CTR_TEST_CHECK(CharacterSelectList_Roll(&list, 1) == -1, "no candidates leaves the picker open");
+    s_blocked[7] = false;
+    CTR_TEST_CHECK(CharacterSelectList_Roll(&list, 13) == 7, "one free racer is always selected");
+    CTR_TEST_CHECK(CharacterSelectList_Thumb(4, 4, 0, 96).length == 0, "no rail on a short team");
+    struct CharacterSelectScrollThumb top = CharacterSelectList_Thumb(25, 2, 0, 42);
+    struct CharacterSelectScrollThumb bottom = CharacterSelectList_Thumb(25, 2, 23, 42);
+    CTR_TEST_CHECK(top.offset == 0 && top.length >= 6 && bottom.offset + bottom.length == 42,
+        "the thumb reaches both ends even with a partial last row");
+}
+
 int main(void)
 {
 	TestWrap();
 	TestBlocked();
 	TestNearest();
 	TestScroll();
+	TestGrowingRoster();
+    TestRandomAndScroll();
 	return CtrTest_Summary();
 }

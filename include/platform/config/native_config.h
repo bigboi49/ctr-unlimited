@@ -3,6 +3,20 @@
 
 #include <stdbool.h>
 
+enum CharacterDetailMode {
+    CHARACTER_DETAIL_AUTO,
+    CHARACTER_DETAIL_FULL,
+    CHARACTER_DETAIL_BALANCED,
+    CHARACTER_DETAIL_LOW
+};
+
+enum RaceBoxOption {
+#define RACE_BOX_OPTION(id, key) RACE_BOX_##id,
+#include <race_item_options.inc>
+#undef RACE_BOX_OPTION
+    RACE_BOX_COUNT
+};
+
 typedef struct {
     const char *name;
     int value;
@@ -17,7 +31,8 @@ typedef struct {
     bool rememberCamera;
     int loadingScreen;          // LOADING_SCREEN_VANILLA, NO_TEXT, or FADE
     bool skipPodiumCeremonies;  // false = off (default), true = automatically leave post-event podiums
-    bool showReservesMeter;     // true = show the in-game reserves meter (default = false)
+    bool nitroKartGauge;        // curved drift timing and centred turbo bar (default = true)
+    bool showReservesMeter;     // true = show the in-game reserves meter (default = true)
     bool allowOxideStationMultiplayer; // false = retail 1P-only restriction, true = allow multiplayer
     bool allowRaceTracksInBattle; // false = battle arenas only, true = select race tracks in battle mode
     bool extendedMultiplayer; // allow 3P/4P Arcade races and the configured field in multiplayer
@@ -43,10 +58,13 @@ typedef struct {
     bool unlockAllBattleArenas;  // false = normal progression, true = unlock all battle arenas
     bool unlockAllGates;        // false = off, true = all adventure mode wood doors open without keys
     bool unlockAllPortals;      // false = off, true = all warp pads and boss garages unlocked
+    int characterDetail;
+    bool performanceMode;      // Limit internal resolution and extended near subdivision.
     bool increaseDrawDistance;  // false = off (default), true = render NATIVE_DRAW_DISTANCE_SCALE x farther (platform/graphics/native_draw_distance.h)
     bool livePauseBackground;   // render the paused scene instead of a captured image
     bool disableSplitScreenLod; // false = off (default), true = use full-detail split-screen assets and effects
     bool fullscreen;            // false = windowed, true = borderless fullscreen
+    bool race60fps;             // Interpolated race rendering; original simulation cadence.
     bool vsync;                 // false = off (default), true = synchronize presentation to the display
     int aspectRatio;            // 0 = 4:3 (default), 1 = 16:9, 2 = 16:10, 3 = 21:10
     bool dithering;             // true = dithering enabled (default), false = disabled
@@ -69,6 +87,7 @@ typedef struct {
     int maskDurationMultiplier;  // percent, 20%..250%, 100 = 1.0x (default)
     int maskExtraSpeedMultiplier; // percent, 0%..300%, 100 = 1.0x (default)
     int clockDurationMultiplier;  // percent, 20%..250%, 100 = 1.0x (default)
+    bool raceBoxEnabled[RACE_BOX_COUNT];
     bool allowWeaponsDuringClock; // false (default) = clock blocks weapon usage, true = weapons work during clock
     bool autoEndRaceWhenOthersFinish; // false = off (vanilla behavior), true = end race when all other racers have finished
     bool developerHacksEnabled; // false = off (default), true = enable developer hacks menu/options

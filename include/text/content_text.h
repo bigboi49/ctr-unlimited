@@ -14,6 +14,18 @@ static inline void ContentText_Copy(char *destination, size_t capacity, const ch
 	while (*source != '\0' && length + 1 < capacity)
 	{
 		unsigned char c = (unsigned char)*source++;
+		// Track titles use both UTF-8 en/em dashes and legacy Windows
+		// separators between words. The retail font has a hyphen.
+		if (c == 0xe2 && (unsigned char)source[0] == 0x80 &&
+		    ((unsigned char)source[1] == 0x93 || (unsigned char)source[1] == 0x94))
+		{
+			c = '-';
+			source += 2;
+		}
+		else if ((c == 0x96 || c == 0x97) && length && destination[length - 1] == ' ' && source[0] == ' ')
+		{
+			c = '-';
+		}
 		if (c >= 0x80 && c < 0xc0)
 		{
 			continue;

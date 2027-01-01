@@ -1,3 +1,4 @@
+#include <platform/native_launch.h>
 /*
  * Derived from REDRIVER2/PsyCross MIT source:
  * externals/PsyCross/src/render/PsyX_render.cpp
@@ -9,10 +10,13 @@
 #include <SDL3/SDL.h>
 
 #include "platform/native_gpu.h"
+#include "platform/graphics/native_scenery.h"
+#include "platform/graphics/native_presentation.h"
 #include "platform/native_glad.h"
 #include "platform/native_log.h"
 #include "platform/native_perf.h"
 #include "platform/native_renderer.h"
+#include "platform/native_model_textures.h"
 #include "platform/custom-tracks/native_track_map.h"
 #include "platform/custom-characters/native_character_library.h"
 #include "platform/graphics/native_render_scale.h"
@@ -83,6 +87,7 @@ global_variable ShaderID s_previousShader = (ShaderID)-1;
 
 global_variable TextureID s_rgLutTexture = (TextureID)-1;
 global_variable TextureID s_trackMapTexture = (TextureID)-1;
+global_variable TextureID s_smokeTexture;
 global_variable TextureID *s_characterIconTextures;
 global_variable size_t s_characterIconTextureCount;
 // NOTE(penta3): Single persistent VRAM texture, matching real PS1's single
@@ -90,11 +95,7 @@ global_variable size_t s_characterIconTextureCount;
 // full copies. The old double buffer existed only to orphan the texture on the
 // per-frame full re-upload, which no longer happens (we upload dirty rects).
 #define NATIVE_VRAM_DIRTY_RECT_CAP 128
-#define NATIVE_VRAM_TILE_SIZE      8
-#define NATIVE_VRAM_TILE_COLS      (VRAM_WIDTH / NATIVE_VRAM_TILE_SIZE)
-#define NATIVE_VRAM_TILE_ROWS      (VRAM_HEIGHT / NATIVE_VRAM_TILE_SIZE)
-#define NATIVE_VRAM_TILE_COUNT     (NATIVE_VRAM_TILE_COLS * NATIVE_VRAM_TILE_ROWS)
-#define NATIVE_VRAM_TILE_WORDS     (NATIVE_VRAM_TILE_COUNT / 32)
+#include "graphics/native_indexed_palette.h"
 
 // NOTE(aalhendi): Native splits PS1 VRAM between a CPU mirror and one packed
 // GPU texture. CPU writes are uploaded before GPU reads; GPU-newer tiles are
@@ -137,6 +138,11 @@ TextureID NativeRenderer_GetWhiteTexture(void)
 	return s_whiteTexture;
 }
 
+TextureID NativeRenderer_GetSmokeTexture(void)
+{
+	return s_smokeTexture;
+}
+
 int g_windowWidth = 0;
 int g_windowHeight = 0;
 
@@ -146,6 +152,22 @@ global_variable SDL_Rect s_presentViewport = {0, 0, 0, 0};
 
 int g_dbg_wireframeMode = 0;
 int g_dbg_texturelessMode = 0;
+
+// GL 3.3 core, loaded separately so older contexts keep the original shaders.
+enum { NATIVE_ONE_MINUS_SRC1_ALPHA = 0x88FB };
+typedef void (APIENTRY *NativeBindFragIndexed)(GLuint, GLuint, GLuint, const GLchar *);
+static NativeBindFragIndexed s_bindFragIndexed;
+
+bool NativeRenderer_HasTexelBlend(void)
+{
+	return s_bindFragIndexed && !g_dbg_texturelessMode;
+}
+
+bool NativeRenderer_PaletteNoBlend(TexFormat format, u16 clut)
+{
+	return !g_dbg_texturelessMode && !s_previousOffscreenState &&
+	       NativePalette_NoBlend(s_vram.cpuPixels, s_vram.gpuNewerTiles, format, clut);
+}
 
 int g_cfg_bilinearFiltering = 0;
 
@@ -161,6 +183,7 @@ global_variable GLuint s_vramQuadVBO = 0;
 internal int NativeRenderer_InitialiseGLContext(char *windowName, int fullscreen);
 internal int NativeRenderer_InitialiseGLExt(void);
 internal void NativeRenderer_DestroyTexture(TextureID texture);
+internal void SmokeMaterial_Destroy(void);
 internal void NativeRenderer_SetScissorState(int enable);
 internal void NativeRenderer_EnableDepth(int enable);
 internal void NativeRenderer_SetViewPort(int x, int y, int width, int height);
@@ -183,6 +206,19 @@ internal void NativeRenderer_ResolveGpuMeasurements(b32 waitForResults);
 
 global_variable GLuint s_glVertexArray[2];
 global_variable GLuint s_glVertexBuffer[2];
+static GLsizeiptr s_vertexBufferCapacity[2];
+static GLuint s_boundVertexArray;
+enum { PRESENT_STREAMS_PER_FRAME=256, PRESENT_STREAM_COUNT=PRESENT_STREAMS_PER_FRAME*2 };
+static struct { GLuint vao, buffer, meshVao; GLsizeiptr capacity; } s_presentationStreams[PRESENT_STREAM_COUNT];
+static int s_presentationStreamFrame, s_presentationStreamCursor;
+static float s_presentationAlpha=1.0f;
+static GLuint s_regularVAO, s_meshVAO;
+static bool s_meshDrawing;
+static void NativeRenderer_CloseMeshShader(void);
+static struct {
+    GLuint buffers[3], textures[3];
+    u32 epoch, generation, corners, points, transient;
+} s_sceneStorage;
 global_variable int s_curVertexBuffer = 0;
 global_variable int s_boundVertexBuffer = -1;
 
@@ -198,6 +234,7 @@ internal int NativeRenderer_InitialiseGLContext(char *windowName, int fullscreen
 		windowFlags |= SDL_WINDOW_FULLSCREEN;
 	}
 
+    if (NativeLaunch_Get()->twinProof[0]) { windowFlags |= SDL_WINDOW_HIDDEN; }
 	g_window = SDL_CreateWindow(windowName, g_windowWidth, g_windowHeight, windowFlags);
 
 	if (g_window == NULL)
@@ -244,6 +281,16 @@ internal int NativeRenderer_InitialiseGLExt(void)
 		return 0;
 	}
 
+	GLint major = 0, minor = 0;
+	glGetIntegerv(GL_MAJOR_VERSION, &major);
+	glGetIntegerv(GL_MINOR_VERSION, &minor);
+	s_bindFragIndexed = NULL;
+	if ((major > 3 || (major == 3 && minor >= 3) || SDL_GL_ExtensionSupported("GL_ARB_blend_func_extended"))
+	    && !SDL_getenv("CTR_DISABLE_TEXEL_BLEND"))
+	{
+		s_bindFragIndexed = (NativeBindFragIndexed)SDL_GL_GetProcAddress("glBindFragDataLocationIndexed");
+	}
+
 	const char *rend = (const char *)glGetString(GL_RENDERER);
 	const char *vendor = (const char *)glGetString(GL_VENDOR);
 	NATIVE_RENDERER_LOG("*Video adapter: %s by %s\n", rend, vendor);
@@ -286,6 +333,22 @@ int NativeRenderer_InitialiseRender(char *windowName, int width, int height, int
 
 void NativeRenderer_Shutdown(void)
 {
+	for (int i=0;i<PRESENT_STREAM_COUNT;i++)
+	{
+		glDeleteVertexArrays(1,&s_presentationStreams[i].vao);
+		glDeleteVertexArrays(1,&s_presentationStreams[i].meshVao);
+		glDeleteBuffers(1,&s_presentationStreams[i].buffer);
+	}
+	memset(s_presentationStreams,0,sizeof(s_presentationStreams));
+	memset(s_vertexBufferCapacity, 0, sizeof(s_vertexBufferCapacity));
+	NativeGpu_ReleasePresentation();
+	NativeScenery_SetMeshCapacity(0,0);
+	glDeleteBuffers(3,s_sceneStorage.buffers);
+	glDeleteTextures(3,s_sceneStorage.textures);
+	memset(&s_sceneStorage,0,sizeof(s_sceneStorage));
+	NativeRenderer_CloseMeshShader();
+	s_meshDrawing=false;
+	NativeModelTextures_Shutdown();
 	glDeleteVertexArrays(2, s_glVertexArray);
 	glDeleteBuffers(2, s_glVertexBuffer);
 
@@ -301,6 +364,7 @@ void NativeRenderer_Shutdown(void)
 	NativeRenderer_DestroyTexture(s_whiteTexture);
 	NativeRenderer_DestroyTexture(s_rgLutTexture);
 	NativeRenderer_DestroyTexture(s_trackMapTexture);
+	SmokeMaterial_Destroy();
 	NativeRenderer_ClearCharacterIcons();
 	glDeleteProgram(s_packShader);
 	glDeleteProgram(s_presentVramShader);
@@ -339,7 +403,7 @@ internal void NativeRenderer_ResolveGpuMeasurements(b32 waitForResults)
 
 void NativeRenderer_UpdateSwapIntervalState(int swapInterval)
 {
-	SDL_GL_SetSwapInterval(swapInterval);
+	SDL_GL_SetSwapInterval(NativeLaunch_Get()->validationFast ? 0 : swapInterval);
 }
 
 void NativeRenderer_BeginScene(void)
@@ -383,6 +447,12 @@ void NativeRenderer_BeginScene(void)
 	{
 		glClear(GL_STENCIL_BUFFER_BIT);
 	}
+	const GLboolean hadScissor = glIsEnabled(GL_SCISSOR_TEST);
+	glDisable(GL_SCISSOR_TEST);
+	glDepthMask(GL_TRUE);
+	glClear(GL_DEPTH_BUFFER_BIT);
+	glDepthMask(GL_FALSE);
+	if (hadScissor) { glEnable(GL_SCISSOR_TEST); }
 	NativeRenderer_SetViewPort(0, 0, s_mainRenderTarget.width, s_mainRenderTarget.height);
 
 	if (g_dbg_wireframeMode)
@@ -427,6 +497,9 @@ void NativeRenderer_FinishGpuMeasurements(void)
 
 void NativeRenderer_EndScene(void)
 {
+	// A mesh can be the final UI draw. Framebuffer packing and presentation
+	// must have the same depth state as a final ordinary menu primitive.
+	if (s_previousDepthMode) { NativeRenderer_SetSceneryDepth(false,false); }
 	if (s_previousOffscreenState)
 	{
 		NativeRenderer_SetOffscreenState(&s_previousOffscreen, 0);
@@ -537,13 +610,13 @@ internal void NativeRenderer_InitRenderTarget(struct NativeRenderTarget *target)
 
 	glGenRenderbuffers(1, &target->stencilBuffer);
 	glBindRenderbuffer(GL_RENDERBUFFER, target->stencilBuffer);
-	glRenderbufferStorage(GL_RENDERBUFFER, GL_STENCIL_INDEX8, 1, 1);
+	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, 1, 1);
 	glBindRenderbuffer(GL_RENDERBUFFER, 0);
 
 	glGenFramebuffers(1, &target->framebuffer);
 	glBindFramebuffer(GL_FRAMEBUFFER, target->framebuffer);
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target->texture, 0);
-	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, target->stencilBuffer);
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, target->stencilBuffer);
 	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
 	{
 		NATIVE_RENDERER_ERROR("%s\n", "failed to create RGBA/stencil render target");
@@ -581,7 +654,7 @@ internal void NativeRenderer_EnsureRenderTarget(struct NativeRenderTarget *targe
 	glBindTexture(GL_TEXTURE_2D, 0);
 
 	glBindRenderbuffer(GL_RENDERBUFFER, target->stencilBuffer);
-	glRenderbufferStorage(GL_RENDERBUFFER, GL_STENCIL_INDEX8, width, height);
+	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
 	glBindRenderbuffer(GL_RENDERBUFFER, 0);
 
 	target->width = width;
@@ -608,6 +681,16 @@ internal int NativeRenderer_ActiveScaleMode(void)
 	return NativeRenderScale_ClampMode(g_config.renderScale);
 }
 
+const char *NativeRenderer_FrameCheckInfo(void)
+{
+	static char info[384];
+	const char *gpu = (const char *)glGetString(GL_RENDERER);
+	snprintf(info, sizeof(info), "%s   Internal %dx%d   VSync %s",
+	         gpu ? gpu : "OpenGL", s_mainRenderTarget.width, s_mainRenderTarget.height,
+	         g_config.vsync ? "on" : "off");
+	return info;
+}
+
 int NativeRenderer_UsesDirectPresent(void)
 {
 	return NativeRenderScale_ModeUsesDirectPresent(NativeRenderer_ActiveScaleMode());
@@ -627,8 +710,8 @@ internal void NativeRenderer_PrepareMainRenderTarget(void)
 	NativeRenderer_MainTargetLogicalDims(&width, &height);
 
 	NativeRenderer_EnsureRenderTarget(&s_mainRenderTarget,
-	                                  NativeRenderScale_TargetDimForMode(width, mode, s_presentViewport.w),
-	                                  NativeRenderScale_TargetDimForMode(height, mode, s_presentViewport.h));
+	                                  NativeRenderScale_TargetBudget(width, mode, s_presentViewport.w, g_config.performanceMode),
+	                                  NativeRenderScale_TargetBudget(height, mode, s_presentViewport.h, g_config.performanceMode));
 	glBindFramebuffer(GL_FRAMEBUFFER, s_mainRenderTarget.framebuffer);
 }
 
@@ -679,7 +762,7 @@ internal void NativeRenderer_LoadRenderTargetFromVRAM(struct NativeRenderTarget 
 
 	if (s_boundVertexBuffer >= 0)
 	{
-		glBindVertexArray(s_glVertexArray[s_boundVertexBuffer]);
+		glBindVertexArray(s_boundVertexArray);
 	}
 	else
 	{
@@ -770,6 +853,16 @@ typedef struct
 	GLint psxDrawMaskSetLoc;
 	GLint psxTextureOutputStpLoc;
 	GLint disableDitherLoc;
+	GLint presentationAlphaLoc;
+
+	// Uniforms belong to the program and survive switches to other shaders.
+	struct
+	{
+		int filter, dither, pass, drawMask, outputStp;
+		int textureWidth, textureHeight;
+		float alpha, projection[6];
+		bool hasProjection;
+	} applied;
 } GTEShader;
 
 internal int NativeRenderer_Shader_CheckShaderStatus(GLuint shader);
@@ -789,14 +882,15 @@ global_variable GTEShader s_gteShader4;
 global_variable GTEShader s_gteShader8;
 global_variable GTEShader s_gteShader16;
 global_variable GTEShader s_gteShader32Rgba;
+global_variable GTEShader s_smokeShader;
 
-GLint u_projectionLoc;
-GLint u_bilinearFilterLoc;
-GLint u_texelSizeLoc;
-GLint u_psxSemiTransPassLoc;
-GLint u_psxDrawMaskSetLoc;
-GLint u_psxTextureOutputStpLoc;
-GLint u_disableDitherLoc;
+static GTEShader *s_drawShader;
+static GTEShader s_meshShader;
+static void NativeRenderer_CloseMeshShader(void)
+{
+	if (s_meshShader.shader) { glDeleteProgram(s_meshShader.shader); }
+	s_meshShader.shader=0;
+}
 
 #define GPU_SAMPLE_TEXTURE_4BIT_FUNC                                             \
 	"	// returns 16 bit colour\n"                                                \
@@ -840,6 +934,7 @@ GLint u_disableDitherLoc;
 	"	bool discardForSemiTransPass(float visible, float stpVisible, float nonStpVisible) {\n" \
 	"		if(visible < 0.5) { return true; }\n"                                                  \
 	"		if(psxSemiTransPass == 1 && nonStpVisible < 0.5) { return true; }\n"                   \
+	"		if(psxSemiTransPass == 3 && max(stpVisible, nonStpVisible) < 0.5) { return true; }\n" \
 	"		if(psxSemiTransPass == 2 && stpVisible < 0.5) { return true; }\n"                      \
 	"		return false;\n"                                                                       \
 	"	}\n"
@@ -916,6 +1011,7 @@ GLint u_disableDitherLoc;
 	    "		vec2 major = lx >= ly ? dx : dy;\n"                                                                                                        \
 	    "		vec2 minor = lx >= ly ? dy : dx;\n"                                                                                                        \
 	    "		float majorLength = max(lx, ly);\n"                                                                                                        \
+	    "		if (majorLength <= 1.0) return bilinearTextureSample(P);\n"                                                                                \
 	    "		float minorLength = min(lx, ly);\n"                                                                                                        \
 	    "		// Distribute the 16-tap budget across both pixel footprint axes.\n"                                                                      \
 	    "		float majorSamples = min(ceil(max(majorLength, 1.0)), ceil(sqrt(16.0 * max(majorLength, 1.0) / max(minorLength, 1.0))));\n"            \
@@ -940,7 +1036,8 @@ GLint u_disableDitherLoc;
 	    "	vec4 nearestTextureSample(vec2 P) {\n"                                                                                                      \
 	    "		vec2 rg = samplePSX(P);\n"                                                                                                                 \
 	    "		float visible = texelVisible(rg);\n"                                                                                                       \
-	    "		sampledStp = visible * stpWeight(rg);\n"                                                                                                   \
+	    "		sampledNonStp = visible * (1.0 - stpWeight(rg));\n" \
+	"		sampledStp = visible * stpWeight(rg);\n"                                                                                                   \
 	    "		if(discardForSemiTransPass(visible, sampledStp, visible - sampledStp)) { discard; }\n"                                                     \
 	    "		vec4 t = lut(rg);\n"                                                                                                                       \
 	    "		t.w = 1.0 - t.w;\n"                                                                                                                        \
@@ -952,8 +1049,9 @@ GLint u_disableDitherLoc;
 	    "			color = bilinearFilter > 1 ? anisotropicTextureSample(v_texcoord.xy) : bilinearTextureSample(v_texcoord.xy);\n"                           \
 	    "			if(discardForSemiTransPass(sampledVisible, sampledStp, sampledNonStp)) { discard; }\n"                                                   \
 	    "		} else { color = nearestTextureSample(v_texcoord.xy); }\n"                                                                                 \
-	    "		fragColor = dither(color * v_color);\n"                                                                                                    \
-	    "		fragColor.a = (psxDrawMaskSet != 0 || (psxTextureOutputStp != 0 && sampledStp >= 0.5)) ? 1.0 : 0.0;\n"                                     \
+	    "		fragColor = color * v_color; fragColor.rgb = mix(fragColor.rgb, v_fog.rgb, v_fog.a); fragColor = dither(fragColor);\n"                                                                                                    \
+	    "		WRITE_TEXEL_WEIGHT\n" \
+	"		fragColor.a = (psxDrawMaskSet != 0 || (psxTextureOutputStp != 0 && sampledStp >= 0.5)) ? 1.0 : 0.0;\n"                                     \
 	    "	}\n"
 
 // NOTE: A PGXP polygon carries a real W, which the vertex shader scales into clip
@@ -969,6 +1067,7 @@ GLint u_disableDitherLoc;
 // multiply is skipped, and every varying interpolates exactly as before.
 global_variable const char *gpu_shader_common = "	varying vec4 v_texcoord;\n"
                                                 "	noperspective varying vec4 v_color;\n"
+                                                "noperspective varying vec4 v_fog;\n"
                                                 "	noperspective varying vec2 v_ditherCoord;\n"
                                                 "	flat varying vec4 v_page_clut;\n";
 
@@ -987,7 +1086,7 @@ const char *gte_shader_32_rgba = "	uniform sampler2D s_texture;\n"
                                  "		if (color.a == 0.0) discard;\n"
                                  "		bool stp = color.a > 254.5 / 255.0;\n"
                                  "		if ((psxSemiTransPass == 1 && stp) || (psxSemiTransPass == 2 && !stp)) discard;\n"
-                                 "		fragColor = dither(color * v_color);\n"
+                                 "		fragColor = color * v_color; fragColor.rgb = mix(fragColor.rgb, v_fog.rgb, v_fog.a); fragColor = dither(fragColor);\n"
                                  "		fragColor.a = float(psxDrawMaskSet);\n"
                                  "	}\n";
 
@@ -996,12 +1095,22 @@ const char *gte_shader_32_rgba = "	uniform sampler2D s_texture;\n"
 // divide but makes the rasteriser interpolate varyings in perspective, which is
 // the perspective-correct texture mapping the option asks for. Affine polygons
 // keep w at 0 and multiply by 1, so this is a no-op with PGXP Off.
-#define GTE_PERSPECTIVE_CORRECTION                                                                          \
-	"	gl_Position = Projection * vec4(a_position.xy, 0.0, 1.0);\n"                                         \
-	"	gl_Position *= (a_position.z > 0.0) ? a_position.z : 1.0;\n"
+#define GTE_PERSPECTIVE_CORRECTION \
+    " vec4 position=a_position;\n" \
+    " if (a_previous.z>0.0 && a_position.z>0.0) {\n" \
+    "   position.z=mix(a_previous.z,a_position.z,presentationAlpha);\n" \
+    "   position.xy=mix(a_previous.xy*a_previous.z,a_position.xy*a_position.z,presentationAlpha)/position.z;\n" \
+    "   if(a_previous.w>0.0) position.w=mix(a_previous.w,a_position.w,presentationAlpha);\n" \
+    " }\n" \
+    " gl_Position=Projection*vec4(position.xy,0.0,1.0);\n" \
+    " gl_Position*=(position.z>0.0)?position.z:1.0;\n" \
+    " if(position.w>0.0) gl_Position.z=(1.0-32.0/position.w)*gl_Position.w;\n"
 
 #define GTE_VERTEX_SHADER                                                                                          \
-	"	attribute vec4 a_position; // x, y, PGXP w, unused\n"                                                       \
+	"	attribute vec4 a_position; // x, y, PGXP w, scenery depth\n"                                                       \
+	" attribute vec4 a_previous;\n" \
+	" attribute vec4 a_fog;\n" \
+	" uniform float presentationAlpha;\n" \
 	"	attribute vec2 a_page_clut;\n"                                                                               \
 	"	attribute vec4 a_texcoord; // uv, color multiplier, dither\n"                                                \
 	"	attribute vec4 a_color;\n"                                                                                   \
@@ -1010,9 +1119,9 @@ const char *gte_shader_32_rgba = "	uniform sampler2D s_texture;\n"
 	"	const vec2 c_UVFudge = vec2(0.00025, 0.00025);\n"                                                            \
 	"	void main() {\n"                                                                                             \
 	"		v_ditherCoord = a_position.xy;\n"                                                                           \
-	"		v_texcoord = a_texcoord;\n"                                                                                 \
+	"		v_texcoord = a_texcoord;\n" "       if (a_page_clut.x < 0.0) v_texcoord.xy += vec2(-a_page_clut.x-1.0, a_page_clut.y);\n"                                                                                 \
 	"		v_texcoord.xy += a_extra.xy * 0.5;\n"                                                                       \
-	"		v_color = a_color;\n"                                                                                       \
+	"		v_fog = a_fog; v_color = a_color;\n"                                                                                       \
 	"		v_color.xyz *= a_texcoord.z;\n"                                                                             \
 	"		v_page_clut.x = fract(a_page_clut.x / 16.0) * 1024.0;\n"                                                   \
 	"		v_page_clut.y = floor(a_page_clut.x / 16.0) * 256.0;\n"                                                    \
@@ -1021,6 +1130,36 @@ const char *gte_shader_32_rgba = "	uniform sampler2D s_texture;\n"
 	"		v_page_clut.xy += c_UVFudge;\n"                                                                             \
 	"		v_page_clut.zw += c_UVFudge;\n" GTE_PERSPECTIVE_CORRECTION \
 	"	}\n"
+
+// The same GLSL projection and fragment shader as ordinary RGBA geometry.
+// A reference selects an immutable mesh corner and its frame-local point.
+static const char *s_meshVertexShader =
+    "attribute uvec2 a_position;\n"
+    "uniform usamplerBuffer sceneCorners;\n"
+    "uniform samplerBuffer scenePoints;\n"
+    "uniform float presentationAlpha;\n"
+    "uniform mat4 Projection;\n"
+    "void main() {\n"
+    " uvec2 ref=a_position;\n"
+    " uvec2 c=texelFetch(sceneCorners,int(ref.x & 1048575u)).xy;\n"
+    " int i=int((ref.y & 16777215u)+(c.x>>16u))*2;\n"
+    " vec4 now=texelFetch(scenePoints,i), old=texelFetch(scenePoints,i+1);\n"
+    " float scale=1.0/float(1u<<(ref.y>>24u));\n"
+    " uint fog=uint(now.w)|(uint(old.w)<<16u);\n"
+    // Match normalized byte attributes, avoiding the rounded reciprocal
+    // of 255 as a single scale factor near a colour rounding threshold.
+    " vec4 fogBytes=vec4((uvec4(fog)>>uvec4(0,8,16,24))&255u);\n"
+    " vec3 rgb=vec3((uvec3(c.y)>>uvec3(0,8,16))&255u);\n"
+    " v_fog=(fogBytes+fogBytes*(1.0/255.0))*(1.0/256.0);\n"
+    " v_color=vec4((rgb+rgb*(1.0/255.0))*(2.0/256.0),1.0);\n"
+    " v_texcoord=vec4(float(c.x&255u)+float((ref.x>>20u)&31u)*256.0,\n"
+    "                 float((c.x>>8u)&255u)+float((ref.x>>25u)&31u)*256.0,2.0,float(ref.x>>30u));\n"
+    " v_page_clut=vec4(0.0); v_ditherCoord=now.xy;\n"
+    " vec4 current=vec4(now.xyz,now.z*scale), prior=vec4(old.xyz,old.z*scale);\n"
+    "#define a_position current\n"
+    "#define a_previous prior\n"
+    GTE_PERSPECTIVE_CORRECTION
+    "}\n";
 
 internal int NativeRenderer_Shader_CheckShaderStatus(GLuint shader)
 {
@@ -1095,7 +1234,20 @@ internal ShaderID NativeRenderer_Shader_Compile(const char *source, bool isPsxSh
 		strcat(extra_fs_defines, "#define BILINEAR_FILTER\n");
 	}
 
-	const char *vs_list_psx[] = {GLSL_HEADER_VERT, extra_vs_defines, gpu_shader_common, GTE_VERTEX_SHADER};
+	// Keep the mask bit in fragColor.a for feedback and framebuffer copies.
+	// The extra output controls RGB blending only. At a filtered 50/50 tie
+	// the original passes replace, then average the pixel with itself.
+	const bool texelBlend = s_bindFragIndexed && (source == gte_shader_4 || source == gte_shader_8);
+	if (texelBlend)
+	{
+		strcat(extra_fs_defines, "out vec4 texelWeight;\n"
+		       "#define WRITE_TEXEL_WEIGHT texelWeight = vec4(sampledNonStp >= 0.5 ? 1.0 : 0.5);\n");
+	}
+	else { strcat(extra_fs_defines, "#define WRITE_TEXEL_WEIGHT\n"); }
+	const bool indexedMesh = source == s_meshVertexShader;
+	const char *vs_list_psx[] = {GLSL_HEADER_VERT, extra_vs_defines, gpu_shader_common,
+	                            indexedMesh ? s_meshVertexShader : GTE_VERTEX_SHADER};
+	if (indexedMesh) { source = gte_shader_32_rgba; }
 	const char *fs_list_psx[] = {GLSL_HEADER_FRAG, extra_fs_defines, gpu_shader_common, GPU_DITHERING, source};
 	const char *vs_list_src[] = {
 	    GLSL_HEADER_VERT,
@@ -1140,12 +1292,19 @@ internal ShaderID NativeRenderer_Shader_Compile(const char *source, bool isPsxSh
 	}
 
 	glBindAttribLocation(program, a_position, "a_position");
+	glBindAttribLocation(program, a_previous, "a_previous");
+	glBindAttribLocation(program, a_fog, "a_fog");
 	glBindAttribLocation(program, a_texcoord, "a_texcoord");
 	glBindAttribLocation(program, a_color, "a_color");
 	glBindAttribLocation(program, a_extra, "a_extra");
 	if (isPsxShader)
 		glBindAttribLocation(program, a_page_clut, "a_page_clut");
 
+	if (texelBlend)
+	{
+		s_bindFragIndexed(program, 0, 0, "fragColor");
+		s_bindFragIndexed(program, 0, 1, "texelWeight");
+	}
 	glLinkProgram(program);
 	if (NativeRenderer_Shader_CheckProgramStatus(program) == 0)
 	{
@@ -1157,12 +1316,19 @@ internal ShaderID NativeRenderer_Shader_Compile(const char *source, bool isPsxSh
 	glUseProgram(program);
 	glUniform1iv(glGetUniformLocation(program, "s_texture"), 1, &textureSampler);
 	glUniform1iv(glGetUniformLocation(program, "s_rgLut"), 1, &lutSampler);
+	if (indexedMesh)
+	{
+		glUniform1i(glGetUniformLocation(program, "sceneCorners"), 2);
+		glUniform1i(glGetUniformLocation(program, "scenePoints"), 3);
+	}
 	glUseProgram(0);
 
 	return program;
 }
 
 //--------------------------------------------------------------------------------------------
+
+#include "graphics/native_smoke_material.c"
 
 internal void NativeRenderer_GenerateCommonTextures(void)
 {
@@ -1201,6 +1367,7 @@ internal void NativeRenderer_GenerateCommonTextures(void)
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, NATIVE_TRACK_MAP_TEXTURE_SIZE, NATIVE_TRACK_MAP_TEXTURE_SIZE,
 	             0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	s_smokeTexture = SmokeMaterial_CreateTexture();
 	glBindTexture(GL_TEXTURE_2D, 0);
 }
 
@@ -1252,6 +1419,51 @@ u32 NativeRenderer_UploadCharacterIcon(const u16 *pixels)
 	return texture;
 }
 
+u32 NativeRenderer_UploadModelTexture(const unsigned char *pixels, int width, int height)
+{
+	TextureID texture = 0;
+	glGenTextures(1, &texture);
+	if (!texture) { return 0; }
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, texture);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+	s_lastBoundTexture = (TextureID)-1;
+	return texture;
+}
+
+// Upload one tile at a time from the validated track envelope. Avoid
+// allocating a second atlas-sized CPU buffer in the 32-bit game.
+u32 NativeRenderer_UploadModelPages(const unsigned char *const *pages, int columns, int rows)
+{
+    GLint limit=0;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE,&limit);
+    if (columns*1024>limit || rows*1024>limit) { return 0; }
+    TextureID handle=NativeRenderer_UploadModelTexture(NULL,columns*1024,rows*1024);
+    if (!handle) { return 0; }
+    for (int i=0; i<columns*rows; ++i)
+    {
+        if (!pages[i]) { continue; }
+        glTexSubImage2D(GL_TEXTURE_2D,0,(i%columns)*1024,(i/columns)*1024,1024,1024,GL_RGBA,GL_UNSIGNED_BYTE,pages[i]);
+    }
+    if (glGetError()!=GL_NO_ERROR)
+    {
+        NativeRenderer_DestroyTexture(handle);
+        return 0;
+    }
+    return handle;
+}
+
+void NativeRenderer_DeleteModelTexture(u32 texture)
+{
+	NativeRenderer_DestroyTexture(texture);
+	s_lastBoundTexture = (TextureID)-1;
+}
+
 u32 NativeRenderer_UploadTrackMap(const u16 *pixels)
 {
 	if (pixels == NULL || s_trackMapTexture == (TextureID)-1 || s_trackMapTexture > 0xffffff) { return 0; }
@@ -1275,6 +1487,8 @@ u32 NativeRenderer_UploadTrackMap(const u16 *pixels)
 
 internal void NativeRenderer_CompilePSXShader(GTEShader *sh, const char *source)
 {
+	// A newly linked program starts with all uniforms zeroed.
+	memset(&sh->applied, 0, sizeof(sh->applied));
 	sh->shader = NativeRenderer_Shader_Compile(source, true);
 
 	sh->bilinearFilterLoc = glGetUniformLocation(sh->shader, "bilinearFilter");
@@ -1286,6 +1500,7 @@ internal void NativeRenderer_CompilePSXShader(GTEShader *sh, const char *source)
 	sh->psxDrawMaskSetLoc = glGetUniformLocation(sh->shader, "psxDrawMaskSet");
 	sh->psxTextureOutputStpLoc = glGetUniformLocation(sh->shader, "psxTextureOutputStp");
 	sh->disableDitherLoc = glGetUniformLocation(sh->shader, "disableDither");
+	sh->presentationAlphaLoc = glGetUniformLocation(sh->shader, "presentationAlpha");
 }
 
 internal void NativeRenderer_InitialisePSXShaders(void)
@@ -1294,6 +1509,17 @@ internal void NativeRenderer_InitialisePSXShaders(void)
 	NativeRenderer_CompilePSXShader(&s_gteShader8, gte_shader_8);
 	NativeRenderer_CompilePSXShader(&s_gteShader16, gte_shader_16);
 	NativeRenderer_CompilePSXShader(&s_gteShader32Rgba, gte_shader_32_rgba);
+	NativeRenderer_CompilePSXShader(&s_smokeShader, s_smokeFragment);
+	if (glTexBuffer)
+	{
+		GLint texels=0;
+		glGetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE,&texels);
+		if (texels >= (1<<20))
+		{
+			NativeRenderer_CompilePSXShader(&s_meshShader,s_meshVertexShader);
+			NativeScenery_SetMeshCapacity(1<<20,1<<18);
+		}
+	}
 }
 
 // NOTE(aalhendi): GPU VRAM pack. Samples an RGBA render texture and writes PS1
@@ -1518,7 +1744,10 @@ int NativeRenderer_InitialisePSX(void)
 			glEnableVertexAttribArray(a_color);
 			glEnableVertexAttribArray(a_extra);
 			glEnableVertexAttribArray(a_page_clut);
+			glEnableVertexAttribArray(a_previous); glEnableVertexAttribArray(a_fog);
 
+			glVertexAttribPointer(a_previous, 4, GL_FLOAT, GL_FALSE, sizeof(GrVertex), &((GrVertex *)NULL)->previousX);
+			glVertexAttribPointer(a_fog, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(GrVertex), &((GrVertex *)NULL)->fogRGBA);
 			glVertexAttribPointer(a_position, 4, GL_FLOAT, GL_FALSE, sizeof(GrVertex), &((GrVertex *)NULL)->x);
 			glVertexAttribPointer(a_page_clut, 2, GL_SHORT, GL_FALSE, sizeof(GrVertex), &((GrVertex *)NULL)->page);
 			glVertexAttribPointer(a_texcoord, 4, GL_UNSIGNED_BYTE, GL_FALSE, sizeof(GrVertex), &((GrVertex *)NULL)->u);
@@ -1537,6 +1766,14 @@ int NativeRenderer_InitialisePSX(void)
 
 internal void NativeRenderer_Ortho2D(float left, float right, float bottom, float top, float znear, float zfar)
 {
+	const float bounds[] = {left, right, bottom, top, znear, zfar};
+	GTEShader *shader = s_drawShader;
+	if (shader->applied.hasProjection && !memcmp(bounds, shader->applied.projection, sizeof(bounds)))
+	{
+		return;
+	}
+	memcpy(shader->applied.projection, bounds, sizeof(bounds));
+	shader->applied.hasProjection = true;
 	float a = 2.0f / (right - left);
 	float b = 2.0f / (top - bottom);
 	float c = 2.0f / (znear - zfar);
@@ -1549,7 +1786,7 @@ internal void NativeRenderer_Ortho2D(float left, float right, float bottom, floa
 
 	float ortho[16] = {a, 0, 0, 0, 0, b, 0, 0, 0, 0, c, 0, x, y, z, 1};
 
-	glUniformMatrix4fv(u_projectionLoc, 1, GL_FALSE, ortho);
+	glUniformMatrix4fv(shader->projectionLoc, 1, GL_FALSE, ortho);
 }
 
 void NativeRenderer_SetupClipMode(const RECT16 *rect, const DISPENV *displayEnv, int enable)
@@ -1639,69 +1876,46 @@ internal void NativeRenderer_SetShader(const ShaderID shader)
 }
 
 
+static inline void NativeRenderer_SetInt(GLint location, int *current, int value)
+{
+	if (location >= 0 && *current != value)
+	{
+		glUniform1i(location, value);
+		*current = value;
+	}
+}
+
 void NativeRenderer_SetTexture(TextureID texture, TexFormat texFormat, int allowAnisotropic)
 {
+	GTEShader *shader;
 	switch (texFormat)
 	{
-	case TF_4_BIT:
-		NativeRenderer_SetShader(s_gteShader4.shader);
-		u_bilinearFilterLoc = s_gteShader4.bilinearFilterLoc;
-		u_projectionLoc = s_gteShader4.projectionLoc;
-		u_texelSizeLoc = -1;
-		u_psxSemiTransPassLoc = s_gteShader4.psxSemiTransPassLoc;
-		u_psxDrawMaskSetLoc = s_gteShader4.psxDrawMaskSetLoc;
-		u_psxTextureOutputStpLoc = s_gteShader4.psxTextureOutputStpLoc;
-		u_disableDitherLoc = s_gteShader4.disableDitherLoc;
-		break;
-	case TF_8_BIT:
-		NativeRenderer_SetShader(s_gteShader8.shader);
-		u_bilinearFilterLoc = s_gteShader8.bilinearFilterLoc;
-		u_projectionLoc = s_gteShader8.projectionLoc;
-		u_texelSizeLoc = -1;
-		u_psxSemiTransPassLoc = s_gteShader8.psxSemiTransPassLoc;
-		u_psxDrawMaskSetLoc = s_gteShader8.psxDrawMaskSetLoc;
-		u_psxTextureOutputStpLoc = s_gteShader8.psxTextureOutputStpLoc;
-		u_disableDitherLoc = s_gteShader8.disableDitherLoc;
-		break;
-	case TF_16_BIT:
-		NativeRenderer_SetShader(s_gteShader16.shader);
-		u_bilinearFilterLoc = s_gteShader16.bilinearFilterLoc;
-		u_projectionLoc = s_gteShader16.projectionLoc;
-		u_texelSizeLoc = -1;
-		u_psxSemiTransPassLoc = s_gteShader16.psxSemiTransPassLoc;
-		u_psxDrawMaskSetLoc = s_gteShader16.psxDrawMaskSetLoc;
-		u_psxTextureOutputStpLoc = s_gteShader16.psxTextureOutputStpLoc;
-		u_disableDitherLoc = s_gteShader16.disableDitherLoc;
-		break;
+	case TF_4_BIT: shader = &s_gteShader4; break;
+	case TF_8_BIT: shader = &s_gteShader8; break;
+	case TF_16_BIT: shader = &s_gteShader16; break;
 	case TF_32_BIT_RGBA:
-		NativeRenderer_SetShader(s_gteShader32Rgba.shader);
-		u_bilinearFilterLoc = s_gteShader32Rgba.bilinearFilterLoc;
-		u_projectionLoc = s_gteShader32Rgba.projectionLoc;
-		u_texelSizeLoc = s_gteShader32Rgba.texelSizeLoc;
-		u_psxSemiTransPassLoc = s_gteShader32Rgba.psxSemiTransPassLoc;
-		u_psxDrawMaskSetLoc = s_gteShader32Rgba.psxDrawMaskSetLoc;
-		u_psxTextureOutputStpLoc = s_gteShader32Rgba.psxTextureOutputStpLoc;
-		u_disableDitherLoc = s_gteShader32Rgba.disableDitherLoc;
+		shader = s_meshDrawing ? &s_meshShader :
+		         texture == s_smokeTexture ? &s_smokeShader : &s_gteShader32Rgba;
 		break;
+	default:
+		return;
+	}
+
+	NativeRenderer_SetShader(shader->shader);
+	s_drawShader = shader;
+	if (shader->applied.alpha != s_presentationAlpha)
+	{
+		glUniform1f(shader->presentationAlphaLoc, s_presentationAlpha);
+		shader->applied.alpha = s_presentationAlpha;
 	}
 
 	if (g_dbg_texturelessMode)
 	{
 		texture = s_whiteTexture;
 	}
-
-	// NOTE(penta3): s_texture (unit 0) and s_rgLut (unit 1) sampler bindings are baked
-	// into each program at compile time (NativeRenderer_Shader_Compile) and uniform
-	// values persist per-program, so re-setting them on every split was redundant GL
-	// churn. bilinearFilter stays here because it toggles at runtime (debug key).
-	if (u_bilinearFilterLoc >= 0)
-	{
-		glUniform1i(u_bilinearFilterLoc, g_config.anisotropicFiltering && allowAnisotropic ? 2 : g_cfg_bilinearFiltering);
-	}
-	if (u_disableDitherLoc >= 0)
-	{
-		glUniform1i(u_disableDitherLoc, g_config.dithering ? 0 : 1);
-	}
+	const bool multiSample = !g_config.performanceMode && g_config.anisotropicFiltering && allowAnisotropic;
+	NativeRenderer_SetInt(shader->bilinearFilterLoc, &shader->applied.filter, multiSample ? 2 : g_cfg_bilinearFiltering);
+	NativeRenderer_SetInt(shader->disableDitherLoc, &shader->applied.dither, g_config.dithering ? 0 : 1);
 	NativeRenderer_SetPSXTextureSemiTransPass(0);
 
 	if (s_lastBoundTexture == texture)
@@ -1717,37 +1931,29 @@ void NativeRenderer_SetTexture(TextureID texture, TexFormat texFormat, int allow
 
 void NativeRenderer_SetOverrideTextureSize(int width, int height)
 {
-	if (u_texelSizeLoc == -1)
+	GTEShader *shader = s_drawShader;
+	if (shader->texelSizeLoc < 0 || (shader->applied.textureWidth == width && shader->applied.textureHeight == height))
 	{
 		return;
 	}
-
-	float vec[] = {1.0f / (float)width, 1.0f / (float)height};
-	glUniform2fv(u_texelSizeLoc, 1, vec);
+	shader->applied.textureWidth = width;
+	shader->applied.textureHeight = height;
+	glUniform2f(shader->texelSizeLoc, 1.0f / (float)width, 1.0f / (float)height);
 }
 
 void NativeRenderer_SetPSXTextureSemiTransPass(int pass)
 {
-	if (u_psxSemiTransPassLoc >= 0)
-	{
-		glUniform1i(u_psxSemiTransPassLoc, pass);
-	}
+	NativeRenderer_SetInt(s_drawShader->psxSemiTransPassLoc, &s_drawShader->applied.pass, pass);
 }
 
 void NativeRenderer_SetPSXTextureOutputSTP(int enabled)
 {
-	if (u_psxTextureOutputStpLoc >= 0)
-	{
-		glUniform1i(u_psxTextureOutputStpLoc, enabled);
-	}
+	NativeRenderer_SetInt(s_drawShader->psxTextureOutputStpLoc, &s_drawShader->applied.outputStp, enabled);
 }
 
 void NativeRenderer_SetPSXDrawMaskSet(int maskSet)
 {
-	if (u_psxDrawMaskSetLoc >= 0)
-	{
-		glUniform1i(u_psxDrawMaskSetLoc, maskSet);
-	}
+	NativeRenderer_SetInt(s_drawShader->psxDrawMaskSetLoc, &s_drawShader->applied.drawMask, maskSet);
 }
 
 internal void NativeRenderer_DestroyTexture(TextureID texture)
@@ -2255,7 +2461,7 @@ internal void NativeRenderer_GpuPackTextureToVRAM(TextureID sourceTexture, int x
 	NativeRenderer_DrawTriangles(0, 2);
 	if (s_boundVertexBuffer >= 0)
 	{
-		glBindVertexArray(s_glVertexArray[s_boundVertexBuffer]);
+		glBindVertexArray(s_boundVertexArray);
 	}
 	else
 	{
@@ -2498,6 +2704,7 @@ void NativeRenderer_PresentVRAMDisplay(void)
 
 void NativeRenderer_SwapWindow(void)
 {
+	if (NativeLaunch_Get()->validationNoPresent) { return; }
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_SWAP_WINDOW);
 	SDL_GL_SwapWindow(g_window);
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_SWAP_WINDOW);
@@ -2512,7 +2719,14 @@ internal void NativeRenderer_EnableDepth(int enable)
 
 	s_previousDepthMode = enable;
 
-	glDisable(GL_DEPTH_TEST);
+	if (enable) { glEnable(GL_DEPTH_TEST); }
+	else { glDisable(GL_DEPTH_TEST); }
+}
+
+void NativeRenderer_SetSceneryDepth(bool enabled, bool write)
+{
+	NativeRenderer_EnableDepth(enabled);
+	glDepthMask(enabled && write ? GL_TRUE : GL_FALSE);
 }
 
 void NativeRenderer_SetStencilMode(int drawPrim)
@@ -2551,7 +2765,7 @@ void NativeRenderer_SetBlendMode(BlendMode blendMode)
 			glEnable(GL_BLEND);
 		}
 
-		NativeRenderer_EnableDepth(0);
+
 	}
 
 	switch (blendMode)
@@ -2563,7 +2777,17 @@ void NativeRenderer_SetBlendMode(BlendMode blendMode)
 			glDisable(GL_BLEND);
 		}
 
-		NativeRenderer_EnableDepth(1);
+
+		break;
+	case BM_ALPHA:
+		glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+		// Only blend RGB. The destination alpha holds the PSX mask bit.
+		glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+		break;
+	case BM_TEXEL_AVERAGE:
+		// GL_ONE_MINUS_SRC1_ALPHA is newer than the bundled GL 3.1 header.
+		glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+		glBlendFuncSeparate(GL_SRC1_ALPHA, NATIVE_ONE_MINUS_SRC1_ALPHA, GL_ONE, GL_ZERO);
 		break;
 	case BM_AVERAGE:
 		glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
@@ -2597,6 +2821,149 @@ internal void NativeRenderer_SetWireframe(int enable)
 	glPolygonMode(GL_FRONT_AND_BACK, enable ? GL_LINE : GL_FILL);
 }
 
+void NativeRenderer_SetPresentationAlpha(float alpha) { s_presentationAlpha=alpha; }
+void NativeRenderer_FlushPresentation(void)
+{
+    NativeRenderer_EndGpuFrame();
+    glFlush();
+}
+static void NativeRenderer_UploadStream(GLsizeiptr *allocated, const GrVertex *vertices, GLsizeiptr bytes)
+{
+    if (bytes > *allocated)
+    {
+        const GLsizeiptr capacity = NativeRenderer_StreamCapacity((u32)bytes);
+        glBufferData(GL_ARRAY_BUFFER, capacity, NULL, GL_STREAM_DRAW);
+        *allocated = capacity;
+    }
+    glBufferSubData(GL_ARRAY_BUFFER, 0, bytes, vertices);
+}
+
+// The two projection buffers alternate between updates. Appending visible
+// chunks cannot overwrite vertices already referenced by an earlier draw.
+static void NativeRenderer_UploadMesh(void)
+{
+    const NativeMeshData *mesh=NativeScenery_Mesh();
+    if (!mesh->count || !mesh->pointCount) { return; }
+    if (!s_sceneStorage.buffers[0])
+    {
+        glGenBuffers(3,s_sceneStorage.buffers);
+        glGenTextures(3,s_sceneStorage.textures);
+        for (int i=0;i<3;i++)
+        {
+            glBindBuffer(GL_TEXTURE_BUFFER,s_sceneStorage.buffers[i]);
+            glActiveTexture(GL_TEXTURE2+(i!=0));
+            glBindTexture(GL_TEXTURE_BUFFER,s_sceneStorage.textures[i]);
+            glBufferData(GL_TEXTURE_BUFFER,i ? mesh->pointCapacity*sizeof(NativeMeshPoint) :
+                         mesh->capacity*sizeof(NativeMeshCorner),NULL,i ? GL_STREAM_DRAW : GL_STATIC_DRAW);
+            glTexBuffer(GL_TEXTURE_BUFFER,i ? GL_RGBA32F : GL_RG32UI,s_sceneStorage.buffers[i]);
+        }
+        glActiveTexture(GL_TEXTURE0);
+    }
+    if (mesh->epoch!=s_sceneStorage.epoch)
+    {
+        s_sceneStorage.epoch=mesh->epoch;
+        s_sceneStorage.corners=0;
+    }
+    if (s_sceneStorage.corners<mesh->count)
+    {
+        glBindBuffer(GL_TEXTURE_BUFFER,s_sceneStorage.buffers[0]);
+        const u32 n=s_sceneStorage.corners;
+        glBufferSubData(GL_TEXTURE_BUFFER,n*sizeof(NativeMeshCorner),(mesh->count-n)*sizeof(NativeMeshCorner),mesh->corners+n);
+        s_sceneStorage.corners=mesh->count;
+    }
+    const int slot=1+(mesh->generation&1);
+    if (s_sceneStorage.generation!=mesh->generation)
+    {
+        s_sceneStorage.generation=mesh->generation;
+        s_sceneStorage.points=0;
+        s_sceneStorage.transient=0;
+        glActiveTexture(GL_TEXTURE3);
+        glBindTexture(GL_TEXTURE_BUFFER,s_sceneStorage.textures[slot]);
+        glActiveTexture(GL_TEXTURE0);
+    }
+    if (s_sceneStorage.transient<mesh->transient)
+    {
+        glBindBuffer(GL_TEXTURE_BUFFER,s_sceneStorage.buffers[0]);
+        const u32 n=mesh->capacity-mesh->transient;
+        glBufferSubData(GL_TEXTURE_BUFFER,n*sizeof(NativeMeshCorner),
+                        (mesh->transient-s_sceneStorage.transient)*sizeof(NativeMeshCorner),mesh->corners+n);
+        s_sceneStorage.transient=mesh->transient;
+    }
+    if (s_sceneStorage.points<mesh->pointCount)
+    {
+        glBindBuffer(GL_TEXTURE_BUFFER,s_sceneStorage.buffers[slot]);
+        const u32 n=s_sceneStorage.points;
+        glBufferSubData(GL_TEXTURE_BUFFER,n*sizeof(NativeMeshPoint),(mesh->pointCount-n)*sizeof(NativeMeshPoint),mesh->points+n);
+        s_sceneStorage.points=mesh->pointCount;
+    }
+}
+
+void NativeRenderer_UseMesh(bool enabled)
+{
+    if (s_meshDrawing==enabled) { return; }
+    s_meshDrawing=enabled;
+    s_boundVertexArray=enabled ? s_meshVAO : s_regularVAO;
+    glBindVertexArray(s_boundVertexArray);
+}
+
+void NativeRenderer_BeginPresentation(void)
+{
+    s_presentationStreamFrame^=1; s_presentationStreamCursor=0;
+    s_presentationAlpha=1.0f;
+}
+u32 NativeRenderer_UploadPresentation(const GrVertex *vertices,int count)
+{
+    if (s_presentationStreamCursor>=PRESENT_STREAMS_PER_FRAME) { return 0; }
+    const int index=s_presentationStreamFrame*PRESENT_STREAMS_PER_FRAME+s_presentationStreamCursor++;
+    NativePerf_BeginScope(NATIVE_PERF_BUCKET_RENDERER_VERTEX_UPLOAD);
+    if (!s_presentationStreams[index].vao)
+    {
+        glGenVertexArrays(1,&s_presentationStreams[index].vao);
+        glGenBuffers(1,&s_presentationStreams[index].buffer);
+        glBindVertexArray(s_presentationStreams[index].vao);
+        glBindBuffer(GL_ARRAY_BUFFER,s_presentationStreams[index].buffer);
+        glEnableVertexAttribArray(a_position); glEnableVertexAttribArray(a_page_clut);
+        glEnableVertexAttribArray(a_texcoord); glEnableVertexAttribArray(a_color);
+        glEnableVertexAttribArray(a_extra); glEnableVertexAttribArray(a_previous); glEnableVertexAttribArray(a_fog);
+        glVertexAttribPointer(a_position,4,GL_FLOAT,GL_FALSE,sizeof(GrVertex),&((GrVertex *)0)->x);
+        glVertexAttribPointer(a_page_clut,2,GL_SHORT,GL_FALSE,sizeof(GrVertex),&((GrVertex *)0)->page);
+        glVertexAttribPointer(a_texcoord,4,GL_UNSIGNED_BYTE,GL_FALSE,sizeof(GrVertex),&((GrVertex *)0)->u);
+        glVertexAttribPointer(a_color,4,GL_UNSIGNED_BYTE,GL_TRUE,sizeof(GrVertex),&((GrVertex *)0)->r);
+        glVertexAttribPointer(a_extra,4,GL_BYTE,GL_FALSE,sizeof(GrVertex),&((GrVertex *)0)->tcx);
+        glVertexAttribPointer(a_previous,4,GL_FLOAT,GL_FALSE,sizeof(GrVertex),&((GrVertex *)0)->previousX);
+        glVertexAttribPointer(a_fog,4,GL_UNSIGNED_BYTE,GL_TRUE,sizeof(GrVertex),&((GrVertex *)0)->fogRGBA);
+    }
+    const NativeMeshData *mesh=NativeScenery_Mesh();
+    if (mesh->pointCount && mesh->generation==NativePresentation_Generation())
+    {
+        NativeRenderer_UploadMesh();
+        if (!s_presentationStreams[index].meshVao)
+        {
+            glGenVertexArrays(1,&s_presentationStreams[index].meshVao);
+            glBindVertexArray(s_presentationStreams[index].meshVao);
+            glBindBuffer(GL_ARRAY_BUFFER,s_presentationStreams[index].buffer);
+            glEnableVertexAttribArray(a_position);
+            glVertexAttribIPointer(a_position,2,GL_UNSIGNED_INT,2*sizeof(u32),NULL);
+        }
+    }
+    NativeRenderer_BindPresentation(index+1);
+    glBindBuffer(GL_ARRAY_BUFFER,s_presentationStreams[index].buffer);
+    // Streams already alternate between frames. Keep stable storage across
+    // changing visibility counts instead of resizing every game tick.
+    const GLsizeiptr bytes = (GLsizeiptr)count * sizeof(GrVertex);
+    NativeRenderer_UploadStream(&s_presentationStreams[index].capacity, vertices, bytes);
+    NativePerf_EndScope(NATIVE_PERF_BUCKET_RENDERER_VERTEX_UPLOAD);
+    return index+1;
+}
+void NativeRenderer_BindPresentation(u32 stream)
+{
+    if (!stream || stream>PRESENT_STREAM_COUNT) { return; }
+    s_meshDrawing=false;
+    s_meshVAO=s_presentationStreams[stream-1].meshVao;
+    s_regularVAO=s_boundVertexArray=s_presentationStreams[stream-1].vao;
+    glBindVertexArray(s_boundVertexArray);
+}
+
 void NativeRenderer_UpdateVertexBuffer(const GrVertex *vertices, int num_vertices)
 {
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_RENDERER_VERTEX_UPLOAD);
@@ -2609,9 +2976,15 @@ void NativeRenderer_UpdateVertexBuffer(const GrVertex *vertices, int num_vertice
 	const int bufferIndex = s_curVertexBuffer;
 	s_curVertexBuffer = (s_curVertexBuffer + 1) & 1;
 	s_boundVertexBuffer = bufferIndex;
+	s_meshDrawing=false;
+	s_boundVertexArray=s_glVertexArray[bufferIndex];
 	glBindVertexArray(s_glVertexArray[bufferIndex]);
 	glBindBuffer(GL_ARRAY_BUFFER, s_glVertexBuffer[bufferIndex]);
-	glBufferSubData(GL_ARRAY_BUFFER, 0, num_vertices * sizeof(GrVertex), vertices);
+	const GLsizeiptr bytes = (GLsizeiptr)num_vertices * sizeof(GrVertex);
+	if (bytes)
+	{
+		NativeRenderer_UploadStream(&s_vertexBufferCapacity[bufferIndex], vertices, bytes);
+	}
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_RENDERER_VERTEX_UPLOAD);
 }
 

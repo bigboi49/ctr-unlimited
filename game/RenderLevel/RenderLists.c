@@ -1,6 +1,7 @@
 #include <common.h>
 #include <platform/custom-tracks/native_track_library.h>
 #include "RenderLevelLod.h"
+#include <platform/graphics/native_presentation.h>
 
 enum RenderListsScratchOffset
 {
@@ -70,7 +71,7 @@ static int RenderLists_FrustumRejectsCorner(const struct PushBufferFrustumPlane 
 	return MFC2_S(9) > 0;
 }
 
-static int RenderLists_BoxPassesFrustum(struct PushBuffer *pb, const struct BoundingBox *box)
+static int RenderLists_BoxPassesSingleFrustum(const struct PushBuffer *pb, const struct BoundingBox *box)
 {
 	s16 point[3];
 	const struct PushBufferFrustumPlane *plane;
@@ -93,6 +94,16 @@ static int RenderLists_BoxPassesFrustum(struct PushBuffer *pb, const struct Boun
 	}
 
 	return 1;
+}
+
+static int RenderLists_BoxPassesFrustum(struct PushBuffer *pb, const struct BoundingBox *box)
+{
+	if (RenderLists_BoxPassesSingleFrustum(pb, box))
+	{
+		return 1;
+	}
+	const struct PushBuffer *previous = NativePresentation_PreviousCullingView(pb);
+	return previous && RenderLists_BoxPassesSingleFrustum(previous, box);
 }
 
 static int RenderLists_ProjectDistance(struct PushBuffer *pb, const struct BoundingBox *box)
@@ -220,7 +231,8 @@ static void RenderLists_PushChild(struct BSP *bspRoot, const int *visLeafList, s
 	}
 
 	child = &bspRoot[((u16)childID) & BSP_CHILD_ID_INDEX_MASK];
-	if (!RenderLists_BoxOverlapsPushBuffer(&child->box, &pb->bbox))
+	const struct PushBuffer *previous = NativePresentation_PreviousCullingView(pb);
+	if (!RenderLists_BoxOverlapsPushBuffer(&child->box, &pb->bbox) && (!previous || !RenderLists_BoxOverlapsPushBuffer(&child->box, &previous->bbox)))
 	{
 		NativeMemTrack_CountLeafReject(NATIVE_MEMTRACK_LEAF_REJECTED_BOX);
 		return;

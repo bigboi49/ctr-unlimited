@@ -17,6 +17,17 @@ struct LOAD_Roster
 	int count;
 };
 
+static inline void LOAD_ShuffleRoster(struct LOAD_Roster *roster, struct RngDeadCoedState *rng)
+{
+	for (int i = roster->count - 1; i > 0; i--)
+	{
+		int swapIndex = (u32)RngDeadCoed(rng) % (i + 1);
+		struct LOAD_RosterEntry entry = roster->entries[i];
+		roster->entries[i] = roster->entries[swapIndex];
+		roster->entries[swapIndex] = entry;
+	}
+}
+
 // The driver races a member of the entry's family.
 static inline bool LOAD_RosterEntryMatchesDriver(const struct LOAD_RosterEntry *entry, int driverID)
 {
@@ -104,10 +115,22 @@ static inline void LOAD_RosterSelectDriver(const struct LOAD_RosterEntry *entry,
 	data.characterIDs[driverID] = entry->baseID;
 }
 
+static inline bool LOAD_ContinuesCup(const struct GameTracker *game)
+{
+	return game && game->cup.trackIndex > 0 &&
+	       ((game->gameMode1 & ADVENTURE_CUP) || (game->gameMode2 & CUP_ANY_KIND));
+}
+
 // Publish only the admitted configured field. Managed/retail rosters pass zero
 // and retain custom resources only for their humans (including hub partners).
 static inline void LOAD_RosterFinalize(int humanCount, int admittedRacers)
 {
+	// A retry reuses the loaded models. On a fresh load keep opponents only
+	// for later Cup rounds, even when the character order is predetermined.
+	if (!LOAD_ContinuesCup(GAME_TRACKER))
+	{
+		memset(&sdata->raceOpponents, 0, sizeof(sdata->raceOpponents));
+	}
 	sdata->loadedRaceFieldSize = admittedRacers;
 	CustomCharacter_ClearDriversFrom(admittedRacers > humanCount ? admittedRacers : humanCount);
 }

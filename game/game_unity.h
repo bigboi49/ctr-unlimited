@@ -22,6 +22,7 @@
 #include "DrawSky.c"
 
 #include "RenderBucket/RenderBucket_08_InitDepthGTE.c"
+#include "RenderBucket/CustomVehiclePresentation.c"
 #include "RenderBucket/RenderBucket_QueueExecute.c"
 #include "RenderLevel/AnimateWater.c"
 #include "RenderLevel/RenderLists.c"
@@ -31,6 +32,7 @@
 #include "RenderWeather/RedBeaker_RenderRain.c"
 #include "RenderWeather/RenderWeather.c"
 
+#include "CAM/CAM_Spectator.c"
 #include "CAM.c"
 
 #include "BOTS.c"
@@ -95,6 +97,8 @@
 #include "LOAD/LOAD_BotModels.c"
 #include "LOAD/LOAD_Assets.c"
 #include "LOAD/custom-characters/LOAD_CharacterModels.c"
+#include "LOAD/custom-characters/LOAD_PodiumPreview.c"
+#include "twin-turbo/TwinTurbo.c"
 #include "LOAD/custom-characters/LOAD_CharacterIcons.c"
 #include "LOAD/LOAD_Queue.c"
 #include "LOAD/LOAD_Hub.c"
@@ -112,6 +116,7 @@
 #include "MAIN/MainDrawCb.c"
 
 #include "MAIN/MainFrame.c"
+#include "TrackHazards.c"
 #include "MAIN/MainFrame_Tow.c"
 #include "MAIN/MainFrame_RenderFrame.c"
 

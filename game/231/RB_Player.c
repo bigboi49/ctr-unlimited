@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/twin-turbo/TwinTurbo.h>
 
 void RB_Player_KillPlayer(struct Driver *attacker, struct Driver *victim)
 {
@@ -141,6 +142,15 @@ void RB_Player_KillPlayer(struct Driver *attacker, struct Driver *victim)
 void RB_Player_ModifyWumpa(struct Driver *driver, int wumpaDelta)
 {
 	s32 numWumpaOriginal = driver->numWumpas;
+	// The crate animation pays one fruit per tick. Credit the second purse
+	// before the driver's cap, including pickups when already juiced.
+	if (g_twin.racing && wumpaDelta>0)
+	{
+		TwinTeam *team=&g_twin.teams[driver->driverID];
+		const int old=team->meter.fruit;
+		TwinRules_Fruit(&team->meter,wumpaDelta);
+		team->fruitIn+=team->meter.fruit-old;
+	}
 
 	// if using unlimited wumpa, quit
 	if ((GAME_TRACKER->gameMode2 & CHEAT_WUMPA) != 0)
@@ -217,10 +227,10 @@ void RB_Player_ToggleInvisible(void)
 		if (d->invisibleTimer != 0)
 		{
 			s32 i;
-			for (i = 0; i < GAME_TRACKER->numPlyrCurrGame; i++)
+			for (i = 0; i < Twin_Views(GAME_TRACKER); i++)
 			{
 				// Keep the driver's own viewport visible.
-				if (i != d->driverID)
+				if (Twin_ViewOwner(i) != d->driverID)
 				{
 					d->instSelf->idpp[i].instFlags &= 0xffffffbf;
 				}
@@ -250,7 +260,7 @@ void RB_Player_ToggleFlicker(void)
 		{
 			s32 i;
 			// Flicker on every viewport, including the driver's own.
-			for (i = 0; i < GAME_TRACKER->numPlyrCurrGame; i++)
+			for (i = 0; i < Twin_Views(GAME_TRACKER); i++)
 			{
 				d->instSelf->idpp[i].instFlags &= 0xffffffbf;
 			}

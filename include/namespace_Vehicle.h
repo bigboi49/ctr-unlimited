@@ -2,6 +2,7 @@
 #define CTR_NATIVE_NAMESPACE_VEHICLE_H
 
 #include <ctr_math.h>
+#include <vehicle_ai_types.h>
 
 struct Thread;
 struct Driver;
@@ -659,8 +660,12 @@ enum
 	HELD_ITEM_MISSILE_3X = 0xb,
 	HELD_ITEM_INVISIBILITY = 0xc,
 	HELD_ITEM_SUPER_ENGINE = 0xd,
+	HELD_ITEM_TURBO_3X = 0xe,
 	HELD_ITEM_NONE = 0xf,
 	HELD_ITEM_ROULETTE = 0x10,
+	HELD_ITEM_SMOKE = 0x11,
+	HELD_ITEM_WUMPA_DRIP = 0x12,
+	HELD_ITEM_ID_COUNT,
 };
 typedef u8 DriverHeldItem;
 
@@ -1982,6 +1987,61 @@ struct Driver
 	bool boolHadMaskBeforeOOB; // set by OOB rescue: 1 if player had mask before going OOB
 	s32 clockReceive;
 	float kartScale; // 1.0f = retail; 0.0f falls back to 1.0f.
+	// Native input controller. Owned by the driver pool and captured with states.
+	struct {
+		u32 held, previousHeld;
+		s16 steer, stuckTicks, reverseTicks, lastX, lastZ, recoverySteer;
+		s16 slideHopTicks, slideCooldown;
+		s16 progressNode, progressPath, noProgressTicks;
+		u8 impactTicks, warningTicks; // controller timers in the padding before progressAlong
+		float progressAlong;
+		bool enabled, located;
+		u8 recoverySector, recoveryAttempts;
+		s16 escapeAngle;
+		u8 escapeTicks;
+		u32 personaSeed, decisionRng;
+		VehAIAbilities abilities;
+		VehAIStyle style;
+		u8 lastAttacker, revengeTicks;
+		bool abilitiesReady;
+		s8 skillBias, preferredSide;
+		u8 slideGoal, slideWindowPercent, rescuePlan;
+		s16 tacticTicks, commitTicks, turnHopCooldown;
+		s16 laneOffset, laneTarget;
+		u8 tactic, yieldAction;
+		s16 judgementTicks, lineBias;
+		u8 reactionDelay, riskTolerance, slideCheckTicks, slideSteer;
+		u16 tntReactionTicks;
+		u8 tntTapCooldown, rescueTicks;
+		s16 roadArea, roadLink, roadTicks, roadAttemptLap, roadCooldown;
+		u8 roadPhase, roadAirborne;
+		u16 shortcutAttempts, shortcutSuccesses, shortcutAborts;
+		VehAIManoeuvreState manoeuvre;
+		VehAIRoadChoiceState routeChoice;
+		VehAIArcState arc;
+	} drivingAI;
+
+	// Each drop stays where it was released, even if this kart is rescued.
+	struct
+	{
+		s16 dripMS;
+		u8 drops;
+		struct RaceSmokeCloud
+		{
+			SVec3 center;
+			s16 remainingMS, durationMS;
+			s8 upX, upZ; // Road normal at deployment, in 128ths.
+		} clouds[4];
+	} raceItems;
+
+	// Shared race safeguard for a kart wedged in scenery or under the road.
+	struct
+	{
+		SVec3 anchor;
+		u16 pinnedMS, driveMS, backMS;
+		SVec3 below;
+		u16 belowMS;
+	} wallPin;
 };
 
 enum

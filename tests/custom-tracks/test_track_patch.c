@@ -2,6 +2,8 @@
 #include <platform/custom-tracks/native_track_registry.c>
 #include <platform/custom-tracks/native_track_library.c>
 #include <platform/custom-tracks/native_track_validate.c>
+#include <platform/custom-tracks/native_track_environment.c>
+#include <platform/custom-tracks/native_track_hazards.c>
 #include <platform/custom-tracks/native_track_file.c>
 #include <platform/custom-tracks/native_track_import.c>
 #include <platform/custom-characters/native_character_model.c>
@@ -242,7 +244,8 @@ static void PatchTest_WritePair(const char *directory, unsigned char levVariant,
 	unsigned char *payload = lev + 4;
 	CtrTest_PutLE32(lev, NATIVE_TRACK_LEV_HEADER_MIN_BYTES);
 	payload[0] = 4;
-	payload[4] = levVariant;
+	// Keep the empty mesh valid; vary an unrelated header byte for identity.
+	payload[0x50] = levVariant;
 	payload[NATIVE_TRACK_LEV_HEADER_MIN_BYTES] = 4;
 	unsigned char vrm[36] = {0x20, 0, 0, 0, 24};
 	vrm[24] = 2;

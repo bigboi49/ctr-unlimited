@@ -1,0 +1,207 @@
+{
+  "symbol": "custom_saphi_arcane_garden",
+  "identity": "saphi:15",
+  "directory": "saphi-arcane-garden",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "boundary_cost": 2,
+  "links": [
+    {
+      "from_quad": 2020,
+      "to_quad": 1984,
+      "takeoff": [
+        11128,
+        156,
+        -4080
+      ],
+      "landing": [
+        11594,
+        141,
+        -5682
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        1143,
+        0,
+        -3933
+      ]
+    },
+    {
+      "from_quad": 2019,
+      "to_quad": 1983,
+      "takeoff": [
+        11389,
+        190,
+        -4009
+      ],
+      "landing": [
+        11991,
+        198,
+        -5661
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        1402,
+        0,
+        -3849
+      ]
+    },
+    {
+      "from_quad": 592,
+      "to_quad": 546,
+      "takeoff": [
+        -2971,
+        472,
+        -11214
+      ],
+      "landing": [
+        -3981,
+        391,
+        -12072
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -3120,
+        0,
+        -2653
+      ]
+    },
+    {
+      "from_quad": 234,
+      "to_quad": 314,
+      "takeoff": [
+        -7330,
+        214,
+        -13321
+      ],
+      "landing": [
+        -8915,
+        161,
+        -12739
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -3845,
+        0,
+        1413
+      ]
+    },
+    {
+      "from_quad": 388,
+      "to_quad": 315,
+      "takeoff": [
+        -7450,
+        223,
+        -12832
+      ],
+      "landing": [
+        -8777,
+        140,
+        -12344
+      ],
+      "width": 145,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -3844,
+        0,
+        1414
+      ]
+    },
+    {
+      "from_quad": 2441,
+      "to_quad": 2439,
+      "takeoff": [
+        -6059,
+        218,
+        6474
+      ],
+      "landing": [
+        -5330,
+        -78,
+        6332
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        4020,
+        0,
+        -783
+      ]
+    },
+    {
+      "from_quad": 2442,
+      "to_quad": 2440,
+      "takeoff": [
+        -6047,
+        203,
+        5955
+      ],
+      "landing": [
+        -5318,
+        -98,
+        5867
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        4066,
+        0,
+        -492
+      ]
+    }
+  ],
+  "areas": [],
+  "checkpoint_successors": {
+    "23": [
+      26,
+      24
+    ],
+    "25": [
+      27
+    ],
+    "87": [
+      90,
+      88
+    ],
+    "89": [
+      91
+    ]
+  },
+  "ramp_sectors": [
+    23,
+    90
+  ],
+  "branch_checkpoints": [
+    24,
+    25,
+    50,
+    57,
+    87,
+    88,
+    89
+  ],
+  "review_notes": "Take the through road beside the raised spurs at 24-25 and 88-89.",
+  "parallel_lane_checkpoints": [
+    50,
+    57,
+    87
+  ]
+}

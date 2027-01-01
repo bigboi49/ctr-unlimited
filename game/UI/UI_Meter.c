@@ -3,6 +3,7 @@
 
 enum
 {
+	UI_HIDDEN_WUMPA_DELAY = 5,
 	UI_JUMP_METER_SIGNIFICANT_THRESHOLD = 0x150,
 	UI_JUMP_METER_HANG_TIME_SMALL = 640,
 	UI_JUMP_METER_HANG_TIME_MEDIUM = 960,
@@ -284,7 +285,9 @@ void UI_JumpMeter_Draw(s16 posX, s16 posY, struct Driver *driver)
 	return;
 }
 
-void UI_DrawSlideMeter(s16 posX, s16 posY, struct Driver *driver)
+#include "UI_NitroGauge.c"
+
+static void UI_DrawClassicSlideMeter(s16 posX, s16 posY, struct Driver *driver)
 {
 	const struct GameTracker *gGT = sdata->gGT;
 	const int barWidth = UI_SLIDE_METER_BAR_W;
@@ -350,6 +353,17 @@ void UI_DrawSlideMeter(s16 posX, s16 posY, struct Driver *driver)
 	}
 }
 
+void UI_DrawSlideMeter(s16 posX, s16 posY, struct Driver *driver)
+{
+	const struct GameTracker *game = sdata->gGT;
+	if (g_config.nitroKartGauge && driver->driverID < game->numPlyrCurrGame)
+	{
+		UI_DrawNitroGauge(driver, &game->pushBuffer[driver->driverID].rect, posY);
+		return;
+	}
+	UI_DrawClassicSlideMeter(posX, posY, driver);
+}
+
 // Ported from CTR-ModSDK's Retro-Fueled_and_ReservesMeter mod pack.
 void UI_DrawReservesMeter(s16 posX, s16 posY, struct Driver *driver)
 {
@@ -404,4 +418,23 @@ void UI_DrawReservesMeter(s16 posX, s16 posY, struct Driver *driver)
 		colorCode = MakeColorCode(0x80, 0x80, 0x80, primCode);
 		meterLength = barWidth;
 	}
+}
+
+// A driver without a visible personal HUD still earns ordinary fruit and airtime.
+void UI_UpdateHiddenDriver(struct Driver *driver)
+{
+	if (driver->PickupWumpaHUD.numCollected > 0)
+	{
+		if (driver->PickupWumpaHUD.cooldown > 0)
+		{
+			driver->PickupWumpaHUD.cooldown--;
+		}
+		else
+		{
+			driver->PickupWumpaHUD.numCollected--;
+			RB_Player_ModifyWumpa(driver, 1);
+			driver->PickupWumpaHUD.cooldown = UI_HIDDEN_WUMPA_DELAY;
+		}
+	}
+	UI_JumpMeter_Update(driver);
 }

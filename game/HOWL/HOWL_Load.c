@@ -1,4 +1,5 @@
 #include <common.h>
+#include "HOWL_RaceAudio.h"
 #include <game/custom-characters/character_policy.h>
 #include <platform/native_audio.h>
 
@@ -29,6 +30,9 @@ int howl_InitGlobals(char *filename)
 	}
 
 	NativeAudio_SetXaOverrideResolver(CustomCharacter_ResolveXAVoice);
+	// The first finishing driver can trigger either cue while others race.
+	NativeAudio_PreloadMusicXA(HOWL_XA_VICTORY);
+	NativeAudio_PreloadMusicXA(HOWL_XA_DEFEAT);
 
 	sdata->vol_FX = 215;
 	sdata->vol_Music = 175;

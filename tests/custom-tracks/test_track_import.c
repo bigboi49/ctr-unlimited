@@ -2,6 +2,8 @@
 #include <platform/custom-tracks/native_track_registry.c>
 #include <platform/custom-tracks/native_track_library.c>
 #include <platform/custom-tracks/native_track_validate.c>
+#include <platform/custom-tracks/native_track_environment.c>
+#include <platform/custom-tracks/native_track_hazards.c>
 #include <platform/custom-tracks/native_track_file.c>
 #include <platform/custom-tracks/native_track_import.c>
 

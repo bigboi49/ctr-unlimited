@@ -9,6 +9,8 @@
 #include <custom-characters/character_model_menu.h>
 #include <platform/custom-tracks/native_track_registry.c>
 
+#include <game/twin-turbo/TwinTurbo.h>
+TwinSession g_twin;
 struct sData sdata_static;
 struct Data data;
 const char *LANG_GetString(s32 key)
@@ -97,6 +99,15 @@ void NativeCharacterLibrary_PrepareActive(int (*resolveBase)(const char *)) { (v
 size_t NativeCharacterLibrary_Count(void) { return 0; }
 const struct NativeCharacterMetadata *NativeCharacterLibrary_Get(size_t index) { (void)index; return NULL; }
 const struct NativeCharacterMetadata *NativeCharacterLibrary_Find(const char *identity) { (void)identity; return NULL; }
+bool NativeCharacterLibrary_SkinParent(const struct NativeCharacterMetadata *entry, int *retailID,
+                                      const struct NativeCharacterMetadata **custom)
+{
+	(void)entry;
+	*retailID = -1;
+	*custom = NULL;
+	return false;
+}
+const char *UI_EngineStats_ClassName(int engine) { (void)engine; return "ENGINE"; }
 void LOAD_PrepareCharacterMetadataIcon(const struct NativeCharacterMetadata *entry) { (void)entry; }
 void LOAD_RefreshCharacterIcons(void) {}
 static int s_modelChanges;

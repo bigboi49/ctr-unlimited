@@ -15,7 +15,8 @@ enum ThreadStackSize
 {
 	THREAD_SMALL_STACK_SIZE = 0x48,
 	THREAD_MEDIUM_STACK_SIZE = 0x88,
-	THREAD_LARGE_STACK_SIZE = 0x670,
+	// Native driver payload includes input, recovery and cached manoeuvre intent.
+	THREAD_LARGE_STACK_SIZE = 0x800,
 };
 
 enum THREAD_RELATIVE

@@ -92,6 +92,11 @@ shows the detected modes as TT, ARC, VS, CTR, REL and CRY; they are best-effort
 hints, not a guarantee that the track works. Custom tracks are not added to cups or
 Adventure mode.
 
+When race intros are enabled, a single-player custom race uses the camera
+sequence supplied by the track. If the track has no usable grid sequence,
+the game runs the Crash Cove opening camera around the custom starting grid.
+The usual intro skip and split-screen countdown still work.
+
 ## Records, previews and troubleshooting
 
 Custom Time Trial records are stored in `memcards/custom-records/` and ghosts in

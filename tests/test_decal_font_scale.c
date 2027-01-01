@@ -570,6 +570,14 @@ int main(void)
 	CTR_TEST_CHECK_EQ(DecalFont_GetLineWidth("~99A", FONT_SMALL), 52,
 	                  "out-of-range color markers do not index the palette");
 
+	ResetDrawing();
+	DecalFont_DrawTintedOT("AB",100,40,FONT_SMALL,JUSTIFY_RIGHT,FP(0.5),FP(1.0),(Color){.r=22,.g=169,.b=213},s_targetOT);
+	CTR_TEST_CHECK(s_glyphs[0].r0==22 && s_glyphs[0].g1==169 && s_glyphs[1].b3==213 && s_glyphs[0].x0==87 &&
+	               s_glyphs[0].y2 - s_glyphs[0].y0 == 10 && GlyphWidth(0)==6 &&
+	               GAME_TRACKER->pushBuffer_UI.ptrOT == s_originalOT, "per-racer tint preserves alignment and restores the UI layer");
+	DecalFont_DrawLineOT("A",100,40,FONT_SMALL,WHITE,s_targetOT);
+	CTR_TEST_CHECK(s_glyphs[2].r0==0x12 && s_glyphs[2].g1==0, "custom colours leave the next line's palette intact");
+
 	CTR_TEST_SECTION("small glyphs retain widescreen compression after fractional scaling");
 	const int halfWidths[] = { 6, 4, 4, 3 };
 	const int fractionalWidths[] = { 6, 4, 5, 3 };

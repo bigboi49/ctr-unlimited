@@ -213,7 +213,7 @@ advanceTimer:
 	{
 		// Blow up
 
-		RB_Hazard_HurtDriver(mw->driverTarget, 2, mw->instParent->thread->object, 0);
+		Twin_ItemHit(mw->driverTarget, 2, mw->instParent->thread->object, 0, TWIN_TNT);
 
 		// icon damage timer, draw icon as red
 		mw->driverTarget->damageColorTimer = 0x1e;

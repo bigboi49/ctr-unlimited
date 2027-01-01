@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/Vehicle/VehItemEffects.h>
 
 static inline void RB_MovingExplosive_CollideAndExplode(struct Thread *hit, struct Thread *t, struct Instance *inst, struct TrackerWeapon *tw)
 {
@@ -70,9 +71,14 @@ void RB_MovingExplosive_ThTick(struct Thread *t)
 		if (
 		    // NOTE(aalhendi): Shieldbombs can have no target; native cannot read PS1 null space.
 		    visibleTarget == NULL ||
-		    visibleTarget->invisibleTimer != 0)
+		    visibleTarget->invisibleTimer != 0 ||
+		    (inst->model->id == DYNAMIC_ROCKET && VehSmoke_Blocked((Vec3){inst->matrix.t[0], inst->matrix.t[1], inst->matrix.t[2]}, visibleTarget)))
 		{
 			tw->driverTarget = NULL;
+			if (visibleTarget && visibleTarget->thTrackingMe == t)
+			{
+				visibleTarget->thTrackingMe = RB_GetThread_ClosestTracker(visibleTarget);
+			}
 		}
 		else
 		{
@@ -423,8 +429,5 @@ void RB_MovingExplosive_Explode(struct Thread *t, struct Instance *inst, struct 
 	OtherFX_RecycleMute(&tw->soundIDCount);
 
 	RB_Burst_Init(inst);
-
-	// This thread is now dead
 	t->flags |= THREAD_FLAG_DEAD;
-	return;
 }

@@ -32,6 +32,8 @@ struct CustomCharacterSelection
 struct CustomCharacterModelCache
 {
 	struct Model *model;
+	// Optional render-only variant. The original still drives gameplay and footprints.
+	struct ModelHeader *reduced;
 	char identity[256];
 	bool attempted;
 	int detail;

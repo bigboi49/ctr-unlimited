@@ -1,5 +1,6 @@
 #include <common.h>
 #include <ctr_gte_transfer.h>
+#include "CS_PodiumAnimation.h"
 
 struct CSThreadParentFrameScratch
 {
@@ -1477,6 +1478,18 @@ void CS_Thread_ThTick(struct Thread *t)
 	struct Instance *parentInst;
 	struct Thread *parentThread;
 
+	if ((GAME_TRACKER->gameMode2 & VEH_FREEZE_PODIUM) != 0 && t->inst != NULL)
+	{
+		const struct ModelAnim *loop = CS_PodiumAnimation_Loop(t->inst->model);
+		if (loop != NULL)
+		{
+			CS_PodiumAnimation_Advance(t->inst, cs, loop, GAME_TRACKER->elapsedTimeMS);
+			CS_Podium_UpdateRankVisibility(t->inst);
+			if (CS_FINISHED != 0) { t->flags |= THREAD_FLAG_DEAD; }
+			return;
+		}
+	}
+
 	if (CS_Thread_UseOpcode(t->inst, cs))
 	{
 		t->flags |= THREAD_FLAG_DEAD;
@@ -1628,6 +1641,13 @@ void CS_Thread_SetPodiumModel(struct Thread *t, struct Model *model, b32 celebra
 	s32 modelID = t->inst->model->id;
 	u32 dance = (u32)(modelID - STATIC_CRASHDANCE);
 	t->inst->model = model;
+	if (CS_PodiumAnimation_Loop(model) != NULL)
+	{
+		cs->animFrame32 = 0;
+		t->inst->animIndex = 0;
+		t->inst->animFrame = 0;
+		return;
+	}
 	if (!CS_Thread_ModelAnimates(model))
 	{
 		CS_ScriptCmd_OpcodeAt(cs, CS_SCRIPT(script_default));

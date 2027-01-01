@@ -5,6 +5,7 @@
 #include <platform/native_perf.h>
 #include <platform/native_replay_scheduler.h>
 #include <platform/native_savestate.h>
+#include <platform/native_race_validation.h>
 #endif
 
 #if defined(CTR_INTERNAL)
@@ -390,6 +391,10 @@ u32 CTR_Main(void)
 				MainFrame_GameLogic(gGT, gGS);
 #if defined(CTR_INTERNAL)
 				NativePerf_EndScope(NATIVE_PERF_BUCKET_GAME_LOGIC);
+				if (NativeRaceValidation_Tick(gGT))
+				{
+					return 0;
+				}
 #endif
 			}
 

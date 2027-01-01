@@ -1,4 +1,6 @@
 #include <common.h>
+#include <game/twin-turbo/TwinTurbo.h>
+#include "RB_Rain.h"
 
 #define RB_SHIELD_POP_SCALE R231.shieldPopScale
 
@@ -95,7 +97,7 @@ void RB_MaskWeapon_ThTick(struct Thread *maskTh)
 
 	if (((struct Driver *)maskTh->parentThread->object)->invisibleTimer == 0)
 	{
-		for (i = 0; i < GAME_TRACKER->numPlyrCurrGame; i++)
+		for (i = 0; i < Twin_Views(GAME_TRACKER); i++)
 		{
 			struct InstDrawPerPlayer *beamDraw;
 			INST_GETIDPP(maskInst)[i].pushBuffer = &GAME_TRACKER->pushBuffer[i];
@@ -105,9 +107,9 @@ void RB_MaskWeapon_ThTick(struct Thread *maskTh)
 	}
 	else
 	{
-		for (i = 0; i < GAME_TRACKER->numPlyrCurrGame; i++)
+		for (i = 0; i < Twin_Views(GAME_TRACKER); i++)
 		{
-			if (i != ((struct Driver *)maskTh->parentThread->object)->driverID)
+			if (Twin_ViewOwner(i) != ((struct Driver *)maskTh->parentThread->object)->driverID)
 			{
 				struct InstDrawPerPlayer *beamDraw;
 				INST_GETIDPP(maskInst)[i].pushBuffer = NULL;
@@ -319,7 +321,7 @@ void RB_ShieldDark_ThTick_Grow(struct Thread *th)
 
 	if (((struct Driver *)th->parentThread->object)->invisibleTimer == 0)
 	{
-		for (i = 0; i < GAME_TRACKER->numPlyrCurrGame; i++)
+		for (i = 0; i < Twin_Views(GAME_TRACKER); i++)
 		{
 			struct InstDrawPerPlayer *draw;
 			INST_GETIDPP(shieldInst)[i].pushBuffer = &GAME_TRACKER->pushBuffer[i];
@@ -331,9 +333,9 @@ void RB_ShieldDark_ThTick_Grow(struct Thread *th)
 	}
 	else
 	{
-		for (i = 0; i < GAME_TRACKER->numPlyrCurrGame; i++)
+		for (i = 0; i < Twin_Views(GAME_TRACKER); i++)
 		{
-			if (i != ((struct Driver *)th->parentThread->object)->driverID)
+			if (Twin_ViewOwner(i) != ((struct Driver *)th->parentThread->object)->driverID)
 			{
 				struct InstDrawPerPlayer *draw;
 				INST_GETIDPP(shieldInst)[i].pushBuffer = NULL;
@@ -412,7 +414,7 @@ void RB_ShieldDark_ThTick_Grow(struct Thread *th)
 	    ((struct Driver *)th->parentThread->object)->kartState == KS_MASK_GRABBED)
 	{
 		struct Driver *owner = th->parentThread->object;
-		if (shield->flags & SHIELD_FLAG_CRASH_ATTACK)
+		if ((shield->flags & SHIELD_FLAG_CRASH_ATTACK) && owner->driverID < GAME_TRACKER->numPlyrCurrGame)
 		{
 			GAME_TRACKER->pushBuffer[((struct Driver *)th->parentThread->object)->driverID].fadeFromBlack_currentValue = 0x1fff;
 			GAME_TRACKER->pushBuffer[((struct Driver *)th->parentThread->object)->driverID].fadeFromBlack_desiredResult = 0x1000;
@@ -499,11 +501,15 @@ void RB_RainCloud_FadeAway(struct Thread *t)
 	inst->scale.x -= VehPhysForce_ScaleValue(driver, 0x100);
 	inst->scale.y -= VehPhysForce_ScaleValue(driver, 0x100);
 	inst->scale.z -= VehPhysForce_ScaleValue(driver, 0x100);
-	rcloud->rainLocal->frameCount = CTR_MipsSubLo(rcloud->rainLocal->frameCount, 2);
+	RB_RainCloud_FadeDrops(rcloud->rainLocal);
 
 	if (inst->scale.x < 0)
 	{
-		JitPool_Remove(&GAME_TRACKER->JitPools.rain, (struct Item *)rcloud->rainLocal);
+		if (rcloud->rainLocal)
+		{
+			JitPool_Remove(&GAME_TRACKER->JitPools.rain, (struct Item *)rcloud->rainLocal);
+			rcloud->rainLocal = NULL;
+		}
 
 		// This thread is now dead
 		t->flags |= THREAD_FLAG_DEAD;
@@ -597,6 +603,10 @@ void RB_RainCloud_Init(struct Driver *d)
 	{
 		cloudInst = INSTANCE_BirthWithThread(STATIC_CLOUD, rb_nameCloud, SMALL, OTHER, RB_RainCloud_ThTick, sizeof(struct RainCloud), d->instSelf->thread);
 
+		if (!cloudInst)
+		{
+			return;
+		}
 		cloudInst->thread->funcThDestroy = PROC_DestroyInstance;
 
 		CTR_MatrixSetRotIdentity(&cloudInst->matrix);
@@ -616,7 +626,7 @@ void RB_RainCloud_Init(struct Driver *d)
 
 		if (rlocal != NULL)
 		{
-			rlocal->frameCount = 0x1e;
+			rlocal->frameCount = RAIN_CLOUD_DROPS;
 			rlocal->cloudInst = cloudInst;
 
 			rlocal->scroll.x = 0;

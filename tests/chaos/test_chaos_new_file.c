@@ -387,11 +387,14 @@ static void TestAdventureTimeLimits(void)
 	data.RelicTime[0] = 1000;
 	CTR_TEST_CHECK_EQ(GAMEPROG_RelicTargetTime(0, 0), 1200, "solo relic targets use the chosen difficulty");
 	s_coop = true;
-	CTR_TEST_CHECK_EQ(GAMEPROG_RelicTargetTime(0, 0), 838, "co-op and difficulty multipliers compose after the existing float rounding");
-	CTR_TEST_CHECK_EQ(GAMEPROG_RelicTargetTime(0, 0), 838, "reading the target repeatedly does not rescale it");
+	// Stay away from an integer boundary where x87 and SSE float evaluation differ.
+	data.RelicTime[0] = 1024;
+	CTR_TEST_CHECK_EQ(GAMEPROG_RelicTargetTime(0, 0), 859, "difficulty scales the truncated co-op target of 716");
+	CTR_TEST_CHECK_EQ(GAMEPROG_RelicTargetTime(0, 0), 859, "reading the target repeatedly does not rescale it");
 	sdata->advDifficulty = DIFFICULTY_NORMAL;
-	CTR_TEST_CHECK_EQ(GAMEPROG_RelicTargetTime(0, 0), 699, "Normal retains the original co-op target");
+	CTR_TEST_CHECK_EQ(GAMEPROG_RelicTargetTime(0, 0), 716, "Normal retains the original co-op target");
 	s_coop = false;
+	data.RelicTime[0] = 1000;
 	CTR_TEST_SECTION("Arcade challenge difficulty time limits");
 	const int arcadeValues[] = {ARCADE_DIFFICULTY_EASY, ARCADE_DIFFICULTY_NORMAL, ARCADE_DIFFICULTY_HARD,
 	                            ARCADE_DIFFICULTY_SUPER_HARD, ARCADE_DIFFICULTY_ULTRA_HARD};

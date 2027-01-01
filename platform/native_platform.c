@@ -1,4 +1,6 @@
 #include <platform.h>
+#include <platform/custom-tracks/native_track_hazards.h>
+#include <platform/graphics/native_scenery.h>
 
 #include <macros.h>
 
@@ -100,6 +102,7 @@ extern int g_windowWidth;
 global_variable int s_hostAltKeyState = 0;
 global_variable int s_platformInitialized = 0;
 global_variable int s_platformBeginScene = 0;
+static int s_platformPresentationPhase;
 global_variable int s_pinnedVramDisplayFrames = 0;
 global_variable int s_pinnedVramDisplayCustomRect = 0;
 global_variable int s_pinnedVramDisplayX = 0;
@@ -221,6 +224,30 @@ internal void Platform_UpdateHostAltKeyState(const s32 key, const s8 down)
 }
 
 #if defined(CTR_INTERNAL)
+static void Platform_SaveView(int index)
+{
+	char name[600];
+	const struct NativeLaunchOptions *launch = NativeLaunch_Get();
+	const char *prefix = launch->twinProof[0] ? launch->twinProof :
+        launch->validationSplit ? launch->validationPrefix : launch->benchmarkPrefix;
+	snprintf(name, sizeof(name), "%s-%02d.bmp", prefix, index);
+	int w = g_windowWidth, h = g_windowHeight;
+	if (w < 1 || h < 1 || w > 8192 || h > 8192) { return; }
+	// Scenery shots use a centre crop. HUD inspection needs both screen edges.
+	const bool hud = launch->captureHud || launch->twinProof[0];
+	int viewHeight = hud || h < w * 9 / 16 ? h : w * 9 / 16;
+	int viewWidth = hud ? w : viewHeight * 4 / 3;
+	SDL_Surface *frame = SDL_CreateSurface(viewWidth,viewHeight,SDL_PIXELFORMAT_BGRA32);
+	if (!frame) { return; }
+	glReadPixels((w-viewWidth)/2,(h-viewHeight)/2,viewWidth,viewHeight,GL_BGRA,GL_UNSIGNED_BYTE,frame->pixels);
+	for (int y = 0; y < viewHeight; ++y)
+		for (int x = 0; x < viewWidth; ++x)
+			((u8 *)frame->pixels)[y*frame->pitch+x*4+3]=255;
+	SDL_FlipSurface(frame,SDL_FLIP_VERTICAL);
+	SDL_SaveBMP(frame,name);
+	SDL_DestroySurface(frame);
+}
+
 internal void Platform_TakeScreenshot(void)
 {
 	u8 *pixels = (u8 *)malloc(g_windowWidth * g_windowHeight * 4);
@@ -257,10 +284,6 @@ internal void Platform_HandleKey(int key, char down)
 			Platform_LogWarn(NATIVE_LOG_PREFIX "wireframe mode: %d\n", g_dbg_wireframeMode);
 			break;
 
-		case SDL_SCANCODE_F2:
-			g_dbg_texturelessMode ^= 1;
-			Platform_LogWarn(NATIVE_LOG_PREFIX "textureless mode: %d\n", g_dbg_texturelessMode);
-			break;
 		case SDL_SCANCODE_UP:
 		case SDL_SCANCODE_DOWN:
 			if (g_dbg_emulatorPaused)
@@ -339,6 +362,8 @@ void Platform_Init(const char *title, int width, int height)
 	Platform_InputInit();
 }
 
+static void Platform_FinishEndpoint(void);
+
 void Platform_Shutdown(void)
 {
 	if (s_platformInitialized == 0)
@@ -346,6 +371,7 @@ void Platform_Shutdown(void)
 		return;
 	}
 
+	Platform_FinishEndpoint();
 	s_platformInitialized = 0;
 #if defined(CTR_INTERNAL)
 	NativeRenderer_FinishGpuMeasurements();
@@ -368,8 +394,42 @@ void Platform_Shutdown(void)
 	Platform_LogShutdown();
 }
 
+// The completed endpoint stays in the GL back buffer. Work on the next
+// tick's CPU scenery can overlap the display interval. No timer or game
+// callbacks run here, and no framebuffer is retained across another blit.
+static u64 s_endpointDue, s_pacingOffset, s_midpointStamp;
+static void Platform_PaceScenery(void);
+
+static void Platform_FinishEndpoint(void)
+{
+	if (s_endpointDue)
+	{
+		s_endpointDue = 0;
+		NativeRenderer_SwapWindow();
+		Platform_CalcFPS();
+		NativePresentation_Presented(2);
+	}
+}
+
+void Platform_SceneryCheckpoint(void)
+{
+	if (s_endpointDue && SDL_GetPerformanceCounter() >= s_endpointDue)
+	{
+		Platform_FinishEndpoint();
+	}
+}
+
 void Platform_BeginFrame(void)
 {
+	Platform_SceneryCheckpoint();
+	NativePresentation_BeginFrame(sdata->gGT);
+	NativeScenery_SetClock(sdata->gGT->elapsedEventTime, TrackHazards_Stage(sdata->gGT));
+	NativeGpu_BeginPresentation();
+	if (!NativePresentation_Active() || g_config.fullscreen != ((SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN) != 0))
+	{
+		Platform_FinishEndpoint();
+		s_pacingOffset = 0;
+	}
 	// Keep the renderer's live filtering flag synchronized with the persisted option.
 	g_cfg_bilinearFiltering = g_config.textureFiltering ? 1 : 0;
 
@@ -394,7 +454,12 @@ int Platform_BeginScene(void)
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_PLATFORM_BEGIN_SCENE);
 	// Retail VSync/draw-sync still paces gameplay; this option synchronizes
 	// presentation to the host display independently.
-	NativeRenderer_UpdateSwapIntervalState(g_config.vsync ? 1 : 0);
+	// No swap occurs during validation without presentation. Asking the
+	// driver to reset its interval every tick can still block on the display.
+	if (!NativeLaunch_Get()->validationNoPresent)
+	{
+		NativeRenderer_UpdateSwapIntervalState(g_config.vsync ? 1 : 0);
+	}
 
 	NativeRenderer_BeginScene();
 
@@ -416,6 +481,8 @@ int Platform_BeginScene(void)
 	return 1;
 }
 
+#include "native_twin_check.c"
+
 void Platform_EndScene(void)
 {
 	if (!s_platformBeginScene)
@@ -426,6 +493,7 @@ void Platform_EndScene(void)
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_PLATFORM_END_SCENE);
 	s_platformBeginScene = 0;
 
+	Platform_FinishEndpoint();
 	NativeRenderer_EndScene();
 
 	if (s_pinnedVramDisplayFrames > 0)
@@ -449,9 +517,11 @@ void Platform_EndScene(void)
 		return;
 	}
 
-	// NOTE(aalhendi): Keep the displayed VRAM region current for screen-copy
-	// effects without forcing a CPU readback.
-	NativeRenderer_StoreFrameBuffer(activeDispEnv.disp.x, activeDispEnv.disp.y, activeDispEnv.disp.w, activeDispEnv.disp.h);
+	// Only the game tick's endpoint belongs in the next VRAM seed. Publishing
+	// the interpolated picture as well double-blends reflective surfaces.
+	// Original resolution still needs its intermediate VRAM scanout.
+	if (s_platformPresentationPhase != 1 || !NativePresentation_Active() || !NativeRenderer_UsesDirectPresent())
+		NativeRenderer_StoreFrameBuffer(activeDispEnv.disp.x, activeDispEnv.disp.y, activeDispEnv.disp.w, activeDispEnv.disp.h);
 	if (NativeRenderer_UsesDirectPresent())
 	{
 		// Render-scale modes other than Original: the PSX-sized VRAM copy above
@@ -465,7 +535,75 @@ void Platform_EndScene(void)
 	{
 		NativeRenderer_PresentVRAMRect(activeDispEnv.disp.x, activeDispEnv.disp.y, activeDispEnv.disp.w, activeDispEnv.disp.h);
 	}
+	// Optional paired captures for comparing the two presentations of
+	// the same game tick. Never read pixels during normal play.
+    if (NativeLaunch_Get()->twinCheck && s_platformPresentationPhase==1)
+    {
+        Platform_TwinCheck();
+    }
+    else if (NativeLaunch_Get()->twinProof[0] && s_platformPresentationPhase==1)
+    {
+        static int frames,waiting;
+        ++waiting;
+        if (waiting==470 && !g_twin.garage && !g_twin.racing)
+        {
+            Platform_SaveView(0);
+            Platform_LogWarn("[Twin Turbo] Awaiting preview, crew=%d, stage=%d, mode=%x\n",g_twin.crew,sdata->Loading.stage,GAME_TRACKER->gameMode1);
+        }
+        // Bound the load wait independently of the requested camera tour.
+        const int tourLength=NativeLaunch_Get()->twinTour ? 25+TWIN_BODIES*60 : 0;
+        if (waiting>1000+tourLength) { Platform_LogWarn("[Twin Turbo] Camera timeout\n"); exit(1); }
+        if (g_twin.garage || g_twin.racing)
+        {
+            ++frames;
+            if (NativeLaunch_Get()->twinTour && g_twin.garage)
+            {
+                if (frames>25)
+                {
+                    g_twin.proofFrame=frames-25;
+                    if ((frames-25)%10==0) { Platform_SaveView(frames-25); }
+                    if (frames>=tourLength) { exit(0); }
+                }
+            }
+            else if (g_twin.garage)
+            {
+                if (frames==38 || frames==102 || frames==192 || frames==297) { Platform_SaveView(frames); }
+                if (frames==300) { exit(0); }
+            }
+            else
+            {
+                if (frames==82 || frames==146 || frames==207) { Platform_SaveView(frames); }
+                if (frames==211) { exit(0); }
+            }
+        }
+    }
+	static int endpointView = -1;
+	if (s_captureRouteView >= 0)
+	{
+		Platform_SaveView(s_captureRouteView);
+		if (s_platformPresentationPhase == 1 && NativePresentation_Active() && SDL_getenv("CTR_CAPTURE_ENDPOINTS"))
+			endpointView = s_captureRouteView;
+		s_captureRouteView = -1;
+	}
+	else if (endpointView >= 0 && s_platformPresentationPhase == 2)
+	{
+		Platform_SaveView(100 + endpointView);
+		endpointView = -1;
+	}
 	NativeRenderer_EndGpuFrame();
+	if (s_platformPresentationPhase && NativePresentation_Active())
+	{
+		// Submit GPU work before waiting; otherwise the driver may defer it
+		// until SwapWindow and miss the display deadline despite a fast CPU.
+		NativeRenderer_FlushPresentation();
+		Platform_WaitUntilVBlank(NativePresentation_VBlankTarget(s_platformPresentationPhase));
+		Platform_PaceScenery();
+		if (s_endpointDue)
+		{
+			NativePerf_EndScope(NATIVE_PERF_BUCKET_PLATFORM_END_SCENE);
+			return;
+		}
+	}
 	NativeRenderer_SwapWindow();
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_PLATFORM_END_SCENE);
 }
@@ -475,8 +613,29 @@ void Platform_EndScene(void)
 void Platform_EndFrame(void)
 {
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_PLATFORM_END_FRAME);
+	s_platformPresentationPhase=1;
 	Platform_EndScene();
 	Platform_CalcFPS();
+	NativePresentation_Presented(NativePresentation_Active() ? 1 : 0);
+	if (NativePresentation_Active())
+	{
+		// One more host VBlank, with no extra game/menu/audio update. HOWL and
+		// input still receive their normal two VBlank callbacks per game tick.
+		s_platformPresentationPhase=2;
+		Platform_BeginScene();
+		NativeGpu_ReplayPresentation();
+		NativePresentation_QueueEndpoint();
+		Platform_EndScene();
+		if (!s_endpointDue)
+		{
+			Platform_CalcFPS();
+			NativePresentation_Presented(2);
+		}
+		// RenderSubmit ran before the two presentation waits. Preserve the
+		// retail next-frame animation clock, sampled after both VBlanks.
+		GAME_TRACKER->frameTimer_notPaused = GAME_TRACKER->frameTimer_VsyncCallback;
+	}
+	s_platformPresentationPhase=0;
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_PLATFORM_END_FRAME);
 }
 
@@ -551,6 +710,17 @@ void Platform_PollHostEvents(void)
 
 			Platform_UpdateHostAltKeyState(key, down);
 
+#ifdef CTR_INTERNAL
+			// Require a deliberate chord. A bare key release can arrive when
+			// the preview window gains focus from the track editor.
+			if (key == SDL_SCANCODE_F2 && down && !event.key.repeat && (event.key.mod & SDL_KMOD_CTRL))
+			{
+				g_dbg_texturelessMode ^= 1;
+				Platform_LogWarn(NATIVE_LOG_PREFIX "textureless mode: %d (Ctrl+F2)\n", g_dbg_texturelessMode);
+				break;
+			}
+#endif
+
 			if (key == SDL_SCANCODE_F11)
 			{
 				if ((down != 0) && (event.key.repeat == 0))
@@ -592,6 +762,20 @@ void Platform_PollHostEvents(void)
 				break;
 			}
 
+			if (down && !event.key.repeat &&
+			    (key == SDL_SCANCODE_TAB || key == SDL_SCANCODE_PAGEUP || key == SDL_SCANCODE_PAGEDOWN || key == SDL_SCANCODE_HOME ||
+			     key == SDL_SCANCODE_LEFTBRACKET || key == SDL_SCANCODE_RIGHTBRACKET || key == SDL_SCANCODE_BACKSLASH || key == SDL_SCANCODE_INSERT))
+			{
+				enum SpectatorCommand command = key == SDL_SCANCODE_INSERT                                        ? SPECTATOR_VIEW
+				                                : key == SDL_SCANCODE_TAB                                       ? SPECTATOR_TOGGLE
+				                                : (key == SDL_SCANCODE_HOME || key == SDL_SCANCODE_BACKSLASH)     ? SPECTATOR_AUTO
+				                                : (key == SDL_SCANCODE_PAGEUP || key == SDL_SCANCODE_LEFTBRACKET) ? SPECTATOR_PREVIOUS
+				                                                                                                  : SPECTATOR_NEXT;
+				if (CAM_Spectator_Command(command))
+				{
+					break;
+				}
+			}
 			Platform_HandleKey(key, down);
 			break;
 		}
@@ -630,6 +814,52 @@ global_variable u64 s_nextVBlankCounter = 0;
 global_variable u64 s_vblankRemainder = 0;
 global_variable int s_nativeVBlankCount = 0;
 
+static void Platform_PaceScenery(void)
+{
+	// Keep both swaps spaced on native levels and scenery-heavy imports.
+	// A late endpoint can swap during CPU work on the next tick.
+	// Never wait for it on the game clock or issue an extra VBlank.
+	if (g_config.vsync || NativeLaunch_Get()->validationFast)
+	{
+		s_pacingOffset = 0;
+		return;
+	}
+	const u64 freq = SDL_GetPerformanceFrequency();
+	const u64 period = freq * NATIVE_VBLANK_GPU_CYCLES / NATIVE_GPU_CLOCK_HZ;
+	const u64 target = s_nextVBlankCounter - period;
+	const u64 now = SDL_GetPerformanceCounter();
+	if (s_platformPresentationPhase == 1)
+	{
+		s_midpointStamp = now;
+		if (s_nativeVBlankCount != NativePresentation_VBlankTarget(1))
+		{
+			// Both callbacks may have run during a long scene submission.
+			// Keep the ordinary endpoint handoff in that case. Swapping
+			// it now would show the midpoint for only the replay time,
+			// followed by a whole CPU frame with no new image.
+			s_pacingOffset = period * 3 / 4;
+			return;
+		}
+		const u64 late = now > target ? now - target : 0;
+		// Pick up demand quickly, then decay without introducing oscillation.
+		s_pacingOffset = s_pacingOffset * 15 / 16;
+		if (late > s_pacingOffset) { s_pacingOffset = late; }
+		if (s_pacingOffset > period * 3 / 4) { s_pacingOffset = period * 3 / 4; }
+		if (s_pacingOffset < freq / 500) { s_pacingOffset = 0; }
+		if (target + s_pacingOffset > now)
+		{
+			SDL_DelayPrecise((target + s_pacingOffset - now) * 1000000000ull / freq);
+			s_midpointStamp = SDL_GetPerformanceCounter();
+		}
+	}
+	// Short delays fit inside early game logic, before the next safe
+	// swap opportunity. Stay on the VBlank schedule for those frames.
+	else if (s_pacingOffset && s_midpointStamp + period > now + freq / 4000)
+	{
+		s_endpointDue = s_midpointStamp + period;
+	}
+}
+
 internal u64 Native_CounterFromMicroseconds(u64 freq, u64 microseconds)
 {
 	return (freq * microseconds) / 1000000;
@@ -665,6 +895,7 @@ internal void Native_EnsureVBlankTarget(void)
 
 internal void Native_WaitUntilVBlankTarget(void)
 {
+	if (NativeLaunch_Get()->validationFast) { return; }
 	const u64 freq = SDL_GetPerformanceFrequency();
 	const u64 spinWindow = Native_CounterFromMicroseconds(freq, NATIVE_VSYNC_SPIN_US);
 
@@ -722,6 +953,7 @@ internal void Native_EmitVBlank(void)
 
 internal int Native_CatchUpDueVBlanks(void)
 {
+	if (NativeLaunch_Get()->validationFast) { return 0; }
 	int emittedVBlanks = 0;
 
 	Native_EnsureVBlankTarget();

@@ -263,7 +263,7 @@ static bool MM_CustomCupEdit_Update(u32 tapped, struct GameTracker *gGT)
 		FullScreenMenu_NavTapped(tapped, scroll, row, count);
 		if (!discard && *row == CUP_EDIT_LAPS_ACTION)
 		{
-			struct GamepadBuffer *pad = &sdata->gGamepads->gamepad[0];
+			struct GamepadBuffer *pad = SharedMenu_Pad();
 			int held = pad->buttonsHeldCurrFrame;
 			int direction = (tapped & BTN_LEFT) != 0 ? -1 : (tapped & BTN_RIGHT) != 0 ? 1 : 0;
 			if (direction == 0 && FullScreenMenu_OptionStepDue(held, -1)) { direction = -1; }

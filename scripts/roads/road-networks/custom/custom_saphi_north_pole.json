@@ -1,0 +1,1169 @@
+{
+  "symbol": "custom_saphi_north_pole",
+  "identity": "saphi:20",
+  "directory": "saphi-north-pole",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "boundary_cost": 2,
+  "links": [
+    {
+      "from_quad": 5257,
+      "to_quad": 5215,
+      "takeoff": [1064, 409, 9574],
+      "landing": [-1050, 239, 9515],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_at_gate": true,
+      "launch_direction": [-4094, 0, -114],
+      "jump_cues": [
+        {
+          "engines": ["balanced"],
+          "precision": 100,
+          "lane": -100
+        },
+        {
+          "engines": ["accel"],
+          "precision": 100,
+          "lane": -92
+        },
+        {
+          "engines": ["speed"],
+          "precision": 100,
+          "lane": -13
+        }
+      ]
+    },
+    {
+      "from_quad": 5258,
+      "to_quad": 5214,
+      "takeoff": [1067, 409, 9238],
+      "landing": [-976, 240, 9062],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_at_gate": true,
+      "launch_direction": [-4081, 0, -353],
+      "jump_cues": [
+        {
+          "engines": ["balanced"],
+          "precision": 100,
+          "lane": -100
+        },
+        {
+          "engines": ["accel"],
+          "precision": 100,
+          "lane": -92
+        },
+        {
+          "engines": ["speed"],
+          "precision": 100,
+          "lane": -13
+        }
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "quad": 208,
+      "checkpoint": 96,
+      "exclude": true
+    },
+    {
+      "quad": 209,
+      "checkpoint": 97,
+      "exclude": true
+    },
+    {
+      "quad": 210,
+      "checkpoint": 94,
+      "exclude": true
+    },
+    {
+      "quad": 211,
+      "checkpoint": 96,
+      "exclude": true
+    },
+    {
+      "quad": 212,
+      "checkpoint": 94,
+      "exclude": true
+    },
+    {
+      "quad": 213,
+      "checkpoint": 94,
+      "exclude": true
+    },
+    {
+      "quad": 215,
+      "checkpoint": 97,
+      "exclude": true
+    },
+    {
+      "quad": 216,
+      "checkpoint": 98,
+      "exclude": true
+    },
+    {
+      "quad": 218,
+      "checkpoint": 97,
+      "exclude": true
+    },
+    {
+      "quad": 219,
+      "checkpoint": 98,
+      "exclude": true
+    },
+    {
+      "quad": 221,
+      "checkpoint": 98,
+      "exclude": true
+    },
+    {
+      "quad": 223,
+      "checkpoint": 98,
+      "exclude": true
+    },
+    {
+      "quad": 224,
+      "checkpoint": 100,
+      "exclude": true
+    },
+    {
+      "quad": 226,
+      "checkpoint": 98,
+      "exclude": true
+    },
+    {
+      "quad": 287,
+      "checkpoint": 90,
+      "exclude": true
+    },
+    {
+      "quad": 289,
+      "checkpoint": 100,
+      "exclude": true
+    },
+    {
+      "quad": 306,
+      "checkpoint": 101,
+      "exclude": true
+    },
+    {
+      "quad": 308,
+      "checkpoint": 101,
+      "exclude": true
+    },
+    {
+      "quad": 309,
+      "checkpoint": 101,
+      "exclude": true
+    },
+    {
+      "quad": 310,
+      "checkpoint": 100,
+      "exclude": true
+    },
+    {
+      "quad": 311,
+      "checkpoint": 100,
+      "exclude": true
+    },
+    {
+      "quad": 312,
+      "checkpoint": 99,
+      "exclude": true
+    },
+    {
+      "quad": 313,
+      "checkpoint": 99,
+      "exclude": true
+    },
+    {
+      "quad": 314,
+      "checkpoint": 101,
+      "exclude": true
+    },
+    {
+      "quad": 315,
+      "checkpoint": 100,
+      "exclude": true
+    },
+    {
+      "quad": 316,
+      "checkpoint": 100,
+      "exclude": true
+    },
+    {
+      "quad": 355,
+      "checkpoint": 99,
+      "exclude": true
+    },
+    {
+      "quad": 366,
+      "checkpoint": 100,
+      "exclude": true
+    },
+    {
+      "quad": 413,
+      "checkpoint": 99,
+      "exclude": true
+    },
+    {
+      "quad": 414,
+      "checkpoint": 99,
+      "exclude": true
+    },
+    {
+      "quad": 415,
+      "checkpoint": 110,
+      "exclude": true
+    },
+    {
+      "quad": 423,
+      "checkpoint": 116,
+      "exclude": true
+    },
+    {
+      "quad": 428,
+      "checkpoint": 115,
+      "exclude": true
+    },
+    {
+      "quad": 429,
+      "checkpoint": 115,
+      "exclude": true
+    },
+    {
+      "quad": 432,
+      "checkpoint": 114,
+      "exclude": true
+    },
+    {
+      "quad": 2192,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2193,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2221,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2222,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2224,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2225,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2243,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2244,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2245,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2246,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2293,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2294,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2295,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2296,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2314,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2315,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2316,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2317,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2336,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2337,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2338,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2339,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2548,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2549,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2590,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2591,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2592,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2593,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2693,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 2694,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 3853,
+      "checkpoint": 66,
+      "exclude": true
+    },
+    {
+      "quad": 3854,
+      "checkpoint": 66,
+      "exclude": true
+    },
+    {
+      "quad": 3858,
+      "checkpoint": 66,
+      "exclude": true
+    },
+    {
+      "quad": 3863,
+      "checkpoint": 66,
+      "exclude": true
+    },
+    {
+      "quad": 3867,
+      "checkpoint": 66,
+      "exclude": true
+    },
+    {
+      "quad": 3885,
+      "checkpoint": 66,
+      "exclude": true
+    },
+    {
+      "quad": 3886,
+      "checkpoint": 66,
+      "exclude": true
+    },
+    {
+      "quad": 3887,
+      "checkpoint": 66,
+      "exclude": true
+    },
+    {
+      "quad": 3888,
+      "checkpoint": 66,
+      "exclude": true
+    },
+    {
+      "quad": 3898,
+      "checkpoint": 65,
+      "exclude": true
+    },
+    {
+      "quad": 3912,
+      "checkpoint": 64,
+      "exclude": true
+    },
+    {
+      "quad": 3936,
+      "checkpoint": 62,
+      "exclude": true
+    },
+    {
+      "quad": 3947,
+      "checkpoint": 65,
+      "exclude": true
+    },
+    {
+      "quad": 3948,
+      "checkpoint": 64,
+      "exclude": true
+    },
+    {
+      "quad": 3949,
+      "checkpoint": 62,
+      "exclude": true
+    },
+    {
+      "quad": 3950,
+      "checkpoint": 63,
+      "exclude": true
+    },
+    {
+      "quad": 3951,
+      "checkpoint": 64,
+      "exclude": true
+    },
+    {
+      "quad": 3952,
+      "checkpoint": 65,
+      "exclude": true
+    },
+    {
+      "quad": 3953,
+      "checkpoint": 63,
+      "exclude": true
+    },
+    {
+      "quad": 3954,
+      "checkpoint": 65,
+      "exclude": true
+    },
+    {
+      "quad": 3955,
+      "checkpoint": 64,
+      "exclude": true
+    },
+    {
+      "quad": 3956,
+      "checkpoint": 63,
+      "exclude": true
+    },
+    {
+      "quad": 3957,
+      "checkpoint": 62,
+      "exclude": true
+    },
+    {
+      "quad": 3960,
+      "checkpoint": 61,
+      "exclude": true
+    },
+    {
+      "quad": 3961,
+      "checkpoint": 60,
+      "exclude": true
+    },
+    {
+      "quad": 3973,
+      "checkpoint": 61,
+      "exclude": true
+    },
+    {
+      "quad": 3980,
+      "checkpoint": 58,
+      "exclude": true
+    },
+    {
+      "quad": 3981,
+      "checkpoint": 57,
+      "exclude": true
+    },
+    {
+      "quad": 3988,
+      "checkpoint": 59,
+      "exclude": true
+    },
+    {
+      "quad": 3989,
+      "checkpoint": 57,
+      "exclude": true
+    },
+    {
+      "quad": 3990,
+      "checkpoint": 58,
+      "exclude": true
+    },
+    {
+      "quad": 3991,
+      "checkpoint": 61,
+      "exclude": true
+    },
+    {
+      "quad": 3992,
+      "checkpoint": 61,
+      "exclude": true
+    },
+    {
+      "quad": 3993,
+      "checkpoint": 58,
+      "exclude": true
+    },
+    {
+      "quad": 3994,
+      "checkpoint": 62,
+      "exclude": true
+    },
+    {
+      "quad": 3999,
+      "checkpoint": 63,
+      "exclude": true
+    },
+    {
+      "quad": 4000,
+      "checkpoint": 64,
+      "exclude": true
+    },
+    {
+      "quad": 4001,
+      "checkpoint": 64,
+      "exclude": true
+    },
+    {
+      "quad": 4002,
+      "checkpoint": 63,
+      "exclude": true
+    },
+    {
+      "quad": 4003,
+      "checkpoint": 65,
+      "exclude": true
+    },
+    {
+      "quad": 4004,
+      "checkpoint": 64,
+      "exclude": true
+    },
+    {
+      "quad": 4005,
+      "checkpoint": 64,
+      "exclude": true
+    },
+    {
+      "quad": 4006,
+      "checkpoint": 64,
+      "exclude": true
+    },
+    {
+      "quad": 4011,
+      "checkpoint": 64,
+      "exclude": true
+    },
+    {
+      "quad": 4012,
+      "checkpoint": 63,
+      "exclude": true
+    },
+    {
+      "quad": 4016,
+      "checkpoint": 62,
+      "exclude": true
+    },
+    {
+      "quad": 4017,
+      "checkpoint": 44,
+      "exclude": true
+    },
+    {
+      "quad": 4018,
+      "checkpoint": 44,
+      "exclude": true
+    },
+    {
+      "quad": 4019,
+      "checkpoint": 62,
+      "exclude": true
+    },
+    {
+      "quad": 4020,
+      "checkpoint": 62,
+      "exclude": true
+    },
+    {
+      "quad": 4021,
+      "checkpoint": 58,
+      "exclude": true
+    },
+    {
+      "quad": 4024,
+      "checkpoint": 44,
+      "exclude": true
+    },
+    {
+      "quad": 4025,
+      "checkpoint": 44,
+      "exclude": true
+    },
+    {
+      "quad": 4029,
+      "checkpoint": 62,
+      "exclude": true
+    },
+    {
+      "quad": 4061,
+      "checkpoint": 56,
+      "exclude": true
+    },
+    {
+      "quad": 4063,
+      "checkpoint": 54,
+      "exclude": true
+    },
+    {
+      "quad": 4069,
+      "checkpoint": 54,
+      "exclude": true
+    },
+    {
+      "quad": 4070,
+      "checkpoint": 56,
+      "exclude": true
+    },
+    {
+      "quad": 4071,
+      "checkpoint": 54,
+      "exclude": true
+    },
+    {
+      "quad": 4078,
+      "checkpoint": 53,
+      "exclude": true
+    },
+    {
+      "quad": 4079,
+      "checkpoint": 52,
+      "exclude": true
+    },
+    {
+      "quad": 4083,
+      "checkpoint": 48,
+      "exclude": true
+    },
+    {
+      "quad": 4097,
+      "checkpoint": 53,
+      "exclude": true
+    },
+    {
+      "quad": 4098,
+      "checkpoint": 48,
+      "exclude": true
+    },
+    {
+      "quad": 4099,
+      "checkpoint": 48,
+      "exclude": true
+    },
+    {
+      "quad": 4100,
+      "checkpoint": 49,
+      "exclude": true
+    },
+    {
+      "quad": 4106,
+      "checkpoint": 45,
+      "exclude": true
+    },
+    {
+      "quad": 4107,
+      "checkpoint": 47,
+      "exclude": true
+    },
+    {
+      "quad": 4108,
+      "checkpoint": 46,
+      "exclude": true
+    },
+    {
+      "quad": 4109,
+      "checkpoint": 46,
+      "exclude": true
+    },
+    {
+      "quad": 4110,
+      "checkpoint": 45,
+      "exclude": true
+    },
+    {
+      "quad": 4111,
+      "checkpoint": 45,
+      "exclude": true
+    },
+    {
+      "quad": 4119,
+      "checkpoint": 45,
+      "exclude": true
+    },
+    {
+      "quad": 4120,
+      "checkpoint": 45,
+      "exclude": true
+    },
+    {
+      "quad": 4121,
+      "checkpoint": 46,
+      "exclude": true
+    },
+    {
+      "quad": 4122,
+      "checkpoint": 55,
+      "exclude": true
+    },
+    {
+      "quad": 4123,
+      "checkpoint": 45,
+      "exclude": true
+    },
+    {
+      "quad": 4124,
+      "checkpoint": 44,
+      "exclude": true
+    },
+    {
+      "quad": 4125,
+      "checkpoint": 45,
+      "exclude": true
+    },
+    {
+      "quad": 4427,
+      "checkpoint": 44,
+      "exclude": true
+    },
+    {
+      "quad": 4429,
+      "checkpoint": 44,
+      "exclude": true
+    },
+    {
+      "quad": 4430,
+      "checkpoint": 44,
+      "exclude": true
+    },
+    {
+      "quad": 4431,
+      "checkpoint": 44,
+      "exclude": true
+    },
+    {
+      "quad": 4432,
+      "checkpoint": 44,
+      "exclude": true
+    },
+    {
+      "quad": 4433,
+      "checkpoint": 44,
+      "exclude": true
+    },
+    {
+      "quad": 4438,
+      "checkpoint": 44,
+      "exclude": true
+    },
+    {
+      "quad": 4439,
+      "checkpoint": 44,
+      "exclude": true
+    }
+  ],
+  "ramp_sectors": [
+    35,
+    38
+  ],
+  "branch_checkpoints": [],
+  "practised_arcs": [
+    {
+      "entries": [120, 121],
+      "points": [
+        [-10425, 1875, -9850],
+        [-10125, 1850, -10300],
+        [-9764, 1900, -10686],
+        [-9294, 1925, -10902],
+        [-8775, 1875, -10932],
+        [-8250, 1825, -10900],
+        [-7750, 1850, -10700],
+        [-7400, 1950, -10300],
+        [-7175, 2150, -9825],
+        [-6975, 2300, -9325],
+        [-6850, 2350, -8825],
+        [-6775, 2325, -8275],
+        [-6700, 2075, -7750],
+        [-6575, 1825, -7225],
+        [-6425, 1750, -6725],
+        [-6275, 1525, -6225],
+        [-6150, 1375, -5700],
+        [-6050, 1300, -5175],
+        [-5975, 1250, -4650],
+        [-5950, 1225, -4100]
+      ],
+      "enter_until": 4,
+      "release": 18,
+      "radius": 990,
+      "speed": 8150,
+      "sight": [
+        [0, 1100]
+      ],
+      "narrow": true,
+      "engines": ["balanced"],
+      "charge": {
+        "begin": 0,
+        "end": 5,
+        "target": 3200
+      }
+    },
+    {
+      "points": [
+        [-6250, 1500, -6400],
+        [-6075, 1350, -5700],
+        [-5975, 1275, -4975],
+        [-6000, 1225, -4250],
+        [-6050, 1225, -3525],
+        [-6000, 1200, -2800],
+        [-5900, 1175, -2075],
+        [-5675, 1175, -1400],
+        [-5250, 1100, -825],
+        [-4625, 1075, -475],
+        [-3925, 1075, -325],
+        [-3200, 1125, -300],
+        [-2500, 1100, -175],
+        [-1800, 1125, 0],
+        [-1200, 1325, 400],
+        [-700, 1500, 925],
+        [-300, 1300, 1550],
+        [-25, 1000, 2200]
+      ],
+      "entries": [132, 134],
+      "enter_until": 5,
+      "release": 13,
+      "narrow": true,
+      "hops": [],
+      "radius": 990,
+      "speed": 10600,
+      "engines": ["speed"],
+      "sight": [
+        [0, 650],
+        [6, 1125]
+      ],
+      "charge": {
+        "begin": 0,
+        "end": 11,
+        "target": 3712,
+        "carry": [320, 657]
+      }
+    },
+    {
+      "points": [
+        [-6250, 1500, -6400],
+        [-6075, 1350, -5700],
+        [-5975, 1275, -4975],
+        [-6000, 1225, -4250],
+        [-6050, 1225, -3525],
+        [-6000, 1200, -2800],
+        [-5900, 1175, -2075],
+        [-5675, 1175, -1400],
+        [-5250, 1100, -825],
+        [-4625, 1075, -475],
+        [-3925, 1075, -325],
+        [-3200, 1125, -300],
+        [-2500, 1100, -175],
+        [-1800, 1125, 0],
+        [-1200, 1325, 400],
+        [-700, 1500, 925],
+        [-300, 1300, 1550],
+        [-25, 1000, 2200]
+      ],
+      "entries": [132, 134],
+      "enter_until": 5,
+      "release": 13,
+      "narrow": true,
+      "hops": [],
+      "radius": 990,
+      "speed": 10600,
+      "engines": ["turn"],
+      "sight": [
+        [0, 1075],
+        [6, 800]
+      ],
+      "charge": {
+        "begin": 2,
+        "end": 12,
+        "target": 5696,
+        "carry": [320, 460],
+        "sweep": true
+      }
+    },
+    {
+      "entries": [59, 60],
+      "points": [
+        [-8975, 600, 4325],
+        [-9450, 475, 4550],
+        [-9925, 425, 4775],
+        [-10425, 400, 5000],
+        [-10925, 350, 5200],
+        [-11425, 325, 5300],
+        [-11975, 275, 5325],
+        [-12500, 225, 5300],
+        [-13025, 200, 5225],
+        [-13550, 175, 5125],
+        [-14025, 175, 4900],
+        [-14375, 175, 4525],
+        [-14625, 225, 4050],
+        [-14775, 225, 3550],
+        [-14800, 275, 3000],
+        [-14750, 350, 2475],
+        [-14650, 400, 1950],
+        [-14550, 450, 1425],
+        [-14550, 425, 900]
+      ],
+      "enter_until": 4,
+      "release": 17,
+      "radius": 990,
+      "speed": 8150,
+      "sight": [
+        [0, 900],
+        [3, 840],
+        [9, 1180]
+      ],
+      "narrow": true,
+      "engines": ["turn"],
+      "charge": {
+        "begin": 0,
+        "end": 9,
+        "target": 4480
+      }
+    },
+    {
+      "entries": [120, 121],
+      "points": [
+        [-10550, 1975, -10000],
+        [-10275, 1875, -10475],
+        [-9925, 1900, -10850],
+        [-9425, 1925, -11050],
+        [-8873, 1900, -11126],
+        [-8325, 1825, -11073],
+        [-7800, 1825, -10834],
+        [-7456, 1925, -10401],
+        [-7250, 2125, -9900],
+        [-7000, 2300, -9425],
+        [-6850, 2375, -8900],
+        [-6775, 2325, -8375],
+        [-6725, 2075, -7825],
+        [-6600, 1850, -7300],
+        [-6475, 1700, -6775],
+        [-6400, 1575, -6225],
+        [-6300, 1350, -5700],
+        [-6150, 1275, -5175],
+        [-6000, 1250, -4650],
+        [-5900, 1225, -4125]
+      ],
+      "enter_until": 4,
+      "release": 18,
+      "radius": 990,
+      "speed": 8150,
+      "sight": [
+        [0, 900],
+        [3, 1200],
+        [6, 580]
+      ],
+      "narrow": true,
+      "engines": ["turn"],
+      "charge": {
+        "begin": 1,
+        "end": 6,
+        "target": 6080
+      }
+    },
+    {
+      "points": [
+        [-3250, 175, 9350],
+        [-3925, 175, 9025],
+        [-4400, 175, 8475],
+        [-4600, 200, 7750],
+        [-4650, 225, 7000],
+        [-4725, 275, 6250],
+        [-4950, 325, 5550],
+        [-5275, 400, 4875],
+        [-5775, 425, 4382],
+        [-6400, 450, 3989],
+        [-7075, 625, 3821],
+        [-7825, 875, 3928],
+        [-8550, 775, 4210],
+        [-9225, 600, 4503],
+        [-9875, 450, 4796],
+        [-10550, 400, 5064],
+        [-11275, 325, 5207],
+        [-12025, 275, 5250],
+        [-12775, 225, 5250],
+        [-13500, 175, 5075],
+        [-14200, 150, 4825],
+        [-14675, 175, 4250],
+        [-14925, 225, 3550],
+        [-14800, 300, 2825],
+        [-14575, 375, 2125],
+        [-14500, 425, 1375]
+      ],
+      "entries": [43, 45],
+      "enter_until": 6,
+      "narrow": true,
+      "radius": 985,
+      "speed": 10900,
+      "air_turn": "early",
+      "variants": [
+        {
+          "engines": ["accel"],
+          "sight": [
+            [0, 730],
+            [7, 895],
+            [13, 1000]
+          ],
+          "hops": [
+            [10, 410]
+          ],
+          "release": 14
+        },
+        {
+          "engines": ["speed"],
+          "sight": [
+            [0, 655],
+            [7, 895],
+            [13, 1000]
+          ],
+          "hops": [
+            [10, 355]
+          ],
+          "release": 16
+        }
+      ]
+    },
+    {
+      "points": [
+        [-6250, 1500, -6400],
+        [-6075, 1350, -5700],
+        [-5975, 1275, -4975],
+        [-6000, 1225, -4250],
+        [-6050, 1225, -3525],
+        [-6000, 1200, -2800],
+        [-5900, 1175, -2075],
+        [-5675, 1175, -1400],
+        [-5250, 1100, -825],
+        [-4625, 1075, -475],
+        [-3925, 1075, -325],
+        [-3200, 1125, -300],
+        [-2500, 1100, -175],
+        [-1800, 1125, 0],
+        [-1200, 1325, 400],
+        [-700, 1500, 925],
+        [-300, 1300, 1550],
+        [-25, 1000, 2200]
+      ],
+      "entries": [132, 134],
+      "enter_until": 5,
+      "release": 13,
+      "narrow": true,
+      "hops": [],
+      "radius": 990,
+      "speed": 10600,
+      "variants": [
+        {
+          "engines": ["balanced", "accel", "speed"],
+          "sight": [
+            [0, 860]
+          ]
+        },
+        {
+          "engines": ["turn"],
+          "sight": [
+            [0, 1220]
+          ]
+        }
+      ]
+    }
+  ],
+  "practised_sectors": [
+    {
+      "first": 16,
+      "last": 25,
+      "tap": 9,
+      "retry": 12,
+      "crest": 2,
+      "max_bank": 3520,
+      "engines": ["accel"]
+    },
+    {
+      "first": 75,
+      "last": 90,
+      "crest": 1,
+      "retry": 6,
+      "engines": ["accel"]
+    },
+    {
+      "first": 44,
+      "last": 45,
+      "retry": 9,
+      "crest": 1,
+      "max_bank": 1120,
+      "engines": ["speed"]
+    }
+  ]
+}

@@ -1,0 +1,682 @@
+{
+  "directory": "saphi-dk-pass",
+  "symbol": "custom_saphi_dk_pass",
+  "identity": "saphi:122",
+  "terrain_aware": true,
+  "boundary_cost": 2,
+  "links": [
+    {
+      "from_quad": 1549,
+      "to_quad": 1548,
+      "kind": 0,
+      "takeoff": [
+        -8706,
+        3617,
+        -6678
+      ],
+      "landing": [
+        -8251,
+        3764,
+        -7159
+      ]
+    },
+    {
+      "from_quad": 1548,
+      "to_quad": 1549,
+      "kind": 0,
+      "takeoff": [
+        -8706,
+        3617,
+        -6678
+      ],
+      "landing": [
+        -8251,
+        3764,
+        -7159
+      ]
+    },
+    {
+      "from_quad": 1517,
+      "to_quad": 1522,
+      "kind": 0,
+      "takeoff": [
+        -8295,
+        3343,
+        -4807
+      ],
+      "landing": [
+        -7914,
+        3330,
+        -4428
+      ]
+    },
+    {
+      "from_quad": 1522,
+      "to_quad": 1517,
+      "kind": 0,
+      "takeoff": [
+        -8295,
+        3343,
+        -4807
+      ],
+      "landing": [
+        -7914,
+        3330,
+        -4428
+      ]
+    },
+    {
+      "from_quad": 1053,
+      "to_quad": 1477,
+      "kind": 0,
+      "takeoff": [
+        -5807,
+        2942,
+        -4378
+      ],
+      "landing": [
+        -5390,
+        2751,
+        -4101
+      ]
+    },
+    {
+      "from_quad": 1477,
+      "to_quad": 1053,
+      "kind": 0,
+      "takeoff": [
+        -5807,
+        2942,
+        -4378
+      ],
+      "landing": [
+        -5390,
+        2751,
+        -4101
+      ]
+    },
+    {
+      "from_quad": 1521,
+      "to_quad": 1546,
+      "kind": 0,
+      "takeoff": [
+        -7794,
+        3618,
+        -6420
+      ],
+      "landing": [
+        -7363,
+        3545,
+        -6143
+      ]
+    },
+    {
+      "from_quad": 1546,
+      "to_quad": 1521,
+      "kind": 0,
+      "takeoff": [
+        -7794,
+        3618,
+        -6420
+      ],
+      "landing": [
+        -7363,
+        3545,
+        -6143
+      ]
+    },
+    {
+      "from_quad": 1521,
+      "to_quad": 1544,
+      "kind": 0,
+      "takeoff": [
+        -8131,
+        3528,
+        -6052
+      ],
+      "landing": [
+        -7794,
+        3618,
+        -6420
+      ]
+    },
+    {
+      "from_quad": 1544,
+      "to_quad": 1521,
+      "kind": 0,
+      "takeoff": [
+        -8131,
+        3528,
+        -6052
+      ],
+      "landing": [
+        -7794,
+        3618,
+        -6420
+      ]
+    },
+    {
+      "from_quad": 1053,
+      "to_quad": 1054,
+      "kind": 0,
+      "takeoff": [
+        -5610,
+        2754,
+        -3938
+      ],
+      "landing": [
+        -5355,
+        2735,
+        -3556
+      ]
+    },
+    {
+      "from_quad": 1054,
+      "to_quad": 1053,
+      "kind": 0,
+      "takeoff": [
+        -5610,
+        2754,
+        -3938
+      ],
+      "landing": [
+        -5355,
+        2735,
+        -3556
+      ]
+    },
+    {
+      "from_quad": 1523,
+      "to_quad": 1522,
+      "kind": 0,
+      "takeoff": [
+        -8382,
+        3391,
+        -5246
+      ],
+      "landing": [
+        -8295,
+        3343,
+        -4807
+      ]
+    },
+    {
+      "from_quad": 1522,
+      "to_quad": 1523,
+      "kind": 0,
+      "takeoff": [
+        -8382,
+        3391,
+        -5246
+      ],
+      "landing": [
+        -8295,
+        3343,
+        -4807
+      ]
+    },
+    {
+      "from_quad": 1052,
+      "to_quad": 1509,
+      "kind": 0,
+      "takeoff": [
+        -5640,
+        2948,
+        -4547
+      ],
+      "landing": [
+        -5392,
+        2956,
+        -4903
+      ]
+    },
+    {
+      "from_quad": 1509,
+      "to_quad": 1052,
+      "kind": 0,
+      "takeoff": [
+        -5640,
+        2948,
+        -4547
+      ],
+      "landing": [
+        -5392,
+        2956,
+        -4903
+      ]
+    },
+    {
+      "from_quad": 1478,
+      "to_quad": 1054,
+      "kind": 0,
+      "takeoff": [
+        -5858,
+        2774,
+        -3769
+      ],
+      "landing": [
+        -5614,
+        2764,
+        -3422
+      ]
+    },
+    {
+      "from_quad": 1054,
+      "to_quad": 1478,
+      "kind": 0,
+      "takeoff": [
+        -5858,
+        2774,
+        -3769
+      ],
+      "landing": [
+        -5614,
+        2764,
+        -3422
+      ]
+    },
+    {
+      "from_quad": 1508,
+      "to_quad": 1507,
+      "kind": 0,
+      "takeoff": [
+        -6644,
+        3309,
+        -5159
+      ],
+      "landing": [
+        -6328,
+        3215,
+        -4893
+      ]
+    },
+    {
+      "from_quad": 1507,
+      "to_quad": 1508,
+      "kind": 0,
+      "takeoff": [
+        -6644,
+        3309,
+        -5159
+      ],
+      "landing": [
+        -6328,
+        3215,
+        -4893
+      ]
+    },
+    {
+      "from_quad": 1508,
+      "to_quad": 1509,
+      "kind": 0,
+      "takeoff": [
+        -6328,
+        3215,
+        -4893
+      ],
+      "landing": [
+        -6035,
+        3070,
+        -4646
+      ]
+    },
+    {
+      "from_quad": 1509,
+      "to_quad": 1508,
+      "kind": 0,
+      "takeoff": [
+        -6328,
+        3215,
+        -4893
+      ],
+      "landing": [
+        -6035,
+        3070,
+        -4646
+      ]
+    },
+    {
+      "from_quad": 1477,
+      "to_quad": 1509,
+      "kind": 0,
+      "takeoff": [
+        -6035,
+        3070,
+        -4646
+      ],
+      "landing": [
+        -5807,
+        2942,
+        -4378
+      ]
+    },
+    {
+      "from_quad": 1509,
+      "to_quad": 1477,
+      "kind": 0,
+      "takeoff": [
+        -6035,
+        3070,
+        -4646
+      ],
+      "landing": [
+        -5807,
+        2942,
+        -4378
+      ]
+    },
+    {
+      "from_quad": 1549,
+      "to_quad": 1518,
+      "kind": 0,
+      "takeoff": [
+        -8986,
+        3604,
+        -6272
+      ],
+      "landing": [
+        -8627,
+        3558,
+        -6347
+      ]
+    },
+    {
+      "from_quad": 1518,
+      "to_quad": 1549,
+      "kind": 0,
+      "takeoff": [
+        -8986,
+        3604,
+        -6272
+      ],
+      "landing": [
+        -8627,
+        3558,
+        -6347
+      ]
+    },
+    {
+      "from_quad": 1571,
+      "to_quad": 1518,
+      "kind": 0,
+      "takeoff": [
+        -9345,
+        3650,
+        -6198
+      ],
+      "landing": [
+        -8986,
+        3604,
+        -6272
+      ]
+    },
+    {
+      "from_quad": 1518,
+      "to_quad": 1571,
+      "kind": 0,
+      "takeoff": [
+        -9345,
+        3650,
+        -6198
+      ],
+      "landing": [
+        -8986,
+        3604,
+        -6272
+      ]
+    },
+    {
+      "from_quad": 1571,
+      "to_quad": 1552,
+      "kind": 0,
+      "takeoff": [
+        -9644,
+        3669,
+        -6048
+      ],
+      "landing": [
+        -9345,
+        3650,
+        -6198
+      ]
+    },
+    {
+      "from_quad": 1552,
+      "to_quad": 1571,
+      "kind": 0,
+      "takeoff": [
+        -9644,
+        3669,
+        -6048
+      ],
+      "landing": [
+        -9345,
+        3650,
+        -6198
+      ]
+    },
+    {
+      "from_quad": 1477,
+      "to_quad": 1054,
+      "kind": 0,
+      "takeoff": [
+        -5858,
+        2774,
+        -3769
+      ],
+      "landing": [
+        -5610,
+        2754,
+        -3938
+      ]
+    },
+    {
+      "from_quad": 1054,
+      "to_quad": 1477,
+      "kind": 0,
+      "takeoff": [
+        -5858,
+        2774,
+        -3769
+      ],
+      "landing": [
+        -5610,
+        2754,
+        -3938
+      ]
+    },
+    {
+      "from_quad": 1535,
+      "to_quad": 1546,
+      "kind": 0,
+      "takeoff": [
+        -7627,
+        3690,
+        -6742
+      ],
+      "landing": [
+        -7385,
+        3713,
+        -6877
+      ]
+    },
+    {
+      "from_quad": 1546,
+      "to_quad": 1535,
+      "kind": 0,
+      "takeoff": [
+        -7627,
+        3690,
+        -6742
+      ],
+      "landing": [
+        -7385,
+        3713,
+        -6877
+      ]
+    },
+    {
+      "from_quad": 1053,
+      "to_quad": 1509,
+      "kind": 0,
+      "takeoff": [
+        -5807,
+        2942,
+        -4378
+      ],
+      "landing": [
+        -5640,
+        2948,
+        -4547
+      ]
+    },
+    {
+      "from_quad": 1509,
+      "to_quad": 1053,
+      "kind": 0,
+      "takeoff": [
+        -5807,
+        2942,
+        -4378
+      ],
+      "landing": [
+        -5640,
+        2948,
+        -4547
+      ]
+    }
+  ],
+  "manoeuvres": true,
+  "areas": [
+    {
+      "quad": 1123,
+      "checkpoint": 40,
+      "exclude": true
+    },
+    {
+      "quad": 1124,
+      "checkpoint": 40,
+      "exclude": true
+    },
+    {
+      "quad": 1172,
+      "checkpoint": 40,
+      "exclude": true
+    },
+    {
+      "quad": 1173,
+      "checkpoint": 44,
+      "exclude": true
+    },
+    {
+      "quad": 1171,
+      "checkpoint": 45,
+      "exclude": true
+    },
+    {
+      "quad": 1194,
+      "checkpoint": 46,
+      "exclude": true
+    },
+    {
+      "quad": 1192,
+      "checkpoint": 46,
+      "exclude": true
+    },
+    {
+      "quad": 1127,
+      "checkpoint": 47,
+      "exclude": true
+    },
+    {
+      "quad": 1193,
+      "checkpoint": 47,
+      "exclude": true
+    },
+    {
+      "quad": 1125,
+      "checkpoint": 47,
+      "exclude": true
+    },
+    {
+      "quad": 1137,
+      "checkpoint": 47,
+      "exclude": true
+    },
+    {
+      "quad": 1145,
+      "checkpoint": 48,
+      "exclude": true
+    },
+    {
+      "quad": 1237,
+      "checkpoint": 49,
+      "exclude": true
+    },
+    {
+      "quad": 1219,
+      "checkpoint": 49,
+      "exclude": true
+    },
+    {
+      "quad": 1220,
+      "checkpoint": 51,
+      "exclude": true
+    },
+    {
+      "quad": 1318,
+      "checkpoint": 52,
+      "exclude": true
+    },
+    {
+      "quad": 1169,
+      "checkpoint": 43,
+      "exclude": true
+    },
+    {
+      "quad": 1170,
+      "checkpoint": 43,
+      "exclude": true
+    },
+    {
+      "quad": 1057,
+      "checkpoint": 81,
+      "exclude": true
+    },
+    {
+      "quad": 1252,
+      "checkpoint": 56,
+      "exclude": true
+    },
+    {
+      "quad": 1505,
+      "checkpoint": 78,
+      "exclude": true
+    },
+    {
+      "quad": 1520,
+      "checkpoint": 77,
+      "exclude": true
+    },
+    {
+      "quad": 1547,
+      "checkpoint": 75,
+      "exclude": true
+    },
+    {
+      "quad": 1731,
+      "checkpoint": 62,
+      "exclude": true
+    },
+    {
+      "quad": 1733,
+      "checkpoint": 63,
+      "exclude": true
+    },
+    {
+      "quad": 1716,
+      "checkpoint": 67,
+      "exclude": true
+    }
+  ]
+}

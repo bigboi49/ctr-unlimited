@@ -1,0 +1,259 @@
+{
+  "directory": "saphi-diwali",
+  "symbol": "custom_saphi_diwali",
+  "identity": "saphi:116",
+  "terrain_aware": true,
+  "boundary_cost": 2,
+  "links": [
+    {
+      "from_quad": 2099,
+      "to_quad": 1955,
+      "takeoff": [
+        1366,
+        319,
+        -1077
+      ],
+      "landing": [
+        1158,
+        128,
+        420
+      ],
+      "width": 130,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -564,
+        0,
+        4057
+      ]
+    },
+    {
+      "from_quad": 2096,
+      "to_quad": 1955,
+      "takeoff": [
+        752,
+        319,
+        -1070
+      ],
+      "landing": [
+        1158,
+        128,
+        420
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        1077,
+        0,
+        3952
+      ]
+    },
+    {
+      "from_quad": 2067,
+      "to_quad": 1954,
+      "takeoff": [
+        1687,
+        321,
+        -1082
+      ],
+      "landing": [
+        1405,
+        122,
+        459
+      ],
+      "width": 120,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -737,
+        0,
+        4029
+      ]
+    },
+    {
+      "from_quad": 1726,
+      "to_quad": 1717,
+      "takeoff": [
+        799,
+        -685,
+        5252
+      ],
+      "landing": [
+        1094,
+        -805,
+        6442
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        986,
+        0,
+        3976
+      ]
+    },
+    {
+      "from_quad": 1727,
+      "to_quad": 1716,
+      "takeoff": [
+        1412,
+        -685,
+        5248
+      ],
+      "landing": [
+        1707,
+        -805,
+        6442
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        982,
+        0,
+        3976
+      ]
+    },
+    {
+      "from_quad": 1092,
+      "to_quad": 1119,
+      "takeoff": [
+        -5341,
+        -631,
+        12756
+      ],
+      "landing": [
+        -6587,
+        -792,
+        12352
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -3896,
+        0,
+        -1263
+      ]
+    },
+    {
+      "from_quad": 1216,
+      "to_quad": 1119,
+      "takeoff": [
+        -5341,
+        -631,
+        12142
+      ],
+      "landing": [
+        -6587,
+        -792,
+        12352
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -4039,
+        0,
+        681
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "quad": 1092,
+      "checkpoint": 57
+    },
+    {
+      "quad": 1093,
+      "checkpoint": 57
+    },
+    {
+      "quad": 1118,
+      "checkpoint": 58
+    },
+    {
+      "quad": 1205,
+      "checkpoint": 57
+    },
+    {
+      "quad": 1216,
+      "checkpoint": 57
+    },
+    {
+      "quad": 1726,
+      "checkpoint": 35
+    },
+    {
+      "quad": 1727,
+      "checkpoint": 35
+    },
+    {
+      "quad": 1778,
+      "checkpoint": 34
+    },
+    {
+      "quad": 1948,
+      "checkpoint": 29
+    },
+    {
+      "quad": 1954,
+      "checkpoint": 29
+    },
+    {
+      "quad": 1955,
+      "checkpoint": 29
+    },
+    {
+      "quad": 1969,
+      "checkpoint": 29
+    },
+    {
+      "quad": 2066,
+      "checkpoint": 7
+    },
+    {
+      "quad": 2067,
+      "checkpoint": 28
+    },
+    {
+      "quad": 2096,
+      "checkpoint": 28
+    },
+    {
+      "quad": 2099,
+      "checkpoint": 28
+    },
+    {
+      "quad": 2639,
+      "checkpoint": 23
+    },
+    {
+      "quad": 3394,
+      "checkpoint": 82
+    },
+    {
+      "quad": 3411,
+      "checkpoint": 82
+    },
+    {
+      "quad": 3412,
+      "checkpoint": 83
+    }
+  ],
+  "manoeuvres": true,
+  "branch_checkpoints": [
+    56
+  ],
+  "parallel_lane_checkpoints": [
+    56
+  ]
+}

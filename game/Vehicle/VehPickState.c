@@ -1,5 +1,6 @@
 #include "VehCommon.h"
 #include "VehPickState.h"
+#include <game/league/LeagueSession.h>
 
 enum
 {
@@ -39,7 +40,7 @@ enum
 };
 
 
-static int VehPickState_ApplyDamage(struct Driver *victimDriver, int damageType, struct Driver *attackDriver, int reason, bool bypassProtection)
+static int VehPickState_ApplyDamage(struct Driver *victimDriver, int damageType, struct Driver *attackDriver, int reason, bool bypassProtection, enum TwinDamage impact)
 {
 	int victimState = victimDriver->kartState;
 	register int victimID CTR_PSX_REGISTER("$2");
@@ -54,7 +55,9 @@ static int VehPickState_ApplyDamage(struct Driver *victimDriver, int damageType,
 	register int one CTR_PSX_REGISTER("$20") = 1;
 
 	CTR_PSX_KEEP_VALUE(one);
-	victimDriver->pendingDamageType = 0;
+	// Passenger rounds are immediate and must not swallow a queued driver hit.
+    if (impact!=TWIN_BULLET && impact!=TWIN_ACCURATE_ROUND && impact!=TWIN_GRENADE && impact!=TWIN_MINE)
+    { victimDriver->pendingDamageType = 0; }
 
 	if (victimState == KS_MASK_GRABBED)
 	{
@@ -67,13 +70,15 @@ static int VehPickState_ApplyDamage(struct Driver *victimDriver, int damageType,
 
 	    (victimDriver->invincibleTimer != 0)))
 	{
+		if (impact==TWIN_BULLET || impact==TWIN_ACCURATE_ROUND) { goto ReturnZero; }
 		voiceType = VEH_PICK_VOICELINE_VICTIM_LAUGH;
 		characterIDs = GAME_CHARACTER_IDS;
 		victimID = victimDriver->driverID;
 		goto VictimLaugh;
 	}
 
-	if (!bypassProtection && victimDriver->instBubbleHold != NULL)
+	if (!bypassProtection && victimDriver->instBubbleHold != NULL &&
+        !(impact && g_twin.racing && g_twin.teams[victimDriver->driverID].meter.shield>0))
 	{
 		{
 			register struct Shield *shield CTR_PSX_REGISTER("$3");
@@ -115,6 +120,63 @@ CheckDamage:
 
 	victimThread = victimDriver->instSelf->thread;
 
+    if (impact && g_twin.racing)
+    {
+        TwinTeam *team=&g_twin.teams[victimDriver->driverID];
+        const bool gun=impact==TWIN_BULLET || impact==TWIN_ACCURATE_ROUND;
+        if (!victimDriver->instBubbleHold) { TwinRules_NoShield(&team->meter); }
+        const int before=team->meter.hp, shieldHP=team->meter.shield;
+        const enum TwinAction hit=TwinRules_Hit(&team->meter,TwinRules_Damage(impact),gun);
+        if (hit==TWIN_GUARD) { return 0; }
+        const int removed=before-team->meter.hp;
+        team->lostHP+=removed;
+        if (gun) { team->gunHP+=removed; }
+        else if (impact==TWIN_MINE) { team->mineHP+=removed; }
+        else if (impact==TWIN_GRENADE) { team->grenadeHP+=removed; }
+        const int blocked=shieldHP-team->meter.shield;
+        team->absorbed+=blocked;
+        if (blocked && gun) { ++team->shieldShots; }
+        if (shieldHP && !team->meter.shield)
+        {
+            // Use the native pop animation. Suppress its old one-hit grace,
+            // since any unabsorbed damage has already reached the kart.
+            struct Shield *bubble=victimDriver->instBubbleHold->thread->object;
+            bubble->flags|=SHIELD_FLAG_POP_ON_DAMAGE;
+            victimDriver->instBubbleHold=NULL;
+            TwinRules_NoShield(&team->meter);
+            ++team->shieldBreaks;
+        }
+        Twin_Impact(victimDriver,attackDriver,gun,hit==TWIN_ABSORB);
+        if (attackDriver && impact==TWIN_MINE) { ++g_twin.teams[attackDriver->driverID].mineHits; }
+        if (attackDriver && impact==TWIN_GRENADE) { ++g_twin.teams[attackDriver->driverID].grenadeHits; }
+        if (gun && attackDriver)
+        {
+            TwinTeam *source=&g_twin.teams[attackDriver->driverID];
+            ++source->hits;
+            source->gunDamage+=removed;
+            if (hit==TWIN_BREAK)
+            {
+                ++source->gunKOs;
+                TwinRules_Feedback(&source->meter,TWIN_KO);
+            }
+        }
+        if (hit==TWIN_ABSORB) { return 0; }
+        if (hit==TWIN_DENT)
+        {
+            ++team->dents;
+            victimDriver->damageColorTimer=gun?3:15;
+            if (!gun && !victimDriver->driverID)
+            {
+                OtherFX_DriverCrashing(false,65);
+                GAMEPAD_ShockForce1(victimDriver,0,50);
+            }
+            return 0;
+        }
+        // Every source of lethal crew damage takes the same native blast path.
+        ++team->breaks;
+        victimDriver->pendingDamageType=0;
+        damageType=VEH_PICK_DAMAGE_BLAST;
+    }
 	if (damageType == VEH_PICK_DAMAGE_SQUISH)
 	{
 		goto Squish;
@@ -374,6 +436,12 @@ DamageApplied:
 		if (attackDriver != victimDriver)
 		{
 			attackDriver->numTimesAttacking++;
+			if (GAME_TRACKER->leagueRace) { LeagueSession_Hit(attackDriver->driverID,victimDriver->driverID); }
+			if (victimDriver->drivingAI.style.enabled && attackDriver->driverID < len(GAME_TRACKER->drivers))
+			{
+				victimDriver->drivingAI.lastAttacker = attackDriver->driverID + 1;
+				victimDriver->drivingAI.revengeTicks = CTR_SECONDS_TO_FRAMES(6);
+			}
 		}
 	}
 
@@ -385,15 +453,23 @@ DamageApplied:
 
 int VehPickState_TrySquish(struct Driver *driver)
 {
-	return VehPickState_ApplyDamage(driver, VEH_PICK_DAMAGE_SQUISH, NULL, 0, false);
+	return VehPickState_ApplyDamage(driver, VEH_PICK_DAMAGE_SQUISH, NULL, 0, false, 0);
 }
 
 int VehPickState_NewState(struct Driver *victimDriver, int damageType, struct Driver *attackDriver, int reason)
 {
-	return VehPickState_ApplyDamage(victimDriver, damageType, attackDriver, reason, false);
+	return VehPickState_ApplyDamage(victimDriver, damageType, attackDriver, reason, false, 0);
+}
+
+// Call only from actual items. Track hazards share several damage codes
+// with weapons, so the native damage dispatch alone cannot tell them apart.
+int Twin_ItemHit(struct Driver *d,int type,struct Driver *attacker,int reason,enum TwinDamage impact)
+{
+    if (!g_twin.racing) { return RB_Hazard_HurtDriver(d,type,attacker,reason); }
+    return VehPickState_ApplyDamage(d,type,attacker,reason,false,impact);
 }
 
 int VehPickState_ForceDamage(struct Driver *driver, int damageType)
 {
-	return VehPickState_ApplyDamage(driver, damageType, NULL, 0, true);
+	return VehPickState_ApplyDamage(driver, damageType, NULL, 0, true, 0);
 }

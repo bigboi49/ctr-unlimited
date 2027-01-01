@@ -1,5 +1,7 @@
 #include <shared/ctr_test.h>
 #include <common.h>
+#include <game/twin-turbo/TwinTurbo.h>
+TwinSession g_twin;
 #include <platform/config/native_controls.h>
 
 struct sData sdata_static;
@@ -10,6 +12,7 @@ static struct RectMenu s_menu;
 static int s_devices[PLATFORM_INPUT_PAD_COUNT];
 static bool s_rumble[PLATFORM_INPUT_PAD_COUNT];
 static bool s_vibration[PLATFORM_INPUT_PAD_COUNT];
+static bool s_autoAccelerate[PLATFORM_INPUT_PAD_COUNT];
 static bool s_capturing;
 static bool s_confirming;
 static char s_lastLabel[128], s_lastValue[128];
@@ -51,6 +54,8 @@ bool NativeControls_CanVibrate(int device)
 	return device >= 0 && device < PLATFORM_INPUT_PAD_COUNT && s_rumble[device];
 }
 bool NativeControls_GetPlayerVibration(int player) { return s_vibration[player]; }
+bool NativeControls_GetAutoAccelerate(int player) { return s_autoAccelerate[player]; }
+void NativeControls_SetAutoAccelerate(int player, bool enabled) { s_autoAccelerate[player] = enabled; }
 void NativeControls_SetPlayerVibration(int player, bool enabled) { s_vibration[player] = enabled; }
 const char *NativeControls_GetDeviceName(int device) { return device == TEST_KEYBOARD_DEVICE ? "Keyboard" : s_gamepadName; }
 int NativeControls_GetAvailableDevices(int player, int *dst, int max)
@@ -134,6 +139,45 @@ static void Press(int buttons)
 	MM_MenuProc_Controls(&s_menu);
 }
 
+static void TestSecondController(int mode)
+{
+	s_tracker.gameMode1 = mode;
+	s_tracker.numPlyrCurrGame = 2;
+	s_tracker.numPlyrNextGame = 1;
+	GAMEPADS->numGamepadsConnected = 3;
+	struct GamepadBuffer *pads = GAMEPADS->gamepad;
+	pads[0].buttonsTapped = 0;
+	pads[0].buttonsHeldCurrFrame = BTN_L1;
+	pads[1].buttonsTapped = BTN_DOWN;
+	sdata->buttonTapPerPlayer[1] = BTN_DOWN;
+	CTR_TEST_CHECK(SharedMenu_Tapped() == BTN_DOWN && SharedMenu_Seat() == 1, "P2 can move the shared cursor");
+	sdata->buttonTapPerPlayer[0] = BTN_CROSS;
+	CTR_TEST_CHECK(SharedMenu_Tapped() == BTN_CROSS, "simultaneous presses never combine");
+	sdata->buttonTapPerPlayer[0] = sdata->buttonTapPerPlayer[1] = 0;
+	CTR_TEST_CHECK(!SharedMenu_Tapped(), "cleared submenu input stays cleared");
+
+	MM_Controls_SelectPlayer(SharedMenu_Seat());
+	s_menu.rowSelected = 0;
+	s_scroll.offset = 0;
+	MM_MenuProc_Controls(&s_menu);
+	MM_MenuProc_Controls(&s_menu);
+	CTR_TEST_CHECK(s_player == 1 && s_rows[s_menu.rowSelected].kind == CONTROLS_ROW_AUTO_ACCELERATE,
+	               "P2 navigates to their throttle without touching P1");
+	const bool p1 = s_autoAccelerate[0], p2 = s_autoAccelerate[1];
+	pads[1].buttonsTapped = BTN_CROSS;
+	MM_MenuProc_Controls(&s_menu);
+	CTR_TEST_CHECK(s_autoAccelerate[1] != p2 && s_autoAccelerate[0] == p1, "P2 toggles only their own throttle");
+	pads[1].buttonsTapped = BTN_L1;
+	MM_MenuProc_Controls(&s_menu);
+	CTR_TEST_CHECK(s_player == 0, "P2 can change the editing slot");
+	pads[1].buttonsTapped = 0;
+	pads[2].buttonsTapped = BTN_DOWN;
+	CTR_TEST_CHECK(SharedMenu_Seat() == ((mode & MAIN_MENU) ? 2 : 0), "pause only listens to racing seats");
+	pads[2].buttonsTapped = pads[0].buttonsHeldCurrFrame = 0;
+	GAMEPADS->numGamepadsConnected = 0;
+	s_autoAccelerate[1] = p2;
+}
+
 static void TestPlayers(int mode)
 {
 	s_player = 0; // No public reset of the persistent selected player.
@@ -171,6 +215,20 @@ static void TestPlayers(int mode)
 		               "the displayed value updates immediately after toggling");
 		Press(BTN_CROSS);
 		CTR_TEST_CHECK(s_vibration[player] == enabled, "toggling back restores the initial Controls preference");
+		Press(BTN_DOWN);
+		CTR_TEST_CHECK(s_rows[s_menu.rowSelected].kind == CONTROLS_ROW_AUTO_ACCELERATE,
+		               "Auto Accelerate sits immediately below Vibration");
+		CTR_TEST_CHECK(s_rowCount == (int)len(s_rows), "all gamepad bindings still fit including the last row");
+		Press(BTN_CROSS);
+		for (int other = 0; other < PLATFORM_INPUT_PAD_COUNT; ++other)
+		{
+			CTR_TEST_CHECK(s_autoAccelerate[other] == (other == player), "Auto Accelerate changes only the selected seat");
+		}
+		Controls_DrawRow(&s_devices[player], s_menu.rowSelected, 0, true, NULL);
+		CTR_TEST_CHECK(strcmp(s_lastLabel, LANG_GetString(LNG_EXPANDED_AUTO_ACCELERATE)) == 0 &&
+		               strcmp(s_lastValue, LANG_GetString(LNG_EXPANDED_ON)) == 0, "the localised row immediately shows On");
+		Press(BTN_CROSS);
+		CTR_TEST_CHECK(!s_autoAccelerate[player] && s_vibration[player] == enabled, "toggle off leaves vibration alone");
 	}
 }
 
@@ -245,6 +303,11 @@ static void TestUnavailableDevices(void)
 		CTR_TEST_CHECK(s_vibrationColor == (JUSTIFY_RIGHT | GRAY), "unavailable vibration values are gray");
 		Press(BTN_CROSS);
 		CTR_TEST_CHECK(s_vibration[0] == before, "unsupported devices cannot change the player's vibration preference");
+		Press(BTN_DOWN);
+		Press(BTN_CROSS);
+		CTR_TEST_CHECK(s_autoAccelerate[0], "Auto Accelerate also works on keyboards and can be set before connecting a pad");
+		Press(BTN_CROSS);
+		Press(BTN_UP);
 	}
 }
 
@@ -349,6 +412,9 @@ int main(void)
 	TestPlayers(MAIN_MENU);
 	CTR_TEST_SECTION("Per-player vibration while paused");
 	TestPlayers(ARCADE_MODE | PAUSE_1);
+	CTR_TEST_SECTION("P2 controls the front end and pause menu");
+	TestSecondController(MAIN_MENU);
+	TestSecondController(ARCADE_MODE | PAUSE_1);
 	CTR_TEST_SECTION("Unavailable vibration devices");
 	TestUnavailableDevices();
 	CTR_TEST_SECTION("Device changes and restoring defaults");

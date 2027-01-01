@@ -1,0 +1,31 @@
+{
+  "symbol": "custom_frozen_halls",
+  "identity": "local:frozen-halls",
+  "directory": "frozen-halls",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "checkpoint_order": "sequential",
+  "tile_edge": 35,
+  "boundary_cost": 2,
+  "checkpoint_radius": 980,
+  "links": [],
+  "areas": [
+    {
+      "quad": 12773,
+      "checkpoint": 108,
+      "exclude": true
+    },
+    {
+      "quad": 12775,
+      "checkpoint": 108,
+      "exclude": true
+    }
+  ],
+  "open_course": true,
+  "corridor_radius": 380,
+  "stage_ends": [
+    73,
+    169
+  ],
+  "review_notes": "Fit the approach to each portal separately. The stage controller handles transfers. Leave the pit and hall lane choices available."
+}

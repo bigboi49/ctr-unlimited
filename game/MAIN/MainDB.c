@@ -71,6 +71,14 @@ int MainDB_GetOTMemSize(u32 gameMode1, int numPlyrCurrGame)
 	return retailSize * NATIVE_DRAW_DISTANCE_SCALE;
 }
 
+int MainDB_GetPrimMemCapacity(int requestedBytes)
+{
+	// Instances are emitted before the level. Detailed imported racers can fill
+	// retail's packet arena and make the road disappear despite ample model RAM.
+	enum { NATIVE_PRIM_MEM_MIN_BYTES = 1024 * 1024 };
+	return requestedBytes > 0 && requestedBytes < NATIVE_PRIM_MEM_MIN_BYTES ? NATIVE_PRIM_MEM_MIN_BYTES : requestedBytes;
+}
+
 void MainDB_PrimMem(struct PrimMem *primMem, u32 size)
 {
 	u32 alignedSize;

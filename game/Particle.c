@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/ParticleBudget.h>
 
 enum
 {
@@ -1474,7 +1475,7 @@ static void Particle_LinkOscillators(struct Particle *p, struct ParticleOscillat
 	*link = NULL;
 }
 
-struct Particle *Particle_Init(u32 param_1, struct IconGroup *ig, struct ParticleEmitter *emSet)
+struct Particle *Particle_Init(u32 priority, struct IconGroup *ig, struct ParticleEmitter *emSet)
 {
 	struct GameTracker *gGT = sdata->gGT;
 	struct Particle *p;
@@ -1482,7 +1483,12 @@ struct Particle *Particle_Init(u32 param_1, struct IconGroup *ig, struct Particl
 	u32 flagsAxis = 0;
 	int particleType = 0;
 
-	(void)param_1;
+	// Keep the additional level-specific slots out of reach of exhaust,
+	// skid smoke and other cosmetics, even when their threads run first.
+	if (priority != PARTICLE_PRIORITY_HAZARD && gGT->numParticles >= PARTICLE_RACE_CAPACITY)
+	{
+		return NULL;
+	}
 
 	p = (struct Particle *)LIST_RemoveFront(&gGT->JitPools.particle.free);
 	if (p == NULL)

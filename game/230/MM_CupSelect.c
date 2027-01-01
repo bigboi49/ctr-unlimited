@@ -113,6 +113,7 @@ void MM_CupSelect_MenuProc(struct RectMenu *menu)
 			}
 
 			// return to character selection
+			if (GAME_TRACKER->spectatorRace) { MM_JumpTo_Characters(); return; }
 			MM_DESIRED_MENU = &MM_MENU_CHARACTER_SELECT;
 
 			MM_Characters_RestoreIDs();

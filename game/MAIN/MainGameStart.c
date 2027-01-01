@@ -1,4 +1,7 @@
 #include <common.h>
+#include <game/league/LeagueSession.h>
+#include <game/Vehicle/VehAI.h>
+#include <game/twin-turbo/TwinTurbo.h>
 
 void MainGameStart_Initialize(struct GameTracker *gGT, b32 boolStopAudio)
 {
@@ -46,6 +49,11 @@ void MainGameStart_Initialize(struct GameTracker *gGT, b32 boolStopAudio)
 	}
 
 	VehBirth_TeleportAll(gGT, VEH_BIRTH_SPAWN_INIT_RACE_STATE);
+	// TeleportAll clears new-race AI snapshots, including slot zero in spectator mode.
+	// Bind after all spawns and retries, before the first controller tick.
+	LeagueSession_Grid(gGT);
+	VehAI_ArcadeGrid(gGT);
+	Twin_Start(gGT);
 	Chaos_BeginRace(gGT);
 }
 

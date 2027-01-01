@@ -19,6 +19,7 @@ bool Bank_CustomCharacterVoice(uint16_t soundID, struct OtherFX *meta, uint16_t 
 struct Model *LOAD_GetExtraCharacterModelByName(char *searchName);
 void LOAD_FinalizeExtraCharacterModels(void);
 void LOAD_ResetCharacterModelCache(void);
+void LOAD_RestoreCharacterTextures(void);
 void LOAD_FinalizeCharacterModels(struct BigHeader *bigfile);
 struct Model *LOAD_GetDriverModel(int driverID, int baseID);
 // A selection's own model at a detail, outside any driver: preparing loads it into

@@ -124,9 +124,17 @@ add_executable(crash_team_racing_expanded
     platform/config/native_config.c
     platform/config/native_camera_preferences.c
     platform/config/native_profile.c
+    platform/native_racer_profiles.c
+    game/players/RacerProfiles.c
+    game/players/RacerSession.c
+    game/league/League.c
+    game/league/LeagueHistory.c
+    game/league/LeagueSeason.c
+    game/league/LeagueSession.c
     platform/config/native_controls.c
     platform/native_glad.c
     platform/native_build_info.c
+    platform/native_launch.c
 )
 file(GLOB_RECURSE CTR_SHIPPED_TEXT_CATALOGS CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/resources/text/*/expanded.toml"
@@ -183,7 +191,7 @@ if(CTR_DIAGNOSTICS)
 endif()
 #TODO(aalhendi): fix warnings
 ctr_native_apply_common_options(crash_team_racing_expanded)
-target_link_libraries(crash_team_racing_expanded SDL3::SDL3 tomlc17 ctr_native_io)
+target_link_libraries(crash_team_racing_expanded PRIVATE SDL3::SDL3 tomlc17 ctr_native_io)
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/CtrNativeTrackTools.cmake")
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
     target_link_options(crash_team_racing_expanded PRIVATE -static-libgcc)
@@ -192,7 +200,19 @@ if(MINGW)
     target_link_options(crash_team_racing_expanded PRIVATE -static)
 endif()
 
+include(cmake/UnlimitedRoads.cmake)
+include(cmake/PackInstaller.cmake)
 include(CTest)
 if(BUILD_TESTING)
     add_subdirectory(tests)
+    if(TARGET ctr_pack_installer)
+        if(NOT Python3_EXECUTABLE)
+            find_package(Python3 3.10 QUIET COMPONENTS Interpreter)
+        endif()
+        if(Python3_Interpreter_FOUND)
+            add_test(NAME test_pack_installer
+                COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_packs.py"
+                    "$<TARGET_FILE_DIR:crash_team_racing_expanded>/Install Packs.exe")
+        endif()
+    endif()
 endif()

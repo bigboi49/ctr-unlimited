@@ -1,0 +1,44 @@
+RACE SPECTATOR
+
+Choose Arcade, then Single Race or Cup, and select SPECTATE (NO PLAYERS)
+on the player-count screen. Choose difficulty and a track or cup as usual;
+character selection is skipped. The roster settings supply the entire AI
+field, including slot one, with up to 16 racers. Cup rosters and points carry
+over between rounds. Results wait for every racer to finish. Spectator events
+do not earn player unlocks or overwrite personal high scores.
+
+AI-only events start in BUSIEST PACK view. Insert cycles between:
+  CHASE          Follow one racer with the normal kart camera.
+  LEADERS        Pull back to frame the leader and nearby front runners.
+  BUSIEST PACK   Follow the largest nearby group of racers.
+
+Group views stay closer when the pack is compact, and pull back as it spreads.
+They compare side, front and rear angles for clear views of several racers,
+then ease between angles instead of always following from behind. Automatic
+selection reassesses the group every four seconds, with a preference for
+staying on the current pack. Chase mode switches racers every ten seconds.
+Pausing also pauses the switching timer. Camera collision pulls the group view
+in near track surfaces, so tight tunnels may show fewer racers.
+
+Controls:
+  Insert             Cycle Chase / Leaders / Busiest Pack.
+  Tab                Cycle views in an AI-only event.
+  Page Up or [       Previous racer; switch to Chase and hold that racer.
+  Page Down or ]     Next racer; switch to Chase and hold that racer.
+  Home or Backslash  Toggle automatic selection / hold the current target.
+
+The overlay shows the anchor racer's position, lap, fruit, steering, braking,
+drift state, reserves and slide meter. Difficulty, route and current tactic
+identify its controller. Tactics are FOLLOW (normal driving), PASS (moving
+around traffic), AVOID (moving around a hazard), and YIELD (coasting or braking
+for blocked space). Group views also show how many nearby racers they frame.
+
+Easy deliberately avoids planned powerslides. Normal occasionally uses short
+slides, with an occasional longer chain. Hard actively seeks safe chains and
+turn hops. Super Hard and Ultra Hard also seek slide opportunities on open
+straights. Steering anticipates turning momentum, and boost timing considers
+the approaching bend, the real meter and remaining reserves. Racers can bank
+a boost early before ending a turn, or charge longer to build reserves. They
+wait until near reserve expiry before using an otherwise weak early boost.
+A full meter is not required, and a triple is never a quota: blocked space,
+a hazard, poor alignment or a collision can still end the slide.

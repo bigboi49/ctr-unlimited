@@ -1,4 +1,6 @@
 #include "VehCommon.h"
+#include <game/HOWL/HOWL_RaceAudio.h>
+#include "../RenderBucket/CustomVehiclePresentation.h"
 
 enum
 {
@@ -32,7 +34,6 @@ enum
 	TURBO_ALPHA_FULL_MINUS_ONE = 0xfff,
 	TURBO_FADE_FAST_STEP = 0x100,
 	TURBO_FADE_SLOW_STEP = 0x40,
-	TURBO_STOP_SFX_ID = -1,
 };
 
 #define VEH_TURBO_FIELD(cursor, type, offset) (*(type *)((cursor) + (offset)))
@@ -76,7 +77,7 @@ void VehTurbo_ProcessBucket(struct Thread *turboThread)
 		driverBase = turbo->driver->instSelf;
 
 		i = 0;
-		if (initialGameTracker->numPlyrCurrGame != 0)
+		if (Twin_Views(initialGameTracker) != 0)
 		{
 			loopGameTracker = GAME_TRACKER;
 			primary = (u32)primaryBase;
@@ -107,7 +108,7 @@ void VehTurbo_ProcessBucket(struct Thread *turboThread)
 				secondary += sizeof(struct InstDrawPerPlayer);
 				driver += sizeof(struct InstDrawPerPlayer);
 				i++;
-			} while (i < loopGameTracker->numPlyrCurrGame);
+			} while (i < Twin_Views(loopGameTracker));
 		}
 
 		turboThread = turboThread->siblingThread;
@@ -121,6 +122,7 @@ void VehTurbo_ThDestroy(struct Thread *t)
 	struct Turbo *turboObj = t->object;
 	struct Driver *d = turboObj->driver;
 	d->actionsFlagSet &= ~ACTION_TURBO_ITEM;
+	OtherFX_RecycleMute(&d->driverAudioPtrs[TURBO_AUDIO_SLOT]);
 
 	INSTANCE_Death(turboObj->inst);
 	INSTANCE_Death(t->inst);
@@ -145,7 +147,6 @@ void VehTurbo_ThTick(struct Thread *turboThread)
 	register u32 fireAudioVolumeField CTR_PSX_REGISTER("$5");
 	register u32 fireSfxParams CTR_PSX_REGISTER("$2");
 	register u32 fireRecycleParams CTR_PSX_REGISTER("$6");
-	u32 stopSfxParams;
 
 	// NOTE(aalhendi): Retail thread ticks re-enter after ThTick_FastRET instead of returning as one-shot callbacks.
 	do
@@ -224,10 +225,25 @@ void VehTurbo_ThTick(struct Thread *turboThread)
 		instance->matrix.m[2][1] = (s16)(instanceDriver->matrix.m[2][1] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
 		instance->matrix.m[2][2] = (s16)(instanceDriver->matrix.m[2][2] * fireSize >> TURBO_FIRE_MATRIX_SCALE_SHIFT);
 
-		MTC2(((u32)(driver->instSelf->scale.x * TURBO_FIRE_LEFT_X_NUMERATOR >> TURBO_FIRE_LEFT_X_SHIFT) & 0xffff) |
-		         ((u32)(driver->instSelf->scale.y * TURBO_FIRE_Y_NUMERATOR >> TURBO_FIRE_Y_SHIFT) << 16),
+		// The shared socket owner takes FP8 offsets; flame transforms use whole units.
+		int fireHeight = (instanceDriver->scale.y * TURBO_FIRE_Y_NUMERATOR >> TURBO_FIRE_Y_SHIFT) * FP8_ONE;
+		int fireRear = (instanceDriver->scale.z * TURBO_FIRE_Z_NUMERATOR >> TURBO_FIRE_Z_SHIFT) * FP8_ONE;
+		CustomVehiclePresentation_AdjustExhaust(instanceDriver, &fireHeight, &fireRear);
+        const bool twinPipes=g_twin.racing;
+        int twinX=0;
+        if (twinPipes)
+        {
+            const TwinSocket nozzle=Twin_Exhaust();
+            twinX=(nozzle.x*32+500)/1000;
+            fireHeight=instanceDriver->scale.y*nozzle.y*4/1000;
+            fireRear=instanceDriver->scale.z*nozzle.z*4/1000;
+        }
+		fireHeight /= FP8_ONE;
+		fireRear /= FP8_ONE;
+		MTC2(((u32)(driver->instSelf->scale.x * (twinPipes?twinX:TURBO_FIRE_LEFT_X_NUMERATOR) >> TURBO_FIRE_LEFT_X_SHIFT) & 0xffff) |
+		         ((u32)fireHeight << 16),
 		     0);
-		MTC2(driver->instSelf->scale.z * TURBO_FIRE_Z_NUMERATOR >> TURBO_FIRE_Z_SHIFT, 1);
+		MTC2(fireRear, 1);
 		CTR_PSX_GTE_PIPELINE_DELAY();
 		gte_rt();
 		VEH_TURBO_STORE_TRANSLATION(&instance->matrix.t[0]);
@@ -247,10 +263,10 @@ void VehTurbo_ThTick(struct Thread *turboThread)
 		VehPhysForce_ScaleMatrix(driver, &instance->matrix);
 		VehPhysForce_ScaleMatrix(driver, &turbo->inst->matrix);
 
-		MTC2(((u32)(driver->instSelf->scale.x * TURBO_FIRE_RIGHT_X_NUMERATOR >> TURBO_FIRE_RIGHT_X_SHIFT) & 0xffff) |
-		         ((u32)(driver->instSelf->scale.y * TURBO_FIRE_Y_NUMERATOR >> TURBO_FIRE_Y_SHIFT) << 16),
+		MTC2(((u32)(driver->instSelf->scale.x * (twinPipes?-2*twinX:TURBO_FIRE_RIGHT_X_NUMERATOR) >> TURBO_FIRE_RIGHT_X_SHIFT) & 0xffff) |
+		         ((u32)fireHeight << 16),
 		     0);
-		MTC2(driver->instSelf->scale.z * TURBO_FIRE_Z_NUMERATOR >> TURBO_FIRE_Z_SHIFT, 1);
+		MTC2(fireRear, 1);
 		CTR_PSX_GTE_PIPELINE_DELAY();
 		gte_rt();
 		VEH_TURBO_STORE_TRANSLATION(&turbo->inst->matrix.t[0]);
@@ -307,8 +323,8 @@ void VehTurbo_ThTick(struct Thread *turboThread)
 			turbo->fireDisappearCountdown--;
 		}
 
-		// player of any kind
-		if (instanceDriver->thread->modelIndex == DYNAMIC_PLAYER)
+		// Only the local karts own continuous exhaust sounds.
+		if (HowlRace_LocalKart(GAME_TRACKER, driver))
 		{
 			fireSfxVolume = TURBO_AUDIO_VOLUME_BASE;
 			fireSfxVolume -= (u16)instance->alphaScale >> TURBO_AUDIO_ALPHA_SHIFT;
@@ -403,16 +419,7 @@ void VehTurbo_ThTick(struct Thread *turboThread)
 		goto ContinueTurbo;
 
 	StopTurbo:
-		if (instanceDriver->thread->modelIndex == DYNAMIC_PLAYER)
-		{
-			stopSfxParams = HOWL_SFX_CENTER_NO_DISTORTION;
-			if ((driver->actionsFlagSet & ACTION_ENGINE_ECHO) != 0)
-			{
-				stopSfxParams = HOWL_SFX_CENTER_NO_DISTORTION | HOWL_SFX_ECHO_FLAG;
-			}
-
-			OtherFX_RecycleNew(driverAudio, TURBO_STOP_SFX_ID, stopSfxParams);
-		}
+		OtherFX_RecycleMute(driverAudio);
 		turboThread->flags |= THREAD_FLAG_DEAD;
 
 	ContinueTurbo:

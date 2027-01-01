@@ -2,59 +2,73 @@
 #include <platform/custom-tracks/native_track_file.h>
 #include <platform/custom-tracks/native_track_library.h>
 #include <platform/custom-tracks/native_track_validate.h>
+#include <platform/native_model_textures.h>
 #include <stdio.h>
+#include <platform/native_log.h>
 
 CTR_STATIC_ASSERT(NATIVE_TRACK_LEV_HEADER_MIN_BYTES == offsetof(struct Level, visMem) + sizeof(((struct Level *)0)->visMem));
 
 static int LOAD_NativeTrackFile(struct LoadQueueSlot *slot)
 {
-	int vram = slot->type_UNUSED == LT_NATIVE_TRACK_VRM;
-	enum NativeTrackFileRole role = vram ? NATIVE_TRACK_FILE_VRM : NATIVE_TRACK_FILE_LEV;
+	const int vram = slot->type_UNUSED == LT_NATIVE_TRACK_VRM;
+	const enum NativeTrackFileRole role = vram ? NATIVE_TRACK_FILE_VRM : NATIVE_TRACK_FILE_LEV;
 	struct NativeTrackFile *file = NativeTrackFile_Open(NativeTrackLibrary_Current(), slot->subfileIndex, role);
-	if (file == NULL)
+	if (!file)
 	{
+		Platform_LogWarn("[Tracks] Cannot open level %u role %d\n", (unsigned)slot->subfileIndex, role);
 		return 0;
 	}
-
 	size_t bytes = NativeTrackFile_SectorBytes(file);
 	size_t size = NativeTrackFile_Size(file);
-	if (bytes > (size_t)MEMPACK_GetFreeBytes())
+	const int freeBytes = MEMPACK_GetFreeBytes();
+	if (bytes == 0 || bytes > NATIVE_TRACK_FILE_MAX_BYTES || freeBytes <= 0 ||
+	    (vram && bytes > (size_t)freeBytes) || MEMPACK_PushState() >= MEMPACK_BOOKMARK_COUNT)
 	{
+		Platform_LogWarn("[Tracks] No space or bookmark for %zu bytes, free %d\n", bytes, freeBytes);
 		NativeTrackFile_Close(file);
 		return 0;
 	}
-	if (MEMPACK_PushState() >= MEMPACK_BOOKMARK_COUNT)
-	{
-		NativeTrackFile_Close(file);
-		return 0;
-	}
-	void *buffer = MEMPACK_AllocMem((int)bytes, NULL);
-	int ok = buffer != NULL && NativeTrackFile_Read(file, buffer, bytes);
+
+	// Read directly into the already reserved pack whenever the full file fits.
+	// Otherwise stage on the host so the texture trailer never counts towards the arena limit.
+	const bool inPack = bytes <= (size_t)freeBytes;
+	void *source = inPack ? MEMPACK_AllocMem((int)bytes, NULL) : malloc(bytes);
+	const char *failure = NULL;
+	if (!source) { failure = "host staging allocation"; }
+	else if (!NativeTrackFile_Read(file, source, bytes)) { failure = "file read or validation"; }
+	else if (!vram && !NativeModelTextures_PrepareTrack(source, size, &size)) { failure = "texture upload"; }
 	NativeTrackFile_Close(file);
-	if (!ok)
+	if (!failure && !vram)
 	{
+		bytes = MEMPACK_ALIGN_SIZE(size);
+		if (bytes > NATIVE_TRACK_LEVEL_MAX_BYTES || bytes > (size_t)freeBytes) { failure = "level arena"; }
+	}
+	if (failure)
+	{
+		Platform_LogWarn("[Tracks] %s failed for %zu bytes, free %d\n", failure, bytes, freeBytes);
+		if (!inPack) { free(source); }
 		MEMPACK_PopState();
 		return 0;
 	}
 
+	void *buffer = source;
 	if (!vram)
 	{
-		// Keep the LEV allocation while removing the temporary rollback bookmark.
+		// Pop restores the cursor without erasing the bytes. Reclaim only the
+		// validated arena payload. The VRM callback owns its temporary bookmark.
 		MEMPACK_PopState();
 		buffer = MEMPACK_AllocMem((int)bytes, NULL);
-		MEMPACK_ReallocMem((int)size);
+		if (!inPack)
+		{
+			memcpy(buffer, source, size);
+			free(source);
+		}
 	}
 	slot->flags |= LT_MEMPACK;
 	slot->ptrDestination = buffer;
 	slot->size_UNUSED = (u32)size;
-	if (vram)
-	{
-		LOAD_VramFileCallback(slot);
-	}
-	else
-	{
-		LOAD_DramFileCallback(slot);
-	}
+	if (vram) { LOAD_VramFileCallback(slot); }
+	else { LOAD_DramFileCallback(slot); }
 	return 1;
 }
 
@@ -130,7 +144,7 @@ void LOAD_NextQueuedFile()
 		case LT_NATIVE_TRACK_VRM:
 			if (!LOAD_NativeTrackFile(curr))
 			{
-				fprintf(stderr, "Could not load custom track %d (%s)\n", curr->subfileIndex,
+				Platform_LogWarn("Could not load custom track %d (%s)\n", curr->subfileIndex,
 				        curr->type_UNUSED == LT_NATIVE_TRACK_VRM ? "VRM" : "LEV");
 				// Discard pending level files and return through the normal menu load.
 				sdata->queueLength = 1;

@@ -1,4 +1,5 @@
 #include <common.h>
+#include "../RenderLevel/RenderLevelTextures.h"
 
 void LOAD_StringToUpper(char *path)
 {
@@ -95,6 +96,13 @@ void LOAD_DramFileCallback(struct LoadQueueSlot *lqs)
 		{
 			struct DramPointerMap *dpm = (struct DramPointerMap *)&realFileBuf[ptrMapOffset];
 
+			if (callback == LOAD_Callback_LEV)
+			{
+				// Original courses also mix pointer mosaics and inline tiles. In
+				// particular, Hot Air Skyway's animated pad UVs look like addresses
+				// inside the expanded arena, and change on every animation frame.
+				RenderLevelTextures_Record(realFileBuf, (u32)ptrMapOffset, (const u32 *)DRAM_GETOFFSETS(dpm), dpm->numBytes >> 2);
+			}
 			LOAD_RunPtrMap(realFileBuf, (int *)DRAM_GETOFFSETS(dpm), dpm->numBytes >> 2);
 
 			if ((lqs->flags & LT_MEMPACK) != 0)

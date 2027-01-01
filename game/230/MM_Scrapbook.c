@@ -110,7 +110,7 @@ void MM_Scrapbook_PlayMovie(struct RectMenu *menu)
 		(void)stateValue;
 		(void)gameTracker;
 		(void)gameTrackerPage;
-		getButtonPress = (MM_GAME_BUTTON_TAPS[0] & SCRAPBOOK_SKIP_INPUT);
+		getButtonPress = (SharedMenu_Tapped() & SCRAPBOOK_SKIP_INPUT);
 		nativeUploaded = 0;
 
 
@@ -123,7 +123,7 @@ void MM_Scrapbook_PlayMovie(struct RectMenu *menu)
 
 		if ((getButtonPress != 0) || (nativeUploaded == 0))
 		{
-			if ((MM_GAME_BUTTON_TAPS[0] & SCRAPBOOK_SKIP_INPUT) != 0)
+			if ((SharedMenu_Tapped() & SCRAPBOOK_SKIP_INPUT) != 0)
 			{
 				RaceFlag_SetFullyOnScreen();
 			}

@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/Vehicle/VehStages.h>
 #include <widescreen.h>
 
 enum
@@ -564,7 +565,7 @@ void UI_DrawLapCount(s16 posX, int posY, int unusedScale, struct Driver *d)
 	// 1P or 2P
 	if (numPlyrCurrGame < UI_LAP_COUNT_SPLIT_PLAYER_COUNT)
 	{
-		DecalFont_DrawLine(sdata->lngStrings[LNG_LAP], posX, posY, FONT_SMALL, (JUSTIFY_RIGHT | PERIWINKLE));
+		DecalFont_DrawLine(VehStages_IsStaged(gGT) ? "STAGE" : sdata->lngStrings[LNG_LAP], posX, posY, FONT_SMALL, (JUSTIFY_RIGHT | PERIWINKLE));
 
 		sprintf(&message[0], &sdata->s_intDividing[0], currLap, numLaps);
 		str = &message[0];

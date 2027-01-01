@@ -1,0 +1,977 @@
+{
+  "symbol": "custom_gundrak_circuit",
+  "identity": "local:gundrak-circuit",
+  "directory": "gundrak-circuit",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "boundary_cost": 2,
+  "links": [],
+  "areas": [
+    {
+      "quad": 522,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 568,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 569,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 570,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 571,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 573,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 574,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 575,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 576,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 577,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 578,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 579,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 581,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 582,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 583,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 584,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 585,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 586,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 587,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 590,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 591,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 592,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 594,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 596,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 599,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 1033,
+      "checkpoint": 174,
+      "allow_water": true
+    },
+    {
+      "quad": 1037,
+      "checkpoint": 174,
+      "allow_water": true
+    },
+    {
+      "quad": 1038,
+      "checkpoint": 174,
+      "allow_water": true
+    },
+    {
+      "quad": 1043,
+      "checkpoint": 174,
+      "allow_water": true
+    },
+    {
+      "quad": 1045,
+      "checkpoint": 174,
+      "allow_water": true
+    },
+    {
+      "quad": 1051,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 1052,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 1058,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 1063,
+      "checkpoint": 166,
+      "allow_water": true
+    },
+    {
+      "quad": 1081,
+      "checkpoint": 167,
+      "allow_water": true
+    },
+    {
+      "quad": 1088,
+      "checkpoint": 168,
+      "allow_water": true
+    },
+    {
+      "quad": 1092,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 1093,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 1094,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 1095,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 1096,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 1097,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 1098,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 1099,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 1100,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 1101,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 1102,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 1103,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 1104,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 1105,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 1106,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 1107,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 1108,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 1109,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 1110,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 1112,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 1113,
+      "checkpoint": 166,
+      "allow_water": true
+    },
+    {
+      "quad": 1114,
+      "checkpoint": 165,
+      "allow_water": true
+    },
+    {
+      "quad": 1115,
+      "checkpoint": 166,
+      "allow_water": true
+    },
+    {
+      "quad": 1116,
+      "checkpoint": 166,
+      "allow_water": true
+    },
+    {
+      "quad": 1118,
+      "checkpoint": 166,
+      "allow_water": true
+    },
+    {
+      "quad": 1120,
+      "checkpoint": 166,
+      "allow_water": true
+    },
+    {
+      "quad": 1122,
+      "checkpoint": 166,
+      "allow_water": true
+    },
+    {
+      "quad": 1123,
+      "checkpoint": 166,
+      "allow_water": true
+    },
+    {
+      "quad": 1124,
+      "checkpoint": 167,
+      "allow_water": true
+    },
+    {
+      "quad": 1125,
+      "checkpoint": 167,
+      "allow_water": true
+    },
+    {
+      "quad": 1127,
+      "checkpoint": 167,
+      "allow_water": true
+    },
+    {
+      "quad": 1128,
+      "checkpoint": 167,
+      "allow_water": true
+    },
+    {
+      "quad": 1131,
+      "checkpoint": 168,
+      "allow_water": true
+    },
+    {
+      "quad": 1132,
+      "checkpoint": 168,
+      "allow_water": true
+    },
+    {
+      "quad": 1134,
+      "checkpoint": 168,
+      "allow_water": true
+    },
+    {
+      "quad": 1141,
+      "checkpoint": 163,
+      "allow_water": true
+    },
+    {
+      "quad": 1146,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 1149,
+      "checkpoint": 164,
+      "allow_water": true
+    },
+    {
+      "quad": 1227,
+      "checkpoint": 169,
+      "allow_water": true
+    },
+    {
+      "quad": 1231,
+      "checkpoint": 169,
+      "allow_water": true
+    },
+    {
+      "quad": 1235,
+      "checkpoint": 169,
+      "allow_water": true
+    },
+    {
+      "quad": 1237,
+      "checkpoint": 169,
+      "allow_water": true
+    },
+    {
+      "quad": 1240,
+      "checkpoint": 169,
+      "allow_water": true
+    },
+    {
+      "quad": 1244,
+      "checkpoint": 170,
+      "allow_water": true
+    },
+    {
+      "quad": 1246,
+      "checkpoint": 170,
+      "allow_water": true
+    },
+    {
+      "quad": 1249,
+      "checkpoint": 170,
+      "allow_water": true
+    },
+    {
+      "quad": 1250,
+      "checkpoint": 170,
+      "allow_water": true
+    },
+    {
+      "quad": 1251,
+      "checkpoint": 170,
+      "allow_water": true
+    },
+    {
+      "quad": 1256,
+      "checkpoint": 171,
+      "allow_water": true
+    },
+    {
+      "quad": 1257,
+      "checkpoint": 171,
+      "allow_water": true
+    },
+    {
+      "quad": 1259,
+      "checkpoint": 171,
+      "allow_water": true
+    },
+    {
+      "quad": 1260,
+      "checkpoint": 171,
+      "allow_water": true
+    },
+    {
+      "quad": 1264,
+      "checkpoint": 171,
+      "allow_water": true
+    },
+    {
+      "quad": 1265,
+      "checkpoint": 171,
+      "allow_water": true
+    },
+    {
+      "quad": 1266,
+      "checkpoint": 171,
+      "allow_water": true
+    },
+    {
+      "quad": 1267,
+      "checkpoint": 171,
+      "allow_water": true
+    },
+    {
+      "quad": 1269,
+      "checkpoint": 171,
+      "allow_water": true
+    },
+    {
+      "quad": 1272,
+      "checkpoint": 171,
+      "allow_water": true
+    },
+    {
+      "quad": 1274,
+      "checkpoint": 172,
+      "allow_water": true
+    },
+    {
+      "quad": 1280,
+      "checkpoint": 172,
+      "allow_water": true
+    },
+    {
+      "quad": 1281,
+      "checkpoint": 172,
+      "allow_water": true
+    },
+    {
+      "quad": 1282,
+      "checkpoint": 172,
+      "allow_water": true
+    },
+    {
+      "quad": 1285,
+      "checkpoint": 172,
+      "allow_water": true
+    },
+    {
+      "quad": 1286,
+      "checkpoint": 172,
+      "allow_water": true
+    },
+    {
+      "quad": 1289,
+      "checkpoint": 172,
+      "allow_water": true
+    },
+    {
+      "quad": 1290,
+      "checkpoint": 172,
+      "allow_water": true
+    },
+    {
+      "quad": 1294,
+      "checkpoint": 173,
+      "allow_water": true
+    },
+    {
+      "quad": 1297,
+      "checkpoint": 173,
+      "allow_water": true
+    },
+    {
+      "quad": 1298,
+      "checkpoint": 173,
+      "allow_water": true
+    },
+    {
+      "quad": 1299,
+      "checkpoint": 173,
+      "allow_water": true
+    },
+    {
+      "quad": 1302,
+      "checkpoint": 173,
+      "allow_water": true
+    },
+    {
+      "quad": 1306,
+      "checkpoint": 174,
+      "allow_water": true
+    },
+    {
+      "quad": 1311,
+      "checkpoint": 168,
+      "allow_water": true
+    },
+    {
+      "quad": 1313,
+      "checkpoint": 169,
+      "allow_water": true
+    },
+    {
+      "quad": 2979,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 2981,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 2982,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 2983,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 2984,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 2985,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 2986,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 2989,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 2990,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 2991,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 2995,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 2996,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 2997,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 2999,
+      "checkpoint": 178,
+      "allow_water": true
+    },
+    {
+      "quad": 3000,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 3002,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 3003,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 3004,
+      "checkpoint": 178,
+      "allow_water": true
+    },
+    {
+      "quad": 3005,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 3006,
+      "checkpoint": 178,
+      "allow_water": true
+    },
+    {
+      "quad": 3010,
+      "checkpoint": 178,
+      "allow_water": true
+    },
+    {
+      "quad": 3011,
+      "checkpoint": 178,
+      "allow_water": true
+    },
+    {
+      "quad": 3012,
+      "checkpoint": 178,
+      "allow_water": true
+    },
+    {
+      "quad": 3021,
+      "checkpoint": 180,
+      "allow_water": true
+    },
+    {
+      "quad": 3024,
+      "checkpoint": 180,
+      "allow_water": true
+    },
+    {
+      "quad": 3028,
+      "checkpoint": 180,
+      "allow_water": true
+    },
+    {
+      "quad": 3032,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 3035,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 3038,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 3044,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 3046,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 3049,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 3051,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 3052,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 4203,
+      "checkpoint": 177,
+      "allow_water": true
+    },
+    {
+      "quad": 4204,
+      "checkpoint": 177,
+      "allow_water": true
+    },
+    {
+      "quad": 4205,
+      "checkpoint": 177,
+      "allow_water": true
+    },
+    {
+      "quad": 4206,
+      "checkpoint": 177,
+      "allow_water": true
+    },
+    {
+      "quad": 4207,
+      "checkpoint": 178,
+      "allow_water": true
+    },
+    {
+      "quad": 4208,
+      "checkpoint": 178,
+      "allow_water": true
+    },
+    {
+      "quad": 4209,
+      "checkpoint": 178,
+      "allow_water": true
+    },
+    {
+      "quad": 4210,
+      "checkpoint": 177,
+      "allow_water": true
+    },
+    {
+      "quad": 4211,
+      "checkpoint": 177,
+      "allow_water": true
+    },
+    {
+      "quad": 4212,
+      "checkpoint": 177,
+      "allow_water": true
+    },
+    {
+      "quad": 4213,
+      "checkpoint": 178,
+      "allow_water": true
+    },
+    {
+      "quad": 4214,
+      "checkpoint": 177,
+      "allow_water": true
+    },
+    {
+      "quad": 4215,
+      "checkpoint": 177,
+      "allow_water": true
+    },
+    {
+      "quad": 4216,
+      "checkpoint": 178,
+      "allow_water": true
+    },
+    {
+      "quad": 4217,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 4218,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 4219,
+      "checkpoint": 178,
+      "allow_water": true
+    },
+    {
+      "quad": 4220,
+      "checkpoint": 178,
+      "allow_water": true
+    },
+    {
+      "quad": 4221,
+      "checkpoint": 178,
+      "allow_water": true
+    },
+    {
+      "quad": 4222,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 4223,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 4224,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 4225,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 4227,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 4229,
+      "checkpoint": 179,
+      "allow_water": true
+    },
+    {
+      "quad": 4238,
+      "checkpoint": 175,
+      "allow_water": true
+    },
+    {
+      "quad": 4244,
+      "checkpoint": 176,
+      "allow_water": true
+    },
+    {
+      "quad": 4247,
+      "checkpoint": 175,
+      "allow_water": true
+    },
+    {
+      "quad": 4248,
+      "checkpoint": 175,
+      "allow_water": true
+    },
+    {
+      "quad": 4250,
+      "checkpoint": 176,
+      "allow_water": true
+    },
+    {
+      "quad": 4251,
+      "checkpoint": 176,
+      "allow_water": true
+    },
+    {
+      "quad": 4253,
+      "checkpoint": 176,
+      "allow_water": true
+    },
+    {
+      "quad": 4254,
+      "checkpoint": 176,
+      "allow_water": true
+    },
+    {
+      "quad": 4257,
+      "checkpoint": 176,
+      "allow_water": true
+    },
+    {
+      "quad": 4258,
+      "checkpoint": 176,
+      "allow_water": true
+    },
+    {
+      "quad": 4259,
+      "checkpoint": 177,
+      "allow_water": true
+    },
+    {
+      "quad": 4260,
+      "checkpoint": 176,
+      "allow_water": true
+    },
+    {
+      "quad": 4263,
+      "checkpoint": 177,
+      "allow_water": true
+    },
+    {
+      "quad": 4264,
+      "checkpoint": 177,
+      "allow_water": true
+    },
+    {
+      "quad": 5127,
+      "checkpoint": 223,
+      "exclude": true
+    },
+    {
+      "quad": 5130,
+      "checkpoint": 223,
+      "exclude": true
+    },
+    {
+      "quad": 5139,
+      "checkpoint": 224,
+      "exclude": true
+    },
+    {
+      "quad": 6096,
+      "checkpoint": 115,
+      "exclude": true
+    }
+  ],
+  "tile_edge": 48,
+  "checkpoint_radius": 400,
+  "review_notes": "Keep the traversable shallows between the bone mounds and the continuous bridge deck across the offset gate at 226.",
+  "branch_checkpoints": [
+    2,
+    10,
+    45,
+    50,
+    53,
+    127,
+    146,
+    191,
+    194,
+    221,
+    226,
+    234
+  ],
+  "parallel_lane_checkpoints": [
+    2,
+    10,
+    45,
+    50,
+    53,
+    127,
+    146,
+    191,
+    194,
+    221,
+    226,
+    234
+  ]
+}

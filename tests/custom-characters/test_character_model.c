@@ -243,6 +243,8 @@ static void TestCharacterManagement(const char *root, const char *modelPath)
 	struct NativeCharacterMetadata edited = *zed;
 	strcpy(edited.name, "Zed Prime");
 	strcpy(edited.author, "Tests");
+	strcpy(edited.universe, "Warcraft");
+	strcpy(edited.team, "Outland");
 	strcpy(edited.mask, "aku");
 	strcpy(edited.engine, "acceleration");
 	strcpy(edited.wheels, "off");
@@ -258,8 +260,17 @@ static void TestCharacterManagement(const char *root, const char *modelPath)
 	               strcmp(zed->wheels, "off") == 0 && strcmp(zed->mapColor, "FF8000") == 0,
 	               "wheels and the minimap colour are saved and published");
 	edited.mapColor[0] = '\0';
+	CTR_TEST_CHECK(strcmp(zed->universe, "Warcraft") == 0 && FileContains(zedIni, "universe = Warcraft"),
+	               "editing a package publishes and persists its universe without changing identity");
+	CTR_TEST_CHECK(strcmp(zed->team, "Outland") == 0 && FileContains(zedIni, "team = Outland"),
+	               "team membership persists independently of the source universe");
+	edited.team[0] = '\0';
 	CTR_TEST_CHECK(NativeCharacterLibrary_Save(&edited) && !FileContains(zedIni, "map_color") && zed->mapColor[0] == '\0',
 	               "an emptied minimap colour is removed to follow the base again");
+	CTR_TEST_CHECK(zed->team[0] == '\0' && !FileContains(zedIni, "team ="), "clearing a team restores legacy grouping");
+	strcpy(edited.team, "bad\nteam");
+	CTR_TEST_CHECK(!NativeCharacterLibrary_Save(&edited) && zed->team[0] == '\0', "invalid teams cannot change the manifest or live roster");
+	edited.team[0] = '\0';
 	strcpy(edited.name, "bad\nname");
 	CTR_TEST_CHECK(!NativeCharacterLibrary_Save(&edited) && strcmp(zed->name, "Zed Prime") == 0,
 	               "invalid text is rejected without changing the published entry");

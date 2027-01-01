@@ -1,0 +1,207 @@
+{
+  "symbol": "custom_saphi_breeze_harbor",
+  "identity": "saphi:3",
+  "directory": "saphi-breeze-harbor",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "boundary_cost": 2,
+  "links": [
+    {
+      "from_quad": 1517,
+      "to_quad": 1545,
+      "takeoff": [
+        5951,
+        579,
+        437
+      ],
+      "landing": [
+        6158,
+        245,
+        285
+      ],
+      "width": 190,
+      "kind": 2
+    },
+    {
+      "from_quad": 979,
+      "to_quad": 1240,
+      "takeoff": [
+        5897,
+        846,
+        -8243
+      ],
+      "landing": [
+        5680,
+        802,
+        -6298
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -454,
+        0,
+        4071
+      ]
+    },
+    {
+      "from_quad": 75,
+      "to_quad": 34,
+      "takeoff": [
+        -5722,
+        428,
+        -10989
+      ],
+      "landing": [
+        -7042,
+        309,
+        -10739
+      ],
+      "width": 10,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -4024,
+        0,
+        764
+      ]
+    },
+    {
+      "from_quad": 43,
+      "to_quad": 234,
+      "takeoff": [
+        -8666,
+        337,
+        -6548
+      ],
+      "landing": [
+        -8671,
+        233,
+        -6108
+      ],
+      "width": 190,
+      "kind": 2
+    },
+    {
+      "from_quad": 428,
+      "to_quad": 353,
+      "takeoff": [
+        -5666,
+        1013,
+        -5100
+      ],
+      "landing": [
+        -5222,
+        233,
+        -5023
+      ],
+      "width": 190,
+      "kind": 2
+    },
+    {
+      "from_quad": 381,
+      "to_quad": 385,
+      "takeoff": [
+        -6854,
+        233,
+        -2028
+      ],
+      "landing": [
+        -6928,
+        134,
+        -1687
+      ],
+      "width": 190,
+      "kind": 2
+    },
+    {
+      "from_quad": 557,
+      "to_quad": 568,
+      "takeoff": [
+        -4626,
+        168,
+        1026
+      ],
+      "landing": [
+        -4386,
+        -7,
+        867
+      ],
+      "width": 190,
+      "kind": 2
+    },
+    {
+      "from_quad": 588,
+      "to_quad": 589,
+      "takeoff": [
+        -2224,
+        358,
+        29
+      ],
+      "landing": [
+        -1704,
+        215,
+        54
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        4091,
+        0,
+        198
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "quad": 566,
+      "checkpoint": 82,
+      "exclude": true
+    },
+    {
+      "quad": 873,
+      "checkpoint": 21,
+      "exclude": true
+    }
+  ],
+  "ramp_sectors": [
+    30,
+    85
+  ],
+  "branch_checkpoints": [],
+  "review_notes": "Keep the through route past the breakwater drops. The centre lane remains the fallback. Stay outside the walled recess at 21 until the exit opens.",
+  "recovery_exits": [
+    {"from_quad": 725, "to_quad": 759},
+    {"from_quad": 759, "to_quad": 760, "step": true},
+    {"from_quad": 873, "to_quad": 874}
+  ],
+  "approach_windows": [
+    {
+      "from_quad": 760,
+      "to_quad": 727,
+      "axis": "x",
+      "limits": [
+        2710,
+        2940
+      ]
+    },
+    {
+      "from_quad": 727,
+      "to_quad": 726,
+      "axis": "x",
+      "limits": [
+        2380,
+        2640
+      ]
+    }
+  ],
+  "exposure_cost": {
+    "874": 3500,
+    "932": 1400,
+    "872": 1600
+  }
+}

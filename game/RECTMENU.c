@@ -1,6 +1,7 @@
 #include <common.h>
 #include <widescreen.h>
 #include "RECTMENU_Text.c"
+#include "SharedMenuInput.h"
 
 
 void RECTMENU_DrawPolyGT4(struct Icon *icon, s32 posX, s32 posY, struct PrimMem *primMem, u32 *ot, Color color0, Color color1, Color color2, Color color3,
@@ -681,8 +682,11 @@ void RECTMENU_CollectInput()
 	activeSub = sdata->activeSubMenu;
 
 	numListen = sdata->gGT->numPlyrNextGame;
-
-	if ((activeSub != NULL) && ((activeSub->state & ALL_PLAYERS_USE_MENU) != 0))
+	if (GAME_TRACKER->gameMode1 & (MAIN_MENU | PAUSE_ALL))
+	{
+		numListen = SharedMenu_Count();
+	}
+	else if ((activeSub != NULL) && ((activeSub->state & ALL_PLAYERS_USE_MENU) != 0))
 	{
 		numListen = 4;
 	}
@@ -726,15 +730,9 @@ int RECTMENU_ProcessInput(struct RectMenu *m)
 		}
 	}
 
-	// button from any player
-	button = sdata->AnyPlayerTap;
-
-	// if only P1 can use menu
-	if ((m->state & ALL_PLAYERS_USE_MENU) == 0)
-	{
-		// get button from P1
-		button = sdata->buttonTapPerPlayer[0];
-	}
+	const bool shared = (GAME_TRACKER->gameMode1 & (MAIN_MENU | PAUSE_ALL)) != 0;
+	const int seat = shared ? SharedMenu_BufferedSeat() : 0;
+	button = !shared && (m->state & ALL_PLAYERS_USE_MENU) ? sdata->AnyPlayerTap : sdata->buttonTapPerPlayer[seat];
 
 	if (
 
@@ -749,7 +747,7 @@ int RECTMENU_ProcessInput(struct RectMenu *m)
 	    ((button & RECTMENU_INPUT_MENU) != 0) &&
 
 	    // No cheat code entering
-	    ((sdata->buttonHeldPerPlayer[0] & (BTN_L1 | BTN_R1)) == 0))
+	    ((sdata->buttonHeldPerPlayer[seat] & (BTN_L1 | BTN_R1)) == 0))
 	{
 		oldRow = m->rowSelected;
 		newRow = oldRow;

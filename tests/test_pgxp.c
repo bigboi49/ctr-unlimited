@@ -576,9 +576,9 @@ static void TestVertexLayout(void)
 	// The vertex buffer is uploaded with glVertexAttribPointer and a
 	// sizeof(GrVertex) stride, so the float fields must not straddle a 4-byte
 	// boundary and the struct must not gain padding the stride does not cover.
-	CTR_TEST_CHECK_EQ(sizeof(GrVertex), 32, "the vertex is 32 bytes");
-	CTR_TEST_CHECK_EQ(offsetof(GrVertex, u), 16, "texcoords follow position and page/clut");
-	CTR_TEST_CHECK_EQ(offsetof(GrVertex, page), 12, "page sits after the float position");
+	CTR_TEST_CHECK_EQ(sizeof(GrVertex), 56, "the vertex includes scenery depth, atmosphere and presentation history");
+	CTR_TEST_CHECK_EQ(offsetof(GrVertex, u), 20, "texcoords follow position and page/clut");
+	CTR_TEST_CHECK_EQ(offsetof(GrVertex, page), 16, "page sits after the float position");
 
 	// w is the perspective divisor; leaving it at 0 is what keeps an affine
 	// polygon affine, because the shader only scales clip w when w > 0.
@@ -652,11 +652,39 @@ static void TestInstanceTranslationScaling(void)
 	Reset();
 }
 
+static void TestSceneryDepth(void)
+{
+	CTR_TEST_SECTION("scenery depth normalizes near/far projection and expires with the packet");
+	Reset();
+	g_config.pgxpMode = PGXP_MODE_PERSPECTIVE;
+	u32 nearPacket = PackSxy(10, 20), farPacket = PackSxy(30, 40);
+	NativePgxpVertex vertex;
+	NativePgxp_GteProject(10, 20, 4000, nearPacket);
+	NativePgxp_StoreGteSXY(&nearPacket, 14, nearPacket);
+	NativePgxp_TagSceneryDepth(&nearPacket, nearPacket, 2);
+	NativePgxp_TagFog(&nearPacket, nearPacket, UINT32_C(0x80998877));
+	CTR_TEST_CHECK(NativePgxp_Lookup(&nearPacket, nearPacket, &vertex), "the near packet resolves");
+	CTR_TEST_CHECK(vertex.fogRGBA == UINT32_C(0x80998877), "fog stays with the authored primitive");
+	CTR_TEST_CHECK_NEAR(vertex.sceneryDepth, 1000, "near projection scaling is removed for the depth buffer");
+	NativePgxp_GteProject(30, 40, 1000, farPacket);
+	NativePgxp_StoreGteSXY(&farPacket, 14, farPacket);
+	CTR_TEST_CHECK(NativePgxp_Lookup(&farPacket, farPacket, &vertex), "the untagged packet resolves");
+	CTR_TEST_CHECK_NEAR(vertex.sceneryDepth, 0, "ordinary polygons do not inherit scenery depth");
+	CTR_TEST_CHECK(vertex.fogRGBA == 0, "new projections cannot inherit another primitive's fog");
+	NativePgxp_TagSceneryDepth(&farPacket, farPacket, 0);
+	CTR_TEST_CHECK(NativePgxp_Lookup(&farPacket, farPacket, &vertex), "the far packet resolves");
+	CTR_TEST_CHECK_NEAR(vertex.sceneryDepth, 1000, "far and near projections use the same world depth");
+	NativePgxp_EndFrame();
+	CTR_TEST_CHECK(!NativePgxp_Lookup(&nearPacket, nearPacket, &vertex), "retired packets cannot retain depth tags");
+	Reset();
+}
+
 int main(void)
 {
 	CTR_TEST_SECTION("sub-pixel vertex precision");
 	printf("  GrVertex=%zu bytes, mode default=%d\n", sizeof(GrVertex), PGXP_MODE_OFF);
 
+	TestSceneryDepth();
 	TestModeLadder();
 	TestShadowRoundTrip();
 	TestShadowGeneration();

@@ -1,0 +1,164 @@
+[
+  {
+    "settings": "crash-cove.json",
+    "track": "island1",
+    "race_entry": 25,
+    "sha256": {
+      "1P": "f6fb070b1a706389f882f4c337c5c7e49a45b705a3469afe67f8ba1eeba71330",
+      "relic": "63a9b139bcd9a3ce7d7b0e2f7ec534d983b93acf1021342be2e52de8ddb99ecd"
+    }
+  },
+  {
+    "settings": "coco-park.json",
+    "track": "coco1",
+    "race_entry": 113,
+    "sha256": {
+      "1P": "244822a49af9fece6d83eab880045f51878b136a1c97ecefa70bb913b88571cf",
+      "relic": "97528aaa77dc4e4c354e7567fa6c26b03d224674a3a1eac753b1d19f9b61ba91"
+    }
+  },
+  {
+    "settings": "roo-tubes.json",
+    "track": "tube1",
+    "race_entry": 49,
+    "sha256": {
+      "1P": "d62e91af717d1ed16459f181e9bf944cc1c5e3ff272a89cb244bb59a87c3bfcc",
+      "relic": "040e007902fa21bbedd9d7c4273e46889fe1cb1dca11b327d64998875ca2b77d"
+    }
+  },
+  {
+    "settings": "tiger-temple.json",
+    "track": "temple1",
+    "race_entry": 33,
+    "sha256": {
+      "1P": "0fa107714652526b004ea373bb198bf01bd58886116ba7448d934b16d8238df3",
+      "relic": "1a2ae521bb6a20a24ee83520c78b449bbf00fb2e5ee237a19b2b0241d9f98582"
+    }
+  },
+  {
+    "settings": "dingo-canyon.json",
+    "track": "proto8",
+    "race_entry": 1,
+    "sha256": {
+      "1P": "e88732cbc1c776e9d4e5f20e3d4aecbfb797b5c9652eaa3fdc78cfdf1f52c9c5",
+      "relic": "80c8c89f0e6e630df59759dc40e3f99fa1fe0c5df11613bee41398884d8f87ac"
+    }
+  },
+  {
+    "settings": "blizzard-bluff.json",
+    "track": "desert2",
+    "race_entry": 17,
+    "sha256": {
+      "1P": "632a51fd42bbde6e2d00c956eff1bf1c23065e71b25a158d9333c39030c88636",
+      "relic": "7bef6f4a29acfbd65bc3344581deb05d572ed8dde3e8af71610768e18fea5b83"
+    }
+  },
+  {
+    "settings": "papu-pyramid.json",
+    "track": "temple2",
+    "race_entry": 41,
+    "sha256": {
+      "1P": "c983258ea36bbdde62e84a4b146c5f2ebf932463ddd67dccf0fcea027daaa96e",
+      "relic": "c48a1349f62ff89e1ae92491ddcb4bce8618a85cf714e96bf490404c6f371713"
+    }
+  },
+  {
+    "settings": "dragon-mines.json",
+    "track": "proto9",
+    "race_entry": 9,
+    "sha256": {
+      "1P": "be03d2879d70080a17221a681db3b2ac7289d32a5430a8e2249d94a8f6145bc8",
+      "relic": "cb59a1752450f8f708f2ec9bffe12b2c8170323fd1a66a03ac42472bea8c786d"
+    }
+  },
+  {
+    "settings": "sewer-speedway.json",
+    "track": "sewer1",
+    "race_entry": 65,
+    "sha256": {
+      "1P": "5be5bfd1a89be3d43ec7c5d607d61c91ca9afdc04ec5cd172fc185608e906dce",
+      "relic": "51973622c4b0d1732cca7792bdf2a68aada9b6d2bc8d7e3243f4e9ee398fad54"
+    }
+  },
+  {
+    "settings": "polar-pass.json",
+    "track": "ice1",
+    "race_entry": 97,
+    "sha256": {
+      "1P": "f52532557fe59998df30a95f92525b0bc7d16f8e07874d92a3a70da1b79129bc",
+      "relic": "521a0333fe21cdfdffcbf71655a5ecff0220dd0d815556281d5c38f82e44fbc9"
+    }
+  },
+  {
+    "settings": "mystery-caves.json",
+    "track": "cave1",
+    "race_entry": 73,
+    "sha256": {
+      "1P": "7ee583563ec87b3fca265a59a2929118a4f2a1b7ea3c069d47afe913b593ab74",
+      "relic": "bb78f4539de95347412c91d3c9d094ca86cc4f351ab12f08da663fa266afd05e"
+    }
+  },
+  {
+    "settings": "cortex-castle.json",
+    "track": "castle1",
+    "race_entry": 81,
+    "sha256": {
+      "1P": "f2a6a4468f535e268c5690eda1954eeaaece6c6b97396a8afe99f33335ab6234",
+      "relic": "2e3e6121cc13a38bfec64e9660251e5186299c8da62dd8bd8f8d9078fcd48d40"
+    }
+  },
+  {
+    "settings": "ngin-labs.json",
+    "track": "labs1",
+    "race_entry": 89,
+    "sha256": {
+      "1P": "d68c894b2092e259bf9aa179e0602d78350a1b376af1bc90a62ebd61bebf6cef",
+      "relic": "afa228b068cbb69227f0f50e78c1c8bb56c97b5c8d369e20fd28ba0c33d4d44e"
+    }
+  },
+  {
+    "settings": "tiny-arena.json",
+    "track": "arena2",
+    "race_entry": 121,
+    "sha256": {
+      "1P": "7ab8d7971206c4df35140394eddc06ad488957ad16e7fd5b5338664497cea684",
+      "relic": "5c27b14f7fa3919113c7844cc7362e46ea6ca91d448ccfde9f85e2e06e1a280d"
+    }
+  },
+  {
+    "settings": "hot-air-skyway.json",
+    "track": "blimp1",
+    "race_entry": 57,
+    "sha256": {
+      "1P": "7347cd50591736199bca22dceca9d32af82fde9fd079cc7b61c4a401a8cb7b3a",
+      "relic": "acb8b1d6070a5ce0e142555b72ba2affdb1b538c69a7a416e0e33e8957e104eb"
+    }
+  },
+  {
+    "settings": "oxide-station.json",
+    "track": "space",
+    "race_entry": 105,
+    "sha256": {
+      "1P": "891994f0a7fcb4d4e1309efede791547082e278cd050ad2a7d545130c9a6128a",
+      "relic": "c1ff83415cbaa5bbe1d2da91a9bf12625b9206aa7313f7ae002e365a260cf6b5"
+    }
+  },
+  {
+    "settings": "slide-coliseum.json",
+    "track": "secret1",
+    "race_entry": 129,
+    "sha256": {
+      "1P": "e3a9e903505ccd6d2d85fe8302b3d6b37053a68b0eb65a182a6c5b72051d658c",
+      "relic": "bcfc913bc72b71e1769285b980e129865e55ad59a07aa5d08af9338cb72f9f09"
+    }
+  },
+  {
+    "settings": "turbo-track.json",
+    "track": "secret2",
+    "race_entry": 137,
+    "sha256": {
+      "1P": "ec01b31e1b867fcc89fe645f4195349a48ca02933ca0944ce9b8acbcc030bd5e",
+      "relic": "9ddfda4841ff635cc43defb33539fac0d35de160d4fa7c91a4d110d4c0f52047"
+    }
+  }
+]

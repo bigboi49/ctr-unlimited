@@ -398,6 +398,7 @@ void LOAD_NextQueuedFile(void);
 
 void MainDB_OTMem(struct OTMem *otMem, u32 size);
 void MainDB_PrimMem(struct PrimMem *primMem, u32 size);
+int MainDB_GetPrimMemCapacity(int requestedBytes);
 void MainDB_BindPrimMemRegion(int index, const void *start, size_t size);
 
 void MainDrawCb_Vsync(void);
@@ -713,6 +714,9 @@ void UI_DrawSpeedBG(void);
 void UI_DrawSpeedNeedle(s16 posX, s16 posY, struct Driver *driver);
 void UI_JumpMeter_Draw(s16 posX, s16 posY, struct Driver *driver);
 void UI_JumpMeter_Update(struct Driver *d);
+void UI_NitroGauge_Reset(void);
+void UI_NitroGauge_Boost(const struct Driver *driver);
+void UI_NitroGauge_PulseReserves(const struct Driver *driver);
 void UI_DrawSlideMeter(s16 posX, s16 posY, struct Driver *driver);
 void UI_DrawReservesMeter(s16 posX, s16 posY, struct Driver *driver);
 void UI_DrawVolumeSlider(const RECT *rect, int volume, u32 *ot);
@@ -1176,7 +1180,7 @@ void AH_MaskHint_SpawnParticles(s16 numParticles, struct ParticleEmitter *emSet,
 void AH_MaskHint_LerpVol(int blend);
 void AH_MaskHint_Update(void);
 
-struct Particle *Particle_Init(u32 param_1, struct IconGroup *ig, struct ParticleEmitter *emSet);
+struct Particle *Particle_Init(u32 priority, struct IconGroup *ig, struct ParticleEmitter *emSet);
 void Particle_FuncPtr_PotionShatter(struct Particle *p);
 void Particle_FuncPtr_SpitTire(struct Particle *p);
 void Particle_FuncPtr_ExhaustUnderwater(struct Particle *p);
@@ -1308,8 +1312,10 @@ s32 RaceFlag_MoveModels(s32 frameIndex, s32 numFrames);
 void MainKillGame_LaunchSpyro2(void);
 void DecalFont_DrawLineOT(char *str, s16 posX, s16 posY, s16 fontType, s16 flags, u32 *ot);
 void DecalFont_DrawLineScaledOT(char *str, s16 posX, s16 posY, s16 fontType, s16 flags, s32 scale, u32 *ot);
+void DecalFont_DrawTintedOT(char *str, s16 x, s16 y, s16 font, s16 alignment, s32 scale, s32 heightScale, Color tint, u32 *ot);
 enum EngineStatsFormat { ENGINE_STATS_SMALL, ENGINE_STATS_LARGE };
 void UI_EngineStats_Draw(int x, int y, int engine, enum EngineStatsFormat format, bool retailClassNames);
+void UI_EngineStats_DrawRatings(RECT area, int engine);
 const char *UI_EngineStats_ClassName(int engine);
 const char *UI_EngineStats_ClassAbbreviation(int engine);
 void DecalHUD_Arrow2D(struct Icon *icon, s32 posX, s32 posY, struct PrimMem *primMem, u32 *ot, Color color0, Color color1, Color color2, Color color3,
@@ -1514,5 +1520,7 @@ int VehPickState_TrySquish(struct Driver *driver);
 int VehPhysGeneral_JumpGetVelY(s16 *normalVec, Vec3 *speedXYZ);
 void VehPhysGeneral_JumpAndFriction(struct Thread *thread, struct Driver *driver);
 void CS_LoadBoss(const struct BossCutsceneData *bcd);
+
+void UI_UpdateHiddenDriver(struct Driver *driver);
 
 #endif

@@ -1,4 +1,5 @@
 #include "RB_Pickup.h"
+#include <game/Vehicle/VehItemOptions.h>
 
 char rb_crateExplosionName[28] = "explosion1";
 
@@ -181,41 +182,17 @@ int RB_CrateWeapon_ThCollide(struct Thread *crateThread, struct Thread *collidin
 				Chaos_ApplyCrateRules(driver, crateInst);
 			}
 
-			if ((driver->heldItemID != HELD_ITEM_NONE) && (driver->noItemTimer == 0))
+			if (!RB_Pickup_AcceptsWeapon(driver))
 			{
 				return 1;
-			}
-
-			if (driver->numHeldItems != 0)
-			{
-				return 1;
-			}
-
-			if ((driver->actionsFlagSet & ACTION_WEAPON_FIRE_REQUEST) != 0)
-			{
-				return 1;
-			}
-
-			if (driver->thCloud != 0)
-			{
-				if (((struct RainCloud *)driver->thCloud->object)->effect == RAIN_CLOUD_EFFECT_ITEM_ROLL)
-				{
-					return 1;
-				}
 			}
 
 			// A received clock normally suppresses the roulette reward, but still consumes the crate.
-			if (driver->clockReceive == 0 || g_config.allowWeaponsDuringClock)
+			if ((driver->clockReceive == 0 || g_config.allowWeaponsDuringClock) && (!VehRaceItems_Standard() || VehRaceItems_Any()))
 			{
 				driver->heldItemID = HELD_ITEM_ROULETTE;
 				driver->numTimesHitWeaponBox++;
 				driver->itemRollTimer = 90;
-
-				if ((GAME_TRACKER->gameMode1 & ROLLING_ITEM) == 0)
-				{
-					OtherFX_Play(HOWL_SFX_ITEM_ROULETTE, 0);
-					GAME_TRACKER->gameMode1 |= ROLLING_ITEM;
-				}
 
 				driver->PickupTimeboxHUD.cooldown = 5;
 				driver->noItemTimer = 0;
@@ -224,17 +201,19 @@ int RB_CrateWeapon_ThCollide(struct Thread *crateThread, struct Thread *collidin
 				{
 					driver->BattleHUD.juicedUpCooldown = DRIVER_WUMPA_JUICED_HUD_COOLDOWN_FRAMES;
 				}
+				if (driver->driverID < GAME_TRACKER->numPlyrCurrGame)
+				{
+					posWorld.x = (s16)crateInst->matrix.t[0];
+					posWorld.y = (s16)crateInst->matrix.t[1];
+					posWorld.z = (s16)crateInst->matrix.t[2];
+					RB_Pickup_SetCamera(driver);
+					CTR_GteLoadPositionV0(&posWorld);
+					gte_rtps();
+					CTR_GteStorePositionXY(posScreen.coords);
 
-				posWorld.x = (s16)crateInst->matrix.t[0];
-				posWorld.y = (s16)crateInst->matrix.t[1];
-				posWorld.z = (s16)crateInst->matrix.t[2];
-				RB_Pickup_SetCamera(driver);
-				CTR_GteLoadPositionV0(&posWorld);
-				gte_rtps();
-				CTR_GteStorePositionXY(posScreen.coords);
-
-				driver->PickupTimeboxHUD.startX = posScreen.coords[0] + GAME_TRACKER->pushBuffer[driver->driverID].rect.x;
-				driver->PickupTimeboxHUD.startY = posScreen.coords[1] + GAME_TRACKER->pushBuffer[driver->driverID].rect.y;
+					driver->PickupTimeboxHUD.startX = posScreen.coords[0] + GAME_TRACKER->pushBuffer[driver->driverID].rect.x;
+					driver->PickupTimeboxHUD.startY = posScreen.coords[1] + GAME_TRACKER->pushBuffer[driver->driverID].rect.y;
+				}
 			}
 
 			return 1;
@@ -342,17 +321,19 @@ int RB_CrateFruit_ThCollide(struct Thread *crateThread, struct Thread *colliding
 
 				driver->PickupWumpaHUD.cooldown = 5;
 				driver->PickupWumpaHUD.numCollected = newWumpa;
+				if (driver->driverID < GAME_TRACKER->numPlyrCurrGame)
+				{
+					posWorld.x = (s16)driver->instSelf->matrix.t[0];
+					posWorld.y = (s16)driver->instSelf->matrix.t[1];
+					posWorld.z = (s16)driver->instSelf->matrix.t[2];
+					RB_Pickup_SetCamera(driver);
+					CTR_GteLoadPositionV0(&posWorld);
+					gte_rtps();
+					CTR_GteStorePositionXY(playerScreen.coords);
 
-				posWorld.x = (s16)driver->instSelf->matrix.t[0];
-				posWorld.y = (s16)driver->instSelf->matrix.t[1];
-				posWorld.z = (s16)driver->instSelf->matrix.t[2];
-				RB_Pickup_SetCamera(driver);
-				CTR_GteLoadPositionV0(&posWorld);
-				gte_rtps();
-				CTR_GteStorePositionXY(playerScreen.coords);
-
-				driver->PickupWumpaHUD.startX = playerScreen.coords[0] + GAME_TRACKER->pushBuffer[driver->driverID].rect.x;
-				driver->PickupWumpaHUD.startY = playerScreen.coords[1] + GAME_TRACKER->pushBuffer[driver->driverID].rect.y - 0x14;
+					driver->PickupWumpaHUD.startX = playerScreen.coords[0] + GAME_TRACKER->pushBuffer[driver->driverID].rect.x;
+					driver->PickupWumpaHUD.startY = playerScreen.coords[1] + GAME_TRACKER->pushBuffer[driver->driverID].rect.y - 0x14;
+				}
 			}
 			else if ((hitModelID == DYNAMIC_BOMB) || (hitModelID == DYNAMIC_ROCKET) || (hitModelID == DYNAMIC_SHIELD) || (hitModelID == DYNAMIC_SHIELD_GREEN))
 			{
@@ -360,17 +341,19 @@ int RB_CrateFruit_ThCollide(struct Thread *crateThread, struct Thread *colliding
 
 				driver->PickupWumpaHUD.cooldown = 5;
 				driver->PickupWumpaHUD.numCollected = newWumpa;
+				if (driver->driverID < GAME_TRACKER->numPlyrCurrGame)
+				{
+					posWorld.x = (s16)driver->instSelf->matrix.t[0];
+					posWorld.y = (s16)driver->instSelf->matrix.t[1];
+					posWorld.z = (s16)driver->instSelf->matrix.t[2];
+					RB_Pickup_SetCamera(driver);
+					CTR_GteLoadPositionV0(&posWorld);
+					gte_rtps();
+					CTR_GteStorePositionXY(weaponScreen.coords);
 
-				posWorld.x = (s16)driver->instSelf->matrix.t[0];
-				posWorld.y = (s16)driver->instSelf->matrix.t[1];
-				posWorld.z = (s16)driver->instSelf->matrix.t[2];
-				RB_Pickup_SetCamera(driver);
-				CTR_GteLoadPositionV0(&posWorld);
-				gte_rtps();
-				CTR_GteStorePositionXY(weaponScreen.coords);
-
-				driver->PickupWumpaHUD.startX = weaponScreen.coords[0] + GAME_TRACKER->pushBuffer[driver->driverID].rect.x;
-				driver->PickupWumpaHUD.startY = weaponScreen.coords[1] + GAME_TRACKER->pushBuffer[driver->driverID].rect.y - 0x14;
+					driver->PickupWumpaHUD.startX = weaponScreen.coords[0] + GAME_TRACKER->pushBuffer[driver->driverID].rect.x;
+					driver->PickupWumpaHUD.startY = weaponScreen.coords[1] + GAME_TRACKER->pushBuffer[driver->driverID].rect.y - 0x14;
+				}
 			}
 			return 1;
 		}
@@ -512,17 +495,19 @@ int RB_CrateTime_ThCollide(struct Thread *crateThread, struct Thread *driverTh, 
 			}
 
 			driver->PickupTimeboxHUD.cooldown = 10;
+			if (driver->driverID < GAME_TRACKER->numPlyrCurrGame)
+			{
+				posWorld.x = (s16)crateInst->matrix.t[0];
+				posWorld.y = (s16)crateInst->matrix.t[1];
+				posWorld.z = (s16)crateInst->matrix.t[2];
+				RB_Pickup_SetCamera(driver);
+				CTR_GteLoadPositionV0(&posWorld);
+				gte_rtps();
+				CTR_GteStorePositionXY(posScreen.coords);
 
-			posWorld.x = (s16)crateInst->matrix.t[0];
-			posWorld.y = (s16)crateInst->matrix.t[1];
-			posWorld.z = (s16)crateInst->matrix.t[2];
-			RB_Pickup_SetCamera(driver);
-			CTR_GteLoadPositionV0(&posWorld);
-			gte_rtps();
-			CTR_GteStorePositionXY(posScreen.coords);
-
-			driver->PickupTimeboxHUD.startX = posScreen.coords[0] + GAME_TRACKER->pushBuffer[driver->driverID].rect.x;
-			driver->PickupTimeboxHUD.startY = posScreen.coords[1] + GAME_TRACKER->pushBuffer[driver->driverID].rect.y;
+				driver->PickupTimeboxHUD.startX = posScreen.coords[0] + GAME_TRACKER->pushBuffer[driver->driverID].rect.x;
+				driver->PickupTimeboxHUD.startY = posScreen.coords[1] + GAME_TRACKER->pushBuffer[driver->driverID].rect.y;
+			}
 
 		pauseCooldown:
 			crateObj->boolPauseCooldown = 1;

@@ -43,9 +43,11 @@ struct VoicelineItem
 
 enum HowlSfxId
 {
+	HOWL_SFX_TURBO_BURST = 0x0d,
 	HOWL_SFX_TIME_CRATE_BREAK = 0x3c,
 	HOWL_SFX_TNT_EXPLOSION = 0x3d,
 	HOWL_SFX_TIME_CRATE_TICK = 0x40,
+	HOWL_SFX_WUMPA_PICKUP = 0x42,
 	HOWL_SFX_ITEM_ROULETTE = 0x5d,
 	HOWL_SFX_SWISH = 0x65,
 };
@@ -75,11 +77,27 @@ enum HowlSfxParam
 
 enum HowlChannelFlag
 {
+	HOWL_CHANNEL_SUSTAINED = 0x04,
 	HOWL_CHANNEL_GAIN_DOUBLE = 0x10,
 };
 
 
 enum { HOWL_VOICELINE_POOL_CAPACITY = 8 };
+
+enum
+{
+	HOWL_CUSTOM_VOICE_EVENTS = 24,
+	HOWL_CUSTOM_VOICE_GAP_FRAMES = 150,
+	HOWL_CUSTOM_VOICE_REPEAT_FRAMES = 360,
+};
+
+struct CustomCharacterVoiceCooldown
+{
+	u32 lastStart;
+	u32 eventStart[HOWL_CUSTOM_VOICE_EVENTS];
+	bool started;
+	bool eventStarted[HOWL_CUSTOM_VOICE_EVENTS];
+};
 
 enum HowlChannelType
 {

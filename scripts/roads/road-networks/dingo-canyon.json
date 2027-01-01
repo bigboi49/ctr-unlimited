@@ -1,0 +1,415 @@
+{
+  "symbol": "dingo_canyon",
+  "level": 0,
+  "terrain_aware": true,
+  "boundary_cost": 3,
+  "links": [
+    {
+      "from_quad": 762,
+      "to_quad": 930,
+      "kind": 3,
+      "takeoff": [3530, 3040, 5598],
+      "landing": [2400, 2304, 4350],
+      "width": 100,
+      "runup": 600,
+      "launch_window": 180,
+      "launch_at_gate": true,
+      "jump_cues": [
+        {
+          "engines": ["balanced"],
+          "precision": 100,
+          "lane": -55
+        },
+        {
+          "engines": ["accel"],
+          "precision": 100,
+          "lane": 80
+        },
+        {
+          "engines": ["speed"],
+          "precision": 100,
+          "lane": 57
+        },
+        {
+          "engines": ["turn"],
+          "precision": 100,
+          "lane": -80
+        }
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "quad": 378,
+      "checkpoint": 47,
+      "allow_water": true
+    },
+    {
+      "quad": 405,
+      "checkpoint": 46,
+      "allow_water": true
+    },
+    {
+      "quad": 406,
+      "checkpoint": 47,
+      "allow_water": true
+    },
+    {
+      "quad": 421,
+      "checkpoint": 43,
+      "allow_water": true
+    },
+    {
+      "quad": 422,
+      "checkpoint": 44,
+      "allow_water": true
+    },
+    {
+      "quad": 423,
+      "checkpoint": 44,
+      "allow_water": true
+    },
+    {
+      "quad": 457,
+      "checkpoint": 41,
+      "allow_water": true
+    },
+    {
+      "quad": 458,
+      "checkpoint": 42,
+      "allow_water": true
+    },
+    {
+      "quad": 467,
+      "checkpoint": 39,
+      "allow_water": true
+    },
+    {
+      "quad": 468,
+      "checkpoint": 39,
+      "allow_water": true
+    },
+    {
+      "quad": 469,
+      "checkpoint": 40,
+      "allow_water": true
+    },
+    {
+      "quad": 485,
+      "checkpoint": 38,
+      "allow_water": true
+    },
+    {
+      "quad": 496,
+      "checkpoint": 38,
+      "allow_water": true
+    },
+    {
+      "quad": 497,
+      "checkpoint": 37,
+      "allow_water": true
+    },
+    {
+      "quad": 532,
+      "checkpoint": 35,
+      "allow_water": true
+    },
+    {
+      "quad": 535,
+      "checkpoint": 36,
+      "allow_water": true
+    },
+    {
+      "quad": 536,
+      "checkpoint": 36,
+      "allow_water": true
+    },
+    {
+      "quad": 537,
+      "checkpoint": 36,
+      "allow_water": true
+    },
+    {
+      "quad": 538,
+      "checkpoint": 36,
+      "allow_water": true
+    },
+    {
+      "quad": 539,
+      "checkpoint": 37,
+      "allow_water": true
+    },
+    {
+      "quad": 540,
+      "checkpoint": 37,
+      "allow_water": true
+    },
+    {
+      "quad": 541,
+      "checkpoint": 36,
+      "allow_water": true
+    },
+    {
+      "quad": 566,
+      "checkpoint": 35,
+      "allow_water": true
+    },
+    {
+      "quad": 567,
+      "checkpoint": 35,
+      "allow_water": true
+    },
+    {
+      "quad": 568,
+      "checkpoint": 35,
+      "allow_water": true
+    },
+    {
+      "quad": 762,
+      "checkpoint": 93
+    },
+    {
+      "quad": 763,
+      "checkpoint": 92
+    },
+    {
+      "quad": 774,
+      "checkpoint": 92
+    },
+    {
+      "quad": 775,
+      "checkpoint": 91
+    },
+    {
+      "quad": 777,
+      "checkpoint": 91
+    },
+    {
+      "quad": 780,
+      "checkpoint": 91
+    },
+    {
+      "quad": 789,
+      "checkpoint": 93
+    },
+    {
+      "quad": 790,
+      "checkpoint": 92
+    }
+  ],
+  "manoeuvres": true,
+  "racing_guide": {
+    "ghost": "oxide",
+    "lap": 1,
+    "spacing": 180
+  },
+  "route_splits": [
+    {
+      "entries": [
+        59,
+        60
+      ],
+      "joins": [
+        83,
+        83
+      ],
+      "gates": [
+        74,
+        65
+      ],
+      "faster_gate": 74
+    }
+  ],
+  "practised_arcs": [
+    {
+      "entries": [50, 51],
+      "points": [
+        [22675, 25, 2950],
+        [23070, 125, 3296],
+        [23347, 225, 3798],
+        [23414, 375, 4353],
+        [23224, 600, 4865],
+        [22973, 725, 5298],
+        [22800, 850, 5725],
+        [22725, 950, 6225]
+      ],
+      "enter_until": 2,
+      "release": 6,
+      "radius": 990,
+      "speed": 8150,
+      "sight": [
+        [0, 1320],
+        [3, 880]
+      ],
+      "narrow": true,
+      "charge": {
+        "begin": 3,
+        "end": 6,
+        "target": 6080
+      },
+      "engines": ["balanced"],
+      "entry": {
+        "offset": [-32768, -672]
+      }
+    },
+    {
+      "entries": [28, 29],
+      "points": [
+        [8675, 2100, -950],
+        [9200, 1850, -850],
+        [9723, 1650, -761],
+        [10247, 1400, -675],
+        [10774, 1200, -624],
+        [11301, 1000, -574],
+        [11828, 800, -624],
+        [12352, 650, -624],
+        [12898, 550, -574],
+        [13397, 350, -449],
+        [13923, 250, -350],
+        [14449, 125, -274],
+        [14975, 25, -248],
+        [15519, 25, -185],
+        [16010, 0, -64],
+        [16520, 50, 105],
+        [16978, 25, 331],
+        [17399, 0, 621],
+        [17863, 0, 904],
+        [18332, 25, 1122],
+        [18850, 0, 1275],
+        [19375, 0, 1400]
+      ],
+      "enter_until": 4,
+      "release": 20,
+      "radius": 990,
+      "speed": 8150,
+      "sight": [
+        [0, 900],
+        [1, 920],
+        [8, 730],
+        [12, 1200],
+        [15, 1066]
+      ],
+      "narrow": true,
+      "charge": {
+        "begin": 10,
+        "end": 20,
+        "target": 4480
+      },
+      "engines": ["speed"],
+      "entry": {
+        "offset": [-78, 32767]
+      }
+    },
+    {
+      "entries": [50, 51],
+      "points": [
+        [22675, 25, 2950],
+        [23070, 125, 3296],
+        [23347, 225, 3798],
+        [23414, 375, 4353],
+        [23224, 600, 4865],
+        [22973, 725, 5298],
+        [22800, 850, 5725],
+        [22725, 950, 6225]
+      ],
+      "enter_until": 2,
+      "release": 6,
+      "radius": 990,
+      "speed": 8150,
+      "sight": [
+        [0, 1120],
+        [3, 580]
+      ],
+      "narrow": true,
+      "charge": {
+        "begin": 0,
+        "end": 3,
+        "target": 6080,
+        "carry": [960, 710]
+      },
+      "engines": ["balanced"]
+    },
+    {
+      "entries": [28, 29],
+      "points": [
+        [8675, 2100, -950],
+        [9200, 1850, -850],
+        [9723, 1650, -761],
+        [10247, 1400, -675],
+        [10773, 1200, -615],
+        [11301, 1000, -558],
+        [11829, 800, -604],
+        [12350, 650, -601],
+        [12894, 550, -552],
+        [13392, 350, -429],
+        [13920, 250, -334],
+        [14448, 125, -265],
+        [14975, 25, -249],
+        [15524, 25, -236],
+        [16025, 0, -150],
+        [16550, 50, 0],
+        [17025, 25, 225],
+        [17450, 0, 525],
+        [17900, 0, 825],
+        [18350, 25, 1075],
+        [18850, 0, 1275],
+        [19375, 0, 1400]
+      ],
+      "enter_until": 4,
+      "release": 20,
+      "radius": 990,
+      "speed": 8150,
+      "sight": [
+        [0, 900],
+        [1, 920],
+        [8, 730]
+      ],
+      "narrow": true,
+      "charge": {
+        "begin": 1,
+        "end": 18,
+        "target": 8000,
+        "carry": [960, 665]
+      },
+      "engines": ["speed"]
+    }
+  ],
+  "practised_sectors": [
+    {
+      "first": 58,
+      "last": 81,
+      "sight": 22,
+      "engines": ["balanced"]
+    },
+    {
+      "first": 0,
+      "last": 0,
+      "sight": -6,
+      "engines": ["accel"]
+    },
+    {
+      "first": 0,
+      "last": 0,
+      "sight": -12,
+      "engines": ["speed"]
+    },
+    {
+      "first": 40,
+      "last": 54,
+      "sight": -6,
+      "engines": ["speed"]
+    },
+    {
+      "first": 93,
+      "last": 102,
+      "crest": 1,
+      "engines": ["turn"]
+    },
+    {
+      "first": 28,
+      "last": 35,
+      "retry": 12,
+      "engines": ["turn"]
+    }
+  ]
+}

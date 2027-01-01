@@ -88,6 +88,16 @@ static inline int NativeRenderScale_TargetDimForMode(int logicalDim, int mode, i
 	}
 	return logicalDim * mode;
 }
+// Limit fill rate on modest GPUs while retaining the user's selected scale
+// for later. Never raise a smaller window or the Original mode to the cap.
+static inline int NativeRenderScale_TargetBudget(int logicalDim, int mode, int viewportDim, int performance)
+{
+	const int target = NativeRenderScale_TargetDimForMode(logicalDim, mode, viewportDim);
+	enum { BUDGET_SCALE = 2 };
+	if (!performance || logicalDim <= 0 || logicalDim > target / BUDGET_SCALE) { return target; }
+	return logicalDim * BUDGET_SCALE;
+}
+
 
 // Scale one scissor/clear coordinate from logical display space into main
 // target space along one axis. Multiplies by the exact target/logical ratio

@@ -1,0 +1,115 @@
+{
+  "symbol": "custom_saphi_country_speedway",
+  "identity": "saphi:24",
+  "directory": "saphi-country-speedway",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "boundary_cost": 2,
+  "links": [
+    {
+      "from_quad": 1220,
+      "to_quad": 1965,
+      "takeoff": [2907, 180, -10485],
+      "landing": [1117, 136, -10502],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [-4096, 0, -37],
+      "jump_cues": [
+        {
+          "engines": ["speed"],
+          "precision": 100,
+          "lane": -49
+        }
+      ]
+    },
+    {
+      "from_quad": 1219,
+      "to_quad": 1966,
+      "takeoff": [2927, 180, -10151],
+      "landing": [1117, 126, -10024],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [-4086, 0, 287],
+      "jump_cues": [
+        {
+          "engines": ["speed"],
+          "precision": 100,
+          "lane": -49
+        }
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "quad": 593,
+      "checkpoint": 38,
+      "exclude": true
+    },
+    {
+      "quad": 619,
+      "checkpoint": 41,
+      "exclude": true
+    },
+    {
+      "quad": 620,
+      "checkpoint": 43,
+      "exclude": true
+    },
+    {
+      "quad": 621,
+      "checkpoint": 40,
+      "exclude": true
+    },
+    {
+      "quad": 622,
+      "checkpoint": 42,
+      "exclude": true
+    },
+    {
+      "quad": 650,
+      "checkpoint": 45,
+      "exclude": true
+    },
+    {
+      "quad": 1216,
+      "checkpoint": 61,
+      "exclude": true
+    },
+    {
+      "quad": 1218,
+      "checkpoint": 61,
+      "exclude": true
+    },
+    {
+      "quad": 1221,
+      "checkpoint": 53,
+      "exclude": true
+    },
+    {
+      "quad": 1222,
+      "checkpoint": 52,
+      "exclude": true
+    }
+  ],
+  "ramp_sectors": [
+    58,
+    61
+  ],
+  "branch_checkpoints": [],
+  "practised_sectors": [
+    {
+      "first": 9,
+      "last": 18,
+      "tap": 9,
+      "retry": 9,
+      "crest": 2,
+      "max_bank": 1120,
+      "sight": -4,
+      "engines": ["speed"]
+    }
+  ]
+}

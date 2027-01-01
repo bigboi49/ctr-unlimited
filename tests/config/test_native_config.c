@@ -19,6 +19,74 @@ const char *NativeTextRuntime_LanguageId(int slot) { (void)slot; return NULL; }
 #include <platform/config/native_profile.c>
 #include <platform/config/native_camera_preferences.c>
 
+static void TestCharacterDetail(void)
+{
+	CTR_TEST_SECTION("character detail preference");
+	const NativeConfig initial = g_config;
+	CTR_TEST_CHECK(initial.characterDetail == CHARACTER_DETAIL_AUTO, "existing installations follow Performance Mode");
+	for (int mode = CHARACTER_DETAIL_AUTO; mode <= CHARACTER_DETAIL_LOW; mode++)
+	{
+		g_config.performanceMode = mode % 2 != 0;
+		g_config.characterDetail = mode;
+		NativeConfig_Save();
+		g_config = initial;
+		CTR_TEST_CHECK(NativeConfig_Load() == CONFIG_LOAD_OK && g_config.characterDetail == mode &&
+		               g_config.performanceMode == (mode % 2 != 0), "the detail override persists independently");
+	}
+	char path[512];
+	NativePath_Join(path, sizeof(path), NativeStr8_FromCString(s_testBaseDir), NATIVE_STR8_LIT("config.ini"));
+	remove(path);
+	g_config = initial;
+}
+
+static void TestNitroKartGauge(void)
+{
+	CTR_TEST_SECTION("Drift gauge preference");
+	const NativeConfig initial = g_config;
+	CTR_TEST_CHECK(initial.nitroKartGauge, "the curved gauge is enabled on an unconfigured installation");
+	g_config.nitroKartGauge = false;
+	g_config.showReservesMeter = true;
+	NativeConfig_Save();
+	g_config = initial;
+	CTR_TEST_CHECK(NativeConfig_Load() == CONFIG_LOAD_OK && !g_config.nitroKartGauge && g_config.showReservesMeter,
+	               "the classic gauge and optional reserve bar survive a restart independently");
+	char path[512];
+	NativePath_Join(path, sizeof(path), NativeStr8_FromCString(s_testBaseDir), NATIVE_STR8_LIT("config.ini"));
+	remove(path);
+	g_config = initial;
+}
+
+static void TestRaceItemOptions(void)
+{
+	CTR_TEST_SECTION("Each race item is a separate persistent option");
+	const NativeConfig initial = g_config;
+	int count = 0;
+	for (int i = 0; i < g_numConfigEntries; i++)
+	{
+		const ConfigEntry *entry = &g_configEntries[i];
+		if (strcmp(entry->section, "RaceItems") != 0)
+		{
+			continue;
+		}
+		CTR_TEST_CHECK(count < RACE_BOX_COUNT && entry->type == CFG_BOOL && entry->availableDuringPause &&
+		               entry->valuePtr == &g_config.raceBoxEnabled[count] && g_config.raceBoxEnabled[count],
+		               "all items default on and can be edited in pause");
+		count++;
+	}
+	CTR_TEST_CHECK_EQ(count, RACE_BOX_COUNT, "one menu entry per race item");
+	g_config.raceBoxEnabled[RACE_BOX_SMOKE] = false;
+	g_config.raceBoxEnabled[RACE_BOX_TURBO] = false;
+	NativeConfig_Save();
+	g_config = initial;
+	CTR_TEST_CHECK(NativeConfig_Load() == CONFIG_LOAD_OK && !g_config.raceBoxEnabled[RACE_BOX_SMOKE] &&
+	               !g_config.raceBoxEnabled[RACE_BOX_TURBO] && g_config.raceBoxEnabled[RACE_BOX_TURBO_3X],
+	               "single and triple items save independently");
+	char path[512];
+	NativePath_Join(path, sizeof(path), NativeStr8_FromCString(s_testBaseDir), NATIVE_STR8_LIT("config.ini"));
+	remove(path);
+	g_config = initial;
+}
+
 static void TestChaosModeOption(void)
 {
 	CTR_TEST_SECTION("Chaos setup is opt-in under General and persists independently of Expanded Options");
@@ -452,8 +520,8 @@ static void TestShippedPresets(void)
 	g_config.raceKartCount = 8;
 	CTR_TEST_CHECK(NativeConfig_ApplyPresetFile(CTR_PRESET_SOURCE_DIR "/expanded.ini") == CONFIG_LOAD_OK,
 	               "shipped Expanded preset is valid");
-	CTR_TEST_CHECK(g_config.fxaa && g_config.expandedArcade && g_config.unlockNitrosOxide &&
-	               g_config.botSelectionMode == BOT_SELECTION_RANDOM_UNLOCKED &&
+	CTR_TEST_CHECK(g_config.nitroKartGauge && g_config.fxaa && g_config.expandedArcade && g_config.unlockNitrosOxide &&
+	               g_config.botSelectionMode == BOT_SELECTION_RANDOM_ALL &&
 	               g_config.bossCutscenes == BOSS_CUTSCENES_SKIPPABLE && g_config.loadingScreen == LOADING_SCREEN_FADE,
 	               "Expanded preset applies the agreed options");
 	CTR_TEST_CHECK(g_config.skipIntro, "shipped preset preserves options it does not list");
@@ -461,7 +529,7 @@ static void TestShippedPresets(void)
 	CTR_TEST_CHECK_EQ(g_config.raceKartCount, 16, "Expanded requests the full field");
 	CTR_TEST_CHECK(NativeConfig_ApplyPresetFile(CTR_PRESET_SOURCE_DIR "/vanilla.ini") == CONFIG_LOAD_OK,
 	               "shipped Vanilla preset is valid");
-	CTR_TEST_CHECK(!g_config.fxaa && !g_config.expandedArcade && !g_config.unlockNitrosOxide &&
+	CTR_TEST_CHECK(!g_config.nitroKartGauge && !g_config.fxaa && !g_config.expandedArcade && !g_config.unlockNitrosOxide &&
 	               g_config.botSelectionMode == BOT_SELECTION_PREDETERMINED &&
 	               g_config.bossCutscenes == BOSS_CUTSCENES_UNSKIPPABLE && g_config.loadingScreen == LOADING_SCREEN_VANILLA,
 	               "Vanilla preset restores the corresponding options");
@@ -695,6 +763,9 @@ int main(void)
 	TestIniUpdate();
 	TestCameraPreferenceSaving();
 	CTR_TEST_SECTION("native_config tests");
+	TestCharacterDetail();
+	TestNitroKartGauge();
+	TestRaceItemOptions();
 	TestChaosModeOption();
 	TestRaceKartCount();
 	TestDeveloperDefaultsAreImmutable();

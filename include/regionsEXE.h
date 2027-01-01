@@ -3,6 +3,7 @@
 #include <custom-cups/custom_cup.h>
 #include <custom-characters/character_types.h>
 #include <game/Podium.h>
+#include <vehicle_ai_types.h>
 
 
 enum
@@ -4164,6 +4165,11 @@ struct sData
 	// precedence over the driver for the entry's base.
 	const struct NativeCharacterMetadata *customCharacterVoicePreview;
 	int customCharacterVoiceDrivers[HOWL_VOICELINE_POOL_CAPACITY];
+	// Runtime speech history follows the driver and participates in checkpoints.
+	struct CustomCharacterVoiceCooldown customCharacterVoiceCooldowns[len(((struct Data *)0)->characterIDs)];
+
+	// Opponents survive Cup track changes, retries and native checkpoints.
+	VehAIEventField raceOpponents;
 
 	// after dataLibFiller is 8009AE58,
 	// where psyq allocates globals

@@ -1,3 +1,4 @@
+#include <game/SharedMenuInput.h>
 #include <common.h>
 #include <text/text_format.h>
 #include <text/content_text.h>
@@ -13,9 +14,11 @@ enum ControlsRowKind
 {
 	CONTROLS_ROW_DEVICE = 0,
 	CONTROLS_ROW_VIBRATION,
+	CONTROLS_ROW_AUTO_ACCELERATE,
 	CONTROLS_ROW_BINDING,
 	CONTROLS_ROW_DEADZONE,
 	CONTROLS_ROW_RESTORE,
+	CONTROLS_ROW_COUNT,
 };
 
 struct ControlsRow
@@ -47,7 +50,8 @@ static struct FullScreenMenu_Scroll s_scroll = {0};
 
 // Rebuilt every frame from the selected player's device, because the device can
 // change under the cursor at any time via hotplug or the row above.
-static struct ControlsRow s_rows[NATIVE_CONTROLS_BIND_COUNT + 4];
+// One row for each kind except Binding, which expands per input.
+static struct ControlsRow s_rows[NATIVE_CONTROLS_BIND_COUNT + CONTROLS_ROW_COUNT - 1];
 static int s_rowCount;
 
 static char s_valueBuffer[80];
@@ -97,9 +101,8 @@ static void Controls_BuildRows(void)
 	s_rows[s_rowCount].binding = -1;
 	s_rowCount++;
 
-	s_rows[s_rowCount].kind = CONTROLS_ROW_VIBRATION;
-	s_rows[s_rowCount].binding = -1;
-	s_rowCount++;
+	s_rows[s_rowCount++] = (struct ControlsRow){CONTROLS_ROW_VIBRATION, -1};
+	s_rows[s_rowCount++] = (struct ControlsRow){CONTROLS_ROW_AUTO_ACCELERATE, -1};
 
 	for (int binding = 0; binding < NATIVE_CONTROLS_BIND_COUNT; binding++)
 	{
@@ -296,36 +299,7 @@ static void Controls_DrawPicker(struct GameTracker *gGT, uint32_t *ot)
 	ChoicePicker_Draw(LANG_GetString(LNG_EXPANDED_SELECT_DEVICE), s_choiceCount, s_choiceSelected, Controls_FilteredChoiceName, NULL, gGT, ot);
 }
 
-// Union of player 1's presses and the selected player's own, so the screen stays reachable
-// when the selected player is disabled or has not touched their pad yet. A disabled player
-// reads as no device and contributes nothing.
-u32 MM_Controls_MenuTapped(void)
-{
-	u32 tapped = (u32)sdata->gGamepads->gamepad[0].buttonsTapped;
-
-	if (s_player != 0)
-	{
-		tapped |= (u32)sdata->gGamepads->gamepad[s_player].buttonsTapped;
-	}
-
-	return tapped;
-}
-
-// The held counterpart of MM_Controls_MenuTapped, for the option rows: a numeric option
-// reads a direction being held rather than the edge that opens a rebind.
-u32 MM_Controls_MenuHeld(void)
-{
-	u32 held = (u32)sdata->gGamepads->gamepad[0].buttonsHeldCurrFrame;
-
-	if (s_player != 0)
-	{
-		held |= (u32)sdata->gGamepads->gamepad[s_player].buttonsHeldCurrFrame;
-	}
-
-	return held;
-}
-
-static void Controls_SelectPlayer(int player)
+void MM_Controls_SelectPlayer(int player)
 {
 	if ((player < 0) || (player >= PLATFORM_INPUT_PAD_COUNT))
 	{
@@ -384,6 +358,11 @@ static void Controls_HandleConfirm(int device, const struct ControlsRow *row)
 			break;
 		}
 		NativeControls_SetPlayerVibration(s_player, !NativeControls_GetPlayerVibration(s_player));
+		OtherFX_Play(1, 1);
+		break;
+
+	case CONTROLS_ROW_AUTO_ACCELERATE:
+		NativeControls_SetAutoAccelerate(s_player, !NativeControls_GetAutoAccelerate(s_player));
 		OtherFX_Play(1, 1);
 		break;
 
@@ -480,6 +459,12 @@ static void Controls_DrawValue(int device, const struct ControlsRow *row, int y,
 		return;
 	}
 
+	if (row->kind == CONTROLS_ROW_AUTO_ACCELERATE)
+	{
+		FullScreenMenu_DrawOnOffColored(NativeControls_GetAutoAccelerate(s_player), y, WHITE, ot);
+		return;
+	}
+
 	if ((row->kind == CONTROLS_ROW_DEADZONE) && (device != NATIVE_CONTROLS_NO_DEVICE))
 	{
 		FullScreenMenu_DrawPercent(NativeControls_GetDeadzone(device), y, ot);
@@ -543,6 +528,9 @@ static void Controls_DrawRow(const void *context, int index, int y, bool selecte
 	case CONTROLS_ROW_VIBRATION:
 		label = LANG_GetString(LNG_EXPANDED_VIBRATION);
 		break;
+	case CONTROLS_ROW_AUTO_ACCELERATE:
+		label = LANG_GetString(LNG_EXPANDED_AUTO_ACCELERATE);
+		break;
 	case CONTROLS_ROW_BINDING:
 		label = s_bindingGlyphs[row->binding];
 		if (label == NULL)
@@ -599,18 +587,16 @@ static void Controls_ClampSelection(struct RectMenu *menu)
 	FullScreenMenu_FollowScroll(&s_scroll, &menu->rowSelected, s_rowCount);
 }
 
-// Player switching stays on player 1's shoulders only. Reading it from the selected player
-// too would mean their own L1/R1 changed who is selected, so a second press moved them
-// twice.
-static void Controls_HandlePlayerSwitch(struct RectMenu *menu, u32 playerOneTapped)
+// A single pad supplies the whole action, including the shoulder buttons.
+static void Controls_HandlePlayerSwitch(struct RectMenu *menu, u32 tapped)
 {
 	int delta = 0;
 
-	if ((playerOneTapped & BTN_R1) != 0)
+	if ((tapped & BTN_R1) != 0)
 	{
 		delta = 1;
 	}
-	else if ((playerOneTapped & BTN_L1) != 0)
+	else if ((tapped & BTN_L1) != 0)
 	{
 		delta = -1;
 	}
@@ -620,7 +606,7 @@ static void Controls_HandlePlayerSwitch(struct RectMenu *menu, u32 playerOneTapp
 		return;
 	}
 
-	Controls_SelectPlayer(s_player + delta);
+	MM_Controls_SelectPlayer(s_player + delta);
 	menu->rowSelected = 0;
 	s_scroll.offset = 0;
 	OtherFX_Play(0, 1);
@@ -641,8 +627,7 @@ static void Controls_HandleInput(struct RectMenu *menu, u32 tapped, u32 held, in
 		return;
 	}
 
-	const u32 playerOneTapped = (u32)sdata->gGamepads->gamepad[0].buttonsTapped;
-	Controls_HandlePlayerSwitch(menu, playerOneTapped);
+	Controls_HandlePlayerSwitch(menu, tapped);
 
 	if ((tapped & BTN_UP) != 0)
 	{
@@ -710,7 +695,8 @@ void MM_MenuProc_Controls(struct RectMenu *menu)
 
 	// Read before the input handling, which can move the selection to another player.
 	const int device = NativeControls_GetPlayerDevice(s_player);
-	Controls_HandleInput(menu, MM_Controls_MenuTapped(), MM_Controls_MenuHeld(), device);
+	const struct GamepadBuffer *pad = SharedMenu_Pad();
+	Controls_HandleInput(menu, pad->buttonsTapped, pad->buttonsHeldCurrFrame, device);
 	Controls_PollCapture();
 
 	// This OT draws back to front: a primitive added later sits behind the ones already in

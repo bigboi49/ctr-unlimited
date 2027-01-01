@@ -1,17 +1,18 @@
 #include "VehCommon.h"
+#include <game/HOWL/HOWL_RaceAudio.h>
 
 enum
 {
 	VEH_FIRE_AUDIO_HIGH_THRESHOLD = 0x80,
 	VEH_FIRE_AUDIO_MEDIUM_THRESHOLD = 0x40,
-	VEH_FIRE_AUDIO_VOLUME_LOW = 0x80,
+	VEH_FIRE_AUDIO_VOLUME_LOW = 0xa0,
 	VEH_FIRE_AUDIO_VOLUME_MEDIUM = 0xc0,
 	VEH_FIRE_AUDIO_VOLUME_HIGH = 0xff,
 	VEH_FIRE_AUDIO_DISTORT_LOW = 0x94,
 	VEH_FIRE_AUDIO_DISTORT_HIGH = 0x6c,
 	VEH_FIRE_VOICELINE_HIGH_BOOST_ID = 0x10,
 	VEH_FIRE_VOICELINE_PRIORITY = 0x10,
-	VEH_FIRE_AUDIO_SFX = 0xd,
+	VEH_FIRE_SPLIT_PAN = 0x18,
 	VEH_FIRE_AUDIO_COOLDOWN = 0xf0,
 
 	VEH_FIRE_POWER_SLIDE_DISAPPEAR_FRAMES = 2,
@@ -32,66 +33,45 @@ enum
 };
 
 
-void VehFire_Audio(struct Driver *driver, int speed_cap)
+static void VehFire_PlayCue(struct Driver *driver, int speed_cap, bool discrete)
 {
-	register struct Driver *audioDriver CTR_PSX_REGISTER("$18") = driver;
-	register u32 volume CTR_PSX_REGISTER("$17");
-	register u32 distortion CTR_PSX_REGISTER("$16");
-	register u32 volumeFlags CTR_PSX_REGISTER("$5");
-	register u32 distortionFlags CTR_PSX_REGISTER("$4");
-	register u32 packedAudio CTR_PSX_REGISTER("$2");
-	register u32 audioFlags CTR_PSX_REGISTER("$6");
-
-	// if turbo audio cooldown is not done
-	if (audioDriver->VehFire_AudioCooldown != 0)
+	if (!HowlRace_LocalFeedback(GAME_TRACKER, driver) || (!discrete && driver->VehFire_AudioCooldown != 0))
 	{
 		return;
 	}
 
-	volume = VEH_FIRE_AUDIO_VOLUME_LOW;
-	if (speed_cap < VEH_FIRE_AUDIO_MEDIUM_THRESHOLD)
-		goto LowSpeed;
-
-	volume = VEH_FIRE_AUDIO_VOLUME_MEDIUM;
-	if (speed_cap < VEH_FIRE_AUDIO_HIGH_THRESHOLD)
-		goto MediumSpeed;
-
-	volume = VEH_FIRE_AUDIO_VOLUME_HIGH;
-	distortion = VEH_FIRE_AUDIO_DISTORT_HIGH;
-	Voiceline_RequestPlayOwned(VEH_FIRE_VOICELINE_HIGH_BOOST_ID, GAME_CHARACTER_IDS[audioDriver->driverID], VEH_FIRE_VOICELINE_PRIORITY, audioDriver);
-	CTR_PSX_KEEP_VALUE(volume);
-	volumeFlags = volume << HOWL_SFX_VOLUME_SHIFT;
-	goto AudioFlags;
-
-MediumSpeed:
-	distortion = HOWL_SFX_DISTORTION_NONE;
-	goto PackVolume;
-
-LowSpeed:
-	distortion = VEH_FIRE_AUDIO_DISTORT_LOW;
-
-PackVolume:
-	volumeFlags = volume << HOWL_SFX_VOLUME_SHIFT;
-
-AudioFlags:
-	distortionFlags = distortion << HOWL_SFX_DISTORTION_SHIFT;
-	if ((audioDriver->actionsFlagSet & ACTION_ENGINE_ECHO) != 0)
+	u32 volume = VEH_FIRE_AUDIO_VOLUME_LOW;
+	u32 distortion = VEH_FIRE_AUDIO_DISTORT_LOW;
+	if (speed_cap >= VEH_FIRE_AUDIO_HIGH_THRESHOLD)
 	{
-		packedAudio = distortionFlags | HOWL_SFX_ECHO_FLAG;
-		packedAudio = volumeFlags | packedAudio;
-		goto PlayAudio;
+		volume = VEH_FIRE_AUDIO_VOLUME_HIGH;
+		distortion = VEH_FIRE_AUDIO_DISTORT_HIGH;
+		Voiceline_RequestPlayOwned(VEH_FIRE_VOICELINE_HIGH_BOOST_ID, GAME_CHARACTER_IDS[driver->driverID], VEH_FIRE_VOICELINE_PRIORITY, driver);
 	}
-	packedAudio = volumeFlags | distortionFlags;
+	else if (speed_cap >= VEH_FIRE_AUDIO_MEDIUM_THRESHOLD)
+	{
+		volume = VEH_FIRE_AUDIO_VOLUME_MEDIUM;
+		distortion = HOWL_SFX_DISTORTION_NONE;
+	}
 
-PlayAudio:
-	audioFlags = packedAudio | HOWL_SFX_LR_CENTER;
-	CTR_PSX_KEEP_VALUE(audioFlags);
-	OtherFX_Play_LowLevel(VEH_FIRE_AUDIO_SFX, 1, audioFlags);
-
-	// turbo audio cooldown 0.24s
-	audioDriver->VehFire_AudioCooldown = VEH_FIRE_AUDIO_COOLDOWN;
+	int pan = HOWL_SFX_LR_CENTER;
+	if (GAME_TRACKER->numPlyrCurrGame > 1)
+	{
+		pan += (driver->driverID & 1) ? VEH_FIRE_SPLIT_PAN : -VEH_FIRE_SPLIT_PAN;
+	}
+	const u32 audioFlags = HowlSfx_Pack(pan, distortion, volume, (driver->actionsFlagSet & ACTION_ENGINE_ECHO) != 0);
+	// The pad cooldown is per kart. Global deduplication would silence a
+	// recent boost by a different player, even for two simultaneous slides.
+	if (OtherFX_Play_LowLevel(HOWL_SFX_TURBO_BURST, 0, audioFlags))
+	{
+		driver->VehFire_AudioCooldown = VEH_FIRE_AUDIO_COOLDOWN;
+	}
 }
 
+void VehFire_Audio(struct Driver *driver, int speed_cap)
+{
+	VehFire_PlayCue(driver, speed_cap, false);
+}
 
 void VehFire_SetReserves(struct Driver *driver, int reserves)
 {
@@ -182,6 +162,13 @@ void VehFire_Increment(struct Driver *driverArg, int reservesArg, u32 typeArg, i
 	// Clear the turbo input latch and mark an outside turbo.
 	driver->actionsFlagSet = (driver->actionsFlagSet & ~ACTION_TURBO_INPUT_LATCH) | ACTION_NEW_BOOST;
 
+	// Continuous pads signal every tick. Reuse the turbo counter's entry
+	// rule, and let separate items and landing boosts each signal once.
+	if (!(type & TURBO_PAD) || !(driver->actionsFlagSetPrevFrame & ACTION_NEW_BOOST))
+	{
+		UI_NitroGauge_PulseReserves(driver);
+	}
+
 	// turbo thread bucket
 	turboThread = GAME_TRACKER->threadBuckets[TURBO].thread;
 
@@ -236,20 +223,6 @@ void VehFire_Increment(struct Driver *driverArg, int reservesArg, u32 typeArg, i
 		turboObj->fireDisappearCountdown = VEH_FIRE_NO_DISAPPEAR;
 		turboInst1->alphaScale = 0;
 		turboObj->inst->alphaScale = 0;
-
-		// player of any kind
-		if (driver->instSelf->thread->modelIndex == DYNAMIC_PLAYER)
-		{
-			if (
-			    // if racer is not getting an Outside turbo (turbo pad or powerup),
-			    // this prevents audio-spam from multiple boosts
-			    ((driver->actionsFlagSet & ACTION_NEW_BOOST) == 0) || ((driver->actionsFlagSetPrevFrame & ACTION_NEW_BOOST) == 0))
-
-			{
-				turboObj->fireAudioDistort = 0;
-				VehFire_Audio(driver, fireLevel);
-			}
-		}
 	}
 
 	// if no turbo exists, create one
@@ -257,7 +230,10 @@ void VehFire_Increment(struct Driver *driverArg, int reservesArg, u32 typeArg, i
 	{
 		driver->numTurbos = 1;
 
-		turboInst1 = INSTANCE_BirthWithThread(STATIC_TURBO_EFFECT, VEH_TURBO1_NAME, SMALL, TURBO, VehTurbo_ThTick, sizeof(struct Turbo), 0);
+		// Reserve the unattached secondary first. A partial visual must never
+		// leave a live turbo thread whose tick/destructor expects two instances.
+		struct Instance *secondary = INSTANCE_Birth3D(GAME_TRACKER->modelPtr[STATIC_TURBO_EFFECT], VEH_TURBO2_NAME, NULL);
+		turboInst1 = secondary ? INSTANCE_BirthWithThread(STATIC_TURBO_EFFECT, VEH_TURBO1_NAME, SMALL, TURBO, VehTurbo_ThTick, sizeof(struct Turbo), 0) : NULL;
 
 		turboObj = 0;
 
@@ -271,30 +247,17 @@ void VehFire_Increment(struct Driver *driverArg, int reservesArg, u32 typeArg, i
 			// Ignore collisions between the turbo thread and the world.
 			turboInst1->thread->flags |= THREAD_FLAG_DISABLE_COLLISION;
 
-			// player of any kind
-			if (driver->instSelf->thread->modelIndex == DYNAMIC_PLAYER)
-			{
-				turboObj->fireAudioDistort = 0;
-
-				if (driver->kartState != KS_CRASHING)
-				{
-					VehFire_Audio(driver, fireLevel);
-				}
-			}
-
 			turboInst1->thread->funcThDestroy = VehTurbo_ThDestroy;
 
-			// turbo #2
-			turboObj->inst = INSTANCE_Birth3D(GAME_TRACKER->modelPtr[STATIC_TURBO_EFFECT], // model
-			                                  VEH_TURBO2_NAME,                                 // name
-			                                  turboInst1->thread                               // parent thread
-			);
+			turboObj->inst = secondary;
+			secondary->thread = turboInst1->thread;
 
 			// 2P 3P 4P flags
 			addFlags = DEPTH_FADE | DRAW_BILLBOARD;
 
 			// 1P flags
-			if (GAME_TRACKER->numPlyrCurrGame == 1)
+			// A passenger camera needs its own draw range even on a one-kart team.
+			if (Twin_Views(GAME_TRACKER) == 1)
 			{
 				addFlags |= VISIBLE_DURING_GAMEPLAY;
 			}
@@ -318,6 +281,24 @@ void VehFire_Increment(struct Driver *driverArg, int reservesArg, u32 typeArg, i
 			}
 			turboObj->fireDisappearCountdown = count;
 		}
+		else if (secondary)
+		{
+			INSTANCE_Death(secondary);
+		}
+	}
+
+	// Slides and air boosts are discrete. Continuous pads may retrigger
+	// every tick. A recent pad must never swallow a successful slide, even
+	// when the visual effect could not get a pair of instances.
+	const bool discrete = (type & POWER_SLIDE_HANG_TIME) != 0;
+	if (kartState != KS_CRASHING && HowlRace_LocalKart(GAME_TRACKER, driver) &&
+	    (discrete || !(driver->actionsFlagSetPrevFrame & ACTION_NEW_BOOST)))
+	{
+		if (turboObj)
+		{
+			turboObj->fireAudioDistort = 0;
+		}
+		VehFire_PlayCue(driver, fireLevel, discrete);
 	}
 
 	VehFire_SetLevel(driver, turboObj, fireLevel);
@@ -364,7 +345,7 @@ void VehFire_Increment(struct Driver *driverArg, int reservesArg, u32 typeArg, i
 	}
 
 	// player of any kind
-	if (driver->instSelf->thread->modelIndex == DYNAMIC_PLAYER)
+	if (driver->driverID < GAME_TRACKER->numPlyrCurrGame && driver->instSelf->thread->modelIndex == DYNAMIC_PLAYER)
 	{
 		// CameraDC flag
 		GAME_TRACKER->cameraDC[driver->driverID].flags |= VEH_FIRE_CAMERA_SHAKE_FLAG;

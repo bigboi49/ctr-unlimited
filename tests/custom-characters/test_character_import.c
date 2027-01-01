@@ -117,6 +117,8 @@ static void CharacterImportTest_Discovery(const char *root)
 	CTR_TEST_CHECK(strcmp(snapshot->wheels, "off") == 0 && strcmp(snapshot->mapColor, "FF8000") == 0,
 	               "the reviewed wheels and minimap colour are written to the manifest and read back");
 	CharacterImport_Path(snapshot->iconPixels, snapshot->directory, "icon/pixels.bin");
+	strcpy(snapshot->universe, "Toy Story");
+	strcpy(snapshot->team, "Toy Box");
 	CharacterImport_Path(snapshot->iconClut, snapshot->directory, "icon/palette.bin");
 	CharacterImport_Path(snapshot->shortVoices[1], snapshot->directory, "audio/hurt_short.sfx");
 	CharacterImport_Path(snapshot->xaVoices[NATIVE_CHARACTER_XA_VOICES - 1], snapshot->directory, "audio/attack_2.xa");
@@ -127,6 +129,8 @@ static void CharacterImportTest_Discovery(const char *root)
 	               strstr(snapshot->shortVoices[1], "/audio/hurt_short.sfx") != NULL &&
 	               strstr(snapshot->xaVoices[NATIVE_CHARACTER_XA_VOICES - 1], "/audio/attack_2.xa") != NULL,
 	               "optional portrait and voice paths round trip as package-relative resources");
+	CTR_TEST_CHECK(strcmp(snapshot->universe, "Toy Story") == 0, "import manifests preserve the universe label");
+	CTR_TEST_CHECK(strcmp(snapshot->team, "Toy Box") == 0, "import manifests preserve the independent team label");
 	CTR_TEST_CHECK(NativeCharacterLibrary_WriteImportManifest(&first->metadata), "the review snapshot can restore its staged metadata");
 	free(snapshot);
 	CTR_TEST_CHECK(NativeCharacterImport_Preflight(batch, assets) == LNG_TRACK_RESULT_OK &&

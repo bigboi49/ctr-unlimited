@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/twin-turbo/TwinTurbo.h>
 #include <ctr_gte_transfer.h>
 #include "RB_Effect.h"
 
@@ -17,7 +18,7 @@ void RB_Burst_ProcessBucket(struct Thread *thread)
 
 		{
 			s32 i;
-			for (i = 0; i < GAME_TRACKER->numPlyrCurrGame; i++)
+			for (i = 0; i < Twin_Views(GAME_TRACKER); i++)
 			{
 				if (burst->explosion == NULL)
 				{
@@ -28,6 +29,7 @@ void RB_Burst_ProcessBucket(struct Thread *thread)
 				{
 					burst->shockwave->idpp[i].instFlags &= burst->explosion->idpp[i].instFlags | ~DRAW_SUCCESSFUL;
 					burst->shockwave->idpp[i].otRangeNormal = burst->explosion->idpp[i].otRangeNormal;
+					burst->shockwave->idpp[i].otRangeSecondary = burst->explosion->idpp[i].otRangeSecondary;
 					burst->shockwave->idpp[i].depthOffset[0] = burst->explosion->idpp[i].depthOffset[0];
 					burst->shockwave->idpp[i].depthOffset[1] = burst->explosion->idpp[i].depthOffset[1];
 				}
@@ -36,6 +38,7 @@ void RB_Burst_ProcessBucket(struct Thread *thread)
 				{
 					burst->rotatedExplosion->idpp[i].instFlags &= burst->explosion->idpp[i].instFlags | ~DRAW_SUCCESSFUL;
 					burst->rotatedExplosion->idpp[i].otRangeNormal = burst->explosion->idpp[i].otRangeNormal;
+					burst->rotatedExplosion->idpp[i].otRangeSecondary = burst->explosion->idpp[i].otRangeSecondary;
 					burst->rotatedExplosion->idpp[i].depthOffset[0] = burst->explosion->idpp[i].depthOffset[0];
 					burst->rotatedExplosion->idpp[i].depthOffset[1] = burst->explosion->idpp[i].depthOffset[1];
 				}
@@ -88,7 +91,7 @@ static inline void RB_Burst_CollThread(struct ScratchpadStruct *sps, struct Thre
 			attacker = ((struct MineWeapon *)weaponObj)->instParent->thread->object;
 
 			// blast driver
-			RB_Hazard_HurtDriver(t->object, 2, attacker, 2);
+			Twin_ItemHit(t->object, 2, attacker, 2, Twin_IsMine(weaponTh) ? TWIN_MINE : weaponModel==PU_EXPLOSIVE_CRATE ? TWIN_NITRO : TWIN_TNT);
 		}
 		else
 		{
@@ -97,11 +100,11 @@ static inline void RB_Burst_CollThread(struct ScratchpadStruct *sps, struct Thre
 			// missile
 			if (weaponModel == DYNAMIC_ROCKET)
 			{
-				RB_Hazard_HurtDriver(t->object, 2, attacker, 3);
+				Twin_ItemHit(t->object, 2, attacker, 3, TWIN_MISSILE);
 			}
 			else
 			{
-				RB_Hazard_HurtDriver(t->object, 2, attacker, 1);
+				Twin_ItemHit(t->object, 2, attacker, 1, weaponModel == DYNAMIC_BOMB ? TWIN_BOMB : TWIN_LIGHT);
 			}
 
 			if (attacker->longestShot < tw->timeAlive)
@@ -112,7 +115,7 @@ static inline void RB_Burst_CollThread(struct ScratchpadStruct *sps, struct Thre
 
 		// NOTE(aalhendi): Reacquire the victim through its owner after damage callbacks.
 		// Only human players receive the screen flash.
-		if ((((struct Driver *)t->object)->actionsFlagSet & ACTION_BOT) == 0)
+		if (((struct Driver *)t->object)->driverID < GAME_TRACKER->numPlyrCurrGame)
 		{
 			struct GameTracker *gGT = GAME_TRACKER;
 
@@ -240,11 +243,13 @@ void RB_Burst_InitVisual(struct Instance *weaponInst)
 	birth.objSize = sizeof(struct Burst);
 	birth.parent = NULL;
 	currInst = INSTANCE_BirthWithThread_Stack(&birth);
+	if (!currInst) { return; }
 
 	t = currInst->thread;
 	Chaos_InheritThreadOwner(t, weaponInst->thread);
 	burst = t->object;
 	burst->explosion = currInst;
+	burst->rotatedExplosion = burst->shockwave = NULL;
 	currInst->depthBiasNormal -= 2;
 	RB_Burst_SetPosition(currInst, weaponInst);
 	CTR_MatrixSetRotIdentity(&currInst->matrix);
@@ -256,6 +261,7 @@ void RB_Burst_InitVisual(struct Instance *weaponInst)
 	// A second burst is rotated 90 degrees around its billboard axis.
 	currInst = INSTANCE_Birth3D(GAME_TRACKER->modelPtr[STATIC_WARPEDBURST], rb_nameBurstExplosion, t);
 	burst->rotatedExplosion = currInst;
+	if (!currInst) { return; }
 	currInst->flags |= VISIBLE_DURING_GAMEPLAY;
 	currInst->depthBiasNormal -= 2;
 	RB_Burst_SetPosition(currInst, weaponInst);
@@ -275,6 +281,7 @@ void RB_Burst_InitVisual(struct Instance *weaponInst)
 
 	currInst = INSTANCE_Birth3D(GAME_TRACKER->modelPtr[STATIC_SHOCKWAVE_RED], rb_nameShockwave, t);
 	burst->shockwave = currInst;
+	if (!currInst) { return; }
 	currInst->flags |= VISIBLE_DURING_GAMEPLAY | DRAW_BILLBOARD;
 	currInst->depthBiasNormal -= 2;
 	RB_Burst_SetPosition(currInst, weaponInst);
@@ -344,7 +351,7 @@ void RB_Burst_DrawAll(struct GameTracker *gGT)
 	struct Thread *thread;
 	struct Burst *burst;
 
-	for (playerIndex = 0; playerIndex < gGT->numPlyrCurrGame; playerIndex++)
+	for (playerIndex = 0; playerIndex < Twin_Views(gGT); playerIndex++)
 	{
 		MATRIX *view = &gGT->pushBuffer[playerIndex].matrix_ViewProj;
 		s32 distanceToScreen;
@@ -406,7 +413,7 @@ void RB_Burst_DrawAll(struct GameTracker *gGT)
 		}
 	}
 
-	for (playerIndex = 0; playerIndex < gGT->numPlyrCurrGame; playerIndex++)
+	for (playerIndex = 0; playerIndex < Twin_Views(gGT); playerIndex++)
 	{
 		for (thread = gGT->threadBuckets[BURST].thread; thread != NULL; thread = thread->siblingThread)
 		{

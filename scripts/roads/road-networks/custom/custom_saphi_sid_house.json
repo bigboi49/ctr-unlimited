@@ -1,0 +1,235 @@
+{
+  "directory": "saphi-sid-house",
+  "symbol": "custom_saphi_sid_house",
+  "identity": "saphi:59",
+  "terrain_aware": true,
+  "boundary_cost": 2,
+  "links": [
+    {
+      "from_quad": 430,
+      "to_quad": 12,
+      "kind": 0,
+      "takeoff": [
+        948,
+        575,
+        4874
+      ],
+      "landing": [
+        948,
+        575,
+        5531
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "quad": 12,
+      "checkpoint": 45
+    },
+    {
+      "quad": 177,
+      "checkpoint": 56
+    },
+    {
+      "quad": 288,
+      "checkpoint": 57
+    },
+    {
+      "quad": 607,
+      "checkpoint": 40
+    },
+    {
+      "quad": 608,
+      "checkpoint": 39
+    },
+    {
+      "quad": 647,
+      "checkpoint": 39
+    },
+    {
+      "quad": 671,
+      "checkpoint": 11
+    },
+    {
+      "quad": 674,
+      "checkpoint": 11
+    },
+    {
+      "quad": 675,
+      "checkpoint": 39
+    },
+    {
+      "quad": 685,
+      "checkpoint": 12
+    },
+    {
+      "quad": 811,
+      "checkpoint": 34
+    },
+    {
+      "quad": 904,
+      "checkpoint": 34
+    },
+    {
+      "quad": 905,
+      "checkpoint": 35
+    },
+    {
+      "quad": 906,
+      "checkpoint": 35
+    },
+    {
+      "quad": 907,
+      "checkpoint": 34
+    },
+    {
+      "quad": 908,
+      "checkpoint": 35
+    },
+    {
+      "quad": 909,
+      "checkpoint": 35
+    },
+    {
+      "quad": 910,
+      "checkpoint": 35
+    },
+    {
+      "quad": 911,
+      "checkpoint": 35
+    },
+    {
+      "quad": 912,
+      "checkpoint": 35
+    },
+    {
+      "quad": 913,
+      "checkpoint": 35
+    },
+    {
+      "quad": 914,
+      "checkpoint": 35
+    },
+    {
+      "quad": 915,
+      "checkpoint": 35
+    },
+    {
+      "quad": 916,
+      "checkpoint": 34
+    },
+    {
+      "quad": 917,
+      "checkpoint": 35
+    },
+    {
+      "quad": 926,
+      "checkpoint": 35
+    },
+    {
+      "quad": 927,
+      "checkpoint": 35
+    },
+    {
+      "quad": 928,
+      "checkpoint": 35
+    },
+    {
+      "quad": 929,
+      "checkpoint": 35
+    },
+    {
+      "quad": 1350,
+      "checkpoint": 70
+    },
+    {
+      "quad": 1364,
+      "checkpoint": 69
+    },
+    {
+      "quad": 1367,
+      "checkpoint": 70
+    },
+    {
+      "quad": 1382,
+      "checkpoint": 71
+    },
+    {
+      "quad": 1405,
+      "checkpoint": 71
+    },
+    {
+      "quad": 1407,
+      "checkpoint": 71
+    },
+    {
+      "quad": 1409,
+      "checkpoint": 71
+    },
+    {
+      "quad": 1411,
+      "checkpoint": 71
+    },
+    {
+      "quad": 1412,
+      "checkpoint": 71
+    },
+    {
+      "quad": 1413,
+      "checkpoint": 71
+    },
+    {
+      "quad": 1414,
+      "checkpoint": 71
+    },
+    {
+      "quad": 1763,
+      "checkpoint": 13
+    },
+    {
+      "quad": 1935,
+      "checkpoint": 21
+    },
+    {
+      "quad": 1938,
+      "checkpoint": 22
+    },
+    {
+      "quad": 2162,
+      "checkpoint": 72
+    },
+    {
+      "quad": 2163,
+      "checkpoint": 72
+    },
+    {
+      "quad": 2165,
+      "checkpoint": 72
+    },
+    {
+      "quad": 2166,
+      "checkpoint": 72
+    },
+    {
+      "quad": 2204,
+      "checkpoint": 71
+    },
+    {
+      "quad": 2205,
+      "checkpoint": 71
+    },
+    {
+      "quad": 2207,
+      "checkpoint": 72
+    }
+  ],
+  "manoeuvres": true,
+  "branch_checkpoints": [
+    20,
+    31
+  ],
+  "parallel_lane_checkpoints": [
+    20,
+    31
+  ]
+}

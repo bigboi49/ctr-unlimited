@@ -1,4 +1,5 @@
 #include <platform/custom-characters/native_character_model.h>
+#include <platform/native_model_textures.h>
 #include <platform/native_dram_validate.h>
 #include <platform/native_external_file.h>
 #include <render_bucket_scratch.h>
@@ -108,7 +109,7 @@ static void CharacterModel_UseColor(struct CharacterModelCommands *commands, uin
 }
 
 /* A terminated command list whose color count fits the scratch cache. */
-static bool CharacterModel_ScanCommands(const struct CharacterModelData *model, uint32_t list, struct CharacterModelCommands *commands)
+static bool CharacterModel_ScanCommands(const struct CharacterModelData *model, uint32_t list, struct CharacterModelCommands *commands, bool extended)
 {
 	uint32_t colors = 0, command = 0;
 	if (!CharacterModel_Word(model, list, &colors) || colors > RENDER_BUCKET_COLOR_CACHE_ENTRIES) { return false; }
@@ -116,14 +117,15 @@ static bool CharacterModel_ScanCommands(const struct CharacterModelData *model, 
 	{
 		if (!CharacterModel_Word(model, offset, &command)) { return false; }
 		if (command == CHARACTER_MODEL_COMMAND_END) { return true; }
-		CharacterModel_UseColor(commands, (command >> CHARACTER_MODEL_COMMAND_COLOR_SHIFT) & CHARACTER_MODEL_COMMAND_COLOR_MASK);
+		CharacterModel_UseColor(commands, extended ? 0 : (command >> CHARACTER_MODEL_COMMAND_COLOR_SHIFT) & CHARACTER_MODEL_COMMAND_COLOR_MASK);
 		if (command >> CHARACTER_MODEL_COMMAND_KIND_SHIFT == 0)
 		{
+			if (extended) { return false; }
 			/* A color-only command reads a second color. */
 			CharacterModel_UseColor(commands, command & CHARACTER_MODEL_COMMAND_COLOR_MASK);
 			continue;
 		}
-		uint32_t texture = command & CHARACTER_MODEL_COMMAND_TEXTURE_MASK;
+		uint32_t texture = command & (extended ? 0xffffu : CHARACTER_MODEL_COMMAND_TEXTURE_MASK);
 		if (texture > commands->textures) { commands->textures = texture; }
 		if ((command & CHARACTER_MODEL_COMMAND_CACHED) == 0) { commands->vertices++; }
 	}
@@ -252,7 +254,8 @@ static bool CharacterModel_CheckHeader(const struct CharacterModelData *model, u
 	    !CharacterModel_Pointer(model, header + CHARACTER_MODEL_COLORS_OFFSET, &colors, &hasColors) ||
 	    !CharacterModel_Pointer(model, header + CHARACTER_MODEL_FRAME_OFFSET, &frame, &hasFrame) ||
 	    !CharacterModel_Pointer(model, header + CHARACTER_MODEL_DELTAS_OFFSET, &deltas, &compressed) ||
-	    (hasList && !CharacterModel_ScanCommands(model, list, &commands)))
+	    (hasList && !CharacterModel_ScanCommands(model, list, &commands,
+	        (model->payload[header + 23] & (NATIVE_MODEL_TEXTURE_INDEX16 >> 8)) != 0)))
 	{
 		return false;
 	}

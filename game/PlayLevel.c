@@ -1,5 +1,10 @@
 #include <common.h>
+#include <spectator_race.h>
+#include <platform/native_launch.h>
 #include <extended_lap_times.h>
+#include <game/Vehicle/VehStages.h>
+#include <platform/native_audio.h>
+#include <game/231/chaos/RB_ChaosReposition.h>
 
 enum PlayLevelConstants
 {
@@ -136,7 +141,7 @@ void PlayLevel_CrossFinishLine(struct Driver *driver, bool leadingHuman, bool co
 	driver->distanceToFinish_checkpoint = driver->distanceToFinish_curr;
 	if (driver->lapIndex < tracker->numLaps)
 	{
-		if ((tracker->gameMode1 & GAME_MODE_SAVE_LAP_TIME_MASK) != 0 && driver->instSelf->thread->modelIndex == DYNAMIC_PLAYER)
+		if ((tracker->gameMode1 & GAME_MODE_SAVE_LAP_TIME_MASK) != 0 && driver->driverID < tracker->numPlyrCurrGame && !SpectatorRace_Active(tracker))
 		{
 			int lapTime = tracker->elapsedEventTime - driver->lapTime;
 			if (tracker->numLaps > EXTENDED_LAP_HISTORY_CAPACITY)
@@ -156,7 +161,7 @@ void PlayLevel_CrossFinishLine(struct Driver *driver, bool leadingHuman, bool co
 			OtherFX_Play(PLAYLEVEL_FINAL_LAP_SOUND, 1);
 			Voiceline_ClearTimeStamp();
 		}
-		if (driver->lapIndex == tracker->numLaps - 1 && (driver->actionsFlagSet & ACTION_BOT) == 0)
+		if (driver->lapIndex == tracker->numLaps - 1 && driver->driverID < tracker->numPlyrCurrGame)
 		{
 			sdata->finalLapTextTimer[driver->driverID] = PLAYLEVEL_FINAL_LAP_TEXT_FRAMES;
 		}
@@ -173,12 +178,151 @@ void PlayLevel_CrossFinishLine(struct Driver *driver, bool leadingHuman, bool co
 	driver->heldItemID = HELD_ITEM_NONE;
 	if ((driver->actionsFlagSet & ACTION_BOT) == 0)
 	{
-		if (!coopRace && driver->driverRank == PLAYLEVEL_FIRST_PLACE_RANK)
+		if (!coopRace && driver->driverID < tracker->numPlyrCurrGame && driver->driverRank == PLAYLEVEL_FIRST_PLACE_RANK && !SpectatorRace_Active(tracker))
 		{
 			PlayLevel_CelebrateWinner(tracker, driver, PLAYLEVEL_FIRST_WINNER_INDEX, PLAYLEVEL_SINGLE_WINNER_COUNT);
 		}
 		driver->noItemTimer = 0;
-		BOTS_Driver_Convert(driver);
+		if (driver->drivingAI.enabled)
+		{
+			UI_RaceEnd_GetDriverClock(driver);
+		}
+		else if (VehStages_Get(tracker))
+		{
+			// A retail victory lap starts on NAV frame zero, which is a
+			// different room on an open course. Stay on the finish landing.
+			UI_RaceEnd_GetDriverClock(driver);
+			GAMEPAD_JogCon2(driver, 0, 0);
+			CAM_EndOfRace(&tracker->cameraDC[driver->driverID], driver);
+		}
+		else
+		{
+			BOTS_Driver_Convert(driver);
+		}
+	}
+}
+
+// Timed point-to-point sections use the normal lap split, ranking and
+// results path. Never interpret a spatial jump as a finish-line wrap.
+static void PlayLevel_StageProgress(struct GameTracker *game, struct Driver *driver,
+                                    const struct TrackStages *course, bool leadingHuman, bool coopRace)
+{
+	if ((driver->actionsFlagSet & ACTION_RACE_FINISHED) || driver->kartState == KS_MASK_GRABBED ||
+	    driver->lapIndex >= game->numLaps || !game->level1->LevNavTable)
+	{
+		return;
+	}
+	const struct NavHeader *header = game->level1->LevNavTable[0];
+	if (!header || header->numPoints != course->frames) { return; }
+	const struct NavFrame *route = (const struct NavFrame *)(header + 1);
+	const int stage = course->format == TRACK_PORTAL_LAP ? 0 : driver->lapIndex;
+	if (stage < 0 || stage >= course->count) { return; }
+	const struct TrackGate *gate = &course->gates[stage];
+	const struct NavFrame *end = route + gate->last;
+	const Vec3 pos = {driver->posCurr.x >> 8, driver->posCurr.y >> 8, driver->posCurr.z >> 8};
+	const int old = driver->distanceToFinish_curr;
+	VehLap_UpdateProgress(driver);
+	driver->actionsFlagSet &= ~ACTION_BEHIND_START_LINE;
+
+	// Restrict projection to this stage and the current ground checkpoint.
+	// The ordinary progress routine otherwise projects across a portal gap.
+	const int checkpoints = game->level1->cnt_restart_points;
+	if (checkpoints <= 0) { return; }
+	const int cp = driver->checkpoint.currentIndex;
+	const int frames = header->numPoints;
+	int first = (cp - 1) * frames / checkpoints;
+	int last = (cp + 2) * frames / checkpoints;
+	if (first < gate->first) { first = gate->first; }
+	if (last > gate->last) { last = gate->last; }
+	if (last <= first) { first = gate->first; last = gate->last; }
+	float best = 1e30f, index = first;
+	// The exporter synchronizes all three lines by nav index. Compare the
+	// physical lanes within this checkpoint window, including for humans.
+	// Only the main line owns the gate and the post-portal destination.
+	const struct NavFrame *progressLine = route;
+	for (int lane = 0; lane < 3; ++lane)
+	{
+		const struct NavHeader *candidate = game->level1->LevNavTable[lane];
+		if (!candidate || (lane && candidate == header) || candidate->numPoints != frames) { continue; }
+		const struct NavFrame *line = (const struct NavFrame *)(candidate + 1);
+		for (int j = first; j < last; ++j)
+		{
+			const SVec3 a = line[j].pos, b = line[j + 1].pos;
+			const float dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+			const float length = dx * dx + dy * dy + dz * dz;
+			float x = pos.x - a.x, y = pos.y - a.y, z = pos.z - a.z;
+			float t = length > 0 ? (x * dx + y * dy + z * dz) / length : 0;
+			t = t < 0 ? 0 : t > 1 ? 1 : t;
+			x -= t * dx; y -= t * dy; z -= t * dz;
+			float distance = x * x + y * y + z * z;
+			if (distance < best)
+			{
+				progressLine = line;
+				best = distance;
+				index = j + t;
+			}
+		}
+	}
+	// A restart node may point into another dungeon. Use the local driving
+	// direction for the same 135-degree wrong-way threshold at the gate.
+	const int tangent = (int)index >= gate->last ? gate->last - 1 : (int)index;
+	const float tx = progressLine[tangent + 1].pos.x - progressLine[tangent].pos.x;
+	const float tz = progressLine[tangent + 1].pos.z - progressLine[tangent].pos.z;
+	const float dot = tx * driver->matrixMovingDir.m[0][2] + tz * driver->matrixMovingDir.m[2][2];
+	if (dot < 0 && dot * dot > (4096.0f * 4096.0f * 0.5f) * (tx * tx + tz * tz))
+	{
+		driver->actionsFlagSet |= ACTION_DRIVING_WRONG_WAY;
+	}
+	else
+	{
+		driver->actionsFlagSet &= ~ACTION_DRIVING_WRONG_WAY;
+	}
+	const int length = game->level1->ptr_restart_points[0].distToFinish * 8;
+	const int remaining = (int)((gate->last - index) * length / (gate->last - gate->first));
+	driver->distanceToFinish_curr = remaining;
+	// Collision checks use distances along the entire course. Keep them
+	// in checkpoint space while rankings use progress within this stage.
+	if (cp >= 0 && cp < checkpoints)
+	{
+		driver->distanceToFinish_checkpoint = game->level1->ptr_restart_points[cp].distToFinish * 8;
+	}
+	int reverse = driver->distanceDrivenBackwards + remaining - old;
+	driver->distanceDrivenBackwards = reverse < 0 ? 0 : reverse > PLAYLEVEL_REVERSE_DISTANCE_MAX ? PLAYLEVEL_REVERSE_DISTANCE_MAX : reverse;
+	if (game->trafficLightsTimer > 0 || index < gate->last - 12) { return; }
+	const int yaw = end->rot[1] * 16;
+	const int sn = MATH_Sin(yaw), cs = MATH_Sin(yaw + ANG_HALF_PI);
+	const int dx = pos.x - end->pos.x, dz = pos.z - end->pos.z;
+	const int along = (dx * sn + dz * cs) / 4096;
+	const int side = (dx * cs - dz * sn) / 4096;
+	const int previous = (((driver->posPrev.x >> 8) - end->pos.x) * sn + ((driver->posPrev.z >> 8) - end->pos.z) * cs) / 4096;
+	// Sweep the front of the kart through the finite gate, with vertical
+	// clearance for hops. A reversal or nearby parallel lane cannot count.
+	if (along < -70 || previous >= -70 || abs(side - TrackStages_SplitOffset(course, stage)) > gate->halfWidth || abs(pos.y - end->pos.y) > 850)
+	{
+		return;
+	}
+	const bool more = driver->lapIndex + 1 < game->numLaps;
+	if (more && gate->kind == TRACK_GATE_PORTAL)
+	{
+		const struct NavFrame *entry = route + course->gates[(stage + 1) % course->count].first;
+		// Carry the approach lane through the gate, within the landing apron.
+		const int lateral = side < -220 ? -220 : side > 220 ? 220 : side;
+		if (!TrackPortal_Arrive(driver, entry, lateral)) { return; }
+	}
+	PlayLevel_CrossFinishLine(driver, leadingHuman, coopRace);
+	if (more)
+	{
+		// One shared audio bus. Other karts crossing must not restart the cue.
+		if (course->format == TRACK_STAGES && driver->driverID == 0)
+		{
+			NativeAudio_SetTrackMusicStage(stage + 1);
+		}
+		driver->distanceToFinish_curr = length;
+		const int landing = driver->checkpoint.currentIndex;
+		if (landing >= 0 && landing < checkpoints)
+		{
+			driver->distanceToFinish_checkpoint = game->level1->ptr_restart_points[landing].distToFinish * 8;
+		}
 	}
 }
 
@@ -212,7 +356,7 @@ void PlayLevel_UpdateLapStats(void)
 	{
 		currDriver = gGT->driversInRaceOrder[raceOrderIndex];
 
-		if ((currDriver != 0) && ((currDriver->actionsFlagSet & ACTION_BOT) == 0))
+		if ((currDriver != 0) && currDriver->driverID < gGT->numPlyrCurrGame && ((currDriver->actionsFlagSet & ACTION_BOT) == 0))
 		{
 			farthestHuman = currDriver;
 			break;
@@ -230,74 +374,82 @@ void PlayLevel_UpdateLapStats(void)
 			continue;
 		}
 
-		// before and after
-		distToFinish_prev = currDriver->distanceToFinish_curr;
-		VehLap_UpdateProgress(currDriver);
-		distToFinish_curr = currDriver->distanceToFinish_curr;
-		const bool teleportedAcrossFinish = Chaos_ConsumeTeleportLapCrossing(currDriver);
-
-		int drivenBackwards = currDriver->distanceDrivenBackwards + (distToFinish_curr - distToFinish_prev);
-
-		// clamp minimum
-		if (drivenBackwards < 0)
+		const struct TrackStages *course = VehStages_Get(gGT);
+		if (course)
 		{
-			drivenBackwards = 0;
+			PlayLevel_StageProgress(gGT, currDriver, course, currDriver == farthestHuman, coopRace);
 		}
-
-		// clamp to max
-		else if (drivenBackwards > PLAYLEVEL_REVERSE_DISTANCE_MAX)
-		{
-			drivenBackwards = PLAYLEVEL_REVERSE_DISTANCE_MAX;
-		}
-
-		// update distance driven backwards
-		currDriver->distanceDrivenBackwards = drivenBackwards;
-
-		// === Natty Video ===
-		// https://www.youtube.com/watch?v=lDaT2rY6GKI
-
-		// Part A: Start-line -> 32000 distToFinish
-		// Part B: 32000 distToFinish -> 1200 distToFinish
-		// Part C: 1200 distToFinish -> Finish-line
-
-		if ((gGT->gameMode1 & BATTLE_MODE) == 0 &&
-		    // crossed finishline (forwards)
-		    (teleportedAcrossFinish ||
-		     ((distToFinish_prev < PLAYLEVEL_FINISHLINE_NEAR_DISTANCE) && (distToFinish_curr > PLAYLEVEL_FINISHLINE_FAR_DISTANCE))))
-		{
-			PlayLevel_CrossFinishLine(currDriver, currDriver == farthestHuman, coopRace);
-		}
-
-		// if player did not just finish a lap (correctly)
 		else
 		{
-			if (
-			    // crossed startline backwards
-			    (distToFinish_curr < PLAYLEVEL_FINISHLINE_NEAR_DISTANCE) && (distToFinish_prev > PLAYLEVEL_FINISHLINE_FAR_DISTANCE))
+			// before and after
+			distToFinish_prev = currDriver->distanceToFinish_curr;
+			VehLap_UpdateProgress(currDriver);
+			distToFinish_curr = currDriver->distanceToFinish_curr;
+			const bool teleportedAcrossFinish = Chaos_ConsumeTeleportLapCrossing(currDriver);
+
+			int drivenBackwards = currDriver->distanceDrivenBackwards + (distToFinish_curr - distToFinish_prev);
+
+			// clamp minimum
+			if (drivenBackwards < 0)
 			{
-				// automatic backwards penalty
-				currDriver->distanceDrivenBackwards = PLAYLEVEL_REVERSE_CROSSING_PENALTY;
-				currDriver->actionsFlagSet |= ACTION_BEHIND_START_LINE;
+				drivenBackwards = 0;
 			}
 
-			// if player did not JUST cross finish backwards
+			// clamp to max
+			else if (drivenBackwards > PLAYLEVEL_REVERSE_DISTANCE_MAX)
+			{
+				drivenBackwards = PLAYLEVEL_REVERSE_DISTANCE_MAX;
+			}
+
+			// update distance driven backwards
+			currDriver->distanceDrivenBackwards = drivenBackwards;
+
+			// === Natty Video ===
+			// https://www.youtube.com/watch?v=lDaT2rY6GKI
+
+			// Part A: Start-line -> 32000 distToFinish
+			// Part B: 32000 distToFinish -> 1200 distToFinish
+			// Part C: 1200 distToFinish -> Finish-line
+
+			if ((gGT->gameMode1 & BATTLE_MODE) == 0 &&
+			    // crossed finishline (forwards)
+			    (teleportedAcrossFinish ||
+			     ((distToFinish_prev < PLAYLEVEL_FINISHLINE_NEAR_DISTANCE) && (distToFinish_curr > PLAYLEVEL_FINISHLINE_FAR_DISTANCE))))
+			{
+				PlayLevel_CrossFinishLine(currDriver, currDriver == farthestHuman, coopRace);
+			}
+
+			// if player did not just finish a lap (correctly)
 			else
 			{
-				u32 trackLen = gGT->level1->ptr_restart_points[0].distToFinish;
-
 				if (
-				    // if player did not EVER cross finish backwards
-				    ((currDriver->actionsFlagSet & ACTION_BEHIND_START_LINE) == 0) &&
-
-				    (
-				        // if distance driven this frame is less than...
-				        (currDriver->distanceToFinish_checkpoint - distToFinish_curr) <=
-
-				        // level's distance to finish
-				        ((trackLen >> 2) << 3)))
+				    // crossed startline backwards
+				    (distToFinish_curr < PLAYLEVEL_FINISHLINE_NEAR_DISTANCE) && (distToFinish_prev > PLAYLEVEL_FINISHLINE_FAR_DISTANCE))
 				{
-					// save distance for next frame
-					currDriver->distanceToFinish_checkpoint = distToFinish_curr;
+					// automatic backwards penalty
+					currDriver->distanceDrivenBackwards = PLAYLEVEL_REVERSE_CROSSING_PENALTY;
+					currDriver->actionsFlagSet |= ACTION_BEHIND_START_LINE;
+				}
+
+				// if player did not JUST cross finish backwards
+				else
+				{
+					u32 trackLen = gGT->level1->ptr_restart_points[0].distToFinish;
+
+					if (
+					    // if player did not EVER cross finish backwards
+					    ((currDriver->actionsFlagSet & ACTION_BEHIND_START_LINE) == 0) &&
+
+					    (
+					        // if distance driven this frame is less than...
+					        (currDriver->distanceToFinish_checkpoint - distToFinish_curr) <=
+
+					        // level's distance to finish
+					        ((trackLen >> 2) << 3)))
+					{
+						// save distance for next frame
+						currDriver->distanceToFinish_checkpoint = distToFinish_curr;
+					}
 				}
 			}
 		}
@@ -309,7 +461,7 @@ void PlayLevel_UpdateLapStats(void)
 
 		// === Driver Finished Race ===
 
-		if (currDriver->instSelf->thread->modelIndex == DYNAMIC_PLAYER)
+		if (currDriver->driverID < gGT->numPlyrCurrGame)
 		{
 			// count humans to finish race
 			finishedHumanCount = finishedHumanCount + 1;
@@ -506,6 +658,12 @@ void PlayLevel_UpdateLapStats(void)
 		shouldEndRace = true;
 	}
 
+	// In a split validation race the two camera karts may finish first.
+	if (SpectatorRace_Active(gGT) || NativeLaunch_Get()->validationSplit)
+	{
+		shouldEndRace = SpectatorRace_AllFinished(gGT) || PlayLevel_ShouldEndRaceOnL3(gGT);
+		endedByOthersArrived = false;
+	}
 	if (shouldEndRace)
 	{
 		// End race for all drivers
@@ -530,7 +688,7 @@ void PlayLevel_UpdateLapStats(void)
 			currDriver->heldItemID = HELD_ITEM_NONE;
 
 			// skip AIs
-			if ((currDriver->actionsFlagSet & ACTION_BOT) != 0)
+			if (currDriver->driverID >= gGT->numPlyrCurrGame)
 			{
 				continue;
 			}

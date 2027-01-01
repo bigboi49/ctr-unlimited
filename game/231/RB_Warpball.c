@@ -693,7 +693,7 @@ void RB_Warpball_ThTick(struct Thread *t)
 
 			if (!Chaos_DeferDriverDamage(hitDriver, 2, tw->driverParent, 0))
 			{
-				RB_Hazard_HurtDriver(hitDriver, 2, tw->driverParent, 0);
+				Twin_ItemHit(hitDriver, 2, tw->driverParent, 0, tw->driverTarget==hitDriver ? TWIN_ORB : TWIN_ORB_PASS);
 				hitDriver->damageColorTimer = 0x1e;
 			}
 

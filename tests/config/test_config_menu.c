@@ -1,5 +1,7 @@
 #include <shared/ctr_test.h>
 #include <common.h>
+#include <game/twin-turbo/TwinTurbo.h>
+TwinSession g_twin;
 #include <platform/custom-tracks/native_track_registry.h>
 #include <platform/text/native_text_edit.h>
 #include <custom-content/content_import_view.h>
@@ -54,7 +56,7 @@ static int s_volumes[GAME_OPTIONS_VOLUME_COUNT];
 static int s_stereo;
 static int s_previewRow;
 static bool s_previewPlaying;
-static char *s_strings[LNG_STEREO + 1];
+static char *s_strings[LNG_RETAIL_STRING_COUNT];
 static bool s_hubLoaded;
 static int s_hubDestroys;
 static int s_hubUpdates;
@@ -387,7 +389,7 @@ const struct NativeTrackMetadata *NativeTrackRegistry_Get(const struct NativeTra
 int NativeTrackLibrary_IsEnabled(const struct NativeTrackMetadata *track) { (void)track; return s_trackFixtureEnabled; }
 int NativeTrackLibrary_SetEnabled(const struct NativeTrackMetadata *track, int enabled) { (void)track; s_trackFixtureEnabled = enabled; return 1; }
 b32 MM_Controls_IsPickerOpen(void) { return s_pickerOpen; }
-u32 MM_Controls_MenuTapped(void) { return (u32)sdata->gGamepads->gamepad[0].buttonsTapped; }
+void MM_Controls_SelectPlayer(int player) { (void)player; }
 void MM_Controls_ResetNavigation(void)
 {
 	s_pickerOpen = false;
@@ -594,6 +596,7 @@ static void TestProfileMenu(void)
 	s_profileStartupSeen = false;
 	s_profileConfigResult = CONFIG_LOAD_NOT_FOUND;
 	CTR_TEST_CHECK(MM_ProfileMenu_OpenStartup(&s_caller), "fresh install opens startup selection");
+	CTR_TEST_CHECK(s_profileRow == 1, "fresh install highlights the Expanded preset");
 	sdata->ptrActiveMenu = sdata->ptrDesiredMenu;
 	SetInput(BTN_TRIANGLE, 0);
 	UpdateMenu();
@@ -727,7 +730,7 @@ static void TestNavigation(void)
 	const char *groups[][5] = {
 		{"System", "Audio", "Language", "Controls", "Graphics"},
 		{"Game", "Adventure", "General", "Unlocks"},
-		{"Modifiers", "Vehicle", "Weapons", NULL},
+		{"Modifiers", "Vehicle", "Weapons", "RaceItems"},
 	};
 	for (size_t group = 0; group < len(groups); group++)
 	{
@@ -735,7 +738,7 @@ static void TestNavigation(void)
 		count = Config_NavigationEntries(entries);
 		int expected = group == 0 ? 4 : (groups[group][3] != NULL ? 3 : 2);
 		CTR_TEST_CHECK(count == expected, "each group exposes its expected subsections");
-		for (int i = 0; i < count; i++)
+		for (int i = 0; i < count && i < expected; i++)
 		{
 			CTR_TEST_CHECK(strcmp(entries[i]->key, groups[group][i + 1]) == 0, "subsections follow the requested order");
 		}
@@ -996,6 +999,27 @@ static void TestTrackImportMenu(void)
 	CTR_TEST_CHECK(s_customContentPage == CUSTOM_TRACKS_AVAILABLE, "installed tracks remain accessible from pause options");
 }
 
+static void TestRaceItemsMenu(enum ConfigMenuContext context)
+{
+	CTR_TEST_SECTION("Race item switches under Modifiers");
+	MM_ConfigMenu_Open(&s_caller, context);
+	sdata->ptrActiveMenu = sdata->ptrDesiredMenu;
+	sdata->ptrDesiredMenu = NULL;
+	SelectNavigation("Modifiers");
+	SelectNavigation("RaceItems");
+	CTR_TEST_CHECK(s_currentSection >= 0 && Config_IsSection(s_currentSection, "RaceItems") &&
+	               s_sectionCount[s_currentSection] == RACE_BOX_COUNT, "one race item row per option");
+	const bool initial = g_config.raceBoxEnabled[RACE_BOX_SMOKE];
+	sdata->ptrActiveMenu->rowSelected = RACE_BOX_SMOKE;
+	SetInput(BTN_CROSS, 0);
+	UpdateMenu();
+	CTR_TEST_CHECK(g_config.raceBoxEnabled[RACE_BOX_SMOKE] != initial, "toggle smoke from the list");
+	g_config.raceBoxEnabled[RACE_BOX_SMOKE] = initial;
+	SetInput(BTN_TRIANGLE, 0);
+	UpdateMenu();
+	CTR_TEST_CHECK(s_currentSection == -1, "back returns to Modifiers");
+}
+
 static void TestSession(enum ConfigMenuContext context, int mode)
 {
 	struct RectMenu caller = {.rowSelected = 5};
@@ -1097,9 +1121,9 @@ static void OpenEntry(int index, enum ConfigMenuContext context)
 static void TestAvailability(void)
 {
 	const char *const allowedKeys[] = {
-		"audio", "text", "retail_priority", "export_active_language", "controls", "custom_tracks", "skip_intro", "remember_camera", "skip_podium_ceremonies", "loading_screen", "show_reserves_meter",
-		"skip_hints", "boss_cutscenes", "increase_draw_distance", "live_pause_background", "dithering",
-		"fullscreen", "vsync", "aspect_ratio", "render_scale", "smooth_scaling",
+		"audio", "text", "retail_priority", "export_active_language", "controls", "custom_tracks", "skip_intro", "remember_camera", "skip_podium_ceremonies", "loading_screen", "nitro_kart_gauge", "show_reserves_meter",
+		"skip_hints", "boss_cutscenes", "performance_mode", "increase_draw_distance", "live_pause_background", "dithering",
+		"fullscreen", "vsync", "race_60fps", "aspect_ratio", "render_scale", "smooth_scaling",
 		"fxaa", "texture_filtering", "anisotropic_filtering", "pgxp",
 		"allow_oxide_station_multiplayer", "allow_race_tracks_in_battle",
 		"extended_multiplayer", "bot_selection_mode", "mask_mode",
@@ -1111,7 +1135,7 @@ static void TestAvailability(void)
 		const ConfigEntry *entry = &g_configEntries[i];
 		CTR_TEST_CHECK(entry->lngKey >= LNG_EXPANDED_STRING_BASE && entry->lngKey < LNG_EXPANDED_STRING_END,
 		               "every configuration entry has a catalog label");
-		bool allowed = strcmp(entry->section, CONFIG_SECTION_DEVELOPER_HACKS) == 0;
+		bool allowed = strcmp(entry->section, "RaceItems") == 0 || strcmp(entry->section, CONFIG_SECTION_DEVELOPER_HACKS) == 0;
 		for (int k = 0; k < (int)len(allowedKeys); k++)
 		{
 			allowed |= strcmp(entry->key, allowedKeys[k]) == 0;
@@ -1771,6 +1795,19 @@ static void TestSharedCharacterVoiceMenu(void)
 
 int main(void)
 {
+	setvbuf(stdout, NULL, _IONBF, 0);
+	for (int i = 0; i < LNG_RETAIL_STRING_COUNT; i++)
+	{
+		s_strings[i] = "LABEL";
+	}
+	static char characterNames[GAME_CHARACTER_COUNT][16];
+	static u32 characterColors[GAME_CHARACTER_COUNT];
+	for (int i = 0; i < GAME_CHARACTER_COUNT; i++)
+	{
+		snprintf(characterNames[i], sizeof(characterNames[i]), "character%d", i);
+		data.MetaDataCharacters[i].name_Debug = characterNames[i];
+		data.ptrColor[i + CHARACTER_COLOR_PALETTE_OFFSET] = &characterColors[i];
+	}
 	// Other unity-build menus use these shared helpers; this suite tests Config only.
 	(void)FullScreenMenu_RowActivate;
 	(void)FullScreenMenu_RowStep;
@@ -1815,6 +1852,8 @@ int main(void)
 	TestSharedCharacterModelMenu();
 	TestSharedCharacterVoiceMenu();
 	CTR_TEST_SECTION("Main-menu session");
+	TestRaceItemsMenu(CONFIG_MENU_MAIN);
+	TestRaceItemsMenu(CONFIG_MENU_PAUSE);
 	TestSession(CONFIG_MENU_MAIN, MAIN_MENU);
 	CTR_TEST_SECTION("Paused race session");
 	TestSession(CONFIG_MENU_PAUSE, ARCADE_MODE | PAUSE_1);

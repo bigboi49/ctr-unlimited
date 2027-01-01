@@ -1,9 +1,37 @@
 #include <common.h>
+#include <game/twin-turbo/TwinTurbo.h>
 #include <custom-characters/character_resources.h>
 #include <game/Podium.h>
 #include <game/custom-characters/character_podium.h>
 #include <platform/custom-tracks/native_track_library.h>
 #include <platform/native_cd.h>
+#include "../CAM/CAM_GridIntro.h"
+#include <platform/native_model_textures.h>
+#include <string.h>
+
+// Some packages end a side road with 0xff in the forward slot. Lap
+// projection reads two successive checkpoints, including past this join.
+// Apply only reviewed missing links to this in-memory copy of the level.
+static void LOAD_RepairCheckpointLinks(struct Level *level, int levelID)
+{
+	static const struct { const char *identity; int count, point, left, next; } links[] = {
+#include <game/Vehicle/navigation/repairs.inc>
+		{NULL, 0, 0, 0, 0}
+	};
+	if (levelID < NATIVE_TRACK_CUSTOM_ID_BASE || !level || !level->ptr_restart_points) { return; }
+	const struct NativeTrackMetadata *track = NativeTrackRegistry_Get(NativeTrackLibrary_Current(), levelID);
+	if (!track || !track->identity) { return; }
+	for (int i = 0; links[i].identity; ++i)
+	{
+		if (links[i].count != level->cnt_restart_points || strcmp(track->identity, links[i].identity) != 0) { continue; }
+		struct CheckpointNode *point = &level->ptr_restart_points[links[i].point];
+		if (point->nextIndex_forward == 0xff && point->nextIndex_left == links[i].left)
+		{
+			point->nextIndex_forward = (u8)links[i].next;
+			if (point->nextIndex_left == point->nextIndex_forward) { point->nextIndex_left = 0xff; }
+		}
+	}
+}
 
 void (*mainMenuInit[])() = {MM_JumpTo_Title_FirstTime, MM_JumpTo_Characters, MM_JumpTo_TrackSelect, MM_JumpTo_BattleSetup, CS_Garage_Init, MM_JumpTo_Scrapbook};
 
@@ -14,6 +42,53 @@ enum
 {
 	LOAD_NATIVE_NDBOX_INTRO_SONG_SYNC_TIME = 0x11c0,
 };
+
+// Read small slices of the original Crash Cove LEV without disturbing the
+// stream or keeping a second level in the arena. Offsets are payload-relative.
+static bool LOAD_GridSlice(const CdlLOC *base, const struct BigEntry *entry, u32 offset, void *dst, u32 bytes)
+{
+	enum { SECTOR = LOAD_CD_DATA_SECTOR_SIZE };
+	u32 scratch[2 * SECTOR / sizeof(u32)];
+	if (entry->offset < 0 || entry->size < (int)sizeof(u32) || bytes > SECTOR ||
+	    offset > (u32)entry->size - sizeof(u32) || bytes > (u32)entry->size - sizeof(u32) - offset)
+	{
+		return false;
+	}
+	const u32 start = offset + sizeof(u32);
+	const u32 skip = start % SECTOR;
+	const u32 count = (skip + bytes + SECTOR - 1) / SECTOR;
+	if (!NativeCD_ReadSectorsAt(base, (u32)entry->offset + start / SECTOR, count, scratch))
+	{
+		return false;
+	}
+	memcpy(dst, (const u8 *)scratch + skip, bytes);
+	return true;
+}
+
+static void LOAD_CustomGridIntro(struct GameTracker *gGT, const struct BigHeader *bigfile)
+{
+	if (s_gridIntro.loaded || !bigfile || !GridIntro_CanUseShared(gGT) || GridIntro_CoursePath(gGT->level1))
+	{
+		return;
+	}
+	const int index = LOAD_GetBigfileIndex(CRASH_COVE, LOAD_LEVEL_LOD_1P, LVI_LEV);
+	if (index < 0 || index >= bigfile->numEntry)
+	{
+		return;
+	}
+	const struct BigEntry *entry = BIG_GETENTRY(bigfile) + index;
+	CdlLOC base;
+	CdIntToPos(bigfile->cdpos, &base);
+	u32 spawn;
+	u32 table[ST1_CAMERA_PATH + 2];
+	if (!LOAD_GridSlice(&base, entry, offsetof(struct Level, ptrSpawnType1), &spawn, sizeof(spawn)) || !spawn ||
+	    !LOAD_GridSlice(&base, entry, spawn, table, sizeof(table)) || table[0] <= ST1_CAMERA_PATH)
+	{
+		return;
+	}
+	const u32 path = table[ST1_CAMERA_PATH + 1];
+	s_gridIntro.loaded = path && LOAD_GridSlice(&base, entry, path, s_gridIntro.path, GRID_INTRO_BYTES);
+}
 
 // Both missing HUD digits are consecutive in the NTSC-U Gem Stone Valley LEV.
 // Read just their sectors, not the hub geometry or its VRAM.
@@ -219,6 +294,7 @@ int LOAD_TenStages(struct GameTracker *gGT, int loadingStage, struct BigHeader *
 			// erase all memory loaded after first boot
 			LOAD_ResetExtraCharacterModels();
 			LOAD_ResetCharacterModelCache();
+			NativeModelTextures_EndLevel();
 			MEMPACK_PopToState(sdata->bookmarkID);
 		}
 
@@ -333,13 +409,17 @@ int LOAD_TenStages(struct GameTracker *gGT, int loadingStage, struct BigHeader *
 			sdata->levelLOD = gGT->numPlyrCurrGame;
 		}
 
-		sdata->highDetailSplitScreenLevel = (gGT->numPlyrCurrGame > 1) &&
+		// Load a single-driver level, with separate visibility lists, draw
+		// records and ordering tables for the passenger on that same kart.
+		g_twin.split = g_twin.crew == TWIN_LOCAL && gGT->numPlyrCurrGame == 1 &&
+		    (gGT->gameMode1 & ARCADE_MODE) && !(gGT->gameMode1 & (MAIN_MENU | GAME_CUTSCENE | ADVENTURE_ARENA));
+		sdata->highDetailSplitScreenLevel = g_twin.split || ((gGT->numPlyrCurrGame > 1) &&
 		    ((g_config.disableSplitScreenLod && gGT->levelID < GEM_STONE_VALLEY) ||
-		     NativeTrackRegistry_Get(NativeTrackLibrary_Current(), gGT->levelID) != NULL);
+		     NativeTrackRegistry_Get(NativeTrackLibrary_Current(), gGT->levelID) != NULL));
 
 		// Retail ships no split-screen relic bundle, and its multiplayer track
 		// bundles leave out the C-T-R letters.
-		sdata->fullDetailSplitScreenLevel = (gGT->numPlyrCurrGame > 1) &&
+		sdata->fullDetailSplitScreenLevel = (Twin_Views(gGT) > 1) &&
 		    (sdata->highDetailSplitScreenLevel || (gGT->gameMode1 & RELIC_RACE) != 0 || (gGT->gameMode2 & TOKEN_RACE) != 0);
 
 		gGT->hudFlags |= HUD_FLAG_INIT_UI_INSTANCES;
@@ -639,6 +719,8 @@ int LOAD_TenStages(struct GameTracker *gGT, int loadingStage, struct BigHeader *
 		struct Level *lev = sdata->ptrLevelFile;
 
 		gGT->level1 = lev;
+		LOAD_RepairCheckpointLinks(lev, gGT->levelID);
+		LOAD_CustomGridIntro(gGT, bigfile);
 		gGT->visMem1 = lev->visMem;
 
 		if (lev != 0)

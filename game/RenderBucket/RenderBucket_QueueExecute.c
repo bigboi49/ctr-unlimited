@@ -1,15 +1,22 @@
 #include <common.h>
+#include <platform.h>
+#include <platform/graphics/native_presentation.h>
+#include <platform/native_launch.h>
+#include <stdio.h>
 #include <platform/config/native_config.h>
+#include <platform/native_model_textures.h>
 #include <platform/graphics/native_draw_distance.h>
+#include <platform/graphics/native_character_detail.h>
+#include <platform/graphics/native_scenery.h>
 #include <render_bucket_scratch.h>
+#include <render_bucket_queue.h>
+#include <game/twin-turbo/TwinTurbo.h>
 #include "RenderBucket_PgxpTranslation.h"
+#include "RenderBucket_ModelDepth.h"
+#include "CustomVehiclePresentation.h"
+#include "../RenderLevel/TrackSky.h"
+#include "../CAM/CAM_GridIntro.h"
 
-
-struct RenderBucketEntry
-{
-	struct Instance *inst;
-	struct Instance *instPlayerBase;
-};
 
 struct RenderBucketQueueState
 {
@@ -348,6 +355,8 @@ struct RenderBucketProjectedRegs
 
 struct RenderBucketDrawContext
 {
+	const u8 *twinOmit;
+	struct NativeSkyBlend environment;
 	struct Instance *inst;
 	struct InstDrawPerPlayer *idpp;
 	struct PushBuffer *pb;
@@ -1107,12 +1116,14 @@ static int RenderBucket_AcceptProjectedBounds(const struct RenderBucketBounds *b
 {
 	// NOTE(aalhendi): Retail performs these viewport/depth rejects only after the
 	// PUSHBUFFER_EXISTS metadata path at 0x80071164-0x800711c8.
-	if (bounds->maxX < 0)
+	const int marginX = NativePresentation_Active() ? NATIVE_PRESENTATION_MOTION_X : 0;
+	const int marginY = NativePresentation_Active() ? NATIVE_PRESENTATION_MOTION_Y : 0;
+	if (bounds->maxX < -marginX)
 	{
 		return 0;
 	}
 
-	if (bounds->maxY < 0)
+	if (bounds->maxY < -marginY)
 	{
 		return 0;
 	}
@@ -1123,12 +1134,12 @@ static int RenderBucket_AcceptProjectedBounds(const struct RenderBucketBounds *b
 		return 0;
 	}
 
-	if (RenderBucket_MipsSub(bounds->minX, (u16)pb->rect.w) > 0)
+	if (RenderBucket_MipsSub(bounds->minX, (u16)pb->rect.w) > marginX)
 	{
 		return 0;
 	}
 
-	if (RenderBucket_MipsSub(bounds->minY, (u16)pb->rect.h) > 0)
+	if (RenderBucket_MipsSub(bounds->minY, (u16)pb->rect.h) > marginY)
 	{
 		return 0;
 	}
@@ -1793,6 +1804,15 @@ static int RenderBucket_BuildDepthRange(struct Instance *inst, struct ModelFrame
 		return 0;
 	}
 
+	if (RenderBucket_UsesWorldDepth(idpp->mh, GAME_TRACKER->levelID, inst->model->id))
+	{
+		idpp->otRangeNormal = (int)pb->ptrOT;
+		idpp->otRangeSecondary = idpp->otRangeNormal;
+		// Near model projection uses four times the level's world depth.
+		idpp->depthOffset[0] = viewDepth < 0x1000 ? RB_WORLD_NEAR_PROJECTION_SHIFT : 0;
+		return 1;
+	}
+
 	if ((*instFlags & RB_INSTANCE_SKIP_OT_RANGE) != 0)
 	{
 		// NOTE(aalhendi): Source-backs QueueDraw 0x800711f4-0x80071200. Retail
@@ -1806,9 +1826,18 @@ static int RenderBucket_BuildDepthRange(struct Instance *inst, struct ModelFrame
 		return 1;
 	}
 
-	minDepth = RenderBucket_MipsAdd(bounds.minZ >> 5, -2);
-	maxDepth = RenderBucket_MipsAdd(bounds.maxZ >> 5, 1);
+	minDepth = RenderBucket_MipsAdd(bounds.minZ >> RenderBucket_ModelDepthShift(idpp->mh, sdata->gGT != NULL ? sdata->gGT->gameMode1 : 0), -2);
+	maxDepth = RenderBucket_MipsAdd(bounds.maxZ >> RenderBucket_ModelDepthShift(idpp->mh, sdata->gGT != NULL ? sdata->gGT->gameMode1 : 0), 1);
 
+    // Include the team's rear step or pod in this model's order table.
+    // The driver frame alone ends at the bumper.
+    if ((g_twin.garage || g_twin.racing) && Twin_Slot(inst)>=0)
+    {
+        const int extra=(viewDepth<0x1000 ? 352:88)>>RenderBucket_ModelDepthShift(idpp->mh,GAME_TRACKER->gameMode1);
+        minDepth-=extra;
+        maxDepth+=extra;
+        if (minDepth<0) { minDepth=0; }
+    }
 	idpp->depthOffset[0] = minDepth;
 	idpp->depthOffset[1] = maxDepth;
 
@@ -1936,6 +1965,23 @@ static struct ModelFrame *RenderBucket_GetFrame(struct Instance *inst, struct Mo
 	}
 
 	anim = RenderBucket_GetAnim(inst, mh);
+	struct ModelAnim *baseAnim = anim;
+	/* Native imports may append a 30 Hz idle loop after the four driving
+	 * slots. Choose it only for a centred turn pose; leave the instance's
+	 * animation state untouched so vehicle timing and kart transforms agree. */
+	int idleFrame = -1;
+	if (CustomVehiclePresentation_Select(mh, inst, sdata->gGT, NativePresentation_Generation(), &anim, &idleFrame))
+	{
+		/* Pose/spin grids affect only decoded visual geometry. */
+	}
+	else if (!CustomVehiclePresentation_IsModel(mh) && (mh->flags & NATIVE_MODEL_TEXTURE_INDEX16) && mh->numAnimations > 4 && anim != NULL &&
+	    inst->animIndex == 0 && inst->animFrame == ((anim->numFrames & 0x7fff) >> 1) &&
+	    sdata->gGT != NULL && mh->ptrAnimations[4] != NULL && mh->ptrAnimations[4]->numFrames > 0 &&
+	    (mh->ptrAnimations[4]->numFrames & 0x8000u) == 0)
+	{
+		anim = mh->ptrAnimations[4];
+		idleFrame = (int)((u32)sdata->gGT->frameTimer_notPaused / 2u % anim->numFrames);
+	}
 	// NOTE(aalhendi): Retail uses the selected animation pointer directly;
 	// native tolerates sparse host-side model data while keeping PSX behavior
 	// as the default path.
@@ -1952,9 +1998,9 @@ static struct ModelFrame *RenderBucket_GetFrame(struct Instance *inst, struct Mo
 	// then carries current/next frame through s6/s1 plus ptrDeltaArray through
 	// IDPP 0xd4. Native keeps those values as explicit return values.
 	*deltaArrayOut = (int)anim->ptrDeltaArray;
-	frameIndex = (u16)inst->animFrame;
+	frameIndex = idleFrame >= 0 ? idleFrame : (u16)inst->animFrame;
 	lastFrame = (anim->numFrames & 0x7fff) - 1;
-	*lastFrameAdvanceOut = lastFrame;
+	*lastFrameAdvanceOut = idleFrame >= 0 && baseAnim != NULL ? (baseAnim->numFrames & 0x7fff) - 1 : lastFrame;
 	hasNextFrame = 0;
 
 	if ((s16)anim->numFrames < 0)
@@ -2031,6 +2077,15 @@ static struct RenderBucketEntry *RenderBucket_QueueDraw(struct Instance *inst, s
 		return rbi;
 	}
 
+	// Builder grids can put the banner directly between the opening
+	// fly-in and the front row. Keep it for the shot facing down the road.
+	if (inst->model->id == STATIC_STARTBANNERWAVE && (GAME_TRACKER->gameMode1 & START_OF_RACE) &&
+	    GAME_TRACKER->cameraDC[playerIndex].transitionFrame > GRID_INTRO_BANNER_FRAME &&
+	    s_gridIntro.loaded && GridIntro_CanUseShared(GAME_TRACKER) && !GridIntro_CoursePath(GAME_TRACKER->level1))
+	{
+		return rbi;
+	}
+
 	queuedFlags = inst->flags;
 	instPlayerBase = RenderBucket_InstancePlayerBase(inst, playerIndex);
 	idpp = RenderBucket_InstancePlayerIdpp(instPlayerBase);
@@ -2062,6 +2117,23 @@ static struct RenderBucketEntry *RenderBucket_QueueDraw(struct Instance *inst, s
 	RenderBucket_ApplyOwnerPushBufferGate(inst, playerIndex, &queuedFlags);
 	RenderBucket_GetViewPosition(inst, pb, &viewPos);
 	viewDepth = viewPos.vz;
+    if (g_twin.racing && viewDepth<374 && playerIndex==0 && GAME_TRACKER->elapsedEventTime &&
+        !(gameMode1&(MAIN_MENU|END_OF_RACE|GAME_CUTSCENE)) && GAME_TRACKER->drivers[0] &&
+        GAME_TRACKER->cameraDC[0].driverToFollow==GAME_TRACKER->drivers[0] &&
+        abs(viewPos.vx)<95+viewDepth/8 && Twin_Slot(inst)>0)
+    {
+        // A pursuing kart can get between the high chase camera and the
+        // local crew, especially off jumps. Only suppress a foreground
+        // occluder. Cars alongside or ahead are still drawn in full.
+        const struct Instance *focus=GAME_TRACKER->drivers[0]->instSelf;
+        const int dx=focus->matrix.t[0]-pb->pos.x,dy=focus->matrix.t[1]-pb->pos.y,dz=focus->matrix.t[2]-pb->pos.z;
+        const int focusDepth=(dx*pb->matrix_ViewProj.m[2][0]+dy*pb->matrix_ViewProj.m[2][1]+dz*pb->matrix_ViewProj.m[2][2])>>12;
+        if (viewDepth<focusDepth-106)
+        {
+            idpp->instFlags=queuedFlags&~DRAW_SUCCESSFUL;
+            return rbi;
+        }
+    }
 	if (RenderBucket_WriteAlphaScale(inst, idpp, viewDepth, queuedFlags) == 0)
 	{
 		idpp->instFlags = queuedFlags;
@@ -2083,6 +2155,22 @@ static struct RenderBucketEntry *RenderBucket_QueueDraw(struct Instance *inst, s
 		return rbi;
 	}
 
+	// Keep the authored LOD walk and fade range. Select an alternate drawing
+	// stream independently for each camera, never for collisions or gameplay.
+	if ((mh->flags & NATIVE_MODEL_TEXTURE_INDEX16) && g_config.characterDetail!=CHARACTER_DETAIL_FULL &&
+	    !(inst->flags & SCREENSPACE_INSTANCE) && !(gameMode1 & MAIN_MENU))
+	{
+		const struct Driver *focus=GAME_TRACKER->cameraDC[playerIndex].driverToFollow;
+		if (NativeCharacterDetail_Reduced(g_config.characterDetail, g_config.performanceMode, focus && focus->instSelf==inst,
+		                                  viewDepth, idpp->mh && idpp->mh!=mh))
+		{
+			for (int i=0;i<(int)len(sdata->customDriverModels);i++)
+			{
+				struct CustomCharacterModelCache *cache=&sdata->customDriverModels[i];
+				if (cache->model==inst->model && cache->reduced) { mh=cache->reduced; break; }
+			}
+		}
+	}
 	idpp->mh = mh;
 	idpp->lodIndex = lodIndex;
 	normalDepthBias = RenderBucket_SignExtendByte(inst->depthBiasNormal);
@@ -2113,6 +2201,7 @@ static struct RenderBucketEntry *RenderBucket_QueueDraw(struct Instance *inst, s
 		return rbi;
 	}
 
+	if (g_twin.racing || g_twin.garage) { Twin_SaveProjection(inst,idpp,&projectionMvp); }
 	RenderBucket_SelectRetailHandlers(&queuedFlags, &split, &drawFunc, &uncompressFunc);
 	rbi->inst = inst;
 	rbi->instPlayerBase = instPlayerBase;
@@ -2125,6 +2214,45 @@ static struct RenderBucketEntry *RenderBucket_QueueDraw(struct Instance *inst, s
 	idpp->ptrColorLayout = (u32)mh->ptrColors;
 	idpp->instFlags = queuedFlags;
 	return rbi + 1;
+}
+
+static void RenderBucket_PreparePanels(struct NativeOcclusionView *view, const struct PushBuffer *pb)
+{
+    const struct GameTracker *game=GAME_TRACKER;
+    view->count=0;
+    view->staticCount=0;
+    if (!pb || game->levelID<NATIVE_TRACK_CUSTOM_ID_BASE || !game->level1 || !game->level1->null2) { return; }
+    const struct PushBuffer *prior=NativePresentation_PreviousCullingView(pb);
+    float eye[3]={pb->pos.x,pb->pos.y,pb->pos.z};
+    float previous[3];
+    if (prior)
+    {
+        previous[0]=prior->pos.x;
+        previous[1]=prior->pos.y;
+        previous[2]=prior->pos.z;
+    }
+    NativeTrackEnvironment_View(view,game->level1->null2,eye,prior ? previous : NULL);
+    if (!view->staticCount || view->staticCount>(uint32_t)game->level1->numInstances)
+    {
+        view->staticCount=0;
+        return;
+    }
+    NativeTrackEnvironment_SetClip(view,0,eye,pb->matrix_ViewProj.m,pb->rect.w,pb->rect.h,pb->distanceToScreen_PREV);
+    if (prior)
+    {
+        NativeTrackEnvironment_SetClip(view,1,previous,prior->matrix_ViewProj.m,prior->rect.w,prior->rect.h,prior->distanceToScreen_PREV);
+    }
+}
+
+static bool RenderBucket_Occluded(const struct NativeOcclusionView *view, const struct Instance *inst)
+{
+    const struct InstDef *def=inst->instDef;
+    if (!def) { return false; }
+    const uintptr_t offset=(uintptr_t)def-(uintptr_t)GAME_TRACKER->level1->ptrInstDefs;
+    if (offset>=view->staticCount*sizeof(*def) || offset%sizeof(*def)!=0 || def->ptrInstance!=inst) { return false; }
+    // The export table covers immutable room geometry only.
+    if (inst->matrix.t[0]!=def->pos.x || inst->matrix.t[1]!=def->pos.y || inst->matrix.t[2]!=def->pos.z) { return false; }
+    return NativeTrackEnvironment_Hidden(view,(uint32_t)(offset/sizeof(*def)))!=0;
 }
 
 void *RenderBucket_QueueLevInstances(struct CameraDC *cDC, struct OTMem *otState, void *rbi, u32 lodMask, u8 numPlyr, int gameMode1)
@@ -2152,9 +2280,22 @@ void *RenderBucket_QueueLevInstances(struct CameraDC *cDC, struct OTMem *otState
 			continue;
 		}
 
+		struct NativeOcclusionView panels;
+		RenderBucket_PreparePanels(&panels,cDC[player].pushBuffer);
+		int skipped=0;
+		struct Instance **first=visInstSrc;
 		for (; *visInstSrc != 0; visInstSrc++)
 		{
+			if (panels.staticCount && RenderBucket_Occluded(&panels,*visInstSrc))
+			{
+				skipped++;
+				continue;
+			}
 			entry = RenderBucket_QueueDraw(*visInstSrc, entry, player, lodMask, gameMode1, &queueState);
+		}
+		if (panels.staticCount && NativeLaunch_Get()->benchmarkPrefix[0])
+		{
+			fprintf(stderr,"Panels %u %d %d\n",sdata->frameCounter,skipped,(int)(visInstSrc-first));
 		}
 	}
 
@@ -2284,6 +2425,7 @@ static void RenderBucket_CopyScratchColorCache(struct RenderBucketDrawContext *c
 static int RenderBucket_GetCommandColor(struct RenderBucketDrawContext *ctx, u32 command)
 {
 	u32 *colorLayout = (u32 *)ctx->idpp->ptrColorLayout;
+	if (ctx->idpp->mh->flags & NATIVE_MODEL_TEXTURE_INDEX16) { return RenderBucket_ReadPackedWord((const u8 *)colorLayout); }
 	u32 colorOffset = (command >> 7) & 0x1fc;
 
 	if ((s32)(command << 4) < 0)
@@ -2526,9 +2668,18 @@ static struct RenderBucketUncompressResult RenderBucket_DispatchUncompressAnimat
 	return result;
 }
 
-static u32 *RenderBucket_GetNormalOTEntry(int activeRange, int depthMac0)
+static u32 *RenderBucket_GetNormalOTEntry(struct RenderBucketDrawContext *ctx, int activeRange, int depthMac0)
 {
-	int depthBin = (int)((u32)depthMac0 >> 17);
+	if (RenderBucket_UsesWorldDepth(ctx->idpp->mh, GAME_TRACKER->levelID, ctx->inst->model->id))
+	{
+		// Match level polygons' farthest-vertex bucket. Large floors must not
+		// cover a nearby kart merely because their model centre is behind it.
+		unsigned int index = RenderBucket_WorldSceneryOTIndex((unsigned int)MFC2(17),
+			(unsigned int)MFC2(18), (unsigned int)MFC2(19), ctx->idpp->depthOffset[0]);
+		return &ctx->pb->ptrOT[index];
+	}
+
+	int depthBin = (int)((u32)depthMac0 >> (12 + RenderBucket_ModelDepthShift(ctx->idpp->mh, sdata->gGT != NULL ? sdata->gGT->gameMode1 : 0)));
 
 	if (activeRange == 0)
 	{
@@ -2544,7 +2695,7 @@ static u32 *RenderBucket_GetNormalOTEntry(int activeRange, int depthMac0)
 
 static u32 *RenderBucket_GetClampedOTEntry(struct RenderBucketDrawContext *ctx, int activeRange, int depthMac0)
 {
-	int depthBin = (int)((u32)depthMac0 >> 17);
+	int depthBin = (int)((u32)depthMac0 >> (12 + RenderBucket_ModelDepthShift(ctx->idpp->mh, sdata->gGT != NULL ? sdata->gGT->gameMode1 : 0)));
 
 	if (activeRange == 0)
 	{
@@ -2569,6 +2720,11 @@ static int RenderBucket_TriangleInScreenWindow(struct RenderBucketDrawContext *c
 	u32 sxy0 = MFC2(12);
 	u32 sxy1 = MFC2(13);
 	u32 sxy2 = MFC2(14);
+	if (NativePresentation_Active())
+	{
+		const u32 points[] = {sxy0, sxy1, sxy2};
+		return NativePresentation_KeepPackedPolygon(points, len(points), ctx->pb->rect.w, ctx->pb->rect.h);
+	}
 	u32 allNegative = sxy0 & sxy1 & sxy2;
 	u32 allPastScreen = ~(((sxy0 - screen) | (sxy1 - screen) | (sxy2 - screen)));
 	u32 reject = allNegative | allPastScreen;
@@ -2755,7 +2911,7 @@ static int RenderBucket_ProjectPrim_Split(struct RenderBucketDrawContext *ctx, u
 
 static struct TextureLayout *RenderBucket_GetCommandTexture(struct RenderBucketDrawContext *ctx, u32 command, int *isValid)
 {
-	u16 texIndex = command & 0x1ff;
+	u16 texIndex = command & ((ctx->idpp->mh->flags & NATIVE_MODEL_TEXTURE_INDEX16) ? 0xffffu : 0x1ffu);
 
 	*isValid = 1;
 
@@ -2820,6 +2976,21 @@ static u8 RenderBucket_SaturateU8(int value)
 	return (u8)value;
 }
 
+static void RenderBucket_EnvironmentVertex(struct RenderBucketDrawContext *ctx, u8 *color, s16 *point)
+{
+    if (ctx->environment.tint == UINT32_C(0xffffff) && ctx->environment.fog.end == 0) { return; }
+    const u32 source = CTR_ReadU32LE(color);
+    CTR_WriteU32LE(color, NativeTrackEnvironment_Tint(source, ctx->environment.tint));
+    NativePgxpVertex precise;
+    const u32 packed = CTR_ReadU32LE(point);
+    if (NativePgxp_Lookup(point, packed, &precise) && precise.w > 0 && ctx->idpp->depthOffset[0] >= 0 && ctx->idpp->depthOffset[0] <= 2)
+    {
+        const float depth = precise.w / (float)(1 << ctx->idpp->depthOffset[0]);
+        const float side = (precise.x-(ctx->pb->rect.w>>1))/fmaxf(1,ctx->pb->distanceToScreen_PREV);
+        NativePgxp_TagFog(point, packed, NativeTrackEnvironment_Fog(&ctx->environment, depth*sqrtf(1+side*side)));
+    }
+}
+
 static int RenderBucket_DrawInstPrim_NormalAtOTEntry(struct RenderBucketDrawContext *ctx, u32 command, struct TextureLayout *tex, u32 *otEntry)
 {
 	(void)command;
@@ -2843,6 +3014,15 @@ static int RenderBucket_DrawInstPrim_NormalAtOTEntry(struct RenderBucketDrawCont
 		CtrGpu_WriteColorCode(&p->r1, (u32)MFC2(21));
 		CtrGpu_WriteColorCode(&p->r2, (u32)MFC2(22));
 		CTR_GteStoreSXY3(&p->x0, &p->x1, &p->x2);
+		if (RenderBucket_UsesWorldDepth(ctx->idpp->mh, GAME_TRACKER->levelID, ctx->inst->model->id))
+		{
+			NativePgxp_TagSceneryDepth(&p->x0, CTR_ReadU32AlignedLE(&p->x0), ctx->idpp->depthOffset[0]);
+			NativePgxp_TagSceneryDepth(&p->x1, CTR_ReadU32AlignedLE(&p->x1), ctx->idpp->depthOffset[0]);
+			NativePgxp_TagSceneryDepth(&p->x2, CTR_ReadU32AlignedLE(&p->x2), ctx->idpp->depthOffset[0]);
+		}
+		RenderBucket_EnvironmentVertex(ctx,&p->r0,&p->x0);
+		RenderBucket_EnvironmentVertex(ctx,&p->r1,&p->x1);
+		RenderBucket_EnvironmentVertex(ctx,&p->r2,&p->x2);
 		RenderBucket_LinkPrimRaw(otEntry, p, 0x06000000);
 		ctx->primMem->cursor = (char *)p + 0x1c;
 	}
@@ -2863,6 +3043,15 @@ static int RenderBucket_DrawInstPrim_NormalAtOTEntry(struct RenderBucketDrawCont
 		CtrGpu_WritePackedUVWord(&p->u1, texWord1);
 		CtrGpu_WritePackedUVWord(&p->u2, RenderBucket_ReadTextureWord(tex, RENDER_BUCKET_TEX_WORD2_OFFSET));
 		CTR_GteStoreSXY3(&p->x0, &p->x1, &p->x2);
+		if (RenderBucket_UsesWorldDepth(ctx->idpp->mh, GAME_TRACKER->levelID, ctx->inst->model->id))
+		{
+			NativePgxp_TagSceneryDepth(&p->x0, CTR_ReadU32AlignedLE(&p->x0), ctx->idpp->depthOffset[0]);
+			NativePgxp_TagSceneryDepth(&p->x1, CTR_ReadU32AlignedLE(&p->x1), ctx->idpp->depthOffset[0]);
+			NativePgxp_TagSceneryDepth(&p->x2, CTR_ReadU32AlignedLE(&p->x2), ctx->idpp->depthOffset[0]);
+		}
+		RenderBucket_EnvironmentVertex(ctx,&p->r0,&p->x0);
+		RenderBucket_EnvironmentVertex(ctx,&p->r1,&p->x1);
+		RenderBucket_EnvironmentVertex(ctx,&p->r2,&p->x2);
 		RenderBucket_LinkPrimRaw(otEntry, p, 0x09000000);
 		ctx->primMem->cursor = (char *)p + 0x28;
 	}
@@ -2873,7 +3062,7 @@ static int RenderBucket_DrawInstPrim_NormalAtOTEntry(struct RenderBucketDrawCont
 static int RenderBucket_DrawInstPrim_NormalAtRange(struct RenderBucketDrawContext *ctx, u32 command, struct TextureLayout *tex, int activeRange, int depthMac0)
 {
 	// Native passes the retail scratch/register inputs as explicit context and depth state.
-	return RenderBucket_DrawInstPrim_NormalAtOTEntry(ctx, command, tex, RenderBucket_GetNormalOTEntry(activeRange, depthMac0));
+	return RenderBucket_DrawInstPrim_NormalAtOTEntry(ctx, command, tex, RenderBucket_GetNormalOTEntry(ctx, activeRange, depthMac0));
 }
 
 static int RenderBucket_DrawInstPrim_KeyRelicTokenAtRange(struct RenderBucketDrawContext *ctx, u32 command, struct TextureLayout *tex, int activeRange,
@@ -2902,7 +3091,7 @@ static int RenderBucket_DrawInstPrim_KeyRelicTokenAtRange(struct RenderBucketDra
 		return 0;
 	}
 
-	otEntry = RenderBucket_GetNormalOTEntry(activeRange, depthMac0);
+	otEntry = RenderBucket_GetNormalOTEntry(ctx, activeRange, depthMac0);
 	if (otEntry == 0)
 	{
 		return 0;
@@ -3040,7 +3229,7 @@ static int RenderBucket_DrawInstPrim_DepthFadeAtRange(struct RenderBucketDrawCon
 		return 0;
 	}
 
-	otEntry = RenderBucket_GetNormalOTEntry(activeRange, depthMac0);
+	otEntry = RenderBucket_GetNormalOTEntry(ctx, activeRange, depthMac0);
 	if (otEntry == 0)
 	{
 		return 0;
@@ -3121,7 +3310,7 @@ static int RenderBucket_DrawInstPrim_LitTextureAtRange(struct RenderBucketDrawCo
 		return 0;
 	}
 
-	otEntry = RenderBucket_GetNormalOTEntry(activeRange, depthMac0);
+	otEntry = RenderBucket_GetNormalOTEntry(ctx, activeRange, depthMac0);
 	if (otEntry == 0)
 	{
 		return 0;
@@ -3231,7 +3420,7 @@ static int RenderBucket_DrawInstPrim_GhostAtRange(struct RenderBucketDrawContext
 	int alpha = ctx->idpp->alphaScale;
 	struct RenderBucketGhostMaskPacket *mask;
 
-	otEntry = RenderBucket_GetNormalOTEntry(activeRange, depthMac0);
+	otEntry = RenderBucket_GetNormalOTEntry(ctx, activeRange, depthMac0);
 	if (otEntry == 0)
 	{
 		return 0;
@@ -3447,6 +3636,9 @@ static int RenderBucket_DrawSplitPrimitiveNormalAtOTEntry(struct RenderBucketDra
 		p->y1 = (s16)(v1->sxy >> 16);
 		p->x2 = (s16)v2->sxy;
 		p->y2 = (s16)(v2->sxy >> 16);
+		RenderBucket_EnvironmentVertex(ctx,&p->r0,&p->x0);
+		RenderBucket_EnvironmentVertex(ctx,&p->r1,&p->x1);
+		RenderBucket_EnvironmentVertex(ctx,&p->r2,&p->x2);
 		RenderBucket_LinkPrimRaw(otEntry, p, 0x06000000);
 		ctx->primMem->cursor = (char *)p + 0x1c;
 	}
@@ -3473,6 +3665,9 @@ static int RenderBucket_DrawSplitPrimitiveNormalAtOTEntry(struct RenderBucketDra
 		p->y2 = (s16)(v2->sxy >> 16);
 		p->u2 = (u8)v2->uv;
 		p->v2 = (u8)(v2->uv >> 8);
+		RenderBucket_EnvironmentVertex(ctx,&p->r0,&p->x0);
+		RenderBucket_EnvironmentVertex(ctx,&p->r1,&p->x1);
+		RenderBucket_EnvironmentVertex(ctx,&p->r2,&p->x2);
 		RenderBucket_LinkPrimRaw(otEntry, p, 0x09000000);
 		ctx->primMem->cursor = (char *)p + 0x28;
 	}
@@ -3581,7 +3776,7 @@ static int RenderBucket_DrawSplitPrimitiveDepthFadeAtRange(struct RenderBucketDr
 		return 0;
 	}
 
-	otEntry = RenderBucket_GetNormalOTEntry(activeRange, depthMac0);
+	otEntry = RenderBucket_GetNormalOTEntry(ctx, activeRange, depthMac0);
 	if (otEntry == 0)
 	{
 		return 0;
@@ -3633,7 +3828,7 @@ static int RenderBucket_DrawSplitPrimitiveGhostAtRange(struct RenderBucketDrawCo
 	int alpha = ctx->idpp->alphaScale;
 	struct RenderBucketGhostMaskPacket *mask;
 
-	otEntry = RenderBucket_GetNormalOTEntry(activeRange, depthMac0);
+	otEntry = RenderBucket_GetNormalOTEntry(ctx, activeRange, depthMac0);
 	if (otEntry == 0)
 	{
 		return 0;
@@ -3730,7 +3925,7 @@ static int RenderBucket_DrawSplitPrimitiveKeyRelicTokenAtRange(struct RenderBuck
 		return 0;
 	}
 
-	otEntry = RenderBucket_GetNormalOTEntry(activeRange, depthMac0);
+	otEntry = RenderBucket_GetNormalOTEntry(ctx, activeRange, depthMac0);
 	if (otEntry == 0)
 	{
 		return 0;
@@ -3790,7 +3985,7 @@ static int RenderBucket_DrawSplitPrimitiveLitTextureAtRange(struct RenderBucketD
 		return 0;
 	}
 
-	otEntry = RenderBucket_GetNormalOTEntry(activeRange, depthMac0);
+	otEntry = RenderBucket_GetNormalOTEntry(ctx, activeRange, depthMac0);
 	if (otEntry == 0)
 	{
 		return 0;
@@ -3880,7 +4075,7 @@ static int RenderBucket_DrawSplitPrimitiveAtRange(struct RenderBucketDrawContext
 		return RenderBucket_DrawSplitPrimitiveGhostAtRange(ctx, command, tex, activeRange, depthMac0, v0, v1, v2);
 	}
 
-	return RenderBucket_DrawSplitPrimitiveNormalAtOTEntry(ctx, command, tex, RenderBucket_GetNormalOTEntry(activeRange, depthMac0), v0, v1, v2);
+	return RenderBucket_DrawSplitPrimitiveNormalAtOTEntry(ctx, command, tex, RenderBucket_GetNormalOTEntry(ctx, activeRange, depthMac0), v0, v1, v2);
 }
 
 static void RenderBucket_ProjectSplitVertex(struct RenderBucketDrawContext *ctx, struct RenderBucketSplitVertex *v)
@@ -4411,7 +4606,7 @@ void RenderBucket_DrawFunc_Normal(struct RenderBucketDrawContext *ctx)
 			int shouldDraw;
 
 			shouldDraw = RenderBucket_ProjectPrim_Normal(ctx, drawCommand, useRtps, reuseFirstVertex, &depthMac0);
-			if (shouldDraw == 0)
+			if (!shouldDraw || (ctx->twinOmit && ctx->twinOmit[pCmd-(u32 *)ctx->idpp->ptrCommandList-2]))
 			{
 				ctx->stripLength++;
 				continue;
@@ -5099,6 +5294,19 @@ static int RenderBucket_RunInstanceSetupCallback(struct RenderBucketDrawContext 
 	}
 }
 
+// Custom textured racers share one palette entry. Their normal depth bins
+// use 24-bit links, so every triangle passes the same DPCT gate. Run the
+// retail depth cue once per draw, with the instance's current far colour.
+static u32 RenderBucket_ShadeRacer(u32 color, s16 alpha)
+{
+	MTC2(color, 20);
+	MTC2(color, 21);
+	MTC2(color, 22);
+	MTC2(alpha, 8);
+	gte_dpct();
+	return (u32)MFC2(20);
+}
+
 static void RenderBucket_DispatchDrawFunc(struct RenderBucketDrawContext *ctx)
 {
 	// NOTE(aalhendi): Retail RenderBucket_Execute copies the per-model color
@@ -5113,6 +5321,14 @@ static void RenderBucket_DispatchDrawFunc(struct RenderBucketDrawContext *ctx)
 	switch ((u32)ctx->idpp->unkEC)
 	{
 	case RB_RETAIL_DRAWFUNC_NORMAL:
+		if (NativeScenery_Draw(ctx->idpp, ctx->primMem, &ctx->environment, ctx->inst)) { return; }
+		// Only the plain, textured race writer uses this stream. Menus,
+		// split planes and special lighting keep the existing dispatch.
+		if ((ctx->mh->flags & NATIVE_MODEL_TEXTURE_INDEX16) &&
+		    NativePresentation_Active() &&
+		    (u32)ctx->inst->funcPtr[1] == RB_RETAIL_INST_PRIM_NORMAL &&
+		    !(ctx->idpp->instFlags & (SCREENSPACE_INSTANCE | RB_INSTANCE_SKIP_OT_RANGE)) &&
+		    NativeScenery_DrawRacer(ctx->idpp,ctx->primMem,&ctx->environment,RenderBucket_ShadeRacer,ctx->twinOmit)) { return; }
 		RenderBucket_DrawFunc_Normal(ctx);
 		return;
 
@@ -5244,6 +5460,8 @@ static int RenderBucket_PrepareDrawContext(struct RenderBucketDrawContext *ctx, 
 	ctx->inst = inst;
 	ctx->idpp = idpp;
 	ctx->pb = pb;
+	ctx->environment = TrackSky_ForView(pb);
+	if (inst->flags & SCREENSPACE_INSTANCE) { ctx->environment = (struct NativeSkyBlend){.tint=UINT32_C(0xffffff)}; }
 	ctx->primMem = primMem;
 	ctx->mh = mh;
 	ctx->mf = mf;
@@ -5256,6 +5474,7 @@ static int RenderBucket_PrepareDrawContext(struct RenderBucketDrawContext *ctx, 
 	}
 	return 1;
 }
+
 
 void RenderBucket_Execute(void *param_1, struct PrimMem *param_2)
 {
@@ -5276,6 +5495,18 @@ void RenderBucket_Execute(void *param_1, struct PrimMem *param_2)
 			continue;
 		}
 
-		RenderBucket_DispatchDrawFunc(&ctx);
+		NativePresentation_BeginObject(ctx.idpp, ctx.mh);
+		const int team=(g_twin.garage || g_twin.racing) ? Twin_Slot(ctx.inst) : -1;
+		if (!g_twin.garage || !g_twin.inspect || team!=0)
+		{
+			if (team>=0) { ctx.twinOmit=Twin_OldExhausts(team,ctx.idpp); }
+			RenderBucket_DispatchDrawFunc(&ctx);
+		}
+		if (team>=0)
+		{
+			Twin_DrawAttachment(team,ctx.idpp,ctx.primMem,&ctx.environment);
+		}
+		NativePresentation_EndObject();
+		Platform_SceneryCheckpoint();
 	}
 }

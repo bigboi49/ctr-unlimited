@@ -20,6 +20,7 @@ struct NativeCharacterEntry
 
 struct NativeCharacterScan
 {
+	struct NativeDirectoryWatch *watch;
 	struct NativeCharacterEntry *items;
 	const struct NativeCharacterMetadata **byIdentity;
 	const struct NativeCharacterMetadata **byDirectory;
@@ -116,6 +117,8 @@ static int NativeCharacterLibrary_MetadataValue(struct NativeCharacterMetadata *
 		{"name", metadata->name},
 		{"short_name", metadata->shortName},
 		{"author", metadata->author},
+		{"universe", metadata->universe},
+		{"team", metadata->team},
 		{"base", metadata->base},
 		{"skin", metadata->skinOf},
 		{"mask", metadata->mask},
@@ -455,7 +458,21 @@ int NativeCharacterLibrary_Refresh(const char *directory)
 int NativeCharacterLibrary_RefreshAssets(void)
 {
 	char directory[NATIVE_CHARACTER_PATH_BYTES];
-	return NativeAssets_BuildPath("characters", directory, sizeof(directory)) && NativeCharacterLibrary_Refresh(directory);
+	if (!NativeAssets_BuildPath("characters", directory, sizeof(directory))) { return 0; }
+	struct NativeDirectoryWatch *watch = NativeDirectoryWatch_Open(directory);
+	if (!NativeCharacterLibrary_Refresh(directory))
+	{
+		NativeDirectoryWatch_Close(watch);
+		return 0;
+	}
+	s_nativeCharacterLibrary.watch = watch;
+	return 1;
+}
+
+int NativeCharacterLibrary_RefreshChangedAssets(void)
+{
+	if (!NativeDirectoryWatch_Changed(s_nativeCharacterLibrary.watch)) { return 0; }
+	return NativeCharacterLibrary_RefreshAssets();
 }
 
 size_t NativeCharacterLibrary_Count(void) { return s_nativeCharacterLibrary.count; }
@@ -467,6 +484,7 @@ const struct NativeCharacterMetadata *NativeCharacterLibrary_Get(size_t index)
 
 void NativeCharacterLibrary_Shutdown(void)
 {
+	NativeDirectoryWatch_Close(s_nativeCharacterLibrary.watch);
 	free(s_nativeCharacterLibrary.items);
 	free(s_nativeCharacterLibrary.byIdentity);
 	free(s_nativeCharacterLibrary.byDirectory);
@@ -546,6 +564,8 @@ static bool NativeCharacterLibrary_ValidText(const struct NativeCharacterMetadat
 	return NativeIni_ValidText(entry->name, sizeof(entry->name), false) &&
 	       NativeIni_ValidText(entry->shortName, sizeof(entry->shortName), true) &&
 	       NativeIni_ValidText(entry->author, sizeof(entry->author), true) &&
+	       NativeIni_ValidText(entry->universe, sizeof(entry->universe), true) &&
+	       NativeIni_ValidText(entry->team, sizeof(entry->team), true) &&
 	       NativeIni_ValidText(entry->base, sizeof(entry->base), false) &&
 	       NativeIni_ValidText(entry->skinOf, sizeof(entry->skinOf), true) &&
 	       NativeIni_ValidText(entry->mask, sizeof(entry->mask), true) &&
@@ -562,6 +582,8 @@ static bool NativeCharacterLibrary_ImportWriter(FILE *file, const void *context)
 	          NativeIni_WriteValue(file, "name", entry->name) &&
 	          NativeIni_WriteValue(file, "short_name", entry->shortName) &&
 	          NativeIni_WriteValue(file, "author", entry->author) &&
+	          (entry->universe[0] == '\0' || NativeIni_WriteValue(file, "universe", entry->universe)) &&
+	          (entry->team[0] == '\0' || NativeIni_WriteValue(file, "team", entry->team)) &&
 	          NativeIni_WriteValue(file, "base", entry->base) &&
 	          (entry->skinOf[0] == '\0' || NativeIni_WriteValue(file, "skin", entry->skinOf)) &&
 	          NativeIni_WriteValue(file, "mask", entry->mask) &&
@@ -622,13 +644,15 @@ int NativeCharacterLibrary_Save(const struct NativeCharacterMetadata *edited)
 	{
 		return 0;
 	}
-	enum { CHARACTER_FIELDS = 10, VOICE_FIELDS = 2 };
+	enum { CHARACTER_FIELDS = 12, VOICE_FIELDS = 2 };
 	const char *voices = NativeCharacterLibrary_SourceKey(edited->voices);
 	if (voices == NULL) { return 0; }
 	struct NativeIniUpdate updates[CHARACTER_FIELDS + NATIVE_CHARACTER_MODEL_DETAILS + NATIVE_CHARACTER_ANIMATIONS + VOICE_FIELDS] = {
 		{"character", "name", edited->name},
 		{"character", "short_name", edited->shortName[0] != '\0' ? edited->shortName : NULL},
 		{"character", "author", edited->author[0] != '\0' ? edited->author : NULL},
+		{"character", "universe", edited->universe[0] != '\0' ? edited->universe : NULL},
+		{"character", "team", edited->team[0] != '\0' ? edited->team : NULL},
 		{"character", "base", edited->base},
 		{"character", "skin", edited->skinOf[0] != '\0' ? edited->skinOf : NULL},
 		{"character", "mask", edited->mask[0] != '\0' ? edited->mask : NULL},

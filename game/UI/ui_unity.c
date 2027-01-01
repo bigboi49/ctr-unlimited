@@ -16,6 +16,8 @@
 #include "UI_EngineStats.c"
 #include "UI_VolumeSlider.c"
 #include "UI_Rank.c"
+#include "UI_Spectator.c"
+#include <game/twin-turbo/TwinHud.c>
 #include "UI_RenderFrame.c"
 #include "UI_Chaos.c"
 #include "UI_VsQuip.c"

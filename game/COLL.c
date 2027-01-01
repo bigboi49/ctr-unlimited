@@ -1,5 +1,10 @@
 #include <common.h>
+#include <game/HOWL/HOWL_RaceAudio.h>
 #include <ctr_scratchpad.h>
+#include <quadblock_vertices.h>
+#include "Vehicle/VehWallPin.h"
+#include "CollRoadProbe.h"
+#include <platform/custom-tracks/native_track_registry.h>
 
 struct MetaDataMODEL *COLL_LevModelMeta(u32 id)
 {
@@ -530,6 +535,15 @@ u32 COLL_FIXED_INSTANC_TestPoint(struct ScratchpadStruct *sps, struct BSP *node)
 }
 
 
+internal bool Coll_SameInstanceHitbox(const struct BSP *a, const struct BSP *b)
+{
+	// Custom levels can repeat an identical instance hitbox in several leaves.
+	// Consume that contact once per sweep, as with a shared retail BSP record.
+	return a == b || (a->data.hitbox.instDef != NULL &&
+	    a->data.hitbox.instDef == b->data.hitbox.instDef &&
+	    memcmp(a, b, sizeof(*a)) == 0);
+}
+
 void COLL_FIXED_BSPLEAF_TestInstance(struct BSP *node, struct ScratchpadStruct *sps)
 {
 	struct BSP *bspArray = node->data.leaf.bspHitboxArray;
@@ -549,7 +563,7 @@ void COLL_FIXED_BSPLEAF_TestInstance(struct BSP *node, struct ScratchpadStruct *
 		s32 arraySize = sps->numBspHitboxesHit - 1;
 		for (; arraySize >= 0; arraySize--)
 		{
-			if (bspArray == sps->bspHitboxesHit[arraySize])
+			if (Coll_SameInstanceHitbox(bspArray, sps->bspHitboxesHit[arraySize]))
 			{
 				goto NextBSP;
 			}
@@ -908,12 +922,14 @@ void COLL_FIXED_QUADBLK_LoadScratchpadVerts(struct ScratchpadStruct *sps)
 	struct QuadBlock *ptrQuad = sCollFixedLoadScratchpadVertsQuad;
 	struct BspSearchVertex *bsv = &sps->bspSearchVert[0];
 
-	sps->quadSecondTriIndexA = ptrQuad->index[2];
-	sps->quadSecondTriIndexB = ptrQuad->index[3];
+	// Scratch only compares these words; store local corner identities so wide
+	// source indices that differ by 65536 cannot collapse to the same halfword.
+	sps->quadSecondTriIndexA = 2;
+	sps->quadSecondTriIndexB = QuadBlock_HasSecondTriangle(ptrQuad) ? 3 : 2;
 
-	for (const u16 *index = &ptrQuad->index[0]; index < &ptrQuad->index[9]; index++, bsv++)
+	for (int corner = 0; corner < NATIVE_TRACK_QUAD_CORNERS; corner++, bsv++)
 	{
-		struct LevVertex *vertCurr = &ptrVert[*index];
+		struct LevVertex *vertCurr = &ptrVert[QuadBlock_VertexIndex(ptrQuad, corner)];
 		bsv->pLevelVertex = vertCurr;
 		bsv->pos = vertCurr->pos;
 		bsv->normalAxis = (CollNormalAxis)vertCurr->flags;
@@ -992,10 +1008,53 @@ void COLL_FIXED_QUADBLK_GetNormVecs_HiLOD(struct ScratchpadStruct *sps, struct Q
 }
 
 
+// AI tests both tyres at several distances for each candidate line. A
+// single quad can be visited dozens of times in the same decision pass.
+// Retain only the nine loaded vertices and their fixed-point planes. Each
+// ray still traverses the BSP, applies live flags and tests every triangle
+// in the original order, with the same bounds and fixed-point arithmetic.
+typedef struct
+{
+	const struct QuadBlock *quad;
+	u32 generation;
+	struct BspSearchVertex vertices[9];
+} CollRoadSurface;
+
+static CollRoadSurface s_roadSurfaces[512];
+static struct ScratchpadStruct *s_roadProbe;
+static u32 s_roadGeneration;
+
+void COLL_SearchBSP_RoadProbe(const SVec3 *top, const SVec3 *bottom, struct ScratchpadStruct *probe, u32 generation)
+{
+	if (generation < s_roadGeneration)
+	{
+		memset(s_roadSurfaces, 0, sizeof(s_roadSurfaces));
+	}
+	s_roadGeneration = generation;
+	s_roadProbe = probe;
+	COLL_SearchBSP_CallbackQUADBLK(top, bottom, probe, 0);
+	s_roadProbe = NULL;
+}
+
+static void CollRoadSurface_Load(struct ScratchpadStruct *sps, struct QuadBlock *quad)
+{
+	const u32 key = (u32)((uintptr_t)quad >> 2) * 2654435761u;
+	CollRoadSurface *entry = &s_roadSurfaces[(key ^ (key >> 16)) % len(s_roadSurfaces)];
+	if (entry->generation == s_roadGeneration && entry->quad == quad)
+	{
+		memcpy(sps->bspSearchVert, entry->vertices, sizeof(entry->vertices));
+		return;
+	}
+	COLL_FIXED_QUADBLK_GetNormVecs_HiLOD(sps, quad);
+	entry->quad = quad;
+	entry->generation = s_roadGeneration;
+	memcpy(entry->vertices, sps->bspSearchVert, sizeof(entry->vertices));
+}
+
 void COLL_FIXED_QUADBLK_TestTriangles(struct QuadBlock *quad, struct ScratchpadStruct *sps)
 {
 	struct BspSearchVertex *bsv = &sps->bspSearchVert[0];
-	b32 hasSecondTriangle = quad->index[2] != quad->index[3];
+	b32 hasSecondTriangle = QuadBlock_HasSecondTriangle(quad);
 
 	sps->candidate.ptrQuadblock = quad;
 
@@ -1023,7 +1082,8 @@ void COLL_FIXED_QUADBLK_TestTriangles(struct QuadBlock *quad, struct ScratchpadS
 	{
 		if ((sps->Union.QuadBlockColl.searchFlags & COLL_SEARCH_REUSE_NORMALS) == 0)
 		{
-			COLL_FIXED_QUADBLK_GetNormVecs_HiLOD(sps, quad);
+			if (sps == s_roadProbe) { CollRoadSurface_Load(sps, quad); }
+			else { COLL_FIXED_QUADBLK_GetNormVecs_HiLOD(sps, quad); }
 		}
 
 		COLL_FIXED_TRIANGL_TestPoint(sps, &bsv[0], &bsv[4], &bsv[5]); // 0, 4, 5
@@ -1286,10 +1346,22 @@ internal b32 COLL_FIXED_PlayerSearch_CheckMaskGrabProgress(struct Driver *d, str
 {
 	struct GameTracker *gGT = sdata->gGT;
 	struct Level *level = gGT->level1;
-
 	if (((quad->quadFlags & QUADBLOCK_FLAG_KILL_PLANE) != 0) && ((gGT->gameMode1 & BATTLE_MODE) == 0))
 	{
 		return 1;
+	}
+
+	// A swept floor contact can extend past a divider before the wall stops
+	// the kart. Imported tracks advance progress only on the actual ground
+	// beneath the resolved position; brief airborne contacts retain progress.
+	if (gGT->levelID >= NATIVE_TRACK_CUSTOM_ID_BASE)
+	{
+		if ((d->collisionFlags & DRIVER_COLL_FLAG_GROUNDED) == 0 || d->underDriver == NULL ||
+		    (d->underDriver->quadFlags & QUADBLOCK_FLAG_GROUND) == 0)
+		{
+			return 0;
+		}
+		quad = d->underDriver;
 	}
 
 	if ((d->kartState == KS_MASK_GRABBED) || ((d->collisionFlags & DRIVER_COLL_FLAG_MASK_GRAB_REQUEST) != 0) ||
@@ -1322,7 +1394,7 @@ internal b32 COLL_FIXED_PlayerSearch_CheckMaskGrabProgress(struct Driver *d, str
 	// lastValid, and cannot mirror PS1 low-memory null-space reads.
 	if (d->lastValid == NULL)
 	{
-		d->lastValid = d->currBlockTouching;
+		d->lastValid = quad;
 		return 0;
 	}
 
@@ -1332,7 +1404,7 @@ internal b32 COLL_FIXED_PlayerSearch_CheckMaskGrabProgress(struct Driver *d, str
 		return 1;
 	}
 
-	d->lastValid = d->currBlockTouching;
+	d->lastValid = quad;
 	return 0;
 }
 
@@ -1504,10 +1576,9 @@ void COLL_FIXED_PlayerSearch(struct Thread *t, struct Driver *d)
 			d->actionsFlagSet = actions | ACTION_TOUCH_GROUND | ACTION_STARTED_TOUCH_GROUND | ACTION_TURBO_INPUT_LATCH;
 			d->terrainFrictionTimer = 0x140;
 
-			u32 volume = VehCalc_MapToRange(absLanding, 0x100, 0x3c00, 0x78, 0xfa);
-
-			if (d->kartState != KS_MASK_GRABBED)
+			if (d->kartState != KS_MASK_GRABBED && HowlRace_LocalKart(gGT, d))
 			{
+				u32 volume = VehCalc_MapToRange(absLanding, 0x100, 0x3c00, 0x78, 0xfa);
 				u32 echo = ((d->actionsFlagSet & ACTION_ENGINE_ECHO) != 0);
 				OtherFX_Play_LowLevel(7, 1, HowlSfx_Pack(HOWL_SFX_LR_CENTER, HOWL_SFX_DISTORTION_NONE, volume, echo));
 			}
@@ -1611,7 +1682,7 @@ BlendNormal:
 		{
 			d->distanceFromGround = 4;
 
-			if ((d->kartState != KS_SPINNING) && ((s8)d->Screen_OffsetY > 0))
+			if (d->kartState != KS_SPINNING && (s8)d->Screen_OffsetY > 0 && HowlRace_LocalKart(gGT, d))
 			{
 				OtherFX_Play(0x10, 1);
 			}
@@ -1636,7 +1707,7 @@ UpdateGroundOffset:
 			{
 				d->Screen_OffsetY = 0;
 
-				if ((d->terrainMeta1->flags & TERRAIN_FLAG_ONESHOT_GROUND_SOUND) != 0)
+				if ((d->terrainMeta1->flags & TERRAIN_FLAG_ONESHOT_GROUND_SOUND) && HowlRace_LocalKart(gGT, d))
 				{
 					u32 echo = ((d->actionsFlagSet & ACTION_ENGINE_ECHO) != 0);
 					u32 soundFlags = HowlSfx_Pack(HOWL_SFX_LR_CENTER, HOWL_SFX_DISTORTION_NONE, 0x80, echo);
@@ -1661,6 +1732,13 @@ UpdateGroundOffset:
 	}
 
 	if ((d->posCurr.y < -0x8000) && ((level->configFlags & 2) != 0))
+	{
+		d->collisionFlags |= DRIVER_COLL_FLAG_MASK_GRAB_REQUEST;
+	}
+
+	const bool customRace = gGT->levelID >= NATIVE_TRACK_CUSTOM_ID_BASE;
+	if (!(gGT->gameMode1 & BATTLE_MODE) && ((unsigned)gGT->levelID <= TURBO_TRACK || customRace) &&
+	    (VehWallPin_Underside(d, gGT->elapsedTimeMS) || (customRace && VehWallPin_Stalled(d, gGT->elapsedTimeMS))))
 	{
 		d->collisionFlags |= DRIVER_COLL_FLAG_MASK_GRAB_REQUEST;
 	}
@@ -2032,7 +2110,7 @@ enum
 void COLL_MOVED_QUADBLK_TestTriangles(struct QuadBlock *quad, struct ScratchpadStruct *sps)
 {
 	struct BspSearchVertex *bsv = &sps->bspSearchVert[0];
-	b32 hasSecondTriangle = quad->index[2] != quad->index[3];
+	b32 hasSecondTriangle = QuadBlock_HasSecondTriangle(quad);
 
 	sps->candidate.ptrQuadblock = quad;
 
@@ -2636,10 +2714,11 @@ u32 COLL_MOVED_ScrubImpact(struct Driver *d, struct Thread *t, struct Scratchpad
 
 				if ((d->kartState != KS_MASK_GRABBED) && (transformedImpactXZ > 0x1900000))
 				{
-					u32 echo = ((d->actionsFlagSet & ACTION_ENGINE_ECHO) != 0);
-					u32 soundFlags = HowlSfx_Pack(HOWL_SFX_LR_CENTER, HOWL_SFX_DISTORTION_NONE, HOWL_SFX_VOLUME_MAX, echo);
-
-					OtherFX_Play_LowLevel(6, 1, soundFlags);
+					if (HowlRace_LocalKart(GAME_TRACKER, d))
+					{
+						u32 echo = ((d->actionsFlagSet & ACTION_ENGINE_ECHO) != 0);
+						OtherFX_Play_LowLevel(6, 1, HowlSfx_Pack(HOWL_SFX_LR_CENTER, HOWL_SFX_DISTORTION_NONE, HOWL_SFX_VOLUME_MAX, echo));
+					}
 					Voiceline_RequestPlayOwned(6, data.characterIDs[d->driverID], 0x10, d);
 					GAMEPAD_ShockFreq(d, 8, 0);
 					GAMEPAD_ShockForce1(d, 8, 0x7f);

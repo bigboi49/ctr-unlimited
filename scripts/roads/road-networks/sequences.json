@@ -1,0 +1,1072 @@
+{
+ "2": {
+  "checkpoints": 90,
+  "starts": [
+   0,
+   20,
+   29,
+   39,
+   48,
+   58,
+   69,
+   82
+  ],
+  "engines": {
+   "balanced": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ],
+   "accel": [
+    "bank",
+    "carry",
+    "carry",
+    "default",
+    "setup",
+    "setup",
+    "bank",
+    "bank"
+   ],
+   "speed": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ],
+   "turn": [
+    "sweep",
+    "sweep",
+    "apex",
+    "apex",
+    "link",
+    "runout",
+    "runout",
+    "link"
+   ]
+  }
+ },
+ "14": {
+  "checkpoints": 83,
+  "starts": [
+   0,
+   40
+  ],
+  "engines": {
+   "balanced": [
+    "default",
+    "default"
+   ],
+   "accel": [
+    "default",
+    "bank"
+   ],
+   "speed": [
+    "setup",
+    "setup"
+   ],
+   "turn": [
+    "default",
+    "default"
+   ]
+  }
+ },
+ "10": {
+  "checkpoints": 135,
+  "starts": [
+   0,
+   19,
+   41,
+   56,
+   65,
+   74,
+   88,
+   127
+  ],
+  "engines": {
+   "balanced": [
+    "default",
+    "bank",
+    "default",
+    "apex",
+    "carry",
+    "carry",
+    "default",
+    "default"
+   ],
+   "accel": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ],
+   "speed": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ],
+   "turn": [
+    "default",
+    "default",
+    "default",
+    "apex",
+    "apex",
+    "default",
+    "default",
+    "setup"
+   ]
+  }
+ },
+ "3": {
+  "checkpoints": 72,
+  "starts": [
+   0,
+   15,
+   21,
+   46,
+   63
+  ],
+  "engines": {
+   "balanced": [
+    "default",
+    "sweep",
+    "sweep",
+    "sweep",
+    "default"
+   ],
+   "accel": [
+    "carry",
+    "carry",
+    "carry",
+    "default",
+    "default"
+   ],
+   "speed": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ],
+   "turn": [
+    "runout",
+    "runout",
+    "default",
+    "default",
+    "default"
+   ]
+  }
+ },
+ "0": {
+  "checkpoints": 103,
+  "starts": [
+   0,
+   20,
+   59,
+   74,
+   75,
+   89
+  ],
+  "engines": {
+   "balanced": [
+    "default",
+    "default",
+    "default",
+    "sweep",
+    "sweep",
+    "default"
+   ],
+   "accel": [
+    "default",
+    "default",
+    "bank",
+    "bank",
+    "sweep",
+    "sweep"
+   ],
+   "speed": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ],
+   "turn": [
+    "bank",
+    "default",
+    "bank",
+    "bank",
+    "sweep",
+    "default"
+   ]
+  }
+ },
+ "1": {
+  "checkpoints": 84,
+  "starts": [
+   0,
+   30,
+   44,
+   55,
+   68
+  ],
+  "engines": {
+   "balanced": [
+    "link",
+    "bank",
+    "link",
+    "setup",
+    "bank"
+   ],
+   "accel": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ],
+   "speed": [
+    "link",
+    "link",
+    "carry",
+    "default",
+    "default"
+   ],
+   "turn": [
+    "setup",
+    "setup",
+    "link",
+    "bank",
+    "setup"
+   ]
+  }
+ },
+ "7": {
+  "checkpoints": 175,
+  "starts": [
+   0,
+   9,
+   13,
+   19,
+   42,
+   46,
+   73,
+   77,
+   83,
+   93,
+   103,
+   112,
+   122,
+   130,
+   132,
+   163
+  ],
+  "engines": {
+   "balanced": [
+    "bank",
+    "carry",
+    "carry",
+    "sweep",
+    "default",
+    "default",
+    "bank",
+    "bank",
+    "apex",
+    "carry",
+    "default",
+    "setup",
+    "setup",
+    "setup",
+    "link",
+    "link"
+   ],
+   "accel": [
+    "carry",
+    "carry",
+    "carry",
+    "sweep",
+    "runout",
+    "runout",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "runout",
+    "runout",
+    "runout",
+    "default",
+    "link"
+   ],
+   "speed": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "sweep",
+    "sweep",
+    "default",
+    "default",
+    "default",
+    "default",
+    "bank",
+    "sweep",
+    "default",
+    "default",
+    "default"
+   ],
+   "turn": [
+    "default",
+    "default",
+    "sweep",
+    "sweep",
+    "apex",
+    "apex",
+    "apex",
+    "apex",
+    "apex",
+    "apex",
+    "apex",
+    "apex",
+    "apex",
+    "apex",
+    "bank",
+    "bank"
+   ]
+  }
+ },
+ "9": {
+  "checkpoints": 123,
+  "starts": [
+   0
+  ],
+  "engines": {
+   "balanced": [
+    "default"
+   ],
+   "accel": [
+    "default"
+   ],
+   "speed": [
+    "default"
+   ],
+   "turn": [
+    "default"
+   ]
+  }
+ },
+ "11": {
+  "checkpoints": 138,
+  "starts": [
+   0,
+   12,
+   46,
+   63,
+   87,
+   97,
+   114
+  ],
+  "engines": {
+   "balanced": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ],
+   "accel": [
+    "sweep",
+    "sweep",
+    "runout",
+    "runout",
+    "default",
+    "default",
+    "setup"
+   ],
+   "speed": [
+    "runout",
+    "sweep",
+    "sweep",
+    "link",
+    "link",
+    "default",
+    "default"
+   ],
+   "turn": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ]
+  }
+ },
+ "13": {
+  "checkpoints": 190,
+  "starts": [
+   0,
+   15,
+   29,
+   45,
+   57,
+   69,
+   118,
+   132,
+   146,
+   163,
+   174
+  ],
+  "engines": {
+   "balanced": [
+    "bank",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "sweep",
+    "sweep",
+    "apex",
+    "apex",
+    "setup"
+   ],
+   "accel": [
+    "setup",
+    "setup",
+    "setup",
+    "bank",
+    "bank",
+    "default",
+    "default",
+    "default",
+    "carry",
+    "carry",
+    "default"
+   ],
+   "speed": [
+    "link",
+    "default",
+    "bank",
+    "link",
+    "default",
+    "default",
+    "default",
+    "bank",
+    "bank",
+    "carry",
+    "carry"
+   ],
+   "turn": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ]
+  }
+ },
+ "5": {
+  "checkpoints": 102,
+  "starts": [
+   0,
+   18,
+   25,
+   34,
+   36,
+   42,
+   49,
+   52,
+   66,
+   67,
+   74,
+   94
+  ],
+  "engines": {
+   "balanced": [
+    "apex",
+    "apex",
+    "carry",
+    "setup",
+    "setup",
+    "setup",
+    "setup",
+    "link",
+    "link",
+    "link",
+    "default",
+    "setup"
+   ],
+   "accel": [
+    "link",
+    "link",
+    "link",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "setup",
+    "default"
+   ],
+   "speed": [
+    "carry",
+    "link",
+    "link",
+    "sweep",
+    "sweep",
+    "setup",
+    "setup",
+    "apex",
+    "setup",
+    "setup",
+    "setup",
+    "sweep"
+   ],
+   "turn": [
+    "carry",
+    "carry",
+    "carry",
+    "carry",
+    "setup",
+    "setup",
+    "default",
+    "default",
+    "default",
+    "setup",
+    "setup",
+    "setup"
+   ]
+  }
+ },
+ "12": {
+  "checkpoints": 167,
+  "starts": [
+   0,
+   14,
+   54,
+   57,
+   75,
+   113,
+   125,
+   138
+  ],
+  "engines": {
+   "balanced": [
+    "bank",
+    "default",
+    "bank",
+    "bank",
+    "link",
+    "runout",
+    "runout",
+    "apex"
+   ],
+   "accel": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ],
+   "speed": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ],
+   "turn": [
+    "runout",
+    "carry",
+    "carry",
+    "default",
+    "default",
+    "default",
+    "runout",
+    "runout"
+   ]
+  }
+ },
+ "6": {
+  "checkpoints": 78,
+  "starts": [
+   0,
+   10,
+   14,
+   31,
+   47,
+   62,
+   68
+  ],
+  "engines": {
+   "balanced": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ],
+   "accel": [
+    "default",
+    "link",
+    "link",
+    "link",
+    "link",
+    "link",
+    "default"
+   ],
+   "speed": [
+    "bank",
+    "bank",
+    "link",
+    "carry",
+    "link",
+    "default",
+    "default"
+   ],
+   "turn": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ]
+  }
+ },
+ "8": {
+  "checkpoints": 160,
+  "starts": [
+   0,
+   10,
+   29,
+   33,
+   43,
+   50,
+   72,
+   105,
+   117,
+   136,
+   146
+  ],
+  "engines": {
+   "balanced": [
+    "apex",
+    "sweep",
+    "sweep",
+    "bank",
+    "bank",
+    "link",
+    "link",
+    "runout",
+    "apex",
+    "apex",
+    "apex"
+   ],
+   "accel": [
+    "carry",
+    "carry",
+    "link",
+    "link",
+    "link",
+    "link",
+    "default",
+    "default",
+    "link",
+    "link",
+    "default"
+   ],
+   "speed": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ],
+   "turn": [
+    "apex",
+    "default",
+    "default",
+    "default",
+    "bank",
+    "link",
+    "link",
+    "link",
+    "setup",
+    "bank",
+    "bank"
+   ]
+  }
+ },
+ "16": {
+  "checkpoints": 121,
+  "starts": [
+   0,
+   11,
+   16,
+   31,
+   34,
+   55,
+   59,
+   65,
+   76,
+   85,
+   97,
+   108
+  ],
+  "engines": {
+   "balanced": [
+    "sweep",
+    "runout",
+    "runout",
+    "runout",
+    "sweep",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "sweep",
+    "sweep"
+   ],
+   "accel": [
+    "sweep",
+    "sweep",
+    "default",
+    "sweep",
+    "sweep",
+    "sweep",
+    "runout",
+    "runout",
+    "setup",
+    "setup",
+    "setup",
+    "setup"
+   ],
+   "speed": [
+    "sweep",
+    "sweep",
+    "sweep",
+    "sweep",
+    "sweep",
+    "sweep",
+    "sweep",
+    "link",
+    "setup",
+    "runout",
+    "sweep",
+    "runout"
+   ],
+   "turn": [
+    "sweep",
+    "setup",
+    "setup",
+    "setup",
+    "runout",
+    "default",
+    "default",
+    "default",
+    "setup",
+    "setup",
+    "setup",
+    "setup"
+   ]
+  }
+ },
+ "4": {
+  "checkpoints": 110,
+  "starts": [
+   0,
+   11,
+   15,
+   32,
+   43,
+   53,
+   55,
+   92
+  ],
+  "engines": {
+   "balanced": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ],
+   "accel": [
+    "default",
+    "bank",
+    "bank",
+    "bank",
+    "bank",
+    "apex",
+    "apex",
+    "default"
+   ],
+   "speed": [
+    "default",
+    "default",
+    "link",
+    "default",
+    "runout",
+    "runout",
+    "carry",
+    "carry"
+   ],
+   "turn": [
+    "apex",
+    "apex",
+    "apex",
+    "apex",
+    "apex",
+    "apex",
+    "apex",
+    "apex"
+   ]
+  }
+ },
+ "15": {
+  "checkpoints": 194,
+  "starts": [
+   0,
+   9,
+   10,
+   17,
+   19,
+   23,
+   27,
+   31,
+   46,
+   55,
+   65,
+   78,
+   92,
+   96,
+   98,
+   108,
+   118,
+   136,
+   144,
+   148,
+   155,
+   164,
+   167,
+   173,
+   177
+  ],
+  "engines": {
+   "balanced": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ],
+   "accel": [
+    "default",
+    "default",
+    "setup",
+    "setup",
+    "bank",
+    "bank",
+    "sweep",
+    "sweep",
+    "sweep",
+    "runout",
+    "carry",
+    "link",
+    "link",
+    "sweep",
+    "sweep",
+    "default",
+    "default",
+    "default",
+    "default",
+    "bank",
+    "bank",
+    "apex",
+    "apex",
+    "default",
+    "default"
+   ],
+   "speed": [
+    "bank",
+    "bank",
+    "bank",
+    "bank",
+    "bank",
+    "default",
+    "default",
+    "sweep",
+    "default",
+    "default",
+    "default",
+    "default",
+    "bank",
+    "bank",
+    "sweep",
+    "default",
+    "apex",
+    "sweep",
+    "apex",
+    "apex",
+    "bank",
+    "bank",
+    "apex",
+    "apex",
+    "bank"
+   ],
+   "turn": [
+    "bank",
+    "sweep",
+    "sweep",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "bank",
+    "apex",
+    "apex",
+    "apex",
+    "apex",
+    "apex",
+    "apex",
+    "bank",
+    "bank",
+    "bank"
+   ]
+  }
+ },
+ "17": {
+  "checkpoints": 117,
+  "starts": [
+   0,
+   12,
+   33,
+   45,
+   67,
+   74,
+   89,
+   100
+  ],
+  "engines": {
+   "balanced": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ],
+   "accel": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ],
+   "speed": [
+    "bank",
+    "default",
+    "sweep",
+    "bank",
+    "default",
+    "sweep",
+    "apex",
+    "sweep"
+   ],
+   "turn": [
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default",
+    "default"
+   ]
+  }
+ }
+}

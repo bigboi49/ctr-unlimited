@@ -1,4 +1,7 @@
 #include <common.h>
+#include <game/CustomTrialTargets.h>
+#include <platform/native_launch.h>
+#include <stdio.h>
 #include <platform/custom-tracks/native_track_library.h>
 #include <platform/custom-tracks/native_track_preview.h>
 #include <platform/custom-tracks/native_track_map.h>
@@ -297,15 +300,13 @@ void MM_TrackSelect_Video_State(b32 resetPreview)
 
 #include <platform/native_str.h>
 
-static void MM_TrackSelect_Video_DrawNativePreview(RECT *r, s32 srcX, s32 srcY, int opaque)
+static void MM_TrackSelect_Video_DrawNativePreview(RECT *r, s32 srcX, s32 srcY, int opaque,u32 *ot)
 {
 	u32 *prim;
-	u32 *ot;
 	u32 oldTag;
 	u32 *nextPrim;
 	struct GameTracker *gGT = sdata_static.gGT;
 	prim = (u32 *)gGT->backBuffer->primMem.cursor;
-	ot = gGT->pushBuffer_UI.ptrOT;
 	oldTag = (u32)*ot;
 	struct DisplayBlurTile tile[2] = {
 	    {
@@ -341,6 +342,50 @@ static void MM_TrackSelect_Video_DrawNativePreview(RECT *r, s32 srcX, s32 srcY, 
 	gGT->backBuffer->primMem.cursor = nextPrim;
 }
 
+// The world map uses the existing still frame slot, never the video
+// streamer. Load only on selection and refresh after each menu transition.
+static bool MM_TrackSelect_PreviewSource(int *x,int *y)
+{
+	const struct Icon *icon=GAME_TRACKER->ptrIcons[MM_TRACK_VIDEO_ICON_INDEX];
+	if (!icon) { return false; }
+	const u16 page=icon->texLayout.tpage;
+	*x=icon->texLayout.u0+(page&0xf)*0x40+MM_TRACK_VIDEO_FRAME_SRC_OFFSET_X;
+	*y=icon->texLayout.v0+(page&0x10)*0x10+((page&0x800)>>2)+MM_TRACK_VIDEO_FRAME_SRC_OFFSET_Y;
+	return true;
+}
+
+static void MM_TrackSelect_PrepareStill(int level)
+{
+	int x,y;
+	s_previewTrackID=level;
+	s_previewLoaded=level>=NATIVE_TRACK_CUSTOM_ID_BASE && MM_TrackSelect_PreviewSource(&x,&y) &&
+	    NativeTrackPreview_Load(level,x,y,MM_TRACK_VIDEO_FRAME_WIDTH,MM_TRACK_VIDEO_FRAME_HEIGHT,
+	                            MM_TRACK_PREVIEW_ORIGINAL_ASPECT_FACTOR);
+}
+
+static void MM_TrackSelect_DrawStill(int level,int x,int y)
+{
+	RECT bounds={x,y,MM_TRACK_VIDEO_WIDTH,MM_TRACK_VIDEO_HEIGHT};
+	struct DB *db=GAME_TRACKER->backBuffer;
+	int u,v;
+	if (level==s_previewTrackID && s_previewLoaded && MM_TrackSelect_PreviewSource(&u,&v))
+	{
+		MM_TrackSelect_Video_DrawNativePreview(&bounds,u,v,1,db->otMem.uiOT);
+		return;
+	}
+	for (int i=0;i<(int)len(MM_ARCADE_TRACKS);i++)
+	{
+		if (MM_ARCADE_TRACKS[i].levID!=level) { continue; }
+		struct Icon *icon=GAME_TRACKER->ptrIcons[MM_ARCADE_TRACKS[i].videoThumbnail];
+		if (!icon) { break; }
+		RECTMENU_DrawPolyGT4(icon,x+MM_TRACK_VIDEO_FRAME_SRC_OFFSET_X,y+MM_TRACK_VIDEO_FRAME_SRC_OFFSET_Y,
+		                     &db->primMem,db->otMem.uiOT,MM_VIDEO_COLOR,MM_VIDEO_COLOR,MM_VIDEO_COLOR,MM_VIDEO_COLOR,0,FP(1.0));
+		return;
+	}
+	DecalFont_DrawLineOT((char *)LANG_GetString(LNG_EXPANDED_NO_PREVIEW),x+bounds.w/2,y+bounds.h/2,
+	                     FONT_SMALL,JUSTIFY_CENTER|WHITE,db->otMem.uiOT);
+}
+
 void MM_TrackSelect_Video_Draw(RECT *r, struct MainMenu_LevelRow *selectMenu, s16 trackIndex, s32 stopVideo, u16 rectFlags)
 {
 	struct BigHeader *bigfileHeader;
@@ -360,23 +405,16 @@ void MM_TrackSelect_Video_Draw(RECT *r, struct MainMenu_LevelRow *selectMenu, s1
 		MM_TRACK_VIDEO_STATE_CURR = MM_TRACK_VIDEO_ICON;
 		MM_TRACK_VIDEO_STATE_PREV = MM_TRACK_VIDEO_ICON;
 		int drawn = 0;
-		struct Icon *icon = GAME_TRACKER->ptrIcons[MM_TRACK_VIDEO_ICON_INDEX];
-		if (icon != NULL)
+		int srcX,srcY;
+		if (s_previewTrackID!=selectMenu[trackIndex].levID)
 		{
-			u16 tpage = icon->texLayout.tpage;
-			int srcX = icon->texLayout.u0 + (tpage & 0xf) * 0x40 + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_X;
-			int srcY = icon->texLayout.v0 + (tpage & 0x10) * 0x10 + ((tpage & 0x800) >> 2) + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_Y;
-			if (s_previewTrackID != selectMenu[trackIndex].levID)
-			{
-				s_previewTrackID = selectMenu[trackIndex].levID;
-				s_previewLoaded = NativeTrackPreview_Load(s_previewTrackID, srcX, srcY, MM_TRACK_VIDEO_FRAME_WIDTH, MM_TRACK_VIDEO_FRAME_HEIGHT,
-				                                         MM_TRACK_PREVIEW_ORIGINAL_ASPECT_FACTOR);
-			}
-			if (s_previewLoaded && r->x >= 0 && r->y >= 0 && r->x + r->w <= MM_TRACK_VIDEO_SCREEN_W && r->y + r->h <= MM_TRACK_VIDEO_SCREEN_H)
-			{
-				MM_TrackSelect_Video_DrawNativePreview(r, srcX, srcY, 1);
- 				drawn = 1;
-			}
+			MM_TrackSelect_PrepareStill(selectMenu[trackIndex].levID);
+		}
+		if (s_previewLoaded && MM_TrackSelect_PreviewSource(&srcX,&srcY) &&
+		    r->x>=0 && r->y>=0 && r->x+r->w<=MM_TRACK_VIDEO_SCREEN_W && r->y+r->h<=MM_TRACK_VIDEO_SCREEN_H)
+		{
+			MM_TrackSelect_Video_DrawNativePreview(r,srcX,srcY,1,GAME_TRACKER->pushBuffer_UI.ptrOT);
+			drawn=1;
 		}
 		if (!drawn)
 		{
@@ -431,7 +469,7 @@ void MM_TrackSelect_Video_Draw(RECT *r, struct MainMenu_LevelRow *selectMenu, s1
 
 			if (MM_TRACK_VIDEO_STATE_CURR == MM_TRACK_VIDEO_PLAYING)
 			{
-				MM_TrackSelect_Video_DrawNativePreview(r, srcX + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_X, srcY + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_Y, 0);
+				MM_TrackSelect_Video_DrawNativePreview(r, srcX + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_X, srcY + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_Y, 0,GAME_TRACKER->pushBuffer_UI.ptrOT);
 			}
 		}
 	}
@@ -508,6 +546,7 @@ struct TrackCarouselContext
 };
 
 static struct MM_Carousel s_trackCarousel;
+static unsigned s_trackProbeFrames;
 static struct
 {
 	bool active;
@@ -604,7 +643,19 @@ static void MM_TrackCarousel_Decorate(void *context, int index, const RECT16 *ro
 		GAMEPROG_GetPtrHighScoreTrack();
 	}
 	if (!selected) { return; }
-	if (info.custom != NULL && info.custom->author != NULL)
+	const CustomTrialTarget *goals = (gGT->gameMode1 & TIME_TRIAL) ? CustomTrial_Find(info.custom) : NULL;
+	if (goals)
+	{
+		// RECTMENU_DrawTime uses shared scratch space. Copy before the second call.
+		char caption[64];
+		int n = snprintf(caption, sizeof(caption), "%sTROPY %s", goals->estimated ? "EST " : "", RECTMENU_DrawTime(goals->tropy));
+		snprintf(caption + n, sizeof(caption) - n, " OXIDE %s", RECTMENU_DrawTime(goals->oxide));
+		MM_DRAW_LINE_WIDE_FLAGS(caption, row->x + MM_TRACK_SELECT_ROW_NAME_X_OFFSET + MM_TRACK_SELECT_GHOST_TEXT_FROM_NAME_X,
+		                        row->y - data.font_charPixHeight[FONT_SMALL] + row->h -
+		                            (MM_TRACK_SELECT_GHOST_TEXT_Y_OFFSET - MM_TRACK_SELECT_ROW_Y_OFFSET),
+		                        FONT_SMALL, JUSTIFY_CENTER | PERIWINKLE);
+	}
+	else if (info.custom != NULL && info.custom->author != NULL)
 	{
 		char author[MM_TRACK_SELECT_CUSTOM_TITLE_BYTES];
 		snprintf(author, sizeof(author), "%s: ", LANG_GetString(LNG_EXPANDED_TRACKS_AUTHOR));
@@ -664,6 +715,29 @@ void MM_TrackSelect_Init(void)
 		numTracks = s_raceTrackCount;
 	}
 
+	if (GAME_TRACKER->leagueRace==LEAGUE_SCHEDULED)
+	{
+		// Use the normal preview, map and queue. Resolve the saved identity
+		// afresh because custom slots and character screens can change.
+		const LeagueSeason *s=RacerSession_LeagueBook()->league->season;
+		const int level=LeagueMenu_SeasonLevel(&s->info.schedule[s->info.completed]);
+		int row=0;
+		while (row<numTracks && selectMenu[row].levID!=level) { ++row; }
+		if (row==numTracks || !MM_TrackSelect_boolTrackOpen(&selectMenu[row]))
+		{
+			MM_ResetAllMenus();
+			MM_JumpTo_Title_Returning();
+			return;
+		}
+		MM_MENU_TRACK_SELECT.rowSelected=row;
+		GAME_TRACKER->numLaps=MM_DEFAULT_LAP_COUNT;
+	}
+	if (NativeLaunch_Get()->testTrackMenu)
+	{
+		s_trackProbeFrames = 0;
+		for (int i=0; i<numTracks; ++i)
+			if (selectMenu[i].levID==GAME_TRACKER->currLEV) { MM_MENU_TRACK_SELECT.rowSelected=i; break; }
+	}
 	struct TrackCarouselContext carouselContext = {selectMenu, &MM_MENU_TRACK_SELECT};
 	struct MM_CarouselSource carouselSource = MM_TrackCarousel_Source(&carouselContext, numTracks);
 	MM_Carousel_Init(&s_trackCarousel, &carouselSource, MM_MENU_TRACK_SELECT.rowSelected, (u32)MM_FRAME_COUNTER);
@@ -724,6 +798,19 @@ void MM_TrackSelect_MenuProc(struct RectMenu *menu)
 	register b32 resetPreviewVideo CTR_PSX_REGISTER("$4");
 	(void)trackCountWork;
 	menuLocal = menu;
+	if (GAME_TRACKER->leagueRace==LEAGUE_SCHEDULED && s_leagueMenu.fromMap)
+	{
+		// The map is already the briefing. Track initialization has resolved
+		// the saved identity and selected the correct live carousel entry.
+		const int humans=GAME_TRACKER->spectatorRace ? 0 : GAME_TRACKER->numPlyrNextGame;
+		if (!LeagueSession_MixedField(humans))
+		{
+			MM_ERROR_MESSAGE_POS_INDEX=0;
+			MM_DESIRED_MENU=&MM_MENU_QUEUE_LOAD_TRACK;
+			RECTMENU_ClearInputAndTaps();
+			return;
+		}
+	}
 	switch (MM_TRACK_TRANSITION_STATE)
 	{
 	case ENTERING_MENU:
@@ -808,6 +895,8 @@ void MM_TrackSelect_MenuProc(struct RectMenu *menu)
 				MM_DESIRED_MENU = &MM_MENU_QUEUE_LOAD_TRACK;
 				return;
 			}
+			if (GAME_TRACKER->leagueRace==LEAGUE_SCHEDULED && s_leagueMenu.fromMap) { MM_JumpTo_Title_Returning(); return; }
+			if (GAME_TRACKER->spectatorRace) { MM_JumpTo_Characters(); return; }
 			MM_DESIRED_MENU = &MM_MENU_CHARACTER_SELECT;
 			MM_Characters_RestoreIDs();
 			return;
@@ -847,12 +936,39 @@ void MM_TrackSelect_MenuProc(struct RectMenu *menu)
 		CTR_PSX_KEEP_VALUE_RELAXED(trackCountValue);
 		numTracks = trackCountValue;
 	}
+	if (GAME_TRACKER->leagueRace==LEAGUE_SCHEDULED)
+	{
+		const int humans=GAME_TRACKER->spectatorRace ? 0 : GAME_TRACKER->numPlyrNextGame;
+		const bool blocked=LeagueSession_MixedField(humans);
+		if (MM_TRACK_TRANSITION_STATE==IN_MENU)
+		{
+			u32 taps=SharedMenu_Pad()->buttonsTapped;
+			bool back=FullScreenMenu_Back(taps);
+			if (back || (!blocked && FullScreenMenu_Confirm(taps)))
+			{
+				MM_TRACK_TRANSITION_START_AFTER_EXIT=!back;
+				MM_TRACK_TRANSITION_STATE=EXITING_MENU;
+				RECTMENU_ClearInputAndTaps();
+			}
+		}
+		bool leaving=MM_TRACK_TRANSITION_STATE==EXITING_MENU;
+		MM_TrackSelect_Video_State(leaving);
+		LeagueMenu_Briefing(blocked);
+		MM_TrackSelect_DrawPreview(selectMenu,menuLocal,MM_TRACK_TRANSITIONS,menuLocal->rowSelected,false,leaving);
+		return;
+	}
 	struct TrackCarouselContext carouselContext = {selectMenu, menuLocal};
 	struct MM_CarouselSource carouselSource = MM_TrackCarousel_Source(&carouselContext, numTracks);
 	bool carouselHandled = false;
+	if (NativeLaunch_Get()->testTrackMenu && MM_TRACK_TRANSITION_STATE == IN_MENU &&
+	    ++s_trackProbeFrames == 45)
+	{
+		fprintf(stderr,"Arcade row %d level %d preview %d map %d\n", menuLocal->rowSelected, GAME_TRACKER->currLEV, s_previewLoaded, s_customMapLoaded);
+		MM_TrackCarousel_Confirm(&carouselContext,menuLocal->rowSelected);
+	}
 	if (MM_TRACK_LAP_BOX_OPEN == 0 && MM_TRACK_TRANSITION_STATE == IN_MENU)
 	{
-		u32 buttons = MM_GAME_BUTTON_TAPS[0];
+		u32 buttons = SharedMenu_Tapped();
 		if (s_trackCarousel.changeFrames == 0 && (buttons & MM_TRACK_SELECT_INPUT_BACK) != 0)
 		{
 			OtherFX_Play(2, 1);
@@ -887,6 +1003,7 @@ void MM_TrackSelect_MenuProc(struct RectMenu *menu)
 			if (MM_TRACK_TRANSITION_STATE == IN_MENU && !carouselHandled)
 			{
 				lapSelTransitionState = RECTMENU_ProcessInput(&MM_MENU_LAP_SELECT);
+				if (NativeLaunch_Get()->testTrackMenu && s_trackProbeFrames >= 54) { lapSelTransitionState = 1; }
 			}
 			RECTMENU_DrawSelf(&MM_MENU_LAP_SELECT, MM_TRACK_TRANSITIONS[2].currX, MM_TRACK_TRANSITIONS[2].currY, MM_TRACK_SELECT_LAP_MENU_WIDTH);
 			MM_USELESS_LAP_ROW_COPY = MM_MENU_LAP_SELECT.rowSelected;
@@ -951,9 +1068,9 @@ static void MM_TrackSelect_DrawPreview(struct MainMenu_LevelRow *selectMenu, str
 					if (!lapOpen)
 					{
 						levelTitleTransition = transitions;
-						DecalFont_DrawLine(GAME_LANGUAGE_STRINGS[LNG_SELECT_LEVEL_SELECT], levelTitleTransition[3].currX + MM_TRACK_SELECT_TITLE_X,
+						DecalFont_DrawLine(GAME_TRACKER->leagueRace==LEAGUE_SCHEDULED ? "NEXT" : GAME_LANGUAGE_STRINGS[LNG_SELECT_LEVEL_SELECT], levelTitleTransition[3].currX + MM_TRACK_SELECT_TITLE_X,
 						                   levelTitleTransition[3].currY + (u16)previewRect.y, FONT_BIG, JUSTIFY_CENTER | ORANGE);
-						DecalFont_DrawLine(GAME_LANGUAGE_STRINGS[LNG_LEVEL], levelTitleTransition[3].currX + MM_TRACK_SELECT_TITLE_X,
+						DecalFont_DrawLine(GAME_TRACKER->leagueRace==LEAGUE_SCHEDULED ? "RACE" : GAME_LANGUAGE_STRINGS[LNG_LEVEL], levelTitleTransition[3].currX + MM_TRACK_SELECT_TITLE_X,
 						                   levelTitleTransition[3].currY + (u16)previewRect.y + MM_TRACK_SELECT_LEVEL_TEXT_Y_STEP, FONT_BIG,
 						                   JUSTIFY_CENTER | ORANGE);
 					}

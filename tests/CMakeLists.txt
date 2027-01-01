@@ -5,7 +5,8 @@
 set(CTR_TEST_OUTPUT_DIR "${CMAKE_BINARY_DIR}/tests")
 set(CTR_TEST_SUITES "")
 
-add_library(ctr_test_game_globals STATIC shared/ctr_test_game_globals.c)
+add_library(ctr_test_game_globals STATIC shared/ctr_test_game_globals.c shared/ctr_test_presentation_stubs.c
+    shared/ctr_test_twin_state.c shared/ctr_test_twin_stubs.c)
 target_include_directories(ctr_test_game_globals PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR})
 set_target_properties(ctr_test_game_globals PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 ctr_native_apply_common_options(ctr_test_game_globals)
@@ -62,6 +63,8 @@ function(ctr_add_test_suite NAME)
     set(CTR_TEST_SUITES ${CTR_TEST_SUITES} ${NAME} PARENT_SCOPE)
 endfunction()
 
+ctr_add_test_suite(test_native_track_music SOURCES test_native_track_music.c LIBRARIES SDL3::SDL3)
+
 ctr_add_test_suite(test_build_info
     SOURCES build-info/test_build_info.c ${CMAKE_SOURCE_DIR}/platform/native_build_info.c
 )
@@ -71,8 +74,11 @@ target_include_directories(test_build_info PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/b
 ctr_add_test_suite(test_carousel SOURCES menu-helpers/test_carousel.c)
 ctr_add_test_suite(test_character_select_grid SOURCES character-select/test_character_select_grid.c)
 ctr_add_test_suite(test_character_select_list SOURCES character-select/test_character_select_list.c)
+ctr_add_test_suite(test_character_select_sections SOURCES character-select/test_character_select_sections.c)
 ctr_add_test_suite(test_character_policy SOURCES custom-characters/test_character_policy.c)
 ctr_add_test_suite(test_lap_clock SOURCES test_lap_clock.c)
+ctr_add_test_suite(test_native_launch SOURCES test_native_launch.c ${CMAKE_SOURCE_DIR}/platform/native_launch.c)
+ctr_add_test_suite(test_model_textures SOURCES graphics/test_model_textures.c)
 ctr_add_test_suite(test_character_model
     SOURCES custom-characters/test_character_model.c
             ${CMAKE_SOURCE_DIR}/platform/custom-characters/native_character_model.c
@@ -205,6 +211,12 @@ ctr_add_test_suite(test_track_file
 ctr_add_test_suite(test_track_validate
     SOURCES custom-tracks/test_track_validate.c
 )
+ctr_add_test_suite(test_track_hazards
+    SOURCES custom-tracks/test_track_hazards.c
+)
+ctr_add_test_suite(test_quadblock_vertices
+    SOURCES custom-tracks/test_quadblock_vertices.c
+)
 
 ctr_add_test_suite(test_track_map
     SOURCES custom-tracks/test_track_map.c
@@ -226,10 +238,30 @@ ctr_add_test_suite(test_render_scale
     SOURCES graphics/test_render_scale.c
 )
 
+ctr_add_test_suite(test_racer_profiles
+    SOURCES test_racer_profiles.c
+            ${CMAKE_SOURCE_DIR}/game/players/RacerProfiles.c
+            ${CMAKE_SOURCE_DIR}/game/players/RacerSession.c
+            ${CMAKE_SOURCE_DIR}/game/league/League.c
+            ${CMAKE_SOURCE_DIR}/game/league/LeagueHistory.c
+            ${CMAKE_SOURCE_DIR}/game/league/LeagueSeason.c
+            ${CMAKE_SOURCE_DIR}/platform/native_racer_profiles.c
+    LIBRARIES SDL3::SDL3
+)
+
+ctr_add_test_suite(test_race_items SOURCES test_race_items.c)
+
 ctr_add_test_suite(test_race_field
     SOURCES test_race_field.c
 )
-ctr_add_test_suite(test_load_roster SOURCES test_load_roster.c)
+ctr_add_test_suite(test_load_roster
+    SOURCES test_load_roster.c
+            ${CMAKE_SOURCE_DIR}/game/league/League.c
+            ${CMAKE_SOURCE_DIR}/game/league/LeagueHistory.c
+            ${CMAKE_SOURCE_DIR}/game/league/LeagueSeason.c
+            ${CMAKE_SOURCE_DIR}/game/league/LeagueSession.c
+            ${CMAKE_SOURCE_DIR}/game/players/RacerProfiles.c
+)
 ctr_add_test_suite(test_load_queue SOURCES test_load_queue.c)
 
 # The Chaos catalogue and race gate, both header-only, for the same reason.
@@ -252,6 +284,10 @@ ctr_add_test_suite(test_chaos_personal
 ctr_add_test_suite(test_chaos_effects
     SOURCES chaos/test_chaos_effects.c
 )
+if(CRASH_TEAM_RACING_EXPANDED_MSVC_FRONTEND)
+    # Empty tick doubles must retain distinct identities for callback dispatch.
+    target_link_options(test_chaos_effects PRIVATE /OPT:NOICF)
+endif()
 
 ctr_add_test_suite(test_chaos_physics
     SOURCES chaos/test_chaos_physics.c
@@ -382,4 +418,30 @@ ctr_add_test_suite(test_veh_ground_shadow_footprint
 )
 
 # Builds the suites without the game, for when only they are in need.
+ctr_add_test_suite(test_podium_animation SOURCES test_podium_animation.c)
+ctr_add_test_suite(test_character_voice_cooldowns SOURCES custom-characters/test_character_voice_cooldowns.c)
+ctr_add_test_suite(test_shared_pvs SOURCES test_shared_pvs.c)
+ctr_add_test_suite(test_native_scenery SOURCES graphics/test_native_scenery.c)
+if(UNIX)
+    target_link_libraries(test_native_scenery PRIVATE m)
+endif()
+ctr_add_test_suite(test_native_presentation SOURCES graphics/test_native_presentation.c LIBRARIES SDL3::SDL3)
+ctr_add_test_suite(test_custom_vehicle_presentation SOURCES graphics/test_custom_vehicle_presentation.c)
+
+if(CTR_HAS_RETAIL_AI)
+    ctr_add_test_suite(test_vehicle_ai SOURCES test_vehicle_ai.c)
+    ctr_use_local_roads(test_vehicle_ai)
+else()
+    message(STATUS "Skipping test_vehicle_ai, which exercises the original 18 courses")
+endif()
+ctr_add_test_suite(test_vehicle_ai_world SOURCES test_vehicle_ai_world.c)
+ctr_add_test_suite(test_road_cache SOURCES test_road_cache.c LIBRARIES SDL3::SDL3)
+if(WIN32 OR TARGET OpenSSL::Crypto)
+    target_sources(test_road_cache PRIVATE ${PROJECT_SOURCE_DIR}/platform/native_log.c)
+    ctr_enable_road_packs(test_road_cache)
+endif()
+ctr_add_test_suite(test_spectator SOURCES test_spectator.c)
+
+ctr_add_test_suite(test_twin_turbo SOURCES test_twin_turbo.c)
+
 add_custom_target(tests DEPENDS ${CTR_TEST_SUITES})

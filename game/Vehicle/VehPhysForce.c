@@ -1,5 +1,9 @@
 #include "VehCommon.h"
+#include "VehPhysJump.h"
+#include "VehStages.h"
 #include "VehPhysForce.h"
+#include <spectator_race.h>
+#include <platform/custom-tracks/native_track_hazards.h>
 
 void VehPhysForce_ConvertSpeedToVec(struct Driver *driver, Vec3 *velocity)
 {
@@ -93,8 +97,6 @@ void VehPhysForce_ConvertSpeedToVec(struct Driver *driver, Vec3 *velocity)
 
 enum
 {
-	VEH_PHYS_FORCE_QUAD_LOW_GRAVITY = 0x2,
-	VEH_PHYS_FORCE_LOW_GRAVITY_DIVISOR = 100,
 	VEH_PHYS_FORCE_MUD_TERMINAL_SPEED = 0x100,
 	VEH_PHYS_FORCE_SKID_SPEED_THRESHOLD = 0x300,
 	VEH_PHYS_FORCE_TERRAIN_SCALE_NEUTRAL = 0x100,
@@ -269,11 +271,7 @@ void VehPhysForce_OnGravity(struct Driver *driver, Vec3 *velocity)
 	// can reach this frame after TeleportSelf clears underDriver and before
 	// fixed collision repopulates it; PS1 low-RAM behavior is no low-gravity
 	// flag, while host C would crash on a null dereference.
-	if ((quadFlags & VEH_PHYS_FORCE_QUAD_LOW_GRAVITY) != 0)
-	{
-		int scaledGravity = CTR_MipsAddLo(CTR_MipsSll(gravityY, 2), gravityY);
-		gravityY = CTR_MipsAddLo(CTR_MipsSll(scaledGravity, 3), gravityY) / VEH_PHYS_FORCE_LOW_GRAVITY_DIVISOR;
-	}
+	gravityY = VehPhysJump_Gravity(gravityY, quadFlags);
 
 	CTR_PSX_OBSERVE_MEMORY(elapsedTimeMS);
 	CTR_PSX_RELOAD(elapsedTimeMS);
@@ -531,6 +529,7 @@ void VehPhysForce_OnGravity(struct Driver *driver, Vec3 *velocity)
 		// pipelines and their delayed MFLO destinations under GCC 2.8.1.
 		frictionElapsedTimeMS = elapsedTimeMS;
 		CTR_PSX_OBSERVE_VALUE(frictionElapsedTimeMS);
+		perpendicularFriction = TrackHazards_GripForDriver(driver, perpendicularFriction);
 		perpendicularProduct = CTR_MipsMulLo(perpendicularFriction, frictionElapsedTimeMS);
 		forwardProduct = CTR_MipsMulLo(forwardFriction, frictionElapsedTimeMS);
 		terrainFrictionScale = driver->terrainMeta1->groundFrictionScale;
@@ -897,7 +896,7 @@ START_ROLLBACK:
 void VehPhysForce_OnApplyForces(struct Thread *thread, struct Driver *driver)
 {
 	const int maxMudSinkYLevel = FP(-1);
-	const int maxSpeed = FP8(100);
+	const int maxSpeed = VEH_PHYS_FORCE_MAX_SPEED;
 	register s32 velocityX CTR_PSX_REGISTER("$2");
 	register s32 velocityZ CTR_PSX_REGISTER("$3");
 	register s32 accelX CTR_PSX_REGISTER("$4");
@@ -922,6 +921,17 @@ void VehPhysForce_OnApplyForces(struct Thread *thread, struct Driver *driver)
 	CTR_PSX_STORE_COP2_WORD(&driver->originToCenter.z, 27);
 
 	VehPhysForce_ConvertSpeedToVec(driver, &driver->velocity);
+
+	if ((driver->actionsFlagSet & ACTION_RACE_FINISHED) && VehStages_Get(GAME_TRACKER))
+	{
+		// After timing is final, let the kart coast to rest on the finite
+		// landing. Keep gravity and floor contact, including airborne finishes.
+		const int vx = driver->velocity.x, vz = driver->velocity.z;
+		const bool parked = abs(vx) + abs(vz) < 850;
+		driver->velocity.x = parked ? 0 : vx * 15 / 16;
+		driver->velocity.z = parked ? 0 : vz * 15 / 16;
+		driver->accel.x = driver->accel.z = 0;
+	}
 
 	if ((driver->underDriver) && (driver->underDriver->terrain_type == TERRAIN_MUD))
 	{
@@ -1025,7 +1035,9 @@ void VehPhysForce_CollideDrivers(struct Thread *thread, struct Driver *driver)
 	{
 		Chaos_RecordFrozenMaskContacts(driver);
 	}
-	if ((thread->flags & THREAD_FLAG_DISABLE_COLLISION) == 0 && !Chaos_IsTimeStopped())
+	// Only the driver-pair query is disabled. The ground, wall and
+	// trigger responses above and below still run for every vehicle.
+	if ((thread->flags & THREAD_FLAG_DISABLE_COLLISION) == 0 && !Chaos_IsTimeStopped() && !SpectatorRace_TrialField(GAME_TRACKER))
 	{
 		struct DriverCollisionSearch search;
 		int bucketPosY;
@@ -1040,7 +1052,12 @@ void VehPhysForce_CollideDrivers(struct Thread *thread, struct Driver *driver)
 		search.bucket.th = NULL;
 
 		PROC_CollidePointWithBucket(thread->siblingThread, &search.bucket);
-		PROC_CollidePointWithBucket(GAME_TRACKER->threadBuckets[ROBOT].thread, &search.bucket);
+		// AI threads already searched their later ROBOT siblings. Searching the
+		// whole bucket again would select this kart itself and repeat pair hits.
+		if (!driver->drivingAI.enabled)
+		{
+			PROC_CollidePointWithBucket(GAME_TRACKER->threadBuckets[ROBOT].thread, &search.bucket);
+		}
 
 		if (search.bucket.th != NULL)
 		{

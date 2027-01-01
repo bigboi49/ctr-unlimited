@@ -1,0 +1,520 @@
+{
+  "symbol": "mystery_caves",
+  "level": 9,
+  "terrain_aware": true,
+  "boundary_cost": 3,
+  "links": [
+    {
+      "from_quad": 247,
+      "to_quad": 238,
+      "takeoff": [
+        10340,
+        70,
+        7600
+      ],
+      "landing": [
+        10333,
+        114,
+        8320
+      ],
+      "kind": 0,
+      "width": 100
+    },
+    {
+      "from_quad": 248,
+      "to_quad": 238,
+      "takeoff": [
+        10200,
+        0,
+        6700
+      ],
+      "landing": [
+        10340,
+        70,
+        7500
+      ],
+      "kind": 0,
+      "width": 100
+    },
+    {
+      "from_quad": 2493,
+      "to_quad": 2474,
+      "takeoff": [-6850, -1200, -15050],
+      "landing": [-7950, -1360, -14800],
+      "kind": 3,
+      "width": 100,
+      "runup": 900,
+      "launch_window": 140,
+      "jump_cues": [
+        {
+          "engines": ["balanced"],
+          "precision": 100,
+          "lane": 16
+        },
+        {
+          "engines": ["speed"],
+          "precision": 100,
+          "lane": -2
+        },
+        {
+          "engines": ["turn"],
+          "precision": 90,
+          "lane": -49
+        }
+      ]
+    },
+    {
+      "from_quad": 2490,
+      "to_quad": 2474,
+      "takeoff": [-6700, -1290, -14200],
+      "landing": [-7900, -1370, -14600],
+      "kind": 3,
+      "width": 100,
+      "runup": 900,
+      "launch_window": 140,
+      "jump_cues": [
+        {
+          "engines": ["balanced"],
+          "precision": 100,
+          "lane": 16
+        },
+        {
+          "engines": ["speed"],
+          "precision": 100,
+          "lane": -2
+        },
+        {
+          "engines": ["turn"],
+          "precision": 90,
+          "lane": -49
+        }
+      ]
+    },
+    {
+      "from_quad": 2425,
+      "to_quad": 2404,
+      "takeoff": [-9460, -1260, -9015],
+      "landing": [-9200, -1410, -7850],
+      "kind": 3,
+      "width": 60,
+      "runup": 900,
+      "launch_window": 140,
+      "jump_cues": [
+        {
+          "engines": ["balanced"],
+          "precision": 100,
+          "lane": 0
+        },
+        {
+          "engines": ["speed"],
+          "precision": 75,
+          "lane": 77
+        },
+        {
+          "engines": ["turn"],
+          "precision": 85,
+          "lane": 80
+        }
+      ]
+    },
+    {
+      "from_quad": 2426,
+      "to_quad": 2404,
+      "takeoff": [-9310, -1280, -9030],
+      "landing": [-9080, -1410, -7900],
+      "kind": 3,
+      "width": 60,
+      "runup": 900,
+      "launch_window": 140,
+      "jump_cues": [
+        {
+          "engines": ["balanced"],
+          "precision": 100,
+          "lane": 0
+        },
+        {
+          "engines": ["speed"],
+          "precision": 75,
+          "lane": 77
+        },
+        {
+          "engines": ["turn"],
+          "precision": 85,
+          "lane": 80
+        }
+      ]
+    },
+    {
+      "from_quad": 2349,
+      "to_quad": 1773,
+      "takeoff": [-6800, -1230, -5400],
+      "landing": [-6000, -1500, -3930],
+      "kind": 3,
+      "width": 60,
+      "runup": 900,
+      "launch_window": 140,
+      "jump_cues": [
+        {
+          "engines": ["balanced"],
+          "precision": 100,
+          "lane": 0
+        },
+        {
+          "engines": ["speed"],
+          "precision": 100,
+          "lane": -85
+        },
+        {
+          "engines": ["turn"],
+          "precision": 100,
+          "lane": -95
+        }
+      ]
+    },
+    {
+      "from_quad": 2368,
+      "to_quad": 1762,
+      "takeoff": [-6100, -1230, -5800],
+      "landing": [-5200, -1536, -5200],
+      "kind": 3,
+      "width": 100,
+      "runup": 900,
+      "launch_window": 140,
+      "jump_cues": [
+        {
+          "engines": ["balanced"],
+          "precision": 100,
+          "lane": 0
+        },
+        {
+          "engines": ["speed"],
+          "precision": 100,
+          "lane": -85
+        },
+        {
+          "engines": ["turn"],
+          "precision": 100,
+          "lane": -95
+        }
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "quad": 252,
+      "checkpoint": 14,
+      "allow_water": true
+    },
+    {
+      "quad": 253,
+      "checkpoint": 14,
+      "allow_water": true
+    },
+    {
+      "quad": 254,
+      "checkpoint": 14,
+      "allow_water": true
+    },
+    {
+      "quad": 255,
+      "checkpoint": 14,
+      "allow_water": true
+    },
+    {
+      "quad": 486,
+      "checkpoint": 13,
+      "allow_water": true
+    },
+    {
+      "quad": 489,
+      "checkpoint": 12,
+      "allow_water": true
+    },
+    {
+      "quad": 576,
+      "checkpoint": 13,
+      "allow_water": true
+    },
+    {
+      "quad": 578,
+      "checkpoint": 13,
+      "allow_water": true
+    },
+    {
+      "quad": 726,
+      "checkpoint": 38,
+      "allow_water": true
+    },
+    {
+      "quad": 738,
+      "checkpoint": 39,
+      "allow_water": true
+    },
+    {
+      "quad": 739,
+      "checkpoint": 39,
+      "allow_water": true
+    },
+    {
+      "quad": 740,
+      "checkpoint": 38,
+      "allow_water": true
+    },
+    {
+      "quad": 747,
+      "checkpoint": 118,
+      "allow_water": true
+    },
+    {
+      "quad": 796,
+      "checkpoint": 118,
+      "allow_water": true
+    },
+    {
+      "quad": 797,
+      "checkpoint": 118,
+      "allow_water": true
+    },
+    {
+      "quad": 798,
+      "checkpoint": 117,
+      "allow_water": true
+    },
+    {
+      "quad": 799,
+      "checkpoint": 117,
+      "allow_water": true
+    },
+    {
+      "quad": 800,
+      "checkpoint": 117,
+      "allow_water": true
+    },
+    {
+      "quad": 801,
+      "checkpoint": 118,
+      "allow_water": true
+    },
+    {
+      "quad": 821,
+      "checkpoint": 116,
+      "allow_water": true
+    },
+    {
+      "quad": 1234,
+      "checkpoint": 100,
+      "allow_water": true
+    },
+    {
+      "quad": 1235,
+      "checkpoint": 100,
+      "allow_water": true
+    },
+    {
+      "quad": 1236,
+      "checkpoint": 98,
+      "allow_water": true
+    },
+    {
+      "quad": 1237,
+      "checkpoint": 99,
+      "allow_water": true
+    },
+    {
+      "quad": 1238,
+      "checkpoint": 98,
+      "allow_water": true
+    },
+    {
+      "quad": 1239,
+      "checkpoint": 100,
+      "allow_water": true
+    },
+    {
+      "quad": 1240,
+      "checkpoint": 99,
+      "allow_water": true
+    },
+    {
+      "quad": 1241,
+      "checkpoint": 99,
+      "allow_water": true
+    },
+    {
+      "quad": 1242,
+      "checkpoint": 100,
+      "allow_water": true
+    },
+    {
+      "quad": 1254,
+      "checkpoint": 97,
+      "allow_water": true
+    },
+    {
+      "quad": 1255,
+      "checkpoint": 97,
+      "allow_water": true
+    },
+    {
+      "quad": 1256,
+      "checkpoint": 97,
+      "allow_water": true
+    },
+    {
+      "quad": 1258,
+      "checkpoint": 98,
+      "allow_water": true
+    },
+    {
+      "quad": 1259,
+      "checkpoint": 96,
+      "allow_water": true
+    },
+    {
+      "quad": 1260,
+      "checkpoint": 97,
+      "allow_water": true
+    },
+    {
+      "quad": 1261,
+      "checkpoint": 97,
+      "allow_water": true
+    },
+    {
+      "quad": 1370,
+      "checkpoint": 95,
+      "allow_water": true
+    },
+    {
+      "quad": 1371,
+      "checkpoint": 95,
+      "allow_water": true
+    },
+    {
+      "quad": 1372,
+      "checkpoint": 95,
+      "allow_water": true
+    },
+    {
+      "quad": 1389,
+      "checkpoint": 95,
+      "allow_water": true
+    },
+    {
+      "quad": 1390,
+      "checkpoint": 95,
+      "allow_water": true
+    },
+    {
+      "quad": 1391,
+      "checkpoint": 95,
+      "allow_water": true
+    },
+    {
+      "quad": 2349,
+      "checkpoint": 83
+    },
+    {
+      "quad": 2362,
+      "checkpoint": 82
+    },
+    {
+      "quad": 2368,
+      "checkpoint": 83
+    },
+    {
+      "quad": 2425,
+      "checkpoint": 78
+    },
+    {
+      "quad": 2426,
+      "checkpoint": 78
+    },
+    {
+      "quad": 2443,
+      "checkpoint": 77
+    },
+    {
+      "quad": 2490,
+      "checkpoint": 70
+    },
+    {
+      "quad": 2493,
+      "checkpoint": 70
+    },
+    {
+      "quad": 2494,
+      "checkpoint": 69
+    }
+  ],
+  "manoeuvres": true,
+  "racing_guide": {
+    "ghost": "oxide",
+    "lap": 1,
+    "spacing": 180
+  },
+  "ramp_sectors": [
+    65,
+    84
+  ],
+  "practised_forks": [
+    {
+      "entries": [
+        45,
+        46
+      ],
+      "gates": [
+        51,
+        60
+      ],
+      "joins": [
+        65,
+        65
+      ],
+      "faster_gate": 60
+    }
+  ],
+  "practised_arcs": [
+    {
+      "entries": [64, 65],
+      "points": [
+        [-2550, -1500, -11475],
+        [-2650, -1525, -11975],
+        [-2825, -1550, -12475],
+        [-3050, -1550, -12950],
+        [-3289, -1525, -13421],
+        [-3599, -1525, -13870],
+        [-4045, -1525, -14200],
+        [-4538, -1525, -14416],
+        [-5029, -1525, -14598],
+        [-5550, -1525, -14700],
+        [-6050, -1500, -14775],
+        [-6575, -1325, -14775],
+        [-7100, -1125, -14725],
+        [-7600, -1075, -14600],
+        [-8075, -1225, -14375],
+        [-8475, -1300, -14050],
+        [-8750, -1325, -13600],
+        [-8950, -1250, -13125],
+        [-9050, -1200, -12600]
+      ],
+      "enter_until": 4,
+      "release": 17,
+      "radius": 990,
+      "speed": 8150,
+      "sight": [
+        [0, 1100]
+      ],
+      "narrow": true,
+      "charge": {
+        "begin": 1,
+        "end": 9,
+        "target": 8000
+      },
+      "engines": ["balanced"],
+      "entry": {
+        "offset": [84, 32767]
+      }
+    }
+  ]
+}

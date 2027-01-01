@@ -101,9 +101,8 @@ struct EngineStatsLayout
 	RECT box;
 };
 
-static struct EngineStatsLayout UI_EngineStats_SmallLayout(int x, int y, const char *className, int labelScale, int titleScale, int barScale)
+static int UI_EngineStats_LabelWidth(int labelScale)
 {
-	struct EngineStatsLayout layout = {.box = {x, y, 112, 40}};
 	int labelWidth = 0;
 	for (int row = 0; row < 3; row++)
 	{
@@ -113,6 +112,43 @@ static struct EngineStatsLayout UI_EngineStats_SmallLayout(int x, int y, const c
 			labelWidth = width;
 		}
 	}
+	return labelWidth;
+}
+
+// The expanded picker already labels the class beside the team name.
+// Centre just the three garage ratings and fit translated labels to the panel.
+void UI_EngineStats_DrawRatings(RECT area, int engine)
+{
+	if (engine < 0 || engine >= NUM_CLASSES || area.h < 3) { return; }
+	const int rowStep = area.h / 3;
+	const bool compact = rowStep < 10;
+	const int barScale = compact ? FP(0.625) : FP(1.0);
+	const int gap = Widescreen_ScaleWidth(6);
+	const int barWidth = Widescreen_ScaleWidth(80 * barScale / ENGINE_STATS_SCALE_ONE);
+	const int available = area.w - barWidth - gap;
+	if (available <= 0) { return; }
+	int labelScale = compact ? FP(0.5625) : FP(0.8125);
+	int labelWidth = UI_EngineStats_LabelWidth(labelScale);
+	if (labelWidth > available)
+	{
+		labelScale = labelScale * available / labelWidth;
+		labelWidth = available;
+	}
+	const int labelX = area.x + (available + labelWidth) / 2;
+	const int height = (ENGINE_STATS_BAR_HEIGHT * barScale + ENGINE_STATS_SCALE_ONE - 1) / ENGINE_STATS_SCALE_ONE;
+	for (int row = 0; row < 3; row++)
+	{
+		const int y = area.y + row * rowStep + (rowStep - height) / 2;
+		DecalFont_DrawLineScaledOT(GAME_LANGUAGE_STRINGS[kEngineStatsLabels[row]], labelX, y, FONT_SMALL,
+		    JUSTIFY_RIGHT | kEngineStatsColors[row], labelScale, GAME_TRACKER->pushBuffer_UI.ptrOT);
+		UI_EngineStats_DrawBar(labelX + gap, y, kEngineStatsValues[engine][row], barScale);
+	}
+}
+
+static struct EngineStatsLayout UI_EngineStats_SmallLayout(int x, int y, const char *className, int labelScale, int titleScale, int barScale)
+{
+	struct EngineStatsLayout layout = {.box = {x, y, 112, 40}};
+	const int labelWidth = UI_EngineStats_LabelWidth(labelScale);
 	layout.labelX = x + labelWidth;
 	layout.barX = layout.labelX + Widescreen_ScaleWidth(3);
 	const int contentWidth = labelWidth + Widescreen_ScaleWidth(3) + Widescreen_ScaleWidth(80 * barScale / ENGINE_STATS_SCALE_ONE);

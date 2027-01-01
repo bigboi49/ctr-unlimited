@@ -4,6 +4,12 @@
 #include <stddef.h>
 #include <stdio.h>
 
+// An unsupported or failed watch always reports a change.
+struct NativeDirectoryWatch;
+struct NativeDirectoryWatch *NativeDirectoryWatch_Open(const char *directory);
+int NativeDirectoryWatch_Changed(const struct NativeDirectoryWatch *watch);
+void NativeDirectoryWatch_Close(struct NativeDirectoryWatch *watch);
+
 struct NativeExternalFile;
 struct NativeExternalFile *NativeExternalFile_Open(const char *path);
 size_t NativeExternalFile_Size(const struct NativeExternalFile *file);

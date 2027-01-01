@@ -50,14 +50,18 @@ void VehLap_UpdateProgress(struct Driver *driver)
 		}
 	}
 	level = GAME_TRACKER->level1;
-	if (((u32)(level->cnt_restart_points - 1) >= VEH_LAP_INVALID_CHECKPOINT) || (checkpointIndex < 0))
+	if (!level || !level->ptr_restart_points || (u32)(level->cnt_restart_points - 1) >= VEH_LAP_INVALID_CHECKPOINT ||
+	    (unsigned)checkpointIndex >= level->cnt_restart_points)
 	{
 		return;
 	}
 
 	nodes = level->ptr_restart_points;
 	checkpointNode = &nodes[checkpointIndex];
+	// Keep the last valid projection at an unconnected custom side road.
+	if (!nodes[0].distToFinish || checkpointNode->nextIndex_forward >= level->cnt_restart_points) { return; }
 	progressNode = &nodes[checkpointNode->nextIndex_forward];
+	if (progressNode->nextIndex_forward >= level->cnt_restart_points) { return; }
 	nextNode = &nodes[progressNode->nextIndex_forward];
 
 	// NOTE(aalhendi): Retail snapshots the world position before normalizing

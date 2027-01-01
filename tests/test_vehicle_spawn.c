@@ -9,6 +9,7 @@ NativeConfig g_config;
 u8 *gCTRNativeScratchpadBase;
 
 #include <game/Vehicle/VehStartGrid.c>
+#include <game/Vehicle/VehWallPin.h>
 #include <game/Vehicle/VehBirth.c>
 
 static bool s_testCollisionSearch;
@@ -329,8 +330,94 @@ static void TestGridTransforms(void)
 	gCTRNativeScratchpadBase = NULL;
 }
 
+static void TestPinnedKart(void)
+{
+	struct Driver d = {0};
+	d.lastValid = &s_probeGround;
+	d.speed = 6000;
+	bool rescued = false;
+	for (int i = 0; i < 150; ++i)
+	{
+		d.collisionFlags = DRIVER_COLL_FLAG_SURFACE_PUSHBACK | DRIVER_COLL_FLAG_GROUNDED;
+		rescued |= VehWallPin_Stalled(&d, 32);
+		d.collisionFlags = DRIVER_COLL_FLAG_SURFACE_PUSHBACK;
+		d.posCurr.z += 256;
+		rescued |= VehWallPin_Stalled(&d, 32);
+	}
+	CTR_TEST_CHECK(!rescued, "waiting or sliding along a wall is allowed");
+	d.wallPin.pinnedMS = 0;
+	d.speed = -4200;
+	for (int i = 0; i < 62; ++i)
+		rescued |= VehWallPin_Stalled(&d, 32);
+	CTR_TEST_CHECK(!rescued && VehWallPin_Stalled(&d, 32), "two seconds of pinned motion requests normal rescue");
+	CTR_TEST_CHECK(!d.wallPin.pinnedMS, "pin detection restarts after rescue");
+	d.speed = 0;
+	for (int i = 0; i < 150; ++i)
+		rescued |= VehWallPin_Stalled(&d, 32);
+	CTR_TEST_CHECK(!rescued, "a parked kart never requests recovery");
+
+	d.collisionFlags = DRIVER_COLL_FLAG_SURFACE_PUSHBACK | DRIVER_COLL_FLAG_GROUNDED;
+	d.kartState = KS_NORMAL;
+	d.speedApprox = 2500;
+	for (int i = 0; i < 260; ++i)
+	{
+		rescued |= VehWallPin_Stalled(&d, 32);
+	}
+	CTR_TEST_CHECK(!rescued, "pushing into one wall without ever reversing cannot request a mask");
+	d.speedApprox = 0;
+	for (int i = 0; i < 630; ++i)
+	{
+		rescued |= VehWallPin_Stalled(&d, 32);
+	}
+	CTR_TEST_CHECK(!rescued && !d.wallPin.driveMS, "parking clears stalled pressure");
+	for (int i = 0; i < 300; ++i)
+	{
+		d.actionsFlagSet = i % 60 < 30 ? 0 : ACTION_REVERSING_ENGINE;
+		d.speedApprox = i % 60 < 30 ? 2300 : -1800;
+		d.posCurr.x += 256;
+		rescued |= VehWallPin_Stalled(&d, 32);
+	}
+	CTR_TEST_CHECK(!rescued, "a slow three point turn that moves the kart is allowed");
+	d.posCurr.z += 200 * 256;
+	for (int i = 0; i < 156; ++i)
+	{
+		d.actionsFlagSet = i % 60 < 30 ? 0 : ACTION_REVERSING_ENGINE;
+		d.speedApprox = i % 60 < 30 ? 2300 : -1800;
+		rescued |= VehWallPin_Stalled(&d, 32);
+	}
+	CTR_TEST_CHECK(!rescued && VehWallPin_Stalled(&d, 32), "a grounded wedge with no movement in either direction requests recovery after five seconds");
+	CTR_TEST_CHECK(!d.wallPin.driveMS && !d.wallPin.backMS, "both attempts reset after requesting a mask");
+
+	CTR_TEST_SECTION("Persistent underside contact below the last road");
+	struct QuadBlock high = {0};
+	high.bbox.min.y = 1100;
+	d.lastValid = &high;
+	d.collisionFlags = DRIVER_COLL_FLAG_SURFACE_PUSHBACK | DRIVER_COLL_FLAG_TOUCHED_QUADBLOCK;
+	for (int i = 0; i < 160; ++i)
+	{
+		d.posCurr.y = (500 - 6 * i) * 256;
+		rescued |= VehWallPin_Underside(&d, 32);
+	}
+	CTR_TEST_CHECK(!rescued, "a fall down a wall is still motion");
+	d.posCurr.y = 400 * 256;
+	for (int i = 0; i < 90; ++i) { rescued |= VehWallPin_Underside(&d, 32); }
+	d.collisionFlags |= DRIVER_COLL_FLAG_GROUNDED;
+	CTR_TEST_CHECK(!rescued && !VehWallPin_Underside(&d, 32) && !d.wallPin.belowMS, "a low alternate route clears the whole timer");
+	d.collisionFlags &= ~DRIVER_COLL_FLAG_GROUNDED;
+	for (int i = 0; i < 93; ++i)
+	{
+		d.posCurr.y = (400 + i % 17) * 256;
+		rescued |= VehWallPin_Underside(&d, 32);
+	}
+	CTR_TEST_CHECK(!rescued && VehWallPin_Underside(&d, 32), "persistent underside jitter requests the ordinary mask");
+	d.posCurr.y = 1080 * 256;
+	for (int i = 0; i < 180; ++i) { rescued |= VehWallPin_Underside(&d, 32); }
+	CTR_TEST_CHECK(!rescued && !d.wallPin.belowMS, "normal wall riding near the road cannot trigger the underside guard");
+}
+
 int main(void)
 {
+	TestPinnedKart();
 	TestSpawnScale();
 	TestPreviewBirthClearsClock();
 	TestCharacterWheels();

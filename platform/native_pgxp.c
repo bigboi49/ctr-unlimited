@@ -1,4 +1,5 @@
 #include <macros.h>
+#include <platform/graphics/native_presentation.h>
 #include <platform/native_pgxp.h>
 
 #include <math.h>
@@ -543,7 +544,10 @@ void NativePgxp_GteProject(float x, float y, float w, u32 value)
 	s_pgxpFifo[2].vertex.x = x;
 	s_pgxpFifo[2].vertex.y = y;
 	s_pgxpFifo[2].vertex.w = w;
+	s_pgxpFifo[2].vertex.sceneryDepth = 0.0f;
+	s_pgxpFifo[2].vertex.fogRGBA = 0;
 	s_pgxpFifo[2].vertex.value = value;
+	s_pgxpFifo[2].vertex.motionKey = NativePresentation_VertexKey();
 	s_pgxpFifo[2].valid = 1;
 }
 
@@ -693,6 +697,33 @@ int NativePgxp_Lookup(const void *addr, u32 value, NativePgxpVertex *out)
 
 	*out = *vertex;
 	return 1;
+}
+
+void NativePgxp_TagSceneryDepth(const void *addr, u32 value, int projectionShift)
+{
+	const NativePgxpVertex *source = NativePgxp_FindShadow(addr, value);
+	if (source != NULL && source->w > 0.0f && projectionShift >= 0 && projectionShift <= 2)
+	{
+		NativePgxpVertex vertex = *source;
+		vertex.sceneryDepth = vertex.w / (float)(1 << projectionShift);
+		NativePgxp_SetShadow(addr, vertex);
+	}
+}
+
+void NativePgxp_TagFog(const void *addr, u32 value, u32 fogRGBA)
+{
+	const NativePgxpVertex *source = NativePgxp_FindShadow(addr, value);
+	if (source != NULL)
+	{
+		NativePgxpVertex vertex = *source;
+		vertex.fogRGBA = fogRGBA;
+		NativePgxp_SetShadow(addr, vertex);
+	}
+}
+
+void NativePgxp_StoreProjected(const void *address, const NativePgxpVertex *vertex)
+{
+    NativePgxp_SetShadow(address, *vertex);
 }
 
 void NativePgxp_EndFrame(void)

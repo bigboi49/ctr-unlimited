@@ -1,4 +1,22 @@
 #include <common.h>
+#include <game/twin-turbo/TwinTurbo.h>
+
+// Move the drawn rear tyres to the new axle. Contact points and all four
+// gameplay wheels stay intact. The reflection takes the same offsets.
+static int DrawTires_RearOffset(struct DrawTiresScratch *scratch,struct Instance *inst)
+{
+    if ((!g_twin.garage && !g_twin.racing) || g_twin.body==TWIN_DECK || Twin_Slot(inst)<0) { return -0x60; }
+    const int extra=(Twin_AxleHalf()*256+500)/1000-0x90;
+    const int delta=(inst->scale.x*extra+2048)>>12;
+    for (int i=2;i<=3;i++)
+    {
+        scratch->wheelLocal[i].center.x+=i==2?delta:-delta;
+        scratch->wheelLocal[i].rim.x+=i==2?delta:-delta;
+    }
+    return (Twin_AxleZ()*256-500)/1000;
+}
+#include <platform/graphics/native_presentation.h>
+#include "RenderBucket/RenderBucket_ModelDepth.h"
 
 // Threads whose object is a Driver holding only tire appearance, for instances that
 // show a kart without being a driver. Owners clear the list before the instances die.
@@ -160,7 +178,7 @@ static void DrawTiresSolid_BuildWheelLocalPairs(struct DrawTiresScratch *scratch
 	scratch->wheelLocal[0].center.z.word = wheelFrontZ;
 	scratch->wheelLocal[1].center.z.word = wheelFrontZ;
 
-	int wheelRearZ = (inst->scale.z * -0x60) >> 12;
+	int wheelRearZ = (inst->scale.z * DrawTires_RearOffset(scratch,inst)) >> 12;
 	scratch->wheelLocal[2].center.z.word = wheelRearZ;
 	scratch->wheelLocal[2].rim.z.word = wheelRearZ;
 	scratch->wheelLocal[3].center.z.word = wheelRearZ;
@@ -395,7 +413,7 @@ static struct DrawTiresSolidProjectedWheel DrawTiresSolid_SelectProjectedWheel(s
 	gte_llv0_b();
 	u32 depthValue = MFC2(24);
 	selected.selectedOT = selectedOT;
-	selected.selectedOTSlot = selectedOT + (int)((depthValue >> 0x11) << 2);
+	selected.selectedOTSlot = selectedOT + (int)((depthValue >> (12 + scratch->modelDepthShift)) << 2);
 	int angleValue = MFC2_S(9);
 	int spriteIndex = DrawTiresSolid_SelectSpriteIndex(angleValue);
 	if (angleValue < 0)
@@ -597,6 +615,7 @@ static int DrawTiresSolid_StagePlayer(struct DrawTiresScratch *scratch, struct D
 
 	scratch->playerCounter = scratch->numPlyr - playerIndex;
 	scratch->vertSplit = inst->vertSplit;
+	scratch->modelDepthShift = RenderBucket_ModelDepthShift(idpp->mh, sdata->gGT != NULL ? sdata->gGT->gameMode1 : 0);
 	scratch->depthOffsetStartBytes = idpp->depthOffset[0] << 2;
 	scratch->depthOffsetEndBytes = idpp->depthOffset[1] << 2;
 	scratch->instFlags = flags;
@@ -672,10 +691,9 @@ void DrawTires_Solid(struct Thread *thread, struct PrimMem *primMem, u8 numPlyr)
 				break;
 			}
 
-			if (DrawTiresSolid_StagePlayer(&scratch, driver, inst, playerIndex, primMem, &primCount) == 0)
-			{
-				continue;
-			}
+			NativePresentation_BeginObject(DrawTiresSolid_GetIdpp(inst, playerIndex), (const void *)DrawTiresSolid_StagePlayer);
+			DrawTiresSolid_StagePlayer(&scratch, driver, inst, playerIndex, primMem, &primCount);
+			NativePresentation_EndObject();
 		}
 	}
 
@@ -764,7 +782,7 @@ static void DrawTiresReflection_BuildWheelLocalPairs(struct DrawTiresScratch *sc
 	scratch->wheelLocal[0].center.z.word = wheelFrontZ;
 	scratch->wheelLocal[1].center.z.word = wheelFrontZ;
 
-	int wheelRearZ = (inst->scale.z * -0x60) >> 12;
+	int wheelRearZ = (inst->scale.z * DrawTires_RearOffset(scratch,inst)) >> 12;
 	scratch->wheelLocal[2].center.z.word = wheelRearZ;
 	scratch->wheelLocal[2].rim.z.word = wheelRearZ;
 	scratch->wheelLocal[3].center.z.word = wheelRearZ;
@@ -962,7 +980,7 @@ static struct DrawTiresReflectionProjectedWheel DrawTiresReflection_SelectProjec
 	scratch->otRangeEnd = scratch->depthOffsetEndBytes + selectedOT;
 
 	gte_llv0_b();
-	selected.selectedOTSlot = selectedOT + (int)((depthValue >> 0x11) << 2);
+	selected.selectedOTSlot = selectedOT + (int)((depthValue >> (12 + scratch->modelDepthShift)) << 2);
 	int angleValue = MFC2_S(9);
 	int spriteIndex = DrawTiresSolid_SelectSpriteIndex(angleValue);
 	if (angleValue < 0)
@@ -1149,6 +1167,7 @@ static int DrawTiresReflection_StagePlayer(struct DrawTiresScratch *scratch, str
 
 	scratch->playerCounter = scratch->numPlyr - playerIndex;
 	scratch->vertSplit = inst->vertSplit;
+	scratch->modelDepthShift = RenderBucket_ModelDepthShift(idpp->mh, sdata->gGT != NULL ? sdata->gGT->gameMode1 : 0);
 	scratch->depthOffsetStartBytes = idpp->depthOffset[0] << 2;
 	scratch->depthOffsetEndBytes = idpp->depthOffset[1] << 2;
 	scratch->instFlags = flags;
@@ -1219,10 +1238,9 @@ void DrawTires_Reflection(struct Thread *thread, struct PrimMem *primMem, u8 num
 				break;
 			}
 
-			if (DrawTiresReflection_StagePlayer(&scratch, driver, inst, playerIndex, primMem, &primCount) == 0)
-			{
-				continue;
-			}
+			NativePresentation_BeginObject(DrawTiresSolid_GetIdpp(inst, playerIndex), (const void *)DrawTiresReflection_StagePlayer);
+			DrawTiresReflection_StagePlayer(&scratch, driver, inst, playerIndex, primMem, &primCount);
+			NativePresentation_EndObject();
 		}
 	}
 

@@ -1,7 +1,19 @@
 #include <shared/ctr_test.h>
 #include <common.h>
 
+#include <game/twin-turbo/TwinTurbo.h>
+TwinSession g_twin;
 struct sData sdata_static;
+bool Twin_HumanRider(const struct Driver *d) { (void)d; return false; }
+void Twin_AdjustShot(struct Driver *d, s16 *x, s16 *z, bool back)
+{
+    (void)d; (void)x; (void)z; (void)back;
+}
+int Twin_ItemHit(struct Driver *d, int type, struct Driver *attacker, int reason, enum TwinDamage impact)
+{
+    (void)impact;
+    return RB_Hazard_HurtDriver(d, type, attacker, reason);
+}
 struct Data data;
 struct rData rdata;
 NativeConfig g_config;
@@ -11,6 +23,12 @@ struct OverlayRDATA_231 R231;
 u8 *gCTRNativeScratchpadBase;
 static struct Instance *s_spawnedOrb;
 static struct Particle *s_particle;
+static int s_spawnCalls;
+static bool s_testingBoxes;
+static int s_boostCount;
+static int s_boostLevel;
+static int s_fruitSounds;
+static int s_smokeSounds;
 
 void Chaos_InheritParticleOwner(struct Particle *particle, const struct Thread *source)
 {
@@ -43,6 +61,7 @@ s32 INSTANCE_GetNumAnimFrames(struct Instance *inst, s32 anim)
 	return 1;
 }
 struct Thread *RB_GetThread_ClosestTracker(struct Driver *driver) { (void)driver; return NULL; }
+struct Driver *VehAI_MissileTarget(const struct Driver *driver) { (void)driver; return NULL; }
 int SquareRoot0_stub(int value) { (void)value; CtrTest_Bail("orb launch must not advance race segments"); return 0; }
 void PlaySound3D_Flags(u32 *flags, u32 sound, struct Instance *inst) { (void)flags; (void)sound; (void)inst; }
 void COLL_SearchBSP_CallbackQUADBLK(const SVec3 *top, const SVec3 *bottom, struct ScratchpadStruct *sps, s32 radius)
@@ -75,9 +94,13 @@ struct Instance *RB_Hazard_CollideWithBucket(struct Instance *inst, struct Threa
 enum { ITEMSET_ACQUIRED_NORMAL_FX = 0x5e, ITEMSET_ACQUIRED_JUICED_FX = 0x41 };
 #include <game/Vehicle/VehPhysProc_Items.c>
 #include <game/231/RB_Warpball.c>
+#include <game/231/RB_Follower.c>
 #include <game/Vehicle/VehPickupItem.c>
 #include <game/MATH/MATH_0_Sin.c>
+#include <game/MATH/MATH_1_Cos.c>
 
+int rsin(int angle) { return MATH_Sin(angle); }
+int rcos(int angle) { return MATH_Cos(angle); }
 int ratan2(int y, int x)
 {
 	(void)y; (void)x;
@@ -97,6 +120,12 @@ struct Particle *Particle_Init(u32 flags, struct IconGroup *icons, struct Partic
 	return s_particle;
 }
 
+void NativeAudio_PlaySmokeDrop(int volume)
+{
+	CTR_TEST_CHECK_EQ(volume, 215, "smoke drop follows the effects slider");
+	s_smokeSounds++;
+}
+
 void PlaySound3D(u32 sound, struct Instance *inst)
 {
 	(void)sound;
@@ -109,6 +138,8 @@ struct Instance *INSTANCE_BirthWithThread(s32 model, const char *name, s32 pool,
                                         void *tick, s32 size, struct Thread *parent)
 {
 	(void)name; (void)pool; (void)bucket; (void)size; (void)parent;
+	s_spawnCalls++;
+	if (!s_spawnedOrb) { return NULL; }
 	CTR_TEST_CHECK_EQ(model, WARPBALL_MODEL, "orb launch allocates the warpball model");
 	s_spawnedOrb->thread->funcThTick = tick;
 	return s_spawnedOrb;
@@ -133,12 +164,31 @@ struct Instance *INSTANCE_Birth3D(struct Model *model, const char *name, struct 
 	CtrTest_Bail("orb launch needs only its threaded instance");
 	return NULL;
 }
-int OtherFX_Play(u32 sound, int flags) { (void)sound; (void)flags; CtrTest_Bail("orb launch uses spatial audio"); return 0; }
+void RB_Player_ModifyWumpa(struct Driver *driver, int delta)
+{
+	driver->numWumpas += delta;
+}
+int OtherFX_Play(u32 sound, int flags)
+{
+	(void)flags;
+	s_fruitSounds++;
+	if (!s_testingBoxes || sound != HOWL_SFX_WUMPA_PICKUP)
+	{
+		CtrTest_Bail("orb launch uses spatial audio");
+	}
+	return 0;
+}
 void OtherFX_Play_Echo(u32 sound, int flags, int echo) { (void)sound; (void)flags; (void)echo; CtrTest_Bail("orb launch uses spatial audio"); }
 void VehFire_Increment(struct Driver *driver, int reserves, u32 type, int level)
 {
-	(void)driver; (void)reserves; (void)type; (void)level;
-	CtrTest_Bail("orb launch must not grant turbo");
+	(void)driver;
+	if (!s_testingBoxes)
+	{
+		CtrTest_Bail("orb launch must not grant turbo");
+	}
+	CTR_TEST_CHECK(reserves == TURBO_ITEM_RESERVES && type == TURBO_ITEM_FIRE_FLAGS, "triple uses the real turbo reserve and fire values");
+	s_boostCount++;
+	s_boostLevel = level;
 }
 void VehPhysForce_RotAxisAngle(MATRIX *matrix, s16 *normal, s32 angle)
 {
@@ -162,7 +212,14 @@ int RB_Hazard_ThCollide_Generic(struct Thread *thread, struct Thread *other, voi
 	CtrTest_Bail("orb launch must not collide a mine");
 	return 0;
 }
-void Chaos_ApplyItemRules(struct Driver *driver) { (void)driver; CtrTest_Bail("direct launch does not process item input"); }
+void Chaos_ApplyItemRules(struct Driver *driver)
+{
+	(void)driver;
+	if (!s_testingBoxes)
+	{
+		CtrTest_Bail("direct launch does not process item input");
+	}
+}
 int VehPickState_NewState(struct Driver *victim, int damage, struct Driver *attacker, int reason)
 {
 	(void)victim; (void)damage; (void)attacker; (void)reason;
@@ -291,9 +348,123 @@ static void TestExpandedTargetSelection(void)
 	CTR_TEST_CHECK(RB_Warpball_GetDriverTarget(&orb, &instance) == NULL, "a finished racer in the last slot is still skipped");
 }
 
+static void TestFollowerViewportOwnership(void)
+{
+	CTR_TEST_SECTION("AI projectiles never address nonexistent local viewports");
+	sdata->gGT = &s_tracker;
+	s_tracker.numPlyrCurrGame = s_tracker.numPlyrNextGame = 1;
+	struct Driver ai = {.driverID = 15, .speedApprox = 0x3000};
+	struct Thread mine = {0};
+	s_spawnedOrb = NULL;
+	s_spawnCalls = 0;
+	RB_Follower_Init(&ai, &mine);
+	CTR_TEST_CHECK(s_spawnCalls == 0, "shared-physics AI do not allocate a human-only projectile afterimage");
+	// Include canary viewports so a missing guard fails visibly rather than
+	// corrupting another test object, as it did to the live warpball texture.
+	unsigned char storage[sizeof(struct Instance) + 16 * sizeof(struct InstDrawPerPlayer)];
+	unsigned char before[sizeof(storage)];
+	memset(storage, 0x7f, sizeof(storage));
+	memcpy(before, storage, sizeof(storage));
+	mine.inst = (struct Instance *)storage;
+	struct Follower follower = {.driver = &ai, .mineTh = &mine};
+	struct Thread thread = {.object = &follower, .inst = (struct Instance *)storage};
+	RB_Follower_ProcessBucket(&thread);
+	CTR_TEST_CHECK(!memcmp(storage, before, sizeof(storage)), "a stale AI afterimage cannot modify neighbouring instance memory");
+	ai.driverID = 0;
+	RB_Follower_ProcessBucket(&thread);
+	CTR_TEST_CHECK((mine.inst->idpp[0].instFlags & DRAW_SUCCESSFUL) == 0,
+	               "the owning human viewport still hides the original projectile behind its afterimage");
+}
+
+static void TestRaceBoxEffects(void)
+{
+	CTR_TEST_SECTION("Ordinary item dispatch, timers, smoke and player parity");
+	s_testingBoxes = true;
+	memset(&s_tracker, 0, sizeof(s_tracker));
+	memset(s_defaultDrivers, 0, sizeof(s_defaultDrivers));
+	SetupArena();
+	struct Driver *d = &s_defaultDrivers[0];
+	struct Driver *other = &s_defaultDrivers[1];
+	sdata->boolAudioEnabled = 1;
+	sdata->vol_FX = 215;
+	s_tracker.elapsedTimeMS = 32;
+	VehPhysProc_AssignHeldItem(d, HELD_ITEM_TURBO_3X);
+	for (int i = 0; i < 3; i++)
+	{
+		d->numWumpas = i == 2 ? 10 : 0;
+		d->actionsFlagSet = ACTION_WEAPON_FIRE_REQUEST;
+		VehPickupItem_ShootOnCirclePress(d);
+		VehPickupItem_ShootOnCirclePress(d);
+		CTR_TEST_CHECK_EQ(s_boostCount, i + 1, "one ordinary boost per request");
+		CTR_TEST_CHECK_EQ(s_boostLevel, i == 2 ? TURBO_ITEM_BOOST_JUICED : TURBO_ITEM_BOOST_NORMAL, "each charge checks current fruit");
+	}
+	d->numWumpas = 0;
+	d->numHeldItems = 0;
+	VehPhysProc_AssignHeldItem(d, HELD_ITEM_WUMPA_DRIP);
+	d->actionsFlagSet = ACTION_WEAPON_FIRE_REQUEST;
+	VehPickupItem_ShootOnCirclePress(d);
+	d->heldItemID = HELD_ITEM_SHIELD;
+	for (int i = 1; i <= 200; i++)
+	{
+		VehPickupItem_ShootOnCirclePress(d);
+		CTR_TEST_CHECK_EQ(d->numWumpas, i * 32 / 1000, "one fruit per elapsed second without frame rounding drift");
+	}
+	CTR_TEST_CHECK(d->raceItems.drops == 0 && d->heldItemID == HELD_ITEM_SHIELD, "six fruits and a free inventory slot");
+	CTR_TEST_CHECK_EQ(s_fruitSounds, 6, "each refill plays the ordinary crate pickup sound");
+	other->numWumpas = 9;
+	VehDrip_Start(other);
+	VehDrip_Tick(other, 2000);
+	CTR_TEST_CHECK(other->numWumpas == 10 && !other->raceItems.drops, "stop immediately at ten");
+	CTR_TEST_CHECK_EQ(s_fruitSounds, 7, "the tenth fruit still gets its pickup sound");
+	other->drivingAI.enabled = true;
+	other->numWumpas = 8;
+	VehDrip_Start(other);
+	VehDrip_Tick(other, 1000);
+	CTR_TEST_CHECK_EQ(s_fruitSounds, 7, "AI fruit does not flood the player's audio");
+	CTR_TEST_CHECK_EQ(other->numWumpas, 9, "hidden driver receives the fruit");
+	d->heldItemID = HELD_ITEM_SMOKE;
+	d->actionsFlagSet = ACTION_WEAPON_FIRE_REQUEST;
+	VehPickupItem_ShootOnCirclePress(d);
+	CTR_TEST_CHECK_EQ(s_smokeSounds, 1, "one distinct drop sound per activation");
+	CTR_TEST_CHECK_EQ(d->raceItems.clouds[0].remainingMS, 5000, "five seconds on a normal drop");
+	other->posCurr.z = 500 * 256;
+	CTR_TEST_CHECK(VehSmoke_Blocked((Vec3){0, 0, -400}, other), "a crossing missile loses lock");
+	CTR_TEST_CHECK(!VehSmoke_Blocked((Vec3){0, 0, 300}, other), "smoke behind the missile is irrelevant");
+	CTR_TEST_CHECK(!VehSmoke_Blocked((Vec3){0, 900, -400}, other), "an overpass remains clear");
+	d->posCurr.x = 1000 * 256;
+	VehSmoke_Tick(d, 4000);
+	CTR_TEST_CHECK(VehSmoke_Blocked((Vec3){0, 0, -400}, other), "the drop remains behind the driver");
+	CTR_TEST_CHECK(!VehSmoke_Between(d, d), "no trail follows the kart");
+	d->numWumpas = 10;
+	VehSmoke_Start(d);
+	CTR_TEST_CHECK_EQ(s_smokeSounds, 2, "exactly one further sound for the second cloud");
+	CTR_TEST_CHECK_EQ(d->raceItems.clouds[1].remainingMS, 10000, "ten seconds when juiced");
+	CTR_TEST_CHECK_EQ(VehSmoke_Radius(&d->raceItems.clouds[0]), 180, "gaining fruit does not enlarge an earlier drop");
+	d->numWumpas = 0;
+	CTR_TEST_CHECK_EQ(VehSmoke_Radius(&d->raceItems.clouds[1]), 234, "losing fruit does not shrink a juiced screen");
+	CTR_TEST_CHECK_EQ(d->raceItems.clouds[1].center.y, 91, "the larger screen keeps the same ground contact angle");
+	other->posCurr.x = 200 * 256;
+	CTR_TEST_CHECK(!VehSmoke_Blocked((Vec3){200, 70, -400}, other), "a grazing shot outside the ordinary radius stays clear");
+	other->posCurr.x = 1200 * 256;
+	CTR_TEST_CHECK(VehSmoke_Blocked((Vec3){1200, 91, -400}, other), "the same offset loses lock through the larger cloud");
+	other->posCurr.x = 0;
+	VehSmoke_Tick(d, 999);
+	CTR_TEST_CHECK(VehSmoke_Blocked((Vec3){0, 0, -400}, other), "first cloud lasts its full duration");
+	VehSmoke_Tick(d, 1);
+	CTR_TEST_CHECK(!VehSmoke_Blocked((Vec3){0, 0, -400}, other), "first cloud clears at five seconds");
+	VehSmoke_Tick(d, 8999);
+	CTR_TEST_CHECK(VehSmoke_Between(d, other), "second cloud remains active independently");
+	VehSmoke_Tick(d, 1);
+	CTR_TEST_CHECK(!VehSmoke_Between(d, other), "second cloud clears at ten seconds");
+	CTR_TEST_CHECK_EQ(s_smokeSounds, 2, "smoke has no repeating trigger");
+	s_particle = NULL;
+}
+
 int main(void)
 {
 	TestArenaWarpball();
 	TestExpandedTargetSelection();
+	TestFollowerViewportOwnership();
+	TestRaceBoxEffects();
 	return CtrTest_Summary();
 }

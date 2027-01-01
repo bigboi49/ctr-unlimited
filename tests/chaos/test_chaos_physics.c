@@ -1,6 +1,77 @@
 #include <chaos/chaos_fixture.h>
+#include <game/Vehicle/VehPhysJoystick.c>
 #include <game/Vehicle/VehPhysProc_Input.c>
 #include <chaos/chaos_jump_fixture.h>
+
+static void TestAutoAccelerate(void)
+{
+	CTR_TEST_SECTION("Local throttle assist respects reverse, brake and race state");
+	static struct GameTracker race;
+	race.gameMode1 = ARCADE_MODE;
+	race.numPlyrCurrGame = 2;
+	struct ControllerPacket packet = {.plugged = PLUGGED};
+	struct GamepadBuffer pad = {.ptrControllerPacket = &packet, .stickRY = 128, .stickLY = 128};
+	struct Driver driver = {.driverID = 1};
+	CTR_TEST_CHECK(VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "an idle second controller can hold the accelerator at green");
+	pad.buttonsHeldCurrFrame = BTN_SQUARE_one;
+	CTR_TEST_CHECK(!VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "brake cannot become a half-throttle brake");
+	pad.buttonsHeldCurrFrame = BTN_DOWN;
+	CTR_TEST_CHECK(!VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "digital reverse takes priority");
+	pad.buttonsHeldCurrFrame = BTN_L1 | BTN_CIRCLE;
+	pad.stickLX = 255;
+	CTR_TEST_CHECK(VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "steering, hops and items can be used at full throttle");
+	pad.stickLY = 255;
+	CTR_TEST_CHECK(!VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "left stick reverse takes priority");
+	pad.stickLY = 202;
+	CTR_TEST_CHECK(VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "slightly diagonal steering does not request reverse");
+	driver.actionsFlagSet = ACTION_REVERSING_ENGINE;
+	CTR_TEST_CHECK(!VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "easing the stick while reversing maintains reverse");
+	pad.stickLY = 128;
+	CTR_TEST_CHECK(VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "centering the stick immediately resumes acceleration");
+	driver.actionsFlagSet = 0;
+	pad.stickRY = 255;
+	CTR_TEST_CHECK(!VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "right stick reverse takes priority");
+	pad.stickRY = 58;
+	CTR_TEST_CHECK(!VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "manual analog throttle retains its range");
+	pad.stickRY = 132;
+	CTR_TEST_CHECK(VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "a resting stick uses its normal deadzone");
+	race.trafficLightsTimer = 1;
+	CTR_TEST_CHECK(!VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "start-line revs are manual");
+	race.trafficLightsTimer = -1;
+	driver.kartState = KS_MASK_GRABBED;
+	CTR_TEST_CHECK(!VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "retrieval releases the synthetic accelerator");
+	driver.kartState = KS_ENGINE_REVVING;
+	driver.KartStates.RevEngine.boolMaskGrab = true;
+	CTR_TEST_CHECK(!VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "the mask drop leaves the rescue boost to the player");
+	pad.buttonsHeldCurrFrame = BTN_CROSS_one;
+	CTR_TEST_CHECK(!VehPhysProc_CanAutoAccelerate(&race, &driver, &pad) && pad.buttonsHeldCurrFrame == BTN_CROSS_one,
+	               "manual rescue revs are passed through");
+	pad.buttonsHeldCurrFrame = 0;
+	driver.kartState = KS_NORMAL;
+	CTR_TEST_CHECK(VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "automatic throttle resumes as soon as driving resumes");
+	const u32 suppressed[] = {PAUSE_1, MAIN_MENU, LOADING, START_OF_RACE, END_OF_RACE, GAME_CUTSCENE, ADVENTURE_ARENA};
+	for (int i = 0; i < (int)len(suppressed); ++i)
+	{
+		race.gameMode1 = ARCADE_MODE | suppressed[i];
+		CTR_TEST_CHECK(!VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "automatic throttle is limited to active driving");
+	}
+	race.gameMode1 = ARCADE_MODE;
+	driver.actionsFlagSet = ACTION_RACE_FINISHED;
+	CTR_TEST_CHECK(!VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "one player's finish disables their assist");
+	driver.actionsFlagSet = ACTION_BOT;
+	CTR_TEST_CHECK(!VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "bots never receive local driving assistance");
+	driver.actionsFlagSet = 0;
+	driver.drivingAI.enabled = true;
+	CTR_TEST_CHECK(!VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "spectator and validation pilots retain full control");
+	driver.drivingAI.enabled = false;
+	driver.driverID = race.numPlyrCurrGame;
+	CTR_TEST_CHECK(!VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "an extra AI slot cannot inherit a player preference");
+	driver.driverID = 0;
+	packet.plugged = (u8)UNPLUGGED;
+	CTR_TEST_CHECK(!VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "a disconnected controller releases the throttle");
+	pad.ptrControllerPacket = NULL;
+	CTR_TEST_CHECK(!VehPhysProc_CanAutoAccelerate(&race, &driver, &pad), "an unassigned player cannot drive unattended");
+}
 
 static void TestGravityEffects(void)
 {
@@ -216,6 +287,7 @@ static void TestSpeedEffects(void)
 
 int main(void)
 {
+	TestAutoAccelerate();
 	TestGravityEffects();
 	TestJumpRebalance();
 	TestSpeedEffects();

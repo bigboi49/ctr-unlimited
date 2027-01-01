@@ -1,6 +1,7 @@
 #define SDL_MAIN_HANDLED
 
 #include "platform/native_build_info.h"
+#include "platform/native_launch.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,6 +24,7 @@
 #include "platform/graphics/native_antialiasing.h"
 #include "platform/config/native_controls.h"
 #include "platform/config/native_profile.h"
+#include <game/players/RacerProfiles.h>
 #include "platform/native_log.h"
 #include "platform/native_memory.h"
 #include "platform/native_memtrack.h"
@@ -33,6 +35,8 @@
 #include <platform.h>
 
 #include "game/game_unity.h"
+#include "game/Vehicle/VehAIRoad.h"
+#include "game/Vehicle/VehAIManoeuvre.h"
 
 #include "game/zGlobal_RDATA.c"
 #include "game/zGlobal_DATA.c"
@@ -52,6 +56,8 @@
 #include "platform/custom-tracks/native_track_library.c"
 #include "platform/custom-tracks/native_track_file.c"
 #include "platform/custom-tracks/native_track_validate.c"
+#include "platform/custom-tracks/native_track_hazards.c"
+#include "platform/custom-tracks/native_track_environment.c"
 #include "platform/custom-characters/native_character_model.c"
 #include "platform/custom-characters/native_character_library.c"
 #include "platform/custom-characters/native_character_import.c"
@@ -71,8 +77,12 @@ CTR_STATIC_ASSERT((int)SCRAPBOOK < NATIVE_TRACK_CUSTOM_ID_BASE);
 #include "platform/native_gpu_links.c"
 #include "platform/graphics/native_text_vertices.c"
 #include "platform/native_gpu.c"
+#include "platform/native_model_textures.c"
+#include "platform/custom-characters/native_character_preview.c"
 #include "platform/native_gte_core.c"
 #include "platform/native_pgxp.c"
+#include "platform/graphics/native_scenery.c"
+#include "platform/graphics/native_presentation.c"
 #include "platform/native_input.c"
 #include "platform/text/native_text_edit.c"
 #include "platform/native_inline_c.c"
@@ -87,6 +97,8 @@ CTR_STATIC_ASSERT((int)SCRAPBOOK < NATIVE_TRACK_CUSTOM_ID_BASE);
 #include "platform/native_memcard_adapter.c"
 #include "platform/native_memtrack.c"
 #include "platform/native_perf.c"
+#include "platform/native_practice.c"
+#include "platform/native_race_validation.c"
 #include "platform/native_platform.c"
 #include "platform/native_replay_scheduler.c"
 #include "platform/native_renderer.c"
@@ -200,6 +212,32 @@ int main(int argc, char *argv[])
 
 	NativeTextRuntime_DiscoverLanguages();
 	NativeProfile_LoadStartup();
+	if (!NativeLaunch_Parse(argc, argv)) { return NativeConsole_Return(1); }
+	VehAIRoad_SetGuideEnabled(NativeLaunch_Get()->racingGuide);
+	VehAIManoeuvre_SetEnabled(!NativeLaunch_Get()->disableManoeuvrePlanner);
+	const struct NativeLaunchOptions *launch = NativeLaunch_Get();
+    if (launch->normalStart || launch->skipStartupIntro)
+	{
+        g_config.skipIntro = launch->skipStartupIntro;
+		g_config.quickRace = false;
+		g_config.skipStartCountdown = false;
+		g_config.skipPodiumCeremonies = false;
+        printf(NATIVE_LOG_PREFIX "Play launch: startup intro %s; race intros, countdowns and podiums enabled\n",
+               launch->skipStartupIntro ? "skipped" : "enabled");
+	}
+	if (launch->skipIntro) { g_config.skipIntro = true; }
+	if (launch->windowed) { g_config.fullscreen = false; }
+	if (launch->testPodium) { g_config.skipPodiumCeremonies = false; }
+	if (launch->testRace || launch->testCharacterSelect)
+	{
+		g_config.developerHacksEnabled = true;
+		g_config.quickRace = true;
+		// An isolated time-trial field still gets the normal rev meter and
+		// start lights so launch boosts must be earned at the green light.
+		g_config.skipStartCountdown = launch->trialFieldSeed == 0;
+		g_config.raceKartCount = launch->racers;
+		if (launch->validationSplit) { g_config.extendedMultiplayer = true; }
+	}
 	if (!NativeLanguageDisc_HasAnyText())
 	{
 		g_config.retailTextPriority = RETAIL_TEXT_PRIORITY_EXPANDED;
@@ -213,7 +251,8 @@ int main(int argc, char *argv[])
 	}
 #endif
 
-Platform_Init("Crash Team Racing Expanded", 800, 600);
+	const bool crewProof=launch->twinProof[0] || (launch->twinLocal && launch->validationSplit && launch->captureHud);
+	Platform_Init("Crash Team Racing Expanded",crewProof ? 1600 : 800,crewProof ? 900 : 600);
 
 #if defined(CTR_INTERNAL)
 	if (NativePerf_ConfigureFromArgs(argc, argv) != 0)
@@ -263,12 +302,40 @@ Platform_Init("Crash Team Racing Expanded", 800, 600);
 		fprintf(stderr, "[Custom Tracks] Asset path is too long.\n");
 	}
 
+	// Honour Custom Content switches for explicit test launches too. Falling
+	// back to a different course would give a benchmark the wrong identity.
+	if (launch->testRace || launch->testTrackMenu)
+	{
+		const struct NativeTrackRegistry *tracks = NativeTrackLibrary_Current();
+		const char *requested[] = {launch->trackIdentity, launch->previousTrack};
+		for (int i = 0; i < (int)len(requested); ++i)
+		{
+			int id;
+			if (requested[i][0] && NativeTrackRegistry_Find(tracks, requested[i], &id) &&
+			    !NativeTrackLibrary_IsEnabled(NativeTrackRegistry_Get(tracks, id)))
+			{
+				fprintf(stderr, "[Test Race] Track '%s' is disabled in Custom Content.\n", requested[i]);
+				NativeTrackLibrary_Shutdown();
+				Platform_LogFlush();
+				Platform_Shutdown();
+				return NativeConsole_Return(1);
+			}
+		}
+	}
+
 	NativeCharacterLibrary_RefreshAssets();
-	const int result = CTR_Main();
+	const bool playSession = !launch->testRace && !launch->testPodium && !launch->testCharacterSelect && !launch->testTrackMenu &&
+	                         !launch->validationPrefix[0] && !launch->benchmarkPrefix[0] && !NativeReplayScheduler_IsPlayback();
+	RacerSession_Start(playSession ? "racer-profiles.dat" : NULL);
+	int result = CTR_Main();
+	if (launch->practicePlan[0] && !NativePractice_Close()) { result = 1; }
+	if (g_twin.crew) { Twin_Quit(); }
+	RacerSession_End();
 
 	NativeTrackLibrary_Shutdown();
 	NativeCharacterLibrary_Shutdown();
 	LOAD_ResetCharacterIcons();
+	LOAD_ResetCharacterModelCache();
 	Platform_Shutdown();
 	return NativeConsole_Return(result);
 }

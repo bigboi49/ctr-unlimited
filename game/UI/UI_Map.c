@@ -1,5 +1,8 @@
 #include <common.h>
 #include <character_defaults.h>
+#include <platform/custom-tracks/native_track_map.h>
+#include <platform/custom-tracks/native_track_registry.h>
+#include "UI_MapLayout.h"
 
 enum UIMapConstants
 {
@@ -14,8 +17,7 @@ enum UIMapConstants
 	UI_MAP_MODE_90_DEGREES = 1,
 	UI_MAP_MODE_180_DEGREES = 2,
 	UI_MAP_ICON_Y_OFFSET = 0x10,
-	UI_MAP_3P_OFFSET_X = 60,
-	UI_MAP_3P_OFFSET_Y = 10,
+
 	UI_MAP_PLAYER_ICON_AI = 0x31,
 	UI_MAP_PLAYER_ICON_HUMAN = 0x32,
 	UI_MAP_WARPBALL_ICON = 0x20,
@@ -25,8 +27,25 @@ enum UIMapConstants
 	UI_MAP_ARROW_ROT_FLAG = 0x1000,
 	UI_MAP_ICON_SCALE = 0x1000,
 	UI_MAP_ADV_ARROW_SCALE = 0x800,
-	UI_MAP_RIGHT_EDGE = 500,
 };
+
+static bool UI_Map_BuilderRect(const struct UIMap *map, struct NativeTrackMapSize *size)
+{
+	const struct GameTracker *game = sdata->gGT;
+	if (!map || game->levelID < NATIVE_TRACK_CUSTOM_ID_BASE || (game->gameMode1 & MAIN_MENU) ||
+	    map->mode != UI_MAP_MODE_0_DEGREES || !NativeTrackMap_IsBuilderSize(map->iconSizeX, map->iconSizeY) ||
+	    !game->ptrIcons[3] ||
+	    memcmp(game->ptrIcons[3]->name, "townmap0", 9) != 0)
+	{
+		return false;
+	}
+	int spanX = map->worldEndX - map->worldStartX;
+	int spanZ = map->worldEndY - map->worldStartY;
+	if (spanX <= 0 || spanZ <= 0) { return false; }
+	*size = NativeTrackMap_Fit(spanX, spanZ, NATIVE_TRACK_MAP_RACE_WIDTH, NATIVE_TRACK_MAP_RACE_HEIGHT);
+	size->width -= Widescreen_FixedEdgeShift(size->width);
+	return true;
+}
 
 
 void UI_Map_DrawMap(struct Icon *mapTop, struct Icon *mapBottom, s32 posX, s32 posY, struct PrimMem *primMem, u32 *otMem, u32 colorID)
@@ -70,7 +89,10 @@ void UI_Map_DrawMap(struct Icon *mapTop, struct Icon *mapBottom, s32 posX, s32 p
 	}
 
 	// position of the bottom margin of the primitive for the bottom half of the minimap
-	mapBottomHeight = mapBottom->texLayout.v2 - mapBottom->texLayout.v0;
+	struct NativeTrackMapSize size = {0};
+	bool builder = mapMetadata && UI_Map_BuilderRect(&mapMetadata->map, &size);
+	int drawWidth = builder ? size.width : 0;
+	mapBottomHeight = builder ? size.height / 2 : mapBottom->texLayout.v2 - mapBottom->texLayout.v0;
 
 	p = (POLY_FT4 *)primMem->cursor;
 
@@ -85,14 +107,14 @@ void UI_Map_DrawMap(struct Icon *mapTop, struct Icon *mapBottom, s32 posX, s32 p
 		CtrGpu_WriteColorCode(&p->r0, color);
 
 		// position of the top margin of the primitive for the top half of the minimap
-		mapTopHeight = posY - (((u16)mapTop->texLayout.v2 - (u16)mapTop->texLayout.v0) + mapBottomHeight);
+		mapTopHeight = posY - (builder ? size.height : mapTop->texLayout.v2 - mapTop->texLayout.v0 + mapBottomHeight);
 
 		p->y0 = mapTopHeight;
 		p->y1 = mapTopHeight;
 		p->y2 = posY - mapBottomHeight;
 		p->y3 = posY - mapBottomHeight;
 
-		UI_Map_DrawMap_ExtraFunc(mapTop, p, posX, 0, primMem, otMem, transparency);
+		UI_Map_DrawMap_ExtraFunc(mapTop, p, posX, drawWidth, primMem, otMem, transparency);
 
 		p = p + 1;
 	}
@@ -105,23 +127,20 @@ void UI_Map_DrawMap(struct Icon *mapTop, struct Icon *mapBottom, s32 posX, s32 p
 	p->y2 = posY;
 	p->y3 = posY;
 
-	UI_Map_DrawMap_ExtraFunc(mapBottom, p, posX, 0, primMem, otMem, transparency);
+	UI_Map_DrawMap_ExtraFunc(mapBottom, p, posX, drawWidth, primMem, otMem, transparency);
 
 	primMem->cursor = p + 1;
 }
 
-void UI_Map_DrawMap_ExtraFunc(struct Icon *icon, POLY_FT4 *p, s16 posX, s16 empty, struct PrimMem *primMem, u32 *otMem, u32 transparency)
+void UI_Map_DrawMap_ExtraFunc(struct Icon *icon, POLY_FT4 *p, s16 posX, s16 drawWidth, struct PrimMem *primMem, u32 *otMem, u32 transparency)
 {
-	(void)empty;
 	(void)primMem;
 	s16 leftX;
 	s16 sizeX;
 
 	sizeX = icon->texLayout.u1 - icon->texLayout.u0;
 
-	// posX is the right side,
-	// letftX is the left side
-	leftX = Widescreen_ScaleXFromAnchor(posX - sizeX, posX);
+	leftX = drawWidth > 0 ? posX - drawWidth : Widescreen_ScaleXFromAnchor(posX - sizeX, posX);
 
 	p->x0 = leftX;
 	p->x1 = posX;
@@ -238,15 +257,23 @@ static void UI_Map_DrawIconColors(struct UIMap *map, const s32 worldPos[3], int 
 	posX = worldPos[0];
 	posY = worldPos[2];
 
-	UI_Map_GetIconPos(map, &posX, &posY);
-
-	struct Icon **iconPtrArray = ICONGROUP_GETICONS(sdata->gGT->iconGroup[UI_MAP_ICON_GROUP]);
+	struct Icon **iconPtrArray = ICONGROUP_GETICONS(gGT->iconGroup[UI_MAP_ICON_GROUP]);
 	struct Icon *icon = iconPtrArray[iconID];
-	if (icon != NULL)
+	if (!icon) { return; }
+
+	int width = ((icon->texLayout.u1 - icon->texLayout.u0) * scale) >> 12;
+	struct NativeTrackMapSize size;
+	if (UI_Map_BuilderRect(map, &size))
 	{
-		// DrawPolyGT4 compresses around the icon's center, but posX is its
-		// original left edge. Keep that edge in the map's coordinate space.
-		int width = ((icon->texLayout.u1 - icon->texLayout.u0) * scale) >> 12;
+		int height = ((icon->texLayout.v2 - icon->texLayout.v0) * scale) >> 12;
+		posX = UI_Map_Right(gGT->numPlyrCurrGame) - size.width +
+		       NativeTrackMap_IconEdge(posX, map->worldStartX, map->worldEndX, size.width, width);
+		posY = UI_Map_Bottom(gGT->numPlyrCurrGame) - size.height +
+		       NativeTrackMap_IconEdge(posY, map->worldStartY, map->worldEndY, size.height, height);
+	}
+	else
+	{
+		UI_Map_GetIconPos(map, &posX, &posY);
 		posX -= Widescreen_CenteredEdgeShift(width);
 	}
 
@@ -299,9 +326,8 @@ void UI_Map_DrawDrivers(struct UIMap *map, struct Thread *bucket, s16 *driverIco
 		// default (AI)
 		iconID = UI_MAP_PLAYER_ICON_AI;
 
-		// TO-DO: Should we just spawn player threads
-		// and enable the AI flag anyway? What would it do?
-		if ((d->actionsFlagSet & ACTION_BOT) == 0)
+		// Native AI shares player physics, but keeps a steady AI marker.
+		if ((d->actionsFlagSet & ACTION_BOT) == 0 && !d->drivingAI.enabled)
 
 		{
 			// If this is an even numbered frame

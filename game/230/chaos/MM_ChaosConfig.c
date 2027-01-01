@@ -383,7 +383,7 @@ static void MM_MenuProc_ChaosConfig(struct RectMenu *menu)
 	struct GameTracker *gGT = sdata->gGT;
 	struct ChaosSettings *settings = &sdata->chaosSettings;
 	uint32_t *ot = gGT->backBuffer->otMem.uiOT;
-	struct GamepadBuffer *pad = &sdata->gGamepads->gamepad[0];
+	struct GamepadBuffer *pad = SharedMenu_Pad();
 	struct ChaosMenuState *state = &sdata->chaosMenu;
 	const bool readOnly = state->returnMenu != NULL;
 	struct GamepadBuffer pauseInput;

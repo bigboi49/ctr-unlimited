@@ -1,5 +1,10 @@
+#include <platform/native_model_textures.h>
 #include <common.h>
+#include <platform.h>
+#include <quadblock_vertices.h>
+#include <platform/graphics/native_presentation.h>
 #include "../RenderLevel/RenderLevelLod.h"
+#include "../RenderLevel/RenderLevelTextures.h"
 
 struct DrawLevelOvr1PFaceSelector
 {
@@ -372,7 +377,7 @@ static int DrawLevelOvr1P_IsPlausibleTextureLayout(const struct TextureLayout *t
 		return 0;
 	}
 
-	return (texture->tpage & 0xfe00) == 0;
+	return (texture->tpage & 0xfe00) == 0 || NativeModelTextures_Find(texture->tpage, texture->clut) != 0;
 }
 
 // NOTE(aalhendi): Native data-boundary shim. Retail ptrmap leaves PSX address
@@ -477,7 +482,7 @@ static int DrawLevelOvr1P_IsNativeLevelTexturePointer(u32 value)
 
 static int DrawLevelOvr1P_TreatAsRetailNegativeTextureWord(u32 value)
 {
-	return (s32)value < 0 || DrawLevelOvr1P_IsNativeLevelTexturePointer(value);
+	return value && ((s32)value < 0 || DrawLevelOvr1P_IsNativeLevelTexturePointer(value));
 }
 
 static int DrawLevelOvr1P_IsRetailOtActiveSlotWord(u32 slotWord)
@@ -609,7 +614,8 @@ static struct TextureLayout *DrawLevelOvr1P_GetProjectedMidTexture(const struct 
 		return NULL;
 	}
 
-	u32 mosaicWord = DrawLevelOvr1P_ReadPackedWord((const u8 *)texture + 0x24);
+	const u8 *mosaicSlot = (const u8 *)texture + 0x24;
+	u32 mosaicWord = RenderLevelTextures_IsInline(mosaicSlot) ? 0 : DrawLevelOvr1P_ReadPackedWord(mosaicSlot);
 
 	// NOTE(aalhendi): Retail stores texture+0x24 at scratch 0x84 for the
 	// deepest-frame UV reload path.
@@ -1057,9 +1063,9 @@ static void DrawLevelOvr1P_StoreProjectedDepthWord(struct DrawLevelOvr1PScratchV
 static void Ovr226_800a0f78_ProjectVertexTripleFullDepth(struct LevVertex *vertices, const struct QuadBlock *block,
                                                          struct DrawLevelOvr1PScratchVertex *projected, int index0, int index1, int index2)
 {
-	struct LevVertex *vertex0 = &vertices[block->index[index0]];
-	struct LevVertex *vertex1 = &vertices[block->index[index1]];
-	struct LevVertex *vertex2 = &vertices[block->index[index2]];
+	struct LevVertex *vertex0 = &vertices[QuadBlock_VertexIndex(block, index0)];
+	struct LevVertex *vertex1 = &vertices[QuadBlock_VertexIndex(block, index1)];
+	struct LevVertex *vertex2 = &vertices[QuadBlock_VertexIndex(block, index2)];
 	u32 depth0;
 	u32 depth1;
 	u32 depth2;
@@ -1081,7 +1087,7 @@ static void Ovr226_800a0f78_ProjectVertexTripleFullDepth(struct LevVertex *verti
 static void Ovr226_800a1024_ProjectFullDynamicLowFourth(struct LevVertex *vertices, const struct QuadBlock *block,
                                                         struct DrawLevelOvr1PScratchVertex *projected)
 {
-	struct LevVertex *vertex = &vertices[block->index[3]];
+	struct LevVertex *vertex = &vertices[QuadBlock_VertexIndex(block, 3)];
 	u32 depth;
 
 	DrawLevelOvr1P_CopySourceVertex(&projected[3], vertex);
@@ -1142,9 +1148,9 @@ static void DrawLevelOvr1P_CopyProjectedSource(struct LevVertex *vertex, struct 
 static int DrawLevelOvr1P_ProjectListVertexTriple(struct LevVertex *vertices, const struct QuadBlock *block, struct DrawLevelOvr1PScratchVertex *projected,
                                                   int index0, int index1, int index2, enum DrawLevelOvr1PProjectedSource source)
 {
-	struct LevVertex *vertex0 = &vertices[block->index[index0]];
-	struct LevVertex *vertex1 = &vertices[block->index[index1]];
-	struct LevVertex *vertex2 = &vertices[block->index[index2]];
+	struct LevVertex *vertex0 = &vertices[QuadBlock_VertexIndex(block, index0)];
+	struct LevVertex *vertex1 = &vertices[QuadBlock_VertexIndex(block, index1)];
+	struct LevVertex *vertex2 = &vertices[QuadBlock_VertexIndex(block, index2)];
 	u32 depth0;
 	u32 depth1;
 	u32 depth2;
@@ -1215,9 +1221,9 @@ static int DrawLevelOvr1P_ProjectListGrid(struct LevVertex *vertices, const stru
 static void DrawLevelOvr1P_ProjectRenderedVertexTriple(struct LevVertex *vertices, const struct QuadBlock *block, struct DrawLevelOvr1PScratchVertex *projected,
                                                        int index0, int index1, int index2, enum DrawLevelOvr1PProjectedSource source)
 {
-	struct LevVertex *vertex0 = &vertices[block->index[index0]];
-	struct LevVertex *vertex1 = &vertices[block->index[index1]];
-	struct LevVertex *vertex2 = &vertices[block->index[index2]];
+	struct LevVertex *vertex0 = &vertices[QuadBlock_VertexIndex(block, index0)];
+	struct LevVertex *vertex1 = &vertices[QuadBlock_VertexIndex(block, index1)];
+	struct LevVertex *vertex2 = &vertices[QuadBlock_VertexIndex(block, index2)];
 	u32 depth0;
 	u32 depth1;
 	u32 depth2;
@@ -1415,7 +1421,35 @@ static int DrawLevelOvr1P_IsProjectedPolyOffscreenPacked(const struct DrawLevelO
 	// NOTE(aalhendi): Retail uses packed SXY sign bits to reject polys that are
 	// wholly left/right/top/bottom of the pushbuffer rectangle.
 	u32 packedReject = ~packedSubOr | packedAnd;
-	return ((s32)packedReject < 0) || ((s32)(packedReject << 16) < 0);
+	const bool rejected = ((s32)packedReject < 0) || ((s32)(packedReject << 16) < 0);
+	if (rejected && NativePresentation_Active())
+	{
+		float vertices[4][3];
+		for (int i = 0; i < count; i++)
+		{
+			const struct DrawLevelOvr1PScratchVertex *vertex = &projected[indices[i]];
+			NativePgxpVertex precise;
+			const u32 packed = DrawLevelOvr1P_PackProjectedSxy(vertex);
+			if (!NativePgxp_Lookup(&vertex->posScreen[0], packed, &precise))
+			{
+				// Missing precision uses the same bounded guard as model packets.
+				u32 points[4];
+				for (int j = 0; j < count; j++)
+				{
+					points[j] = DrawLevelOvr1P_PackProjectedSxy(&projected[indices[j]]);
+				}
+				return !NativePresentation_KeepPackedPolygon(points, count, (u16)packedWindow, (u16)(packedWindow >> 16));
+			}
+			vertices[i][0] = precise.x;
+			vertices[i][1] = precise.y;
+			vertices[i][2] = precise.w;
+		}
+		if (NativePresentation_KeepStaticPolygon(vertices, count, (u16)packedWindow, (u16)(packedWindow >> 16)))
+		{
+			return 0;
+		}
+	}
+	return rejected;
 }
 
 static int DrawLevelOvr1P_IsProjectedFaceOffscreen(struct PushBuffer *pb, const struct DrawLevelOvr1PScratchVertex *projected, const int *indices)
@@ -2318,7 +2352,7 @@ static void Ovr226_800a1408_AdjustFullDynamicMidVertex(struct DrawLevelOvr1PScra
 	struct DrawLevelOvr1PScratchVertex *mid = &projected[midIndex];
 	const struct DrawLevelOvr1PScratchVertex *endpointA = &projected[endpointAIndex];
 	const struct DrawLevelOvr1PScratchVertex *endpointB = &projected[endpointBIndex];
-	const struct LevVertex *levMid = &vertices[block->index[midIndex]];
+	const struct LevVertex *levMid = &vertices[QuadBlock_VertexIndex(block, midIndex)];
 	s16 midpoint[3];
 
 	s32 factor = (s32)((DrawLevelOvr1P_ReadWord(mid, 0x10) - DrawLevelOvr1P_RenderScratch()->fullDynamicFadeDepthStart) << 2);
@@ -3228,6 +3262,7 @@ static void DrawLevelOvr1P_SetListHandlersSeedRenderedCursor(int enabled)
 
 static int DrawLevelOvr1P_ConsumeClipRecords(struct PushBuffer *pb, struct PrimMem *primMem)
 {
+	NativePresentation_BeginStatic(pb, false);
 	u8 *start = DrawLevelOvr1P_GetClipRecordStart();
 	u8 *cursor = start;
 	u8 *end = DrawLevelOvr1P_GetClipRecordCursor();
@@ -3255,8 +3290,10 @@ static int DrawLevelOvr1P_ConsumeClipRecords(struct PushBuffer *pb, struct PrimM
 		return 1;
 	}
 
+	unsigned processed = 0;
 	while (cursor < end)
 	{
+		if ((++processed & 31u) == 0) { Platform_SceneryCheckpoint(); }
 		struct DrawLevelOvr1PClipRecord *record = (struct DrawLevelOvr1PClipRecord *)cursor;
 		int count = (record->header & 1) != 0 ? 4 : 3;
 		u32 recordSize = DrawLevelOvr1P_GetClipRecordSize(count);
@@ -4442,7 +4479,8 @@ static struct TextureLayout *Ovr226_800a3e00_SelectGround4x1SelectorTexture(cons
 		return NULL;
 	}
 
-	u32 mosaicWord = DrawLevelOvr1P_ReadPackedWord((const u8 *)texture + 0x24);
+	const u8 *mosaicSlot = (const u8 *)texture + 0x24;
+	u32 mosaicWord = RenderLevelTextures_IsInline(mosaicSlot) ? 0 : DrawLevelOvr1P_ReadPackedWord(mosaicSlot);
 	DrawLevelOvr1P_Scratch()->mosaicTextureWord = mosaicWord;
 
 	if ((s32)maxDepth < DrawLevelOvr1P_RenderScratch()->textureLodDepthThreshold0)
@@ -7187,6 +7225,7 @@ static void DrawLevelOvr1P_SetRenderedOverflowBase(struct QuadBlock **renderedLi
 static void DrawLevelOvr1P_SetViewportScratchContext(struct PushBuffer *pb, const int *visFaceList, u8 *clipStart, u8 *clipCursor,
                                                      struct QuadBlock **renderedOverflowBase)
 {
+	NativePresentation_BeginStatic(pb, false);
 	DrawLevelOvr1P_SetRenderedListCursor(renderedOverflowBase);
 	DrawLevelOvr1P_SetClipRecordCursor(clipCursor);
 	DrawLevelOvr1P_Scratch()->visFaceListPtr32 = (u32)(u32)visFaceList;
@@ -7797,8 +7836,8 @@ static int Ovr226_800a1338_DispatchFullDynamicLowDirect(struct PushBuffer *pb, s
 
 static void Ovr226_800a11e0_ProjectFullDynamicLastPair(struct LevVertex *vertices, const struct QuadBlock *block, struct DrawLevelOvr1PScratchVertex *projected)
 {
-	struct LevVertex *vertex7 = &vertices[block->index[7]];
-	struct LevVertex *vertex8 = &vertices[block->index[8]];
+	struct LevVertex *vertex7 = &vertices[QuadBlock_VertexIndex(block, 7)];
+	struct LevVertex *vertex8 = &vertices[QuadBlock_VertexIndex(block, 8)];
 	s16 unusedSxy[2];
 	u32 depth7;
 	u32 depth8;
@@ -7887,6 +7926,23 @@ static int Ovr226_800a0f34_ConsumeFullDynamicVisibilityBit(void)
 	return (s32)shifted < 0;
 }
 
+static inline bool DrawLevelOvr1P_OutsideView(const struct PushBuffer *pb, const struct QuadBlock *block,
+                                           const struct LevVertex *vertices)
+{
+	const struct BoundingBox *b = &block->bbox;
+	if (!NativePresentation_LevelBoxOutside(pb, b)) { return false; }
+
+	// Some imported bounds cover only the corners. Keep animated or raised
+	// intermediate vertices on the ordinary clipping path if they escape it.
+	for (int i = 0; i < 9; ++i)
+	{
+		const SVec3 p = vertices[QuadBlock_VertexIndex(block, i)].pos;
+		if (p.x < b->min.x || p.y < b->min.y || p.z < b->min.z ||
+		    p.x > b->max.x || p.y > b->max.y || p.z > b->max.z) { return false; }
+	}
+	return true;
+}
+
 static int Ovr226_800a0ef4_DrawFullDynamicBspList(struct VisMemBspListNode *slot, struct PushBuffer *pb, struct mesh_info *mesh, struct PrimMem *primMem,
                                                   const int *visFaceList)
 {
@@ -7911,7 +7967,9 @@ static int Ovr226_800a0ef4_DrawFullDynamicBspList(struct VisMemBspListNode *slot
 				return 0;
 			}
 
-			if (Ovr226_800a0f34_ConsumeFullDynamicVisibilityBit() && !Chaos_HideCameraQuadBlock(pb, block, mesh->ptrVertexArray))
+			if (Ovr226_800a0f34_ConsumeFullDynamicVisibilityBit() &&
+			    !DrawLevelOvr1P_OutsideView(pb, block, mesh->ptrVertexArray) &&
+			    !Chaos_HideCameraQuadBlock(pb, block, mesh->ptrVertexArray))
 			{
 				if (!Ovr226_800a0f78_EmitFullDynamicQuadBlock(pb, primMem, block, vertices))
 				{
@@ -8011,7 +8069,9 @@ static int DrawLevelOvr1P_DrawSplitGroundListABspList(struct VisMemBspListNode *
 				return 0;
 			}
 
-			if (Ovr226_800a0f34_ConsumeFullDynamicVisibilityBit() && !Chaos_HideCameraQuadBlock(pb, block, mesh->ptrVertexArray))
+			if (Ovr226_800a0f34_ConsumeFullDynamicVisibilityBit() &&
+			    !DrawLevelOvr1P_OutsideView(pb, block, mesh->ptrVertexArray) &&
+			    !Chaos_HideCameraQuadBlock(pb, block, mesh->ptrVertexArray))
 			{
 				if (!DrawLevelOvr1P_EmitSplitGroundListAQuadBlock(pb, primMem, mesh, block))
 				{
@@ -8128,6 +8188,7 @@ static int DrawLevelOvr1P_DrawNonWaterRenderedList(struct QuadBlock **renderedLi
 		return 1;
 	}
 
+	unsigned processed = 0;
 	while (1)
 	{
 		struct QuadBlock *block = *renderedList;
@@ -8143,6 +8204,7 @@ static int DrawLevelOvr1P_DrawNonWaterRenderedList(struct QuadBlock **renderedLi
 			return 1;
 		}
 
+		if ((++processed & 31u) == 0) { Platform_SceneryCheckpoint(); }
 		DrawLevelOvr1P_ProjectRenderedGrid(vertices, block, projected, DRAW_LEVEL_OVR1P_PROJECTED_SOURCE_POS_FLAGS, slotMode);
 
 		for (int faceIndex = 0; faceIndex < 4; faceIndex++)
@@ -8251,6 +8313,10 @@ static int DrawLevelOvr1P_DrawBspListQuadBlocks(struct VisMemBspListNode *slot, 
 
 	u32 reserve = DrawLevelOvr1P_GetBspListReserve(role);
 
+	// Native levels can spend most of the tick in BSP traversal before
+	// reaching the near-detail list. Check for a due swap during both
+	// passes without changing visibility, draw order or the game clock.
+	unsigned processed = 0;
 	while (slot != NULL)
 	{
 		struct BSP *bsp = slot->bsp;
@@ -8262,12 +8328,15 @@ static int DrawLevelOvr1P_DrawBspListQuadBlocks(struct VisMemBspListNode *slot, 
 
 		while (quadCount > 0)
 		{
+			if ((++processed & 31u) == 0) { Platform_SceneryCheckpoint(); }
 			if (!DrawLevelOvr1P_HasBucketPrimReserve(primMem, reserve))
 			{
 				return 0;
 			}
 
-			if (Ovr226_800a0f34_ConsumeFullDynamicVisibilityBit() && !Chaos_HideCameraQuadBlock(pb, block, mesh->ptrVertexArray))
+			if (Ovr226_800a0f34_ConsumeFullDynamicVisibilityBit() &&
+			    !DrawLevelOvr1P_OutsideView(pb, block, mesh->ptrVertexArray) &&
+			    !Chaos_HideCameraQuadBlock(pb, block, mesh->ptrVertexArray))
 			{
 				if (!DrawLevelOvr1P_EmitBspListQuadBlock(pb, primMem, mesh, block, role))
 				{
@@ -8937,6 +9006,7 @@ static int Ovr226_800a1e30_DrawWaterBspList(struct VisMemBspListNode *slot, stru
 {
 	Ovr226_800a1e30_SeedWaterListState();
 
+	unsigned processed = 0;
 	while (slot != NULL)
 	{
 		struct BSP *bsp = slot->bsp;
@@ -8948,6 +9018,7 @@ static int Ovr226_800a1e30_DrawWaterBspList(struct VisMemBspListNode *slot, stru
 
 		while (quadCount > 0)
 		{
+			if ((++processed & 31u) == 0) { Platform_SceneryCheckpoint(); }
 			if (!DrawLevelOvr1P_HasBucketPrimReserve(primMem, DRAW_LEVEL_OVR1P_BUCKET_RESERVE_DEFAULT))
 			{
 				return 0;
@@ -9423,6 +9494,7 @@ static int Ovr226_800a2904_DrawWaterRenderedListWithDefaultHandler(struct QuadBl
 		return 1;
 	}
 
+	unsigned processed = 0;
 	while (1)
 	{
 		struct QuadBlock *block = *renderedList;
@@ -9438,6 +9510,7 @@ static int Ovr226_800a2904_DrawWaterRenderedListWithDefaultHandler(struct QuadBl
 			return 1;
 		}
 
+		if ((++processed & 31u) == 0) { Platform_SceneryCheckpoint(); }
 		if (!DrawLevelOvr1P_DrawRenderedWaterQuadBlockWithDefaultHandler(pb, primMem, mesh, block, defaultHandlerAddress))
 		{
 			return 0;

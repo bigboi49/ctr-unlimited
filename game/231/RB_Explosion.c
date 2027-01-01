@@ -40,6 +40,7 @@ void RB_Explosion_InitPotion(struct Instance *inst)
 	birth.objSize = 0;
 	birth.parent = NULL;
 	shatterInst = INSTANCE_BirthWithThread_Stack(&birth);
+	if (!shatterInst) { return; }
 
 	shatterInst->flags |= (PIXEL_LOD | CUSTOM_MATRIX);
 

@@ -4,6 +4,9 @@
 #include <macros.h>
 
 #include "platform/native_audio.h"
+#include "platform/native_launch.h"
+#include "platform/native_renderer.h"
+#include "graphics/native_frame_check.h"
 #include "platform/native_log.h"
 #include "platform/native_path.h"
 
@@ -83,6 +86,7 @@ global_variable const struct NativePerfBucketInfo s_bucketInfo[NATIVE_PERF_BUCKE
     {"swap_window_ms", 1},
     {"vsync_wait_ms", 0},
     {"audio_vblank_ms", 1},
+    {"ai_decisions_ms", 0},
 };
 
 global_variable FILE *s_csvFile;
@@ -247,6 +251,29 @@ internal s32 NativePerf_SetOutputDir(const char *path)
 	return 1;
 }
 
+static struct
+{
+	u32 draws, triangles, sceneryDraws, sceneryTriangles, sceneryTwoPass, otherTwoPass;
+} s_renderCounts;
+
+void NativePerf_RecordSplit(u32 triangles, int scenery, int twoPass)
+{
+	if (!s_enabled) { return; }
+	const u32 calls = twoPass ? 2 : 1;
+	s_renderCounts.draws += calls;
+	s_renderCounts.triangles += triangles * calls;
+	if (scenery)
+	{
+		s_renderCounts.sceneryDraws += calls;
+		s_renderCounts.sceneryTriangles += triangles * calls;
+		s_renderCounts.sceneryTwoPass += twoPass;
+	}
+	else
+	{
+		s_renderCounts.otherTwoPass += twoPass;
+	}
+}
+
 internal void NativePerf_WriteCsvHeader(FILE *file)
 {
 	fprintf(file, "frame_index,total_ms,work_ms,over_budget_ms,work_over_budget_ms,dominant_bucket,dominant_ms,frameCounter,timer,level_id,game_mode1,"
@@ -258,7 +285,7 @@ internal void NativePerf_WriteCsvHeader(FILE *file)
 		fprintf(file, ",%s", NativePerf_BucketName((enum NativePerfBucket)bucket));
 	}
 
-	fprintf(file, "\n");
+	fprintf(file, ",draw_calls,draw_triangles,scenery_draws,scenery_triangles,scenery_two_pass,other_two_pass\n");
 }
 
 internal enum NativePerfBucket NativePerf_FindDominantBucket(f64 *dominantMsOut)
@@ -382,8 +409,69 @@ internal s32 NativePerf_ArgPresent(int argc, char **argv, const char *name)
 	return 0;
 }
 
+static struct NativeFrameCheck s_frameCheck;
+
+void NativePerf_FrameCheckPresent(void)
+{
+	struct NativeFrameCheck *c = &s_frameCheck;
+	if (!c->running) { return; }
+	const u64 now = SDL_GetPerformanceCounter();
+	if (c->last) { FrameCheck_Add(c, NativePerf_CounterToMs(now - c->last)); }
+	c->last = now;
+}
+
+// The race validator arms this after the countdown, then exits by the
+// ordinary test-race return path. Every measurement uses real-time pacing.
+int NativePerf_FrameCheckTick(const char *prefix, int racers, int views, int performance, int texelBlend, int imports, const char *detail, int reduced)
+{
+	struct NativeFrameCheck *c = &s_frameCheck;
+	if (!c->enabled) { return 1; }
+	if (!c->running) { c->running = 1; return 0; }
+	if (c->total < 30000.0 && c->count < FRAME_CHECK_CAP && c->ticks < FRAME_CHECK_CAP) { return 0; }
+	c->running = 0;
+	char path[600];
+	snprintf(path, sizeof(path), "%s.txt", prefix);
+	FILE *out = fopen(path, "w");
+	if (!out) { fprintf(stderr, "Cannot save frame check to %s\n", path); return 1; }
+	int w=0, h=0;
+	SDL_GetWindowSizeInPixels(SDL_GL_GetCurrentWindow(), &w, &h);
+	const double fps = c->total ? 1000.0 * c->count / c->total : 0.0;
+	const double low = c->worst ? 1000.0 * FRAME_CHECK_WINDOW / c->worst : 0.0;
+	const double p99 = FrameCheck_Percentile(c->interval, c->count, 99);
+	const double work = FrameCheck_Percentile(c->work, c->ticks, 95);
+	const double ticks = c->ticks ? c->ticks : 1;
+	const int rosterOK = !NativeLaunch_Get()->frameRoster[0] || imports == racers;
+	const int smooth = rosterOK && fps >= 59 && low >= 58 && p99 <= 20 && c->over25 * 200 <= c->count && c->over50 == 0;
+	fprintf(out, "%s  |  %d karts, %d view(s), %dx%d output, Performance Mode %s, indexed blending %s\n",
+	        NativeLaunch_Get()->captureHud ? "CAPTURE" : smooth ? "SMOOTH" : "CHECK", racers, views, w, h, performance ? "on" : "off", texelBlend ? "single pass" : "legacy");
+	fprintf(out, "%s\n", NativeRenderer_FrameCheckInfo());
+	fprintf(out, "Custom models loaded %d    Mean submitted triangles %.0f    Peak %.0f per update\n",
+	        imports, c->triangles/ticks, c->peakTriangles);
+	fprintf(out, "Character detail %s    Reduced meshes available %d\n", detail, reduced);
+	if (!rosterOK) { fprintf(out, "INVALID ROSTER - some requested imports were unavailable.\n"); }
+	if (c->gpuCount)
+	{
+		fprintf(out, "P95 GL elapsed %.2f ms per render (includes gaps between commands)\n",
+		        FrameCheck_Percentile(c->gpu, c->gpuCount, 95));
+	}
+	fprintf(out, "Average %.2f FPS    Slowest 120 frames %.2f FPS    %d frames in %.1f s\n",
+	        fps, low, c->count, c->total/1000.0);
+	fprintf(out, "P99 %.2f ms    Longest %.2f ms    Over 25 ms %d    Over 50 ms %d\n",
+	        p99, c->peak, c->over25, c->over50);
+	fprintf(out, "P95 work %.2f ms per update (33.4 ms budget)    %d over budget\n", work, c->overBudget);
+	fprintf(out, "Mean ms per update   Track %.2f   Objects %.2f   Submission %.2f   AI %.2f   Draws %.0f\n",
+	        c->level/ticks, c->objects/ticks, c->submit/ticks, c->ai/ticks, c->draws/ticks);
+	fclose(out);
+	return 1;
+}
+
 int NativePerf_ConfigureFromArgs(int argc, char **argv)
 {
+	if (NativeLaunch_Get()->frameCheck)
+	{
+		s_enabled = s_frameCheck.enabled = 1;
+		return 0;
+	}
 	const char *outputDir = NativePerf_ArgValue(argc, argv, "--perf-dir");
 	const s32 perfEnabled = NativePerf_ArgPresent(argc, argv, "--perf") || (outputDir != NULL);
 
@@ -443,6 +531,11 @@ int NativePerf_IsEnabled(void)
 
 void NativePerf_Shutdown(void)
 {
+	if (s_frameCheck.enabled)
+	{
+		s_enabled = s_frameOpen = s_frameCheck.enabled = 0;
+		return;
+	}
 	if (!s_enabled)
 	{
 		return;
@@ -488,6 +581,11 @@ void NativePerf_Shutdown(void)
 
 void NativePerf_RecordGpuFrame(u32 frameIndex, f64 gpuMs)
 {
+	if (s_frameCheck.running && s_frameCheck.gpuCount < FRAME_CHECK_CAP)
+	{
+		s_frameCheck.gpu[s_frameCheck.gpuCount++] = gpuMs;
+		return;
+	}
 	if (!s_enabled || (s_gpuCsvFile == NULL))
 	{
 		return;
@@ -514,6 +612,7 @@ void NativePerf_BeginFrame(const struct NativePerfFrameInfo *info)
 		NativePerf_EndFrame(info);
 	}
 
+	memset(&s_renderCounts, 0, sizeof(s_renderCounts));
 	memset(s_frameBucketMs, 0, sizeof(s_frameBucketMs));
 	memset(s_scopeDepth, 0, sizeof(s_scopeDepth));
 	memset(s_scopeStartCounter, 0, sizeof(s_scopeStartCounter));
@@ -544,6 +643,25 @@ void NativePerf_EndFrame(const struct NativePerfFrameInfo *info)
 		workMs = 0.0;
 	}
 
+	if (s_frameCheck.enabled)
+	{
+		struct NativeFrameCheck *c = &s_frameCheck;
+		if (c->running && c->ticks < FRAME_CHECK_CAP)
+		{
+			c->work[c->ticks++] = workMs;
+			c->overBudget += workMs > 1000.0 / 30.0;
+			c->level += s_frameBucketMs[NATIVE_PERF_BUCKET_MAINFRAME_LEVEL_GEOMETRY];
+			c->objects += s_frameBucketMs[NATIVE_PERF_BUCKET_MAINFRAME_EXECUTE_INSTANCES];
+			c->submit += s_frameBucketMs[NATIVE_PERF_BUCKET_RENDER_SUBMIT];
+			c->ai += s_frameBucketMs[NATIVE_PERF_BUCKET_AI_DECISIONS];
+			c->draws += s_renderCounts.draws;
+			c->triangles += s_renderCounts.triangles;
+			if (c->peakTriangles < s_renderCounts.triangles) { c->peakTriangles = s_renderCounts.triangles; }
+		}
+		s_frameOpen = 0;
+		return;
+	}
+
 	f64 overBudgetMs = (totalMs > NATIVE_PERF_FRAME_BUDGET_MS) ? (totalMs - NATIVE_PERF_FRAME_BUDGET_MS) : 0.0;
 	f64 workOverBudgetMs = (workMs > NATIVE_PERF_FRAME_BUDGET_MS) ? (workMs - NATIVE_PERF_FRAME_BUDGET_MS) : 0.0;
 	enum NativePerfBucket dominantBucket = NativePerf_FindDominantBucket(&dominantMs);
@@ -563,7 +681,8 @@ void NativePerf_EndFrame(const struct NativePerfFrameInfo *info)
 		fprintf(s_csvFile, ",%.3f", s_frameBucketMs[bucket]);
 		s_bucketTotals[bucket] += s_frameBucketMs[bucket];
 	}
-	fprintf(s_csvFile, "\n");
+	fprintf(s_csvFile, ",%u,%u,%u,%u,%u,%u\n", s_renderCounts.draws, s_renderCounts.triangles, s_renderCounts.sceneryDraws,
+	        s_renderCounts.sceneryTriangles, s_renderCounts.sceneryTwoPass, s_renderCounts.otherTwoPass);
 
 	s_rowsSinceFlush++;
 	if (s_rowsSinceFlush >= NATIVE_PERF_FLUSH_INTERVAL)

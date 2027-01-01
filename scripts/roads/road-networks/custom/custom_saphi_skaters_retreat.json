@@ -1,0 +1,293 @@
+{
+  "symbol": "custom_saphi_skaters_retreat",
+  "identity": "saphi:42",
+  "directory": "saphi-skaters-retreat",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "boundary_cost": 2,
+  "links": [],
+  "areas": [
+    {
+      "quad": 469,
+      "checkpoint": 40,
+      "exclude": true
+    },
+    {
+      "quad": 470,
+      "checkpoint": 41,
+      "exclude": true
+    },
+    {
+      "quad": 505,
+      "checkpoint": 46,
+      "exclude": true
+    },
+    {
+      "quad": 577,
+      "checkpoint": 38,
+      "exclude": true
+    },
+    {
+      "quad": 578,
+      "checkpoint": 38,
+      "exclude": true
+    },
+    {
+      "quad": 674,
+      "checkpoint": 38,
+      "exclude": true
+    },
+    {
+      "quad": 675,
+      "checkpoint": 38,
+      "exclude": true
+    },
+    {
+      "quad": 676,
+      "checkpoint": 39,
+      "exclude": true
+    },
+    {
+      "quad": 677,
+      "checkpoint": 39,
+      "exclude": true
+    },
+    {
+      "quad": 703,
+      "checkpoint": 47,
+      "exclude": true
+    },
+    {
+      "quad": 728,
+      "checkpoint": 45,
+      "exclude": true
+    },
+    {
+      "quad": 729,
+      "checkpoint": 44,
+      "exclude": true
+    },
+    {
+      "quad": 775,
+      "checkpoint": 18,
+      "exclude": true
+    },
+    {
+      "quad": 776,
+      "checkpoint": 19,
+      "exclude": true
+    },
+    {
+      "quad": 797,
+      "checkpoint": 20,
+      "exclude": true
+    },
+    {
+      "quad": 826,
+      "checkpoint": 21,
+      "exclude": true
+    },
+    {
+      "quad": 827,
+      "checkpoint": 17,
+      "exclude": true
+    },
+    {
+      "quad": 913,
+      "checkpoint": 24,
+      "exclude": true
+    },
+    {
+      "quad": 956,
+      "checkpoint": 8,
+      "exclude": true
+    },
+    {
+      "quad": 957,
+      "checkpoint": 7,
+      "exclude": true
+    },
+    {
+      "quad": 1066,
+      "checkpoint": 15,
+      "exclude": true
+    },
+    {
+      "quad": 1067,
+      "checkpoint": 16,
+      "exclude": true
+    },
+    {
+      "quad": 1076,
+      "checkpoint": 15,
+      "exclude": true
+    },
+    {
+      "quad": 1077,
+      "checkpoint": 15,
+      "exclude": true
+    },
+    {
+      "quad": 1103,
+      "checkpoint": 13,
+      "exclude": true
+    },
+    {
+      "quad": 1210,
+      "checkpoint": 49,
+      "exclude": true
+    },
+    {
+      "quad": 1211,
+      "checkpoint": 46,
+      "exclude": true
+    },
+    {
+      "quad": 1227,
+      "checkpoint": 45,
+      "exclude": true
+    },
+    {
+      "quad": 1231,
+      "checkpoint": 49,
+      "exclude": true
+    },
+    {
+      "quad": 1461,
+      "checkpoint": 47,
+      "exclude": true
+    },
+    {
+      "quad": 1462,
+      "checkpoint": 47,
+      "exclude": true
+    },
+    {
+      "quad": 1463,
+      "checkpoint": 46,
+      "exclude": true
+    },
+    {
+      "quad": 1464,
+      "checkpoint": 46,
+      "exclude": true
+    },
+    {
+      "quad": 1488,
+      "checkpoint": 49,
+      "exclude": true
+    },
+    {
+      "quad": 1489,
+      "checkpoint": 49,
+      "exclude": true
+    },
+    {
+      "quad": 1491,
+      "checkpoint": 47,
+      "exclude": true
+    },
+    {
+      "quad": 1504,
+      "checkpoint": 49,
+      "exclude": true
+    },
+    {
+      "quad": 1505,
+      "checkpoint": 49,
+      "exclude": true
+    },
+    {
+      "quad": 1988,
+      "checkpoint": 6,
+      "exclude": true
+    },
+    {
+      "quad": 1989,
+      "checkpoint": 6,
+      "exclude": true
+    },
+    {
+      "quad": 1990,
+      "checkpoint": 6,
+      "exclude": true
+    },
+    {
+      "quad": 1991,
+      "checkpoint": 6,
+      "exclude": true
+    },
+    {
+      "quad": 2059,
+      "checkpoint": 4,
+      "exclude": true
+    },
+    {
+      "quad": 2135,
+      "checkpoint": 67,
+      "exclude": true
+    }
+  ],
+  "branch_checkpoints": [
+    23,
+    26,
+    64,
+    65,
+    66
+  ],
+  "review_notes": "Remain on the supported exit across 63-67. Retain the corrected navigation lane as fallback.",
+  "parallel_lane_checkpoints": [
+    23,
+    26,
+    64,
+    65,
+    66
+  ],
+  "practised_sectors": [
+    {
+      "first": 15,
+      "last": 23,
+      "crest": 1,
+      "retry": 6,
+      "engines": ["accel"]
+    }
+  ],
+  "practised_arcs": [
+    {
+      "entries": [20, 21],
+      "points": [
+        [8850, 0, -175],
+        [8604, 25, 303],
+        [8203, 0, 629],
+        [7750, 25, 900],
+        [7300, 0, 1200],
+        [6900, 0, 1550],
+        [6575, 0, 1950],
+        [6350, 0, 2425],
+        [6300, 75, 2950],
+        [6375, 175, 3475],
+        [6575, 175, 3950],
+        [6825, 250, 4425],
+        [7150, 325, 4825],
+        [7575, 350, 5125],
+        [8075, 350, 5350],
+        [8550, 350, 5550],
+        [9075, 375, 5675]
+      ],
+      "enter_until": 4,
+      "release": 15,
+      "radius": 990,
+      "speed": 8150,
+      "sight": [
+        [0, 900]
+      ],
+      "narrow": true,
+      "engines": ["accel"],
+      "charge": {
+        "begin": 1,
+        "end": 15,
+        "target": 1920
+      }
+    }
+  ]
+}

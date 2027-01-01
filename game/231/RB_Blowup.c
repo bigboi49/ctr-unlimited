@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/twin-turbo/TwinTurbo.h>
 #include "RB_Effect.h"
 
 struct Blowup
@@ -17,7 +18,7 @@ void RB_Blowup_ProcessBucket(struct Thread *thread)
 		{
 			s32 i;
 			// The explosion inherits the shockwave's per-view visibility and depth.
-			for (i = 0; i < GAME_TRACKER->numPlyrCurrGame; i++)
+			for (i = 0; i < Twin_Views(GAME_TRACKER); i++)
 			{
 				if (blowup->shockwave == NULL || blowup->explosion == NULL)
 				{
@@ -26,6 +27,7 @@ void RB_Blowup_ProcessBucket(struct Thread *thread)
 
 				blowup->explosion->idpp[i].instFlags &= blowup->shockwave->idpp[i].instFlags | ~DRAW_SUCCESSFUL;
 				blowup->explosion->idpp[i].otRangeNormal = blowup->shockwave->idpp[i].otRangeNormal;
+				blowup->explosion->idpp[i].otRangeSecondary = blowup->shockwave->idpp[i].otRangeSecondary;
 				blowup->explosion->idpp[i].depthOffset[0] = blowup->shockwave->idpp[i].depthOffset[0];
 				blowup->explosion->idpp[i].depthOffset[1] = blowup->shockwave->idpp[i].depthOffset[1];
 			}
@@ -137,6 +139,12 @@ ApplyDamage:;
 	sps->Input1.pos.y = weaponInst->matrix.t[1];
 	sps->Input1.pos.z = weaponInst->matrix.t[2];
 
+	if (Twin_IsMine(weaponInst->thread))
+	{
+		// A planted passenger mine strikes its contact once. The driver who
+		// hits it already took damage, and the shockwave is cosmetic.
+		return;
+	}
 	if (!IS_BOSS_RACE(GAME_TRACKER->gameMode1))
 	{
 		sps->Input1.hitRadius = 0x140;

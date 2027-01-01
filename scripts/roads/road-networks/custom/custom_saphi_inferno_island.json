@@ -1,0 +1,46 @@
+{
+  "symbol": "custom_saphi_inferno_island",
+  "identity": "saphi:26",
+  "directory": "saphi-inferno-island",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "boundary_cost": 2,
+  "links": [],
+  "areas": [
+    {
+      "quad": 352,
+      "checkpoint": 13,
+      "exclude": true
+    },
+    {
+      "quad": 653,
+      "checkpoint": 13,
+      "exclude": true
+    },
+    {
+      "quad": 654,
+      "checkpoint": 14,
+      "exclude": true
+    },
+    {
+      "quad": 681,
+      "checkpoint": 14,
+      "exclude": true
+    },
+    {
+      "quad": 1777,
+      "checkpoint": 61,
+      "exclude": true
+    }
+  ],
+  "branch_checkpoints": [],
+  "practised_sectors": [
+    {
+      "first": 33,
+      "last": 37,
+      "tap": 2,
+      "sight": 15,
+      "engines": ["accel"]
+    }
+  ]
+}

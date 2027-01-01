@@ -1,0 +1,326 @@
+{
+  "symbol": "custom_saphi_drive_thru_danger",
+  "identity": "saphi:1",
+  "directory": "saphi-drive-thru-danger",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "boundary_cost": 2,
+  "links": [
+    {
+      "from_quad": 2577,
+      "to_quad": 1685,
+      "takeoff": [
+        8828,
+        2082,
+        2626
+      ],
+      "landing": [
+        8083,
+        1254,
+        160
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -1184,
+        0,
+        -3921
+      ]
+    },
+    {
+      "from_quad": 2578,
+      "to_quad": 1686,
+      "takeoff": [
+        9100,
+        2041,
+        2563
+      ],
+      "landing": [
+        8627,
+        1211,
+        20
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -750,
+        0,
+        -4027
+      ]
+    },
+    {
+      "from_quad": 2912,
+      "to_quad": 3110,
+      "takeoff": [
+        14545,
+        447,
+        4816
+      ],
+      "landing": [
+        13092,
+        502,
+        6579
+      ],
+      "width": 145,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -2606,
+        0,
+        3160
+      ]
+    },
+    {
+      "from_quad": 2913,
+      "to_quad": 3053,
+      "takeoff": [
+        14327,
+        433,
+        4636
+      ],
+      "landing": [
+        12822,
+        502,
+        6353
+      ],
+      "width": 145,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -2701,
+        0,
+        3080
+      ]
+    },
+    {
+      "from_quad": 1291,
+      "to_quad": 1293,
+      "takeoff": [
+        -83,
+        -511,
+        10832
+      ],
+      "landing": [
+        -577,
+        -771,
+        10191
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -2500,
+        0,
+        -3245
+      ]
+    },
+    {
+      "from_quad": 1292,
+      "to_quad": 1157,
+      "takeoff": [
+        263,
+        -553,
+        10654
+      ],
+      "landing": [
+        -161,
+        -797,
+        9912
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -2033,
+        0,
+        -3556
+      ]
+    },
+    {
+      "from_quad": 370,
+      "to_quad": 601,
+      "takeoff": [
+        -3469,
+        110,
+        -223
+      ],
+      "landing": [
+        -1206,
+        -113,
+        -281
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        4095,
+        0,
+        -105
+      ]
+    },
+    {
+      "from_quad": 380,
+      "to_quad": 598,
+      "takeoff": [
+        -3461,
+        112,
+        175
+      ],
+      "landing": [
+        -1205,
+        -113,
+        287
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        4091,
+        0,
+        203
+      ]
+    },
+    {
+      "from_quad": 2035,
+      "to_quad": 2049,
+      "takeoff": [
+        16350,
+        3454,
+        -5136
+      ],
+      "landing": [
+        17741,
+        2962,
+        -3380
+      ],
+      "width": 175,
+      "kind": 3,
+      "launch_direction": [
+        2543,
+        0,
+        3211
+      ],
+      "launch_window": 175,
+      "runup": 1130
+    },
+    {
+      "from_quad": 2036,
+      "to_quad": 2255,
+      "takeoff": [
+        16055,
+        3394,
+        -4887
+      ],
+      "landing": [
+        17448,
+        2947,
+        -3024
+      ],
+      "width": 165,
+      "kind": 3,
+      "launch_direction": [
+        2453,
+        0,
+        3280
+      ],
+      "launch_window": 175,
+      "runup": 1130
+    },
+    {
+      "from_quad": 3004,
+      "to_quad": 2913,
+      "takeoff": [
+        17390,
+        2044,
+        2680
+      ],
+      "landing": [
+        14490,
+        412,
+        4350
+      ],
+      "width": 135,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -3550,
+        0,
+        2044
+      ]
+    },
+    {
+      "from_quad": 3039,
+      "to_quad": 2912,
+      "takeoff": [
+        17664,
+        2134,
+        2961
+      ],
+      "landing": [
+        14890,
+        446,
+        4780
+      ],
+      "width": 135,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -3425,
+        0,
+        2246
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "quad": 2035,
+      "checkpoint": 48,
+      "allow_steep": true
+    },
+    {
+      "quad": 2036,
+      "checkpoint": 48,
+      "allow_steep": true
+    },
+    {
+      "quad": 3004,
+      "checkpoint": 69
+    },
+    {
+      "quad": 3039,
+      "checkpoint": 69
+    }
+  ],
+  "checkpoint_successors": {
+    "69": [
+      61
+    ]
+  },
+  "ramp_sectors": [
+    27,
+    162
+  ],
+  "branch_checkpoints": [
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68,
+    69
+  ],
+  "review_notes": "Prefer the through lane. The lower road reached after a short jump or a hit uses 62\u201369 and its own boost lips to rejoin. Keep both pairs of unnumbered boost faces at 48 and 69 associated with their physical approaches."
+}

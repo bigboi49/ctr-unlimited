@@ -1,6 +1,11 @@
 #include <common.h>
+#include <game/twin-turbo/TwinTurbo.h>
+#include <game/Vehicle/VehStages.h>
+#include <spectator_race.h>
+#include <game/Vehicle/VehAI.h>
 #include <platform/custom-tracks/native_track_library.h>
 #include <platform/graphics/native_draw_distance.h>
+#include <platform/native_launch.h>
 
 // MainInit_Drivers spawns one driver per racer counted here.
 #include <race_field.h>
@@ -115,14 +120,14 @@ void MainInit_VisMem(struct GameTracker *gGT)
 	struct VisMem *visMem = level->visMem;
 	gGT->visMem1 = visMem;
 
-	MainInit_SetRenderedQuadBlockDestinations(gGT->numPlyrCurrGame);
+	MainInit_SetRenderedQuadBlockDestinations(Twin_Views(gGT));
 
 	if (visMem == NULL)
 	{
 		return;
 	}
 
-	for (int i = 0; i < gGT->numPlyrCurrGame; i++)
+	for (int i = 0; i < Twin_Views(gGT); i++)
 	{
 		visMem->visLeafSrc[i] = NULL;
 		visMem->visFaceSrc[i] = NULL;
@@ -130,13 +135,13 @@ void MainInit_VisMem(struct GameTracker *gGT)
 		visMem->visSCVertSrc[i] = NULL;
 	}
 
-	MainInit_InitFullDetailVisMem(visMem, level, gGT->numPlyrCurrGame);
-	MainInit_InitVisMemBspListNodes(visMem, level->ptr_mesh_info, gGT->numPlyrCurrGame, (gGT->gameMode1 & ADVENTURE_ARENA) != 0);
+	MainInit_InitFullDetailVisMem(visMem, level, Twin_Views(gGT));
+	MainInit_InitVisMemBspListNodes(visMem, level->ptr_mesh_info, Twin_Views(gGT), (gGT->gameMode1 & ADVENTURE_ARENA) != 0);
 }
 
 void MainInit_RainBuffer(struct GameTracker *gGT)
 {
-	u8 numPlyr = gGT->numPlyrCurrGame;
+	u8 numPlyr = Twin_Views(gGT);
 
 	if (numPlyr == 0)
 	{
@@ -239,14 +244,33 @@ static int MainInit_GetRetailPrimMemSize(struct GameTracker *gGT)
 // table and the clip records.
 static int MainInit_GetPrimMemSize(struct GameTracker *gGT)
 {
-	enum { CUSTOM_TRACK_PRIM_ARENA_BYTES = 0x180000 };
+	// Two frame arenas share the 15 MiB GPU-link token space with OT ranges.
+	enum { CUSTOM_TRACK_PRIM_ARENA_BYTES = 6 * 1024 * 1024 };
 	int size = MainInit_GetRetailPrimMemSize(gGT) * NATIVE_DRAW_DISTANCE_SCALE;
-	// Some custom tracks custom skies and geometry exceed retail budgets.
+	if (g_twin.split && size < CUSTOM_TRACK_PRIM_ARENA_BYTES) { size = CUSTOM_TRACK_PRIM_ARENA_BYTES; }
+	// Imported skies and scenery can exceed the retail primitive budget.
 	if (NativeTrackRegistry_Get(NativeTrackLibrary_Current(), gGT->levelID) != NULL && size < CUSTOM_TRACK_PRIM_ARENA_BYTES)
 	{
 		size = CUSTOM_TRACK_PRIM_ARENA_BYTES;
 	}
-	return size;
+	// A full expanded grid can contain several imported, reflective racers.
+	// They are emitted before the road; reserve packets for both instead of
+	// allowing the level renderer to stop partway through a visible sector.
+	enum
+	{
+		EXPANDED_GRID_PRIM_ARENA_BYTES = 4 * 1024 * 1024
+	};
+	// This runs before model loading admits the actual roster. Use the shared
+	// configured-field rules to reserve for its maximum possible size now.
+	const int requestedRacers = RaceField_ConfiguredRacerCount(gGT->gameMode1, gGT->cup.cupID, gGT->numPlyrCurrGame,
+	                                                           g_config.extendedMultiplayer || gGT->leagueRace==LEAGUE_SCHEDULED,
+	                                                           gGT->leagueRace==LEAGUE_SCHEDULED ? RACE_FIELD_CONFIG_MAX_RACERS : g_config.raceKartCount,
+	                                                           RACE_FIELD_CONFIG_MAX_RACERS);
+	if (requestedRacers > RACE_FIELD_FULL_GRID_RACERS && size > 0 && size < EXPANDED_GRID_PRIM_ARENA_BYTES)
+	{
+		size = EXPANDED_GRID_PRIM_ARENA_BYTES;
+	}
+	return MainDB_GetPrimMemCapacity(size);
 }
 
 void MainInit_PrimMem(struct GameTracker *gGT)
@@ -273,13 +297,19 @@ void MainInit_PrimMem(struct GameTracker *gGT)
 
 void MainInit_OTMem(struct GameTracker *gGT)
 {
-	int size = MainDB_GetOTMemSize(gGT->gameMode1, gGT->numPlyrCurrGame);
+	int size = MainDB_GetOTMemSize(gGT->gameMode1, Twin_Views(gGT));
+	// Imported environments have many independently sorted scenery chunks.
+	if (NativeTrackRegistry_Get(NativeTrackLibrary_Current(), gGT->levelID) != NULL)
+	{
+		enum { CUSTOM_TRACK_OT_ARENA_BYTES = 512 * 1024 };
+		if (size < CUSTOM_TRACK_OT_ARENA_BYTES) { size = CUSTOM_TRACK_OT_ARENA_BYTES; }
+	}
 
 	MainDB_OTMem(&gGT->db[0].otMem, size);
 	MainDB_OTMem(&gGT->db[1].otMem, size);
 
 	// 0x1000 per player, plus 0x18 for linking
-	size = ((gGT->numPlyrCurrGame) << 0xC) | 0x18;
+	size = ((Twin_Views(gGT)) << 0xC) | 0x18;
 	gGT->otSwapchainDB[0] = MEMPACK_AllocMem(size, NULL); // "ot1"
 	gGT->otSwapchainDB[1] = MEMPACK_AllocMem(size, NULL); // "ot2"
 }
@@ -346,6 +376,29 @@ void MainInit_Drivers(struct GameTracker *gGT)
 			RaceField_CompactSpawnOrder(sdata->kartSpawnOrderArray, i);
 			break;
 		}
+	}
+
+	// The split-screen probe keeps two real local cameras and their HUDs.
+	if (NativeLaunch_Get()->validationSplit && Twin_Views(gGT) == 2 && (gameMode & ARCADE_MODE) &&
+	    !(gameMode & (MAIN_MENU | GAME_CUTSCENE | ADVENTURE_ARENA)))
+	{
+		for (int i = 0; i < numPlyrCurrGame; ++i)
+		{
+			if (gGT->drivers[i]) { VehAI_Enable(gGT->drivers[i], 0); }
+		}
+	}
+
+	// The solo rider owns the view. The AI steers their shared kart.
+    if (g_twin.crew==TWIN_RIDE && (gameMode&ARCADE_MODE) &&
+        !(gameMode&(MAIN_MENU|GAME_CUTSCENE|ADVENTURE_ARENA)) && gGT->drivers[0])
+    {
+        VehAI_Enable(gGT->drivers[0],0);
+    }
+
+    // AI-only events retain slot zero for the single viewport and legacy HUD.
+	if ((SpectatorRace_Active(gGT) || (NativeLaunch_Get()->validationTrial && (gameMode & TIME_TRIAL))) && gGT->drivers[0])
+	{
+		VehAI_Enable(gGT->drivers[0], 0);
 	}
 
 	// If number of AIs is not zero
@@ -455,6 +508,12 @@ void MainInit_FinalizeInit(struct GameTracker *gGT)
 		gGT->numLaps = 1;
 	}
 
+	const struct TrackStages *course = VehStages_Get(gGT);
+	if (course && course->format == TRACK_STAGES)
+	{
+		// Each authored split owns one timing row, even in a cup.
+		gGT->numLaps = course->count;
+	}
 	lev1 = gGT->level1;
 
 	// NOTE(aalhendi): Native menu LEVs may publish no restart table.
@@ -472,7 +531,7 @@ void MainInit_FinalizeInit(struct GameTracker *gGT)
 	// if you are not in main menu
 	if ((gGT->gameMode1 & MAIN_MENU) == 0)
 	{
-		numPlyr = gGT->numPlyrCurrGame;
+		numPlyr = Twin_Views(gGT);
 	}
 
 	// Initialize four PushBuffer, 4 main screens
@@ -599,7 +658,7 @@ void MainInit_FinalizeInit(struct GameTracker *gGT)
 	gGT->pushBuffer_UI.fadeFromBlack_desiredResult = 0x1000;
 	gGT->pushBuffer_UI.fade_step = 0x200;
 
-	numPlyr = gGT->numPlyrCurrGame;
+	numPlyr = Twin_Views(gGT);
 
 	// stars
 	gGT->stars.numStars = sdata->highDetailSplitScreenLevel ? lev1->stars.numStars : (s16)(lev1->stars.numStars / numPlyr);

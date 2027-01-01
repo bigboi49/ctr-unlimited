@@ -536,7 +536,7 @@ b32 MM_CustomContent_Update(struct RectMenu *menu)
 	}
 	struct GameTracker *gGT = sdata->gGT;
 	uint32_t *ot = gGT->backBuffer->otMem.uiOT;
-	struct GamepadBuffer *pad = &sdata->gGamepads->gamepad[0];
+	struct GamepadBuffer *pad = SharedMenu_Pad();
 	if (s_customContentPage == CUSTOM_CONTENT_CHARACTERS)
 	{
 		if (!MM_CustomCharacters_Update(menu, pad, gGT, ot))

@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/twin-turbo/TwinTurbo.h>
 
 void RB_Follower_ProcessBucket(struct Thread *t)
 {
@@ -18,9 +19,13 @@ void RB_Follower_ProcessBucket(struct Thread *t)
 		fObj = t->object;
 		inst = t->inst;
 		driverID = fObj->driver->driverID;
+		if (driverID >= GAME_TRACKER->numPlyrCurrGame)
+		{
+			continue;
+		}
 
 		// make Follower invisible to all other players
-		for (i = 0; i < GAME_TRACKER->numPlyrNextGame; i++)
+		for (i = 0; i < (g_twin.split ? 2 : GAME_TRACKER->numPlyrNextGame); i++)
 		{
 			if (driverID != i)
 			{
@@ -86,14 +91,15 @@ void RB_Follower_Init(struct Driver *d, struct Thread *mineTh)
 		return;
 	}
 
-	// disable for AI
-	if ((d->actionsFlagSet & ACTION_BOT) != 0)
+	// The afterimage replaces a projectile only in its owner's local viewport.
+	// Player-physics AI deliberately do not carry the legacy ACTION_BOT flag.
+	if (d->driverID >= GAME_TRACKER->numPlyrCurrGame || (d->actionsFlagSet & ACTION_BOT) != 0)
 	{
 		return;
 	}
 
 	// disable for reverse camera
-	if (((GAME_TRACKER->cameraDC[d->driverID].flags) & CAMERA_FLAG_REVERSE) != 0)
+	if (d->driverID < GAME_TRACKER->numPlyrCurrGame && ((GAME_TRACKER->cameraDC[d->driverID].flags & CAMERA_FLAG_REVERSE) != 0))
 	{
 		return;
 	}

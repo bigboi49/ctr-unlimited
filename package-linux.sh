@@ -15,8 +15,11 @@ VERSION="${VERSION#v}"
 
 BUILD_DIR="${BUILD_DIR:-build}"
 DIST_DIR="${DIST_DIR:-dist}"
-PACKAGE_NAME="crash_team_racing_expanded-${VERSION}-linux-x86"
-PACKAGE_DIR="${DIST_DIR}/${PACKAGE_NAME}"
+if [[ ! "$VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+(-[[:alnum:].-]+)?$ ]]; then
+    echo "Invalid package version" >&2
+    exit 1
+fi
+PACKAGE_NAME="crash-team-racing-expanded-v-${VERSION//./-}-linux-x86"
 BINARY_PATH="${BUILD_DIR}/crash_team_racing_expanded"
 
 if [[ ! -x "${BINARY_PATH}" ]]; then
@@ -25,8 +28,11 @@ if [[ ! -x "${BINARY_PATH}" ]]; then
     exit 1
 fi
 
-rm -rf "${PACKAGE_DIR}"
-mkdir -p "${PACKAGE_DIR}"
+mkdir -p "$DIST_DIR"
+work="$(mktemp -d "$DIST_DIR/ctr-pack-XXXXXXXX")"
+trap 'rm -rf -- "$work"' EXIT
+PACKAGE_DIR="$work/$PACKAGE_NAME"
+mkdir "$PACKAGE_DIR"
 
 cp "${BINARY_PATH}" "${PACKAGE_DIR}/"
 cp LICENSE "${PACKAGE_DIR}/"
@@ -34,8 +40,14 @@ cp THIRD_PARTY_NOTICES.md "${PACKAGE_DIR}/"
 mkdir -p "${PACKAGE_DIR}/resources/presets"
 cp resources/presets/vanilla.ini resources/presets/expanded.ini "${PACKAGE_DIR}/resources/presets/"
 
-cat >"${PACKAGE_DIR}/README.txt" <<EOF
-Crash Team Racing Expanded Linux x86 ${VERSION} build
+for file in resources/text/*/{expanded,language,retail}.toml; do
+    [[ -f "$file" ]] || continue
+    mkdir -p "$PACKAGE_DIR/$(dirname "$file")"
+    cp "$file" "$PACKAGE_DIR/$file"
+done
+
+cat >"$PACKAGE_DIR/README.txt" <<EOF
+Crash Team Racing Unlimited Linux x86 ${VERSION} build
 
 Game assets are not included.
 
@@ -91,7 +103,7 @@ chmod +x "${PACKAGE_DIR}/crash_team_racing_expanded"
 
 (
     cd "${DIST_DIR}"
-    tar -czf "${PACKAGE_NAME}.tar.gz" "${PACKAGE_NAME}"
+    tar -czf "$PACKAGE_NAME.tar.gz" -C "$(basename "$work")" "$PACKAGE_NAME"
     sha256sum "${PACKAGE_NAME}.tar.gz" >"${PACKAGE_NAME}.tar.gz.sha256"
 )
 

@@ -1,8 +1,11 @@
 #include <common.h>
 #include <stdlib.h>
+#include <spectator_race.h>
+#include <game/twin-turbo/TwinTurbo.h>
 
 extern struct MenuRow s_rowsMainMenuBasicConfig[];
 extern struct MenuRow s_rowsMainMenuWithSBConfig[];
+static struct MenuRow s_spectatorPlayerRows[6];
 
 enum ExpandedArcadeRow
 {
@@ -11,6 +14,7 @@ enum ExpandedArcadeRow
 	EXPANDED_ARCADE_RELIC,
 	EXPANDED_ARCADE_CTR,
 	EXPANDED_ARCADE_CRYSTAL,
+	EXPANDED_ARCADE_TWIN,
 	EXPANDED_ARCADE_ROW_COUNT,
 };
 
@@ -19,19 +23,33 @@ static struct MenuRow s_expandedArcadeRows[] = {
 	{LNG_CUP, 0, 2, 1, 1},
 	{LNG_RELIC_RACE, 1, 3, 2, 2},
 	{LNG_CTR_CHALLENGE_TITLE, 2, 4, 3, 3},
-	{LNG_EXPANDED_CRYSTAL_CHALLENGE, 3, 4, 4, 4},
+	{LNG_EXPANDED_CRYSTAL_CHALLENGE, 3, 5, 4, 4},
+	{LNG_EXPANDED_TWIN_TURBO, 4, 5, 5, 5},
 	{.stringIndex = RECTMENU_STRING_NONE},
 };
 
 static struct RectMenu s_expandedArcadeMenu = {
 	.stringIndexTitle = LNG_RACE_TYPE,
-	.state = CENTER_ON_X,
+	.state = CENTER_ON_X | USE_SMALL_FONT | BIG_TEXT_IN_TITLE,
 	.rows = s_expandedArcadeRows,
 	.funcPtr = MM_MenuProc_SingleCup,
 };
 
+static struct MenuRow s_twinCrewRows[] = {
+    {LNG_EXPANDED_TWIN_LOCAL,0,1,0,0},
+    {LNG_EXPANDED_TWIN_DRIVE,0,2,1,1},
+    {LNG_EXPANDED_TWIN_RIDE,1,2,2,2},
+    {.stringIndex=RECTMENU_STRING_NONE}
+};
+static void MM_TwinCrew(struct RectMenu *menu);
+static struct RectMenu s_twinCrewMenu={
+    .stringIndexTitle=LNG_EXPANDED_TWIN_SEATS,.state=CENTER_ON_X,
+    .rows=s_twinCrewRows,.funcPtr=MM_TwinCrew
+};
+
 #include "MM_NewLoad.c"
 #include "chaos/MM_ChaosSession.c"
+#include "MM_League.c"
 
 s32 MM_TransitionInOut(struct TransitionMeta *meta, s32 framesPassed, s32 numFrames)
 {
@@ -92,16 +110,23 @@ void MM_MenuProc_Main(struct RectMenu *menu)
 	mainMenu = menu;
 	if (mainMenu->funcState == RECTMENU_FUNC_STATE_UPDATE && sdata->ptrActiveMenu == mainMenu)
 	{
-		if (MM_ProfileMenu_OpenStartup(mainMenu)) { return; }
+		if (MM_ProfileMenu_OpenStartup(mainMenu) || RacerMenu_Startup(mainMenu)) { return; }
+		if (s_returnHQ && MM_TITLE_MENU_STATE==TITLE_MENU_STATE_IN_MENU)
+		{
+			LeagueMenu_Open();
+			return;
+		}
 	}
 
 	// if scrapbook is unlocked, change "rows" to extended array
 	if ((MM_GAME_UNLOCKS[MEMCARD_BIT_WORD(GAME_UNLOCK_BIT_SCRAPBOOK)] & MEMCARD_BIT_MASK(GAME_UNLOCK_BIT_SCRAPBOOK)) != 0)
 	{
 	  mainMenu->rows = &s_rowsMainMenuWithSBConfig[0];
+	  mainMenu->state |= USE_SMALL_FONT;
 	} else
 	{
 	  mainMenu->rows = &s_rowsMainMenuBasicConfig[0];
+	  mainMenu->state &= ~USE_SMALL_FONT;
 	}
 
 	MM_ParseCheatCodes();
@@ -124,7 +149,11 @@ void MM_MenuProc_Main(struct RectMenu *menu)
 
 		if ((MM_MENU_MAIN.state & DRAW_NEXT_MENU_IN_HIERARCHY) == 0)
 		{
-			GAME_TRACKER->numPlyrNextGame = 1;
+			// Once a title exit starts, its destination owns the player count.
+			if (MM_TITLE_MENU_STATE == TITLE_MENU_STATE_IN_MENU)
+			{
+				GAME_TRACKER->numPlyrNextGame = 1;
+			}
 
 			// if button pressed, reset timer
 			if (GAMEPADS->anyoneHeldCurr != 0)
@@ -143,6 +172,7 @@ void MM_MenuProc_Main(struct RectMenu *menu)
 					// Transition out of main menu
 					MM_TITLE_MENU_STATE = TITLE_MENU_STATE_EXITING;
 
+					GAME_TRACKER->leagueRace = false;
 					// Go to a cutscene of some kind, either the Oxide intro
 					// or a demo-mode race.
 					MM_DESIRED_MENU_INDEX = MM_EXIT_ROUTE_DEMO;
@@ -189,7 +219,12 @@ void MM_MenuProc_Main(struct RectMenu *menu)
 	{
 		return;
 	}
+	// No team state follows a new choice at the root menu.
+	if (g_twin.crew) { Twin_Quit(); }
 	// clear flags from game mode
+	GAME_TRACKER->leagueRace = false;
+	GAME_TRACKER->spectatorRace = false;
+	GAME_TRACKER->trialFieldSeed = 0;
 	CustomCupRace_Clear(&sdata->customCupRace);
 	sdata->chaosSessionNextMenu = NULL;
 	GAME_TRACKER->gameMode1 &= ~(BATTLE_MODE | ADVENTURE_MODE | TIME_TRIAL | ADVENTURE_ARENA | ARCADE_MODE | ADVENTURE_CUP | RELIC_RACE | CRYSTAL_CHALLENGE);
@@ -321,6 +356,15 @@ void MM_MenuProc_Main(struct RectMenu *menu)
 		MM_DESIRED_MENU_INDEX = MM_EXIT_ROUTE_SCRAPBOOK;
 		return;
 
+	case LNG_EXPANDED_LEAGUE:
+		LeagueMenu_Open();
+		return;
+
+	case LNG_EXPANDED_RACER_PROFILES:
+		if (RacerSession_Enabled()) { RacerMenu_Open(mainMenu, false, 1, NULL, NULL); }
+		else { mainMenu->state &= ~ONLY_DRAW_TITLE; }
+		return;
+
 	case LNG_OPTIONS:
 		MM_ConfigMenu_Open(mainMenu, CONFIG_MENU_MAIN);
 		return;
@@ -370,6 +414,7 @@ void MM_ToggleRows_PlayerCount(void)
 	}
 
 	MM_MENU_PLAYERS_1P2P.rows = playerCountRows;
+    s_twinCrewRows[0].stringIndex=LNG_EXPANDED_TWIN_LOCAL | (MainFrame_HaveAllPads(2) ? 0 : MENU_ROW_LOCKED);
 
 	for (rowIndex = 0; rowIndex < selectablePlayerCountRows; rowIndex++)
 	{
@@ -398,6 +443,58 @@ void MM_ToggleRows_PlayerCount(void)
 			row->stringIndex |= MENU_ROW_LOCKED;
 		}
 	}
+	if (SpectatorRace_Supported(GAME_TRACKER->gameMode1, GAME_TRACKER->gameMode2))
+	{
+		memcpy(s_spectatorPlayerRows, playerCountRows, selectablePlayerCountRows * sizeof(*playerCountRows));
+		const int last = selectablePlayerCountRows;
+		s_spectatorPlayerRows[last - 1].rowOnPressDown = last;
+		s_spectatorPlayerRows[last] = (struct MenuRow){LNG_EXPANDED_SPECTATE_RACE, last - 1, last, last, last};
+		s_spectatorPlayerRows[last + 1] = (struct MenuRow){.stringIndex = RECTMENU_STRING_NONE};
+		MM_MENU_PLAYERS_1P2P.rows = s_spectatorPlayerRows;
+	}
+}
+
+static void MM_ContinuePlayerSetup(struct RectMenu *menu)
+{
+	if (menu==&s_twinCrewMenu)
+    {
+        sdata->chaosSettings.armed=false;
+        sdata->chaosSessionNextMenu=NULL;
+        MM_Menu_Attach(menu,&MM_MENU_DIFFICULTY);
+        return;
+    }
+	if (MM_NewLoad_InChain()) { MM_NewLoad_Advance(menu); }
+	else if (GAME_TRACKER->leagueRace) { MM_ChaosSession_Continue(menu, NULL); }
+	else { MM_ChaosSession_Begin(menu, menu == &MM_MENU_PLAYERS_2P3P4P ? NULL : &MM_MENU_DIFFICULTY); }
+}
+
+static void MM_PlayerProfiles(struct RectMenu *menu)
+{
+	const int count = GAME_TRACKER->numPlyrNextGame;
+	if (count > 1 && count <= PLATFORM_INPUT_PAD_COUNT && RacerSession_Enabled())
+	{
+		RacerMenu_Open(&MM_MENU_MAIN, false, count, menu, MM_ContinuePlayerSetup);
+		return;
+	}
+	MM_ContinuePlayerSetup(menu);
+}
+
+static void MM_TwinCrew(struct RectMenu *menu)
+{
+    if (menu->rowSelected==-1)
+    {
+        Twin_Quit();
+        GAME_TRACKER->numPlyrNextGame=1;
+        MM_Menu_Detach(menu);
+        return;
+    }
+    if (menu->rowSelected<0 || menu->rowSelected>=len(s_twinCrewRows)-1) { return; }
+    const enum TwinCrew choices[]={TWIN_LOCAL,TWIN_WITH_AI,TWIN_RIDE};
+    Twin_Select(choices[menu->rowSelected]);
+    GAME_TRACKER->trialFieldSeed=0;
+    GAME_TRACKER->spectatorRace=false;
+    GAME_TRACKER->numPlyrNextGame=g_twin.crew==TWIN_LOCAL ? 2 : 1;
+    MM_PlayerProfiles(menu);
 }
 
 void MM_MenuProc_1p2p(struct RectMenu *menu)
@@ -427,20 +524,11 @@ void MM_MenuProc_1p2p(struct RectMenu *menu)
 		return;
 	}
 
-	// row N is (N+1)P
-	GAME_TRACKER->numPlyrNextGame = row + 1;
+	GAME_TRACKER->trialFieldSeed = 0;
+	GAME_TRACKER->spectatorRace = (menu->rows[row].stringIndex & MENU_ROW_LNG_MASK) == LNG_EXPANDED_SPECTATE_RACE;
+	GAME_TRACKER->numPlyrNextGame = GAME_TRACKER->spectatorRace ? 1 : row + 1;
 
-	// The same screen is reached from the main menu, where it leads to the
-	// difficulty box, and from the new-file chain, where answering it just moves
-	// to the next step.
-	if (MM_NewLoad_InChain())
-	{
-		MM_NewLoad_Advance(menu);
-		return;
-	}
-
-	// go to difficulty box
-	MM_ChaosSession_Begin(menu, &MM_MENU_DIFFICULTY);
+	MM_PlayerProfiles(menu);
 	return;
 
 UNINITIALIZED:
@@ -456,6 +544,12 @@ UNINITIALIZED:
 	}
 
 	GAME_TRACKER->numPlyrNextGame = 1;
+	GAME_TRACKER->spectatorRace = false;
+	if (GAME_TRACKER->leagueRace)
+	{
+		GAME_TRACKER->leagueRace = false;
+		LeagueMenu_Open();
+	}
 
 	MM_CHARACTER_SELECT_TRANSITION_STATE = ENTERING_MENU;
 	return;
@@ -490,7 +584,7 @@ void MM_MenuProc_2p3p4p(struct RectMenu *menu)
 	// row 0 is 2P, row 1 is 3P, row 2 is 4P
 	GAME_TRACKER->numPlyrNextGame = selectedMenu->rowSelected + 2;
 
-	MM_ChaosSession_Begin(selectedMenu, NULL);
+	MM_PlayerProfiles(selectedMenu);
 	return;
 
 UNINITIALIZED:
@@ -701,6 +795,15 @@ void MM_MenuProc_SingleCup(struct RectMenu *menu)
 	GAME_TRACKER->gameMode2 &= ~(CUP_ANY_KIND | TOKEN_RACE);
 	GAME_TRACKER->gameMode1 &= ~(RELIC_RACE | CRYSTAL_CHALLENGE);
 
+	if (g_twin.crew) { Twin_Quit(); }
+    if (expanded && row==EXPANDED_ARCADE_TWIN)
+    {
+        GAME_TRACKER->numPlyrNextGame=1;
+        s_twinCrewMenu.rowSelected=MainFrame_HaveAllPads(2)?0:1;
+        s_twinCrewMenu.state=CENTER_ON_X;
+        MM_Menu_Attach(menu,&s_twinCrewMenu);
+        return;
+    }
 	// if you choose cup mode
 	if (row == EXPANDED_ARCADE_CUP)
 	{
@@ -818,6 +921,14 @@ void MM_ResetAllMenus(void)
 
 void MM_JumpTo_Title_Returning(void)
 {
+    if (g_twin.crew)
+    {
+        Twin_Quit();
+        GAME_TRACKER->numPlyrNextGame=1;
+    }
+	s_returnHQ=GAME_TRACKER->leagueRace==LEAGUE_SCHEDULED;
+	s_returnRecap=false;
+	GAME_TRACKER->leagueRace = false;
 	// return to main menu from another menu
 	MM_TITLE_MENU_STATE = TITLE_MENU_STATE_RETURNING;
 
@@ -843,6 +954,12 @@ void MM_JumpTo_Title_FirstTime(void)
 	MM_TITLE_INTRO_FRAME = 0;
 	gGT = GAME_TRACKER;
 
+	if (g_twin.crew) { Twin_Quit(); }
+	LeagueMenu_RestoreProfiles();
+	s_returnHQ=gGT->leagueRace==LEAGUE_SCHEDULED || gGT->leagueRace==LEAGUE_RECAP;
+	s_returnRecap=gGT->leagueRace==LEAGUE_RECAP;
+	if (s_returnHQ) { MM_TITLE_INTRO_FRAME=TITLE_INTRO_SKIP_FRAME; }
+	gGT->leagueRace = false;
 	// first time in main menu
 	// (play crash trophy anim)
 	MM_TITLE_MENU_STATE = TITLE_MENU_STATE_INTRO;
@@ -887,6 +1004,12 @@ void MM_JumpTo_TrackSelect(void)
 
 void MM_JumpTo_Characters(void)
 {
+	if (GAME_TRACKER->spectatorRace)
+	{
+		MM_ResetAllMenus();
+		MM_JumpTo_Title_Returning();
+		return;
+	}
 	register struct RectMenu *menu CTR_PSX_REGISTER("$4");
 
 	// return to character selection

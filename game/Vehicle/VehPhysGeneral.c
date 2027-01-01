@@ -1,4 +1,7 @@
 #include "VehCommon.h"
+#include <game/HOWL/HOWL_RaceAudio.h>
+#include "VehPhysJump.h"
+#include <platform/custom-tracks/native_track_hazards.h>
 
 enum
 {
@@ -37,8 +40,6 @@ enum
 	VEH_PHYS_JUMP_SPRING_SFX = 9,
 	VEH_PHYS_JUMP_NORMAL_SFX = 8,
 	VEH_PHYS_JUMP_FORCED_SFX = 0x7e,
-	VEH_PHYS_JUMP_VERTICAL_SPEED_DEFAULT = 0x3700,
-	VEH_PHYS_JUMP_VERTICAL_SPEED_MAX = 0x5000,
 	VEH_PHYS_JUMP_SPEEDOMETER_REVERSE_THRESHOLD = 0x100,
 	VEH_PHYS_JUMP_SPEEDOMETER_DECAY_SHIFT = 3,
 	VEH_PHYS_JUMP_SPEEDOMETER_BLEND_OLD = 0xd,
@@ -899,9 +900,6 @@ void VehPhysGeneral_JumpAndFriction(struct Thread *t, struct Driver *driverArg)
 	int bestJumpVelY;
 	register int jumpVelY CTR_PSX_REGISTER("$4");
 	s16 *normalVec;
-	int jumpVelYSquared;
-	int verticalSpeed;
-	register int maxVerticalSpeed CTR_PSX_REGISTER("$4");
 	int speed;
 	int speedApprox;
 
@@ -1181,7 +1179,10 @@ CHECK_FOR_ANY_JUMP:
 			jumpForce = CTR_MipsAddLo(CTR_MipsSll(d->const_JumpForce, 3), d->const_JumpForce);
 			d->jump_InitialVelY = (s16)Chaos_JumpForceForDriver(d, VehPhysGeneral_Jump_Div4TowardZero(jumpForce));
 
-			OtherFX_Play_Echo(VEH_PHYS_JUMP_SPRING_SFX, 1, (d->actionsFlagSet & ACTION_ENGINE_ECHO) != 0);
+			if (HowlRace_LocalKart(GAME_TRACKER, d))
+			{
+				OtherFX_Play_Echo(VEH_PHYS_JUMP_SPRING_SFX, 1, (d->actionsFlagSet & ACTION_ENGINE_ECHO) != 0);
+			}
 
 			d->jump_HighJumpTimerMS = VEH_PHYS_JUMP_HIGH_TIMER_MS;
 			goto PROCESS_JUMP;
@@ -1197,7 +1198,10 @@ CHECK_FOR_ANY_JUMP:
 	{
 		if ((d->jump_ForcedMS == 0) || (d->jump_InitialVelY == d->const_JumpForce))
 		{
-			OtherFX_Play(VEH_PHYS_JUMP_FORCED_SFX, 1);
+			if (HowlRace_LocalKart(GAME_TRACKER, d))
+			{
+				OtherFX_Play(VEH_PHYS_JUMP_FORCED_SFX, 1);
+			}
 		}
 
 		d->jump_ForcedMS = VEH_PHYS_JUMP_FORCED_MS;
@@ -1231,7 +1235,10 @@ NORMAL_JUMP:
 	d->numberOfJumps = (s16)CTR_MipsAddLo((u16)d->numberOfJumps, 1);
 	d->jump_InitialVelY = (s16)Chaos_JumpForceForDriver(d, d->const_JumpForce);
 
-	OtherFX_Play_Echo(VEH_PHYS_JUMP_NORMAL_SFX, 1, (d->actionsFlagSet & ACTION_ENGINE_ECHO) != 0);
+	if (HowlRace_LocalKart(GAME_TRACKER, d))
+	{
+		OtherFX_Play_Echo(VEH_PHYS_JUMP_NORMAL_SFX, 1, (d->actionsFlagSet & ACTION_ENGINE_ECHO) != 0);
+	}
 
 PROCESS_JUMP:
 	d->jump_CooldownMS = VEH_PHYS_JUMP_COOLDOWN_MS;
@@ -1297,32 +1304,7 @@ PROCESS_JUMP:
 			bestJumpVelY = jumpVelY;
 		}
 	}
-	jumpVelYSquared = CTR_MipsMulLo(bestJumpVelY, bestJumpVelY);
-
-	verticalSpeed = VehCalc_FastSqrt(
-	    (u32)CTR_MipsSra(CTR_MipsAddLo(jumpVelYSquared, CTR_MipsMulLo(d->jump_InitialVelY, d->jump_InitialVelY)), VEH_PHYS_JUMP_SPEED_FIXED_SHIFT),
-	    VEH_PHYS_JUMP_SPEED_FIXED_SHIFT);
-
-	{
-		register int verticalSpeedCap CTR_PSX_REGISTER("$3") = GAME_TRACKER->level1->jumpVerticalSpeedCap;
-
-		CTR_PSX_OBSERVE_VALUE(verticalSpeedCap);
-		maxVerticalSpeed = CTR_MipsSll(verticalSpeedCap, VEH_PHYS_JUMP_SPEED_FIXED_SHIFT);
-	}
-	bestJumpVelY = CTR_MipsSubLo(verticalSpeed, bestJumpVelY);
-	if (maxVerticalSpeed == 0)
-	{
-		maxVerticalSpeed = VEH_PHYS_JUMP_VERTICAL_SPEED_DEFAULT;
-	}
-	else if (maxVerticalSpeed > VEH_PHYS_JUMP_VERTICAL_SPEED_MAX)
-	{
-		maxVerticalSpeed = VEH_PHYS_JUMP_VERTICAL_SPEED_MAX;
-	}
-
-	if (maxVerticalSpeed < bestJumpVelY)
-	{
-		bestJumpVelY = maxVerticalSpeed;
-	}
+	bestJumpVelY = VehPhysJump_VerticalSpeed(bestJumpVelY, d->jump_InitialVelY, GAME_TRACKER->level1->jumpVerticalSpeedCap);
 
 	if (movement.y < bestJumpVelY)
 	{
@@ -1430,283 +1412,7 @@ NOT_JUMPING:
 	}
 }
 
-enum ItemSet
-{
-	ITEMSET_Invalid = -1,
-	ITEMSET_Race1 = 0,
-	ITEMSET_Race2,
-	ITEMSET_Race3,
-	ITEMSET_Race4,
-	ITEMSET_BattleDefault,
-	ITEMSET_BattleCustom,
-	ITEMSET_CrystalChallenge,
-	ITEMSET_BossRace,
-	ITEMSET_Count,
-	ITEMSET_RNG_BUCKET_COUNT = 0xc8,
-	ITEMSET_FALLBACK_ITEM_COUNT = HELD_ITEM_MISSILE_3X + 1,
-	ITEMSET_WEAPON_COUNT_RACE1 = 0x14,
-	ITEMSET_WEAPON_COUNT_RACE2 = 0x34,
-	ITEMSET_WEAPON_COUNT_RACE3 = 0x14,
-	ITEMSET_WEAPON_COUNT_RACE4 = 0x13,
-	ITEMSET_WEAPON_COUNT_BATTLE_DEFAULT = 0x14,
-	ITEMSET_WEAPON_COUNT_BOSS = 0x14,
-	ITEMSET_RNG_RANDOM_SHIFT = 3,
-	ITEMSET_BOSS_LOSSES_REPLACE_MASK_CLOCK_WARPBALL = 3,
-	ITEMSET_BOSS_LOSSES_REPLACE_MASK_CLOCK = 4,
-	ITEMSET_BOSS_LOSSES_REPLACE_CLOCK = 5,
-	ITEMSET_ACQUIRED_NORMAL_FX = 0x5e,
-	ITEMSET_ACQUIRED_JUICED_FX = 0x41,
-};
-
-// Itemset infographic (outdated):
-// https://discord.com/channels/330945093416779787/550106151887568906/734368526294450267
-void VehPhysGeneral_SetHeldItem(struct Driver *driver)
-{
-	int itemSet = ITEMSET_Invalid;
-	int mode;
-	int onePlayerRank;
-	register int rank CTR_PSX_REGISTER("$3");
-	u32 rng;
-	register int selectedItem CTR_PSX_REGISTER("$2");
-
-	// NOTE(aalhendi): Retail classifies the field before choosing the mode-specific item set.
-	mode = GAME_TRACKER->numPlyrCurrGame + GAME_TRACKER->numBotsNextGame;
-
-	if ((GAME_TRACKER->gameMode1 & BATTLE_MODE) != 0)
-	{
-		// 6th Itemset (Battle Mode Custom Itemset)
-		itemSet = ITEMSET_BattleCustom;
-
-		// 5th Itemset (Battle Mode Default Itemset)
-		if (GAME_TRACKER->battleSetup.enabledWeapons == BATTLE_DEFAULT_WEAPON_FLAGS)
-		{
-			itemSet = ITEMSET_BattleDefault;
-		}
-	}
-
-	// Not in Battle Mode
-	else
-	{
-		if ((GAME_TRACKER->gameMode1 & CRYSTAL_CHALLENGE) != 0)
-		{
-			// 7th Itemset (Crystal Challenge)
-			itemSet = ITEMSET_CrystalChallenge;
-		}
-		else
-		{
-			switch (mode)
-			{
-			// 1P Arcade and expanded races
-			case 9: case 10: case 11: case 12:
-			case 13: case 14: case 15: case RACE_FIELD_CONFIG_MAX_RACERS:
-			case RACE_FIELD_FULL_GRID_RACERS:
-				onePlayerRank = RaceField_ExpandedItemRank(driver->driverRank, mode);
-				if (mode > RACE_FIELD_FULL_GRID_RACERS && onePlayerRank < 0)
-				{
-					break;
-				}
-
-				// if in 2nd place, get itemSet2
-				if (onePlayerRank == 1)
-				{
-					goto Itemset2;
-				}
-				itemSet = onePlayerRank / 2;
-				break;
-
-			// 2P Arcade
-			case 6:
-				rank = driver->driverRank;
-				if (rank == 0)
-				{
-					goto Itemset1;
-				}
-				if (rank == 5)
-				{
-					goto Itemset4;
-				}
-				selectedItem = (rank - 1) / 2;
-				itemSet = selectedItem + 1;
-				break;
-
-			case 5:
-				itemSet = driver->driverRank;
-				if (itemSet == 4)
-				{
-					itemSet = ITEMSET_Race4;
-				}
-				break;
-
-			case 4:
-				itemSet = driver->driverRank;
-				break;
-
-			// 3P VS race
-			case 3:
-				if (driver->driverRank == 0)
-				{
-					goto Itemset1;
-				}
-				itemSet = ITEMSET_Race4;
-				if (driver->driverRank == 1)
-				{
-					itemSet = ITEMSET_Race3;
-					rng = MixRNG_Scramble();
-					if ((rng & 1) != 0)
-					{
-						goto Itemset2;
-					}
-				}
-				break;
-
-			Itemset2:
-				itemSet = ITEMSET_Race2;
-				break;
-
-			Itemset4:
-				CTR_PSX_OBSERVE_MEMORY(driver->heldItemID);
-				itemSet = ITEMSET_Race4;
-				break;
-
-			// Boss race
-			case 2:
-				itemSet = ITEMSET_BossRace;
-				if (driver->driverRank == 0)
-				{
-					goto Itemset1;
-				}
-				break;
-
-			Itemset1:
-				itemSet = ITEMSET_Race1;
-			}
-		}
-	}
-
-	// if you have 4th-place itemset on first lap,
-	// then override to 3rd place
-	if (itemSet == ITEMSET_Race4 && driver->lapIndex == 0)
-	{
-		itemSet = ITEMSET_Race3;
-	}
-
-	// Decide item for Driver
-	rng = (MixRNG_Scramble() >> ITEMSET_RNG_RANDOM_SHIFT) % ITEMSET_RNG_BUCKET_COUNT;
-
-	switch (itemSet)
-	{
-	case ITEMSET_Race1:
-		selectedItem = VEH_ITEM_SET_RACE1[(rng * ITEMSET_WEAPON_COUNT_RACE1) / ITEMSET_RNG_BUCKET_COUNT];
-		CTR_PSX_OBSERVE_VALUE(selectedItem);
-		driver->heldItemID = (u8)selectedItem;
-		break;
-	case ITEMSET_Race2:
-		selectedItem = VEH_ITEM_SET_RACE2[(rng * ITEMSET_WEAPON_COUNT_RACE2) / ITEMSET_RNG_BUCKET_COUNT];
-		CTR_PSX_OBSERVE_VALUE(selectedItem);
-		driver->heldItemID = (u8)selectedItem;
-		break;
-	case ITEMSET_Race3:
-		selectedItem = VEH_ITEM_SET_RACE3[(rng * ITEMSET_WEAPON_COUNT_RACE3) / ITEMSET_RNG_BUCKET_COUNT];
-		CTR_PSX_OBSERVE_VALUE(selectedItem);
-		driver->heldItemID = (u8)selectedItem;
-		break;
-	case ITEMSET_Race4:
-		// NOTE(aalhendi): Race4 storage is 0x14 bytes, but retail samples 0x13 entries.
-		selectedItem = VEH_ITEM_SET_RACE4[(rng * ITEMSET_WEAPON_COUNT_RACE4) / ITEMSET_RNG_BUCKET_COUNT];
-		CTR_PSX_OBSERVE_VALUE(selectedItem);
-		driver->heldItemID = (u8)selectedItem;
-		break;
-	case ITEMSET_BossRace:
-		selectedItem = VEH_ITEM_SET_BOSS_RACE[(rng * ITEMSET_WEAPON_COUNT_BOSS) / ITEMSET_RNG_BUCKET_COUNT];
-		CTR_PSX_OBSERVE_VALUE(selectedItem);
-		driver->heldItemID = (u8)selectedItem;
-		break;
-	case ITEMSET_BattleDefault:
-		selectedItem = VEH_ITEM_SET_BATTLE_DEFAULT[(rng * ITEMSET_WEAPON_COUNT_BATTLE_DEFAULT) / ITEMSET_RNG_BUCKET_COUNT];
-		CTR_PSX_OBSERVE_VALUE(selectedItem);
-		driver->heldItemID = (u8)selectedItem;
-		break;
-
-	// NOTE(aalhendi): Overlay 230 builds this custom item set as a word array;
-	// Vehicle reads the same shared representation here.
-	case ITEMSET_BattleCustom:
-		driver->heldItemID = GAME_TRACKER->battleSetup.RNG_itemSetCustom[((s32)rng * GAME_TRACKER->battleSetup.numWeapons) / ITEMSET_RNG_BUCKET_COUNT];
-		break;
-
-	case ITEMSET_CrystalChallenge:
-		// Item is bomb at Rocky Road, Nitro Court
-		// Item is turbo at Skull Rock and Rampage Ruins
-		rank = GAME_TRACKER->levelID;
-		if (rank == SKULL_ROCK || rank == RAMPAGE_RUINS)
-		{
-			driver->heldItemID = HELD_ITEM_TURBO;
-			break;
-		}
-		selectedItem = HELD_ITEM_BOMB_1X;
-		goto SetItem;
-
-	// "-1st place": Undecided rank
-	default:
-	{
-		s32 fallbackRng = MixRNG_Scramble();
-		selectedItem = fallbackRng % ITEMSET_FALLBACK_ITEM_COUNT;
-	}
-	SetItem:
-		driver->heldItemID = (u8)selectedItem;
-	}
-
-	// In Boss race
-	if (GAME_TRACKER->gameMode1 & ADVENTURE_BOSS)
-	{
-		int bossFails = GAMEPROG_AdventureBossLosses(GAME_ADV_PROGRESS.timesLostBossRace[GAME_TRACKER->bossID]);
-
-		if (bossFails < ITEMSET_BOSS_LOSSES_REPLACE_MASK_CLOCK_WARPBALL)
-		{
-			// Replace Clock, Mask,  with 3 Missiles
-			if ((u32)driver->heldItemID - HELD_ITEM_MASK < (HELD_ITEM_WARPBALL - HELD_ITEM_MASK + 1))
-			{
-				driver->heldItemID = HELD_ITEM_MISSILE_3X;
-			}
-		}
-
-		else if (bossFails < ITEMSET_BOSS_LOSSES_REPLACE_MASK_CLOCK)
-		{
-			// Replace Clock, Mask with 3 Missiles
-			if ((u32)driver->heldItemID - HELD_ITEM_MASK < (HELD_ITEM_CLOCK - HELD_ITEM_MASK + 1))
-			{
-				driver->heldItemID = HELD_ITEM_MISSILE_3X;
-			}
-		}
-
-		else if (bossFails < ITEMSET_BOSS_LOSSES_REPLACE_CLOCK && driver->heldItemID == HELD_ITEM_CLOCK)
-		{
-			// Replace Clock with 3 Missiles
-			driver->heldItemID = HELD_ITEM_MISSILE_3X;
-		}
-
-		// Replace 3 Missiles with 1 Missile if racing Komodo Joe
-		if (GAME_TRACKER->levelID == DRAGON_MINES && driver->heldItemID == HELD_ITEM_MISSILE_3X)
-		{
-			driver->heldItemID = HELD_ITEM_MISSILE_1X;
-		}
-	}
-
-	// Replace unused Spring item with Turbo
-	if (driver->heldItemID == HELD_ITEM_SPRING)
-	{
-		driver->heldItemID = HELD_ITEM_TURBO;
-	}
-
-	VehPhysProc_AssignHeldItem(driver, driver->heldItemID);
-	if (driver->heldItemID == HELD_ITEM_MASK)
-	{
-		driver->maskIsAku = (s8)VehPickupItem_ApplyMaskMode(driver);
-	}
-	else
-	{
-		driver->maskIsAku = -1;
-	}
-}
+#include "VehRaceItems.c"
 
 enum
 {
@@ -1819,6 +1525,7 @@ int VehPhysGeneral_GetBaseSpeed(struct Driver *driver)
 
 	statAdditional = CTR_MipsSubLo(statAdditional, subtract);
 	statAdditional = Chaos_SpeedForDriver(d, statAdditional);
+	statAdditional = TrackHazards_SpeedForDriver(d, statAdditional);
 
 	if (VEH_BASE_SPEED_NET_CAP < statAdditional)
 	{

@@ -21,7 +21,6 @@
 #define NATIVE_CONTROLS_GUID_LENGTH  33
 
 #define NATIVE_CONTROLS_SECTION_ASSIGNMENT "Assignment"
-#define NATIVE_CONTROLS_SECTION_VIBRATION  "Vibration"
 #define NATIVE_CONTROLS_SECTION_PREFIX    "device "
 
 #define NATIVE_CONTROLS_KEY_NAME     "name"
@@ -79,11 +78,23 @@ struct NativeControlsDevice
 	SDL_Gamepad *gamepad;
 };
 
+enum NativeControlsToggle
+{
+	CONTROLS_VIBRATION,
+	CONTROLS_AUTO_ACCELERATE,
+	CONTROLS_TOGGLE_COUNT,
+};
+
+static const char *const s_toggleSections[CONTROLS_TOGGLE_COUNT] = {
+	[CONTROLS_VIBRATION] = "Vibration",
+	[CONTROLS_AUTO_ACCELERATE] = "AutoAccelerate",
+};
+
 struct NativeControlsPlayer
 {
 	int kind;
 	char deviceKey[NATIVE_CONTROLS_KEY_LENGTH];
-	bool vibrationEnabled;
+	bool toggles[CONTROLS_TOGGLE_COUNT];
 };
 
 global_variable struct NativeControlsProfile s_profiles[NATIVE_CONTROLS_MAX_PROFILES];
@@ -478,20 +489,20 @@ internal void NativeControls_ApplyAssignmentKey(const char *key, const char *val
 	snprintf(pref->deviceKey, sizeof(pref->deviceKey), "%s", value);
 }
 
-internal void NativeControls_ApplyVibrationKey(const char *key, const char *value)
+internal void NativeControls_ApplyToggleKey(int toggle, const char *key, const char *value)
 {
 	const int player = NativeControls_PlayerForKey(key);
 	if (!NativeControls_IsValidPlayer(player))
 	{
 		return;
 	}
-	if (NativeControls_StrEqual(value, "true") || NativeControls_StrEqual(value, "1"))
+	if (SDL_strcasecmp(value, "true") == 0 || NativeControls_StrEqual(value, "1"))
 	{
-		s_playerPref[player].vibrationEnabled = true;
+		s_playerPref[player].toggles[toggle] = true;
 	}
-	else if (NativeControls_StrEqual(value, "false") || NativeControls_StrEqual(value, "0"))
+	else if (SDL_strcasecmp(value, "false") == 0 || NativeControls_StrEqual(value, "0"))
 	{
-		s_playerPref[player].vibrationEnabled = false;
+		s_playerPref[player].toggles[toggle] = false;
 	}
 }
 
@@ -592,10 +603,10 @@ internal void NativeControls_Load(void)
 		return;
 	}
 
-	// -1 means the assignment table, which no profile owns.
+	// Assignment and per-player switches do not belong to a device profile.
 	int profile = -1;
 	bool inAssignment = false;
-	bool inVibration = false;
+	int toggle = -1;
 	char section[96] = "";
 	char buffer[512];
 	struct NativeIniLine line;
@@ -611,8 +622,16 @@ internal void NativeControls_Load(void)
 
 			snprintf(section, sizeof(section), "%s", line.section);
 			inAssignment = NativeControls_StrEqual(section, NATIVE_CONTROLS_SECTION_ASSIGNMENT);
-			inVibration = NativeControls_StrEqual(section, NATIVE_CONTROLS_SECTION_VIBRATION);
-			profile = inAssignment || inVibration ? -1 : NativeControls_ProfileForSection(section);
+			toggle = -1;
+			for (int i = 0; i < CONTROLS_TOGGLE_COUNT; ++i)
+			{
+				if (NativeControls_StrEqual(section, s_toggleSections[i]))
+				{
+					toggle = i;
+					break;
+				}
+			}
+			profile = inAssignment || toggle >= 0 ? -1 : NativeControls_ProfileForSection(section);
 			continue;
 		}
 
@@ -630,9 +649,9 @@ internal void NativeControls_Load(void)
 		{
 			NativeControls_ApplyAssignmentKey(line.key, line.value);
 		}
-		else if (inVibration)
+		else if (toggle >= 0)
 		{
-			NativeControls_ApplyVibrationKey(line.key, line.value);
+			NativeControls_ApplyToggleKey(toggle, line.key, line.value);
 		}
 		else if (profile >= 0)
 		{
@@ -670,15 +689,19 @@ static bool NativeControls_WriteIni(FILE *file, const void *context)
 		}
 	}
 
-	if (fputc('\n', file) == EOF || !NativeIni_WriteSection(file, NATIVE_CONTROLS_SECTION_VIBRATION))
+	for (int toggle = 0; toggle < CONTROLS_TOGGLE_COUNT; ++toggle)
 	{
-		return false;
-	}
-	for (int player = 0; player < PLATFORM_INPUT_PAD_COUNT; player++)
-	{
-		if (fprintf(file, "player%d = %s\n", player + 1, s_playerPref[player].vibrationEnabled ? "true" : "false") < 0)
+		if (fputc('\n', file) == EOF || !NativeIni_WriteSection(file, s_toggleSections[toggle]))
 		{
 			return false;
+		}
+		for (int player = 0; player < PLATFORM_INPUT_PAD_COUNT; player++)
+		{
+			const bool enabled = s_playerPref[player].toggles[toggle];
+			if (fprintf(file, "player%d = %s\n", player + 1, enabled ? "true" : "false") < 0)
+			{
+				return false;
+			}
 		}
 	}
 
@@ -1041,7 +1064,8 @@ void NativeControls_Init(void)
 	{
 		s_playerPref[player].kind = NATIVE_CONTROLS_PREF_AUTO;
 		s_playerPref[player].deviceKey[0] = '\0';
-		s_playerPref[player].vibrationEnabled = true;
+		s_playerPref[player].toggles[CONTROLS_VIBRATION] = true;
+		s_playerPref[player].toggles[CONTROLS_AUTO_ACCELERATE] = false;
 		s_playerDevice[player] = NATIVE_CONTROLS_NO_DEVICE;
 	}
 
@@ -1211,19 +1235,34 @@ bool NativeControls_CanVibrate(int device)
 	                                                SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false);
 }
 
+internal void NativeControls_SetToggle(int player, enum NativeControlsToggle toggle, bool enabled)
+{
+	if (!NativeControls_IsValidPlayer(player) || s_playerPref[player].toggles[toggle] == enabled)
+	{
+		return;
+	}
+	s_playerPref[player].toggles[toggle] = enabled;
+	NativeControls_Save();
+}
+
 bool NativeControls_GetPlayerVibration(int player)
 {
-	return NativeControls_IsValidPlayer(player) && s_playerPref[player].vibrationEnabled;
+	return NativeControls_IsValidPlayer(player) && s_playerPref[player].toggles[CONTROLS_VIBRATION];
 }
 
 void NativeControls_SetPlayerVibration(int player, bool enabled)
 {
-	if (!NativeControls_IsValidPlayer(player) || s_playerPref[player].vibrationEnabled == enabled)
-	{
-		return;
-	}
-	s_playerPref[player].vibrationEnabled = enabled;
-	NativeControls_Save();
+	NativeControls_SetToggle(player, CONTROLS_VIBRATION, enabled);
+}
+
+bool NativeControls_GetAutoAccelerate(int player)
+{
+	return NativeControls_IsValidPlayer(player) && s_playerPref[player].toggles[CONTROLS_AUTO_ACCELERATE];
+}
+
+void NativeControls_SetAutoAccelerate(int player, bool enabled)
+{
+	NativeControls_SetToggle(player, CONTROLS_AUTO_ACCELERATE, enabled);
 }
 
 s32 NativeControls_GetBinding(int device, int binding)

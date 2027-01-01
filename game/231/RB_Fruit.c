@@ -36,7 +36,7 @@ int RB_Fruit_ThCollide(struct Thread *fruitTh, struct Thread *driverTh, void *fu
 	if ((modelID == DYNAMIC_PLAYER) || (modelID == DYNAMIC_ROBOT_CAR))
 	{
 		driver = driverTh->object;
-		if (modelID == DYNAMIC_PLAYER)
+		if (modelID == DYNAMIC_PLAYER && driver->driverID < GAME_TRACKER->numPlyrCurrGame)
 		{
 			posWorld.x = (s16)fruitInst->matrix.t[0];
 			posWorld.y = (s16)fruitInst->matrix.t[1];
@@ -52,6 +52,10 @@ int RB_Fruit_ThCollide(struct Thread *fruitTh, struct Thread *driverTh, void *fu
 			driver->PickupWumpaHUD.numCollected++;
 		}
 
+		if (driver->drivingAI.enabled)
+		{
+			driver->PickupWumpaHUD.numCollected++;
+		}
 		fruitObj->driver = driver;
 
 		fruitInst->scale.x = 0;

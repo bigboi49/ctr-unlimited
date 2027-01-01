@@ -1,4 +1,5 @@
 #include <common.h>
+#include <platform/native_audio.h>
 
 int CseqMusic_Start(u16 songID, int p2, struct SongSet *p3, int p4, int p5)
 {
@@ -8,6 +9,11 @@ int CseqMusic_Start(u16 songID, int p2, struct SongSet *p3, int p4, int p5)
 	if (sdata->boolAudioEnabled == 0)
 	{
 		return 0;
+	}
+	if (songID == CSEQ_SONG_LEVEL && NativeAudio_HasTrackMusic())
+	{
+		NativeAudio_PlayTrackMusic(sdata->vol_Music);
+		return 1;
 	}
 	if (sdata->ptrCseqHeader == 0)
 	{
@@ -43,6 +49,7 @@ int CseqMusic_Start(u16 songID, int p2, struct SongSet *p3, int p4, int p5)
 // pause all songs
 void CseqMusic_Pause()
 {
+	NativeAudio_PauseTrackMusic(true);
 	int i;
 	struct Song *song;
 
@@ -75,6 +82,7 @@ void CseqMusic_Pause()
 // resume all songs
 void CseqMusic_Resume()
 {
+	NativeAudio_PauseTrackMusic(false);
 	int i;
 	struct Song *song;
 
@@ -106,6 +114,7 @@ void CseqMusic_Resume()
 
 void CseqMusic_ChangeVolume(u16 songID, int p2, int p3)
 {
+	if (songID == CSEQ_SONG_LEVEL) { NativeAudio_SetTrackMusicDuck(p2 & 0xff); }
 	int i;
 	struct Song *song;
 
@@ -140,6 +149,12 @@ void CseqMusic_ChangeVolume(u16 songID, int p2, int p3)
 
 void CseqMusic_Restart(u16 songID, int p2)
 {
+	if (songID == CSEQ_SONG_LEVEL && sdata->boolAudioEnabled && NativeAudio_HasTrackMusic())
+	{
+		/* Despite its name, this retail operation ends the current song. */
+		Music_End();
+		return;
+	}
 	int i;
 	struct Song *song;
 
@@ -247,6 +262,7 @@ void CseqMusic_AdvHubSwap(u16 songId, struct SongSet *songSet, int songSetActive
 
 void CseqMusic_Stop(u16 songID)
 {
+	if (songID == CSEQ_SONG_LEVEL) { NativeAudio_StopTrackMusic(); }
 	int i;
 	struct Song *song;
 
@@ -281,6 +297,7 @@ void CseqMusic_Stop(u16 songID)
 
 void CseqMusic_StopAll()
 {
+	NativeAudio_StopTrackMusic();
 	int i;
 	struct Song *song;
 

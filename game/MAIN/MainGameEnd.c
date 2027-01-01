@@ -1,4 +1,7 @@
 #include <common.h>
+#include <spectator_race.h>
+#include <platform/native_launch.h>
+#include <game/players/RacerProfiles.h>
 #include <extended_lap_times.h>
 #include <platform/custom-tracks/native_track_library.h>
 #include <game/custom-characters/character_records.h>
@@ -14,6 +17,7 @@ enum
 
 void MainGameEnd_SoloRaceGetReward(int subtractTimeCrateBonus)
 {
+	if (SpectatorRace_Active(GAME_TRACKER) || (GAME_TRACKER->drivers[0] && GAME_TRACKER->drivers[0]->drivingAI.enabled)) { return; }
 	struct GameTracker *gGT = sdata->gGT;
 	// A co-op relic race has one result for the pair, so the recorded best time and
 	// the all-crates bonus are read off the racer the round is graded on.
@@ -21,6 +25,7 @@ void MainGameEnd_SoloRaceGetReward(int subtractTimeCrateBonus)
 	struct Driver *player = gGT->threadBuckets[PLAYER].thread->object;
 
 	gGT->newHighScoreIndex = -1;
+    if (g_twin.racing) { return; }
 	gGT->gameModeEnd &= 0x7bffffff;
 
 	int timeBonus = 0;
@@ -131,6 +136,7 @@ CheckOxideAllTracks:
 
 void MainGameEnd_SoloRaceSaveHighScore(void)
 {
+	if (SpectatorRace_Active(GAME_TRACKER) || (GAME_TRACKER->drivers[0] && GAME_TRACKER->drivers[0]->drivingAI.enabled)) { return; }
 	struct GameTracker *gGT = sdata->gGT;
 	// The entry has to hold the same clock and racer the results screen reported,
 	// which for a co-op pair is the racer the round was graded on.
@@ -549,6 +555,7 @@ static void MainGameEnd_FinalizeDriverClocks(struct GameTracker *gGT)
 
 static void MainGameEnd_CheckTimeTrialGhost(struct GameTracker *gGT, struct Driver *player)
 {
+	if (player->drivingAI.enabled) { return; }
 	if ((gGT->gameMode1 & RELIC_RACE) != 0)
 	{
 		RR_EndEvent_UnlockAward();
@@ -737,6 +744,10 @@ b32 MainGameEnd_PodiumSharesWin(struct GameTracker *gGT)
 // has to wait for this instead of firing on the first arrival.
 b32 MainGameEnd_AllHumansFinished(struct GameTracker *gGT)
 {
+	if (SpectatorRace_Active(gGT) || NativeLaunch_Get()->validationSplit)
+	{
+		return SpectatorRace_AllFinished(gGT);
+	}
 	for (int i = 0; i < gGT->numPlyrCurrGame; i++)
 	{
 		struct Driver *driver = gGT->drivers[i];
@@ -773,7 +784,7 @@ void MainGameEnd_Initialize(void)
 
 		if ((gGT->gameMode1 & ROLLING_ITEM) != 0)
 		{
-			OtherFX_Stop2(0x5d);
+			OtherFX_Stop2(HOWL_SFX_ITEM_ROULETTE);
 			gGT->gameMode1 &= ~ROLLING_ITEM;
 		}
 
@@ -800,6 +811,7 @@ void MainGameEnd_Initialize(void)
 
 		MainGameEnd_UpdateStandingsOrder(gGT);
 		MainGameEnd_FinalizeDriverClocks(gGT);
+		RacerSession_Record(gGT);
 
 		// The versus round comments need a race ranking to pick winners and losers.
 		// Adventure co-op has instead shared events with a single result, so they end without them: skipping also

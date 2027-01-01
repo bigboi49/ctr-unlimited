@@ -1,4 +1,7 @@
 #include "VehCommon.h"
+#include "VehDrift.h"
+#include <game/HOWL/HOWL_RaceAudio.h>
+#include <platform/config/native_controls.h>
 #include "VehPhysProc_Input.c"
 #include "VehPhysProc_Items.c"
 
@@ -12,7 +15,6 @@ enum
 	                                  ACTION_RACE_TIMER_FROZEN | ACTION_AIRBORNE | ACTION_BOT | ACTION_BEHIND_START_LINE | ACTION_RACE_FINISHED |
 	                                  ACTION_TRACKER_TARGETED | ACTION_CHECKPOINT_BRANCH_PENDING | ACTION_HUMAN_HUMAN_COLLISION | ACTION_REVERSE_STEER_LEFT |
 	                                  ACTION_REVERSE_STEER_RIGHT,
-	VEH_PHYS_PROC_ITEM_ROLL_FAST_STOP_FRAMES = 70,
 	VEH_PHYS_PROC_WEAPON_COOLDOWN_EMPTY_FRAMES = 0x1e,
 	VEH_PHYS_PROC_WEAPON_COOLDOWN_STACK_FRAMES = 5,
 	VEH_PHYS_PROC_ASSUMED_CROSS_BUTTON = BTN_CROSS_one,
@@ -30,7 +32,6 @@ enum
 	VEH_PHYS_PROC_CLOCK_WADDLE_TRIG_FORCE_SHIFT = 5,
 	VEH_PHYS_PROC_CLOCK_WADDLE_RUMBLE_CHANNEL = 4,
 	VEH_PHYS_PROC_CLOCK_WADDLE_FORCE_BASE = 0x18,
-	VEH_PHYS_PROC_REVERSE_STICK_THRESHOLD = 100,
 	VEH_PHYS_PROC_BRAKE_HIGH_SPEED_THRESHOLD = 0x300,
 	VEH_PHYS_PROC_REVERSE_SPEED_COMPARE = 0x301,
 	VEH_PHYS_PROC_REVERSE_SPEED_SCALE_SHIFT = 7,
@@ -74,7 +75,6 @@ enum
 	VEH_PHYS_PROC_TURN_WOBBLE_ANGLE_MAX = 0x32,
 	VEH_PHYS_PROC_TURN_WOBBLE_RETURN_VELOCITY = 10,
 	VEH_PHYS_PROC_ANGLE_INTEGRATION_SHIFT = 0xd,
-	VEH_PHYS_PROC_DRIFT_MAX_BOOSTS = 3,
 	VEH_PHYS_PROC_DRIFT_METER_FULL_FX = 0xf,
 	VEH_PHYS_PROC_DRIFT_FIRE_LEVEL_SHIFT = 6,
 	VEH_PHYS_PROC_DRIFT_FAILED_BOOST_EXHAUST_TIMER = 8,
@@ -543,7 +543,10 @@ hazardDone:
 		// Select a random weapon for driver.
 		VehPhysGeneral_SetHeldItem(driver);
 
-		VehPhysProc_PlayItemAcquireSound(driver);
+		if (driver->heldItemID != HELD_ITEM_NONE)
+		{
+			VehPhysProc_PlayItemAcquireSound(driver);
+		}
 	}
 itemRollDone:
 	CTR_PSX_KEEP_VALUE(normalVecIndex);
@@ -698,7 +701,7 @@ itemRollDone:
 
 
 	// pointer to gamepad input of current player (driver)
-	struct GamepadBuffer drivingPad = GAMEPADS->gamepad[(u32)driver->driverID];
+	struct GamepadBuffer drivingPad = VehAI_GetInput(driver);
 	Chaos_ApplyInputRules(driver, &drivingPad);
 	ptrgamepad = &drivingPad;
 
@@ -709,6 +712,10 @@ itemRollDone:
 	if ((GAME_TRACKER->gameMode1 & END_OF_RACE) == 0)
 	{
 		buttonsHeld = ptrgamepad->buttonsHeldCurrFrame;
+		if (NativeControls_GetAutoAccelerate(driver->driverID) && VehPhysProc_CanAutoAccelerate(GAME_TRACKER, driver, ptrgamepad))
+		{
+			buttonsHeld |= BTN_CROSS_one;
+		}
 		buttonsTapped = ptrgamepad->buttonsTapped;
 		stickRY = ptrgamepad->stickRY;
 		gasStickLY = ptrgamepad->stickLY;
@@ -780,7 +787,9 @@ itemRollDone:
 		{
 			goto CheckItemRollTimer;
 		}
-		if (driver->noItemTimer != 0)
+		// A fruit crate can fill the kart while the refill is in hand.
+		if (driver->noItemTimer != 0 || (heldItemID == HELD_ITEM_WUMPA_DRIP &&
+		    (driver->raceItems.drops || driver->numWumpas >= DRIVER_WUMPA_MAX_COUNT)))
 		{
 			goto CheckItemRollTimer;
 		}
@@ -825,7 +834,7 @@ itemRollDone:
 
 CheckItemRollTimer:
 	normalVecIndex = buttonsTapped & VEH_PHYS_PROC_JUMP_BUTTON_MASK;
-	if (driver->itemRollTimer >= VEH_PHYS_PROC_ITEM_ROLL_FAST_STOP_FRAMES)
+	if (driver->itemRollTimer >= VEH_ITEM_ROLL_FAST_STOP_FRAMES)
 	{
 		goto CheckJumpButtonsReady;
 	}
@@ -1193,6 +1202,12 @@ CheckJumpButtonsReady:
 			driver->accelTapCount = 0;
 		}
 
+		if (g_twin.racing)
+		{
+			const TwinMeter *crew=&g_twin.teams[driver->driverID].meter;
+			gasTargetSpeed=TwinRules_Speed(crew,gasTargetSpeed);
+			targetBaseSpeed=TwinRules_Speed(crew,targetBaseSpeed);
+		}
 		if (driver->fireSpeed <= 0)
 		{
 			goto fireSpeedNonPositive;
@@ -1468,7 +1483,7 @@ void VehPhysProc_Driving_Audio(struct Thread *t, struct Driver *d)
 void VehPhysProc_Driving_Update(struct Thread *t, struct Driver *d)
 {
 	u8 turnRate;
-	struct GamepadBuffer drivingPad = GAMEPADS->gamepad[d->driverID];
+	struct GamepadBuffer drivingPad = VehAI_GetInput(d);
 	Chaos_ApplyInputRules(d, &drivingPad);
 
 	// if racer touched the ground in this frame
@@ -2278,7 +2293,7 @@ void VehPhysProc_PowerSlide_Finalize(struct Driver *d)
 
 void VehPhysProc_PowerSlide_Update(struct Thread *t, struct Driver *d)
 {
-	struct GamepadBuffer drivingPad = GAMEPADS->gamepad[d->driverID];
+	struct GamepadBuffer drivingPad = VehAI_GetInput(d);
 	Chaos_ApplyInputRules(d, &drivingPad);
 	// If you press L1 or R1, attempt to convert the drift meter to reserves.
 	if ((drivingPad.buttonsTapped & VEH_PHYS_PROC_JUMP_BUTTON_MASK) != 0)
@@ -2299,14 +2314,16 @@ void VehPhysProc_PowerSlide_Update(struct Thread *t, struct Driver *d)
 				VehFire_Increment(d, incrementReserves, POWER_SLIDE_HANG_TIME,
 				                  CTR_MipsSll(d->KartStates.Drifting.numBoostsSuccess, VEH_PHYS_PROC_DRIFT_FIRE_LEVEL_SHIFT));
 
+				if (g_twin.racing && incrementReserves>0) { Twin_Slide(d,d->KartStates.Drifting.numBoostsSuccess); }
 				d->KartStates.Drifting.numBoostsSuccess = (s8)CTR_MipsAddLo((u8)d->KartStates.Drifting.numBoostsSuccess, 1);
 
-				if (d->KartStates.Drifting.numBoostsSuccess < VEH_PHYS_PROC_DRIFT_MAX_BOOSTS)
+				if (d->KartStates.Drifting.numBoostsSuccess < VEH_DRIFT_MAX_BOOSTS)
 				{
 					d->actionsFlagSet |= ACTION_TURBO_INPUT_LATCH;
 				}
 
 				d->KartStates.Drifting.driftBoostTimeMS = (s16)CTR_MipsSll((u8)d->const_DriftBoostDurationFrames, VEH_PHYS_PROC_FRAME_TIME_SHIFT);
+				UI_NitroGauge_Boost(d);
 			}
 			else
 			{
@@ -2333,14 +2350,17 @@ void VehPhysProc_PowerSlide_Update(struct Thread *t, struct Driver *d)
 
 			if (d->turbo_MeterRoomLeft == 0)
 			{
-				OtherFX_Play_Echo(VEH_PHYS_PROC_DRIFT_METER_FULL_FX, 1, (u16)(d->actionsFlagSet >> 16) & 1);
+				if (HowlRace_LocalKart(GAME_TRACKER, d))
+				{
+					OtherFX_Play_Echo(VEH_PHYS_PROC_DRIFT_METER_FULL_FX, 1, (u16)(d->actionsFlagSet >> 16) & 1);
+				}
 
-				d->KartStates.Drifting.numBoostsAttempted = (s8)CTR_MipsAddLo((u8)d->KartStates.Drifting.numBoostsAttempted, VEH_PHYS_PROC_DRIFT_MAX_BOOSTS);
+				d->KartStates.Drifting.numBoostsAttempted = (s8)CTR_MipsAddLo((u8)d->KartStates.Drifting.numBoostsAttempted, VEH_DRIFT_MAX_BOOSTS);
 			}
 		}
 		else
 		{
-			if (d->KartStates.Drifting.numBoostsAttempted < VEH_PHYS_PROC_DRIFT_MAX_BOOSTS)
+			if (VehDrift_HasAttempts(d))
 			{
 				d->turbo_MeterRoomLeft = (s16)CTR_MipsSll((u8)d->const_turboMaxRoom, VEH_PHYS_PROC_FRAME_TIME_SHIFT);
 			}

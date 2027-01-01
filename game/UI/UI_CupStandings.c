@@ -1,8 +1,10 @@
 #include <common.h>
+#include <spectator_race.h>
 #include <character_icon.h>
 #include <level_info.h>
 #include <text/content_text.h>
 #include "UI_CupPoints.h"
+#include <game/league/LeagueSession.h>
 #include "UI_ResultGrid.h"
 
 enum
@@ -631,6 +633,11 @@ void UI_CupStandings_InputAndDraw(void)
 				if ((gGT->gameMode2 & CUP_ANY_KIND) != 0)
 				{
 					UI_CupStandings_FinalizeCupRanks();
+					if (gGT->leagueRace)
+					{
+						const char *name = customCup ? sdata->customCupRace.name : sdata->lngStrings[data.ArcadeCups[cupID].lngIndex_CupName];
+						LeagueSession_Cup(gGT,data.cupPositionPerPlayer[0],name);
+					}
 				}
 
 				gGT->cup.trackIndex = 0;
@@ -711,7 +718,7 @@ void UI_CupStandings_InputAndDraw(void)
 					// then you still get completion credit
 
 					// If Player 1 or Player 2 won the cup
-					if (!customCup && ((gGT->drivers[0]->driverRank == 0) || ((gGT->drivers[1]->driverRank == 0) &&
+					if (!SpectatorRace_Active(gGT) && !customCup && ((gGT->drivers[0]->driverRank == 0) || ((gGT->drivers[1]->driverRank == 0) &&
 
 					                                           // If you're in Arcade Mode
 					                                           ((gGT->gameMode1 & ARCADE_MODE) != 0))))

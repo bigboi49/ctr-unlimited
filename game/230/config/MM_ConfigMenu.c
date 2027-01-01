@@ -8,27 +8,31 @@
 
 // Row arrays with CONFIG entry at bottom, used by MM_MenuProc_Main
 struct MenuRow s_rowsMainMenuBasicConfig[] = {
-	{0x4C, 7, 1, 0, 0},
+	{0x4C, 9, 1, 0, 0},
 	{0x4D, 0, 2, 1, 1},
 	{0x4E, 1, 3, 2, 2},
 	{0x4F, 2, 4, 3, 3},
 	{0x50, 3, 5, 4, 4},
 	{0x51, 4, 6, 5, 5},
-	{0x0E, 5, 7, 6, 6},
-	{0x003, 6, 0, 7, 7},
+	{LNG_EXPANDED_LEAGUE, 5, 7, 6, 6},
+	{LNG_EXPANDED_RACER_PROFILES, 6, 8, 7, 7},
+	{0x0E, 7, 9, 8, 8},
+	{0x003, 8, 0, 9, 9},
 	{RECTMENU_STRING_NONE, 0, 0, 0, 0},
 };
 
 struct MenuRow s_rowsMainMenuWithSBConfig[] = {
-	{0x4C, 8, 1, 0, 0},
+	{0x4C, 10, 1, 0, 0},
 	{0x4D, 0, 2, 1, 1},
 	{0x4E, 1, 3, 2, 2},
 	{0x4F, 2, 4, 3, 3},
 	{0x50, 3, 5, 4, 4},
 	{0x51, 4, 6, 5, 5},
 	{0x234, 5, 7, 6, 6},
-	{0x0E, 6, 8, 7, 7},
-	{0x003, 7, 0, 8, 8},
+	{LNG_EXPANDED_LEAGUE, 6, 8, 7, 7},
+	{LNG_EXPANDED_RACER_PROFILES, 7, 9, 8, 8},
+	{0x0E, 8, 10, 9, 9},
+	{0x003, 9, 0, 10, 10},
 	{RECTMENU_STRING_NONE, 0, 0, 0, 0},
 };
 
@@ -43,9 +47,7 @@ void MM_MenuProc_Controls(struct RectMenu *menu);
 b32 MM_Controls_IsPickerOpen(void);
 void MM_Controls_ResetNavigation(void);
 
-// Union of the button presses this screen accepts: player 1's device and the selected
-// player's own. Used for the back button, which this file handles on its behalf.
-u32 MM_Controls_MenuTapped(void);
+void MM_Controls_SelectPlayer(int player);
 
 #include "../menu-helpers/MM_FullScreenMenu.c"
 
@@ -109,6 +111,7 @@ static const ConfigEntry s_configNavigation[] = {
 	{.section = "Game", .key = "Unlocks", .lngKey = LNG_EXPANDED_CONFIG_UNLOCKS, .type = CFG_ACTION},
 	{.section = "Modifiers", .key = "Vehicle", .lngKey = LNG_EXPANDED_CONFIG_VEHICLE, .type = CFG_ACTION},
 	{.section = "Modifiers", .key = "Weapons", .lngKey = LNG_EXPANDED_CONFIG_WEAPONS, .type = CFG_ACTION},
+	{.section = "Modifiers", .key = "RaceItems", .lngKey = LNG_EXPANDED_CONFIG_RACE_ITEMS, .type = CFG_ACTION},
 };
 static const ConfigEntry *s_configGroup;
 static s16 s_configRootRow;
@@ -404,7 +407,7 @@ static void MM_MenuProc_Config(struct RectMenu *menu)
 	}
 	struct GameTracker *gGT = sdata->gGT;
 	uint32_t *ot = gGT->backBuffer->otMem.uiOT;
-	struct GamepadBuffer *pad = &sdata->gGamepads->gamepad[0];
+	struct GamepadBuffer *pad = SharedMenu_Pad();
 	if (MM_CustomContent_Update(menu))
 	{
 		RECTMENU_ClearInputAndTaps();
@@ -416,10 +419,7 @@ static void MM_MenuProc_Config(struct RectMenu *menu)
 		BuildSectionMap();
 	}
 
-	// Inside the Controls section the back button belongs to player 1's device and the
-	// selected player's own, so read it through the same union that screen uses.
-	const bool inControls = Config_IsSection(s_currentSection, CONFIG_SECTION_CONTROLS);
-	const u32 backTapped = inControls ? MM_Controls_MenuTapped() : (u32)pad->buttonsTapped;
+	const u32 backTapped = (u32)pad->buttonsTapped;
 
 	// The device picker consumes back itself, so it must close before this file acts,
 	// otherwise one press would close the picker and leave the section in the same
@@ -586,6 +586,10 @@ static void MM_MenuProc_Config(struct RectMenu *menu)
 				if (Config_IsSection(section, selected->key)) { s_currentSection = section; break; }
 			}
 			if (s_currentSection < 0) { return; }
+			if (Config_IsSection(s_currentSection, CONFIG_SECTION_CONTROLS))
+			{
+				MM_Controls_SelectPlayer(SharedMenu_Seat());
+			}
 			menu->rowSelected = 0;
 			s_configScroll.offset = 0;
 		}

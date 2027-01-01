@@ -1,5 +1,7 @@
 #include <common.h>
 #include <character_icon.h>
+#include <game/twin-turbo/TwinTurbo.h>
+#include <widescreen.h>
 
 enum UIRankConstants
 {
@@ -78,8 +80,48 @@ internal int UI_Rank_GetDamageColor(int driverIndex)
 	return color;
 }
 
+// One live place per kart. Read one damage flash for both portraits, even in
+// 16-team fields where the retail eight-slot interpolation table cannot fit.
+static void UI_TwinRanks(struct GameTracker *game)
+{
+    struct PrimMem *mem=&game->backBuffer->primMem;
+    u32 *ot=game->pushBuffer_UI.ptrOT;
+    const bool split=g_twin.split;
+    const int scale=split?FP(.46f):FP(.85f);
+    const int row=split?12:23;
+    const int dx=Widescreen_ScaleWidth(FP_Mult(43,scale))+2;
+    const int x=split?10:UI_RANK_ICON_X-6;
+    const int count=game->numPlyrCurrGame+game->numBotsNextGame;
+    for (int rank=0;rank<UI_RANK_VISIBLE_ARCADE_COUNT && rank<count;rank++)
+    {
+        struct Driver *driver=game->driversInRaceOrder[rank];
+        if (!driver || (unsigned)driver->driverID>=len(game->drivers) ||
+            game->drivers[driver->driverID]!=driver) { continue; }
+        const int id=driver->driverID,y=split?5+rank*15:UI_RANK_ICON_BASE_Y+rank*UI_RANK_TEXT_SLOT_HEIGHT;
+        const u32 ink=UI_Rank_GetDamageColor(id);
+        char label[]={(char)('1'+rank),0};
+        DecalFont_DrawLineScaledOT(label,x+2*dx+5,y-2,FONT_SMALL,JUSTIFY_CENTER|
+            ((driver->actionsFlagSet&ACTION_RACE_FINISHED)?RED:WHITE),split?FP(.76f):FP(.94f),ot);
+        UI_DrawDriverIcon(LOAD_GetCharacterIcon(Character_FromDriver(id)),x,y+1,mem,ot,1,scale,ink);
+        UI_DrawDriverIcon(LOAD_GetCharacterIcon(Twin_Rider(id)),x+dx,y+1,mem,ot,1,scale,ink);
+        Color slate=MakeColor(19,13,33);
+        Color frame=id?MakeColor(52,46,67):MakeColor(252,169,19);
+        int inset=Widescreen_CenteredEdgeShift(FP_Mult(43,scale));
+        RECT tag={x+2*dx-1,y-2,12,10},panel={x+inset-1,y,2*dx,row};
+        RECT border={panel.x-1,y-1,panel.w+2,row+2};
+        CTR_Box_DrawSolidBox(&tag,&slate,ot,mem);
+        CTR_Box_DrawSolidBox(&panel,&slate,ot,mem);
+        CTR_Box_DrawSolidBox(&border,&frame,ot,mem);
+    }
+}
+
 void UI_DrawRankedDrivers(void)
 {
+    if (g_twin.racing)
+    {
+        UI_TwinRanks(GAME_TRACKER);
+        return;
+    }
 	int driverIndex;
 	u32 damageColor;
 

@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/twin-turbo/TwinTurbo.h>
 
 #define RB_MINE_POOL_TAKEN D231.minePoolTaken
 #define RB_MINE_POOL_FREE  D231.minePoolFree
@@ -23,7 +24,11 @@ static inline s32 RB_MinePool_Capacity(void)
 	{
 		// NOTE(aalhendi): Retail reloads resident state for the second boss check.
 		struct GameTracker *currentGT = GAME_TRACKER_RELOAD();
-		count = 10;
+		// The 50 resident entries include the ordinary item budget.
+        // Allow two passenger drops per team before recycling the oldest.
+        const bool duo = g_twin.crew && (gGT->gameMode1 & ARCADE_MODE) && !(gGT->gameMode1 & MAIN_MENU);
+        count = duo ? 10 + 2 * sdata->loadedRaceFieldSize : 10;
+        if (count > len(RB_MINE_POOL_ITEMS)) { count=len(RB_MINE_POOL_ITEMS); }
 		if ((currentGT->gameMode1 & ADVENTURE_BOSS) && currentGT->levelID == ROO_TUBES)
 		{
 			count = 7;

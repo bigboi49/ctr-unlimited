@@ -48,6 +48,10 @@ static void ProfileMenu_Open(struct RectMenu *returnMenu, bool startup, enum Pro
 	FullScreenMenu_SetShadedFrame(true);
 	ProfileMenu_SetPage(page);
 	if (s_profileActiveRow >= 0) { s_profileRow = (s16)s_profileActiveRow; }
+	else if (startup && page == PROFILE_MENU_CHOOSE && NativeProfile_GetStartupConfigResult() == CONFIG_LOAD_NOT_FOUND)
+	{
+		s_profileRow = 1; // Default to Expanded only on a fresh install.
+	}
 	sdata->ptrDesiredMenu = &s_profileMenu;
 }
 
@@ -110,7 +114,7 @@ static void MM_ProfileMenu_Update(struct RectMenu *menu)
 	(void)menu;
 	struct GameTracker *tracker = sdata->gGT;
 	u32 *ot = tracker->backBuffer->otMem.uiOT;
-	u32 tapped = (u32)sdata->gGamepads->gamepad[0].buttonsTapped;
+	u32 tapped = (u32)SharedMenu_Pad()->buttonsTapped;
 	const int columnX = s_profileStartup ? FULLSCREEN_MENU_TITLE_X : FULLSCREEN_MENU_MAIN_X;
 	if (s_profilePage == PROFILE_MENU_ERROR)
 	{

@@ -3,7 +3,13 @@
 #include <math.h>
 
 NativeConfig g_config;
+#include <game/twin-turbo/TwinTurbo.h>
+TwinSession g_twin;
 struct sData sdata_static;
+static int s_pairSlot=-1;
+int Twin_Slot(const struct Instance *inst) { (void)inst; return s_pairSlot; }
+int Twin_AxleHalf(void) { return 605; }
+int Twin_AxleZ(void) { return -1080; }
 
 #include "platform/native_pgxp.c"
 #include "platform/native_gte_core.c"
@@ -411,10 +417,106 @@ static void TestWideProjectionCompatibility(void)
 	g_config.pgxpMode = PGXP_MODE_OFF;
 }
 
+static void TestModelAndTyreOrdering(void)
+{
+	CTR_TEST_SECTION("tyres share the kart's depth scale in custom previews and races");
+	struct ModelHeader header = {0};
+	struct DrawTiresScratch scratch = {0};
+	struct Icon *sprites[17] = {0};
+	scratch.wheelSprites = sprites;
+	scratch.otRangeNormal = 4096;
+	scratch.otRangeSecondary = 8192;
+	for (int custom = 0; custom <= 1; custom++)
+	{
+		header.flags = custom ? NATIVE_MODEL_TEXTURE_INDEX16 : 0;
+		for (int menu = 0; menu <= 1; menu++)
+		{
+			scratch.modelDepthShift = RenderBucket_ModelDepthShift(&header, menu ? MAIN_MENU : 0);
+			CTR_TEST_CHECK_EQ(scratch.modelDepthShift, custom && menu ? 2 : 5,
+			                  "only extended menu models use the finer ordering scale");
+			int meshSlot = 8192 + ((1024 >> scratch.modelDepthShift) << 2);
+			for (int depth = 992; depth <= 1056; depth += 64)
+			{
+				for (int reflected = 0; reflected <= 1; reflected++)
+				{
+					memset(&gteRegs, 0, sizeof(gteRegs));
+					CTC2(1024, 30); // AVSZ4: four equal depths produce depth * 4096.
+					for (int reg = 16; reg <= 19; reg++) { MTC2(depth, reg); }
+					int slot = reflected ? DrawTiresReflection_SelectProjectedWheel(&scratch, 0).selectedOTSlot
+					                     : DrawTiresSolid_SelectProjectedWheel(&scratch, 0).selectedOTSlot;
+					CTR_TEST_CHECK(depth < 1024 ? slot < meshSlot : slot > meshSlot,
+					               "near and far tyres stay on their respective sides of the body in the OT");
+				}
+			}
+		}
+	}
+}
+
+static void TestWorldSceneryOrdering(void)
+{
+	CTR_TEST_SECTION("static scenery and level polygons share world depth");
+	struct ModelHeader retail = {0};
+	CTR_TEST_CHECK(RenderBucket_UsesWorldDepth(&retail, NATIVE_TRACK_CUSTOM_ID_BASE, PU_RANDOM_CRATE),
+	               "imported-track item crates use the world's range and projection scale");
+	CTR_TEST_CHECK(RenderBucket_UsesWorldDepth(&retail, NATIVE_TRACK_CUSTOM_ID_BASE, PU_FRUIT_CRATE),
+	               "imported-track fruit crates participate in wall occlusion");
+	CTR_TEST_CHECK(RenderBucket_UsesWorldDepth(&retail, NATIVE_TRACK_CUSTOM_ID_BASE, STATIC_STARTBANNERWAVE),
+	               "the retail banner shares imported scenery depth");
+	CTR_TEST_CHECK(!RenderBucket_UsesWorldDepth(&retail, 0, PU_RANDOM_CRATE),
+	               "retail tracks keep their original crate ordering");
+	CTR_TEST_CHECK(!RenderBucket_UsesWorldDepth(&retail, NATIVE_TRACK_CUSTOM_ID_BASE, DYNAMIC_PLAYER),
+	               "racer model ordering is not changed by the crate policy");
+	// Taking an average or omitting the near projection correction hides
+	// racers under large floor triangles or changes ordering at the LOD boundary.
+	CTR_TEST_CHECK_EQ(RenderBucket_WorldSceneryOTIndex(128, 512, 256, 0), 8,
+	                  "a floor triangle uses its farthest vertex, like road polygons");
+	CTR_TEST_CHECK_EQ(RenderBucket_WorldSceneryOTIndex(512, 1024, 2048, 2), 8,
+	                  "the near projection produces the same world bucket");
+	CTR_TEST_CHECK_EQ(RenderBucket_WorldSceneryOTIndex(512, 128, 256, 0), 8,
+	                  "winding does not change scenery ordering");
+	CTR_TEST_CHECK_EQ(RenderBucket_WorldSceneryOTIndex(65535, 65535, 65535, 0), 1020,
+	                  "distant geometry stays inside the level ordering table");
+	CTR_TEST_CHECK_EQ(RenderBucket_WorldSceneryOTIndex(0, 0, 0, 2), 0,
+	                  "the near plane uses the first level bucket");
+}
+
+static void TestTwinAxle(void)
+{
+    struct Instance inst={0};
+    struct DrawTiresScratch scratch={0};
+    inst.scale.x=4096;
+    g_twin.garage=true;
+    s_pairSlot=0;
+    scratch.wheelLocal[2].center.x=144;
+    scratch.wheelLocal[3].center.x=-144;
+    scratch.wheelLocal[2].rim.x=144-4096;
+    scratch.wheelLocal[3].rim.x=-144+4096;
+    CTR_TEST_CHECK_EQ(DrawTires_RearOffset(&scratch,&inst),-276,"swivel is over its rear axle");
+    CTR_TEST_CHECK_EQ(scratch.wheelLocal[2].center.x,155,"left tyre follows body width");
+    CTR_TEST_CHECK_EQ(scratch.wheelLocal[3].center.x,-155,"right tyre mirrors left across centre");
+    CTR_TEST_CHECK_EQ(scratch.wheelLocal[2].rim.x+scratch.wheelLocal[3].rim.x,0,"rim pair stays centred");
+    g_twin.body=TWIN_DECK;
+    scratch.wheelLocal[2].center.x=144;
+    scratch.wheelLocal[3].center.x=-144;
+    CTR_TEST_CHECK_EQ(DrawTires_RearOffset(&scratch,&inst),-96,"raised deck keeps stock rear axle");
+    CTR_TEST_CHECK_EQ(scratch.wheelLocal[2].center.x,144,"raised deck preserves left tyre");
+    CTR_TEST_CHECK_EQ(scratch.wheelLocal[3].center.x,-144,"raised deck preserves right tyre");
+    g_twin.body=TWIN_FACTORY;
+    s_pairSlot=-1;
+    CTR_TEST_CHECK_EQ(DrawTires_RearOffset(&scratch,&inst),-96,"other preview karts keep the stock wheelbase");
+    g_twin.garage=false;
+    s_pairSlot=0;
+    CTR_TEST_CHECK_EQ(DrawTires_RearOffset(&scratch,&inst),-96,"Arcade keeps the stock wheelbase");
+    s_pairSlot=-1;
+}
+
 int main(void)
 {
 	setbuf(stdout, NULL);
+	TestTwinAxle();
 	TestMatrixLoads();
+	TestModelAndTyreOrdering();
+	TestWorldSceneryOrdering();
 	TestIssue57Scene();
 	TestSignedCoordinateBoundaries();
 	TestWideProjectionCompatibility();

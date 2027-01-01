@@ -17,6 +17,10 @@ int main(void)
 	CTR_TEST_CHECK(strcmp(text, "A? ?????Z") == 0, "unsupported glyphs are replaced and UTF-8 continuation bytes skipped");
 	ContentText_Trim(text, 4, FONT_SMALL);
 	CTR_TEST_CHECK(strcmp(text, "A? ?") == 0, "text is truncated to the available font width");
+	ContentText_Copy(text, sizeof(text), "A \xe2\x80\x94 B \xe2\x80\x93 C \x97 D");
+	CTR_TEST_CHECK(!strcmp(text, "A - B - C - D"), "track separators use a retail hyphen");
+	ContentText_Copy(text, sizeof(text), "A\xc3\x97 B\xe2");
+	CTR_TEST_CHECK(!strcmp(text, "A? B?"), "unrelated or incomplete UTF-8 does not become a dash");
 	char shortText[4];
 	ContentText_Copy(shortText, sizeof(shortText), "hello");
 	CTR_TEST_CHECK(strcmp(shortText, "hel") == 0, "copy leaves room for the terminator");

@@ -147,7 +147,8 @@ static void ResetModule(void)
 	{
 		s_playerPref[player].kind = NATIVE_CONTROLS_PREF_AUTO;
 		s_playerPref[player].deviceKey[0] = '\0';
-		s_playerPref[player].vibrationEnabled = true;
+		s_playerPref[player].toggles[CONTROLS_VIBRATION] = true;
+		s_playerPref[player].toggles[CONTROLS_AUTO_ACCELERATE] = false;
 		s_playerDevice[player] = NATIVE_CONTROLS_NO_DEVICE;
 	}
 }
@@ -1683,6 +1684,47 @@ static void TestVibrationPersistence(void)
 	}
 }
 
+static void TestAutoAcceleratePersistence(void)
+{
+	CTR_TEST_SECTION("Auto Accelerate is opt-in, per slot and independent of device bindings");
+	char path[512];
+	TestFilePath(path, sizeof(path));
+	FILE *file = fopen(path, "w");
+	fprintf(file, "[Assignment]\nplayer1 = auto\n[Vibration]\nplayer2 = false\n");
+	fclose(file);
+	NativeControls_Init();
+	for (int player = 0; player < PLATFORM_INPUT_PAD_COUNT; ++player)
+	{
+		CTR_TEST_CHECK(!NativeControls_GetAutoAccelerate(player), "older controls files default to manual throttle");
+		NativeControls_SetAutoAccelerate(player, player % 2 == 1);
+	}
+	ResetModule();
+	NativeControls_Load();
+	for (int player = 0; player < PLATFORM_INPUT_PAD_COUNT; ++player)
+	{
+		CTR_TEST_CHECK(NativeControls_GetAutoAccelerate(player) == (player % 2 == 1), "only selected players keep the assist after reload");
+	}
+	CTR_TEST_CHECK(!NativeControls_GetPlayerVibration(1), "writing assists preserves unrelated preferences");
+	int pads[4], keyboard;
+	SetupDevices(1, pads, &keyboard);
+	NativeControls_SetPlayerPref(1, NATIVE_CONTROLS_PREF_PINNED, pads[0]);
+	NativeControls_RestoreDeviceDefaults(pads[0]);
+	NativeControls_SetAutoAccelerate(3, false);
+	ResetModule();
+	NativeControls_Load();
+	CTR_TEST_CHECK(NativeControls_GetAutoAccelerate(1) && !NativeControls_GetAutoAccelerate(3),
+	               "reassigning a device and resetting bindings leave player preferences intact");
+	file = fopen(path, "w");
+	fprintf(file, "[AutoAccelerate]\nplayer1 = TRUE\nplayer2 = anything\nplayer3 = 1\nplayer4 = 0\nplayer0 = 1\nplayer5 = 1\nplayer2x = true\n");
+	fclose(file);
+	NativeControls_Init();
+	CTR_TEST_CHECK(NativeControls_GetAutoAccelerate(0) && !NativeControls_GetAutoAccelerate(1) &&
+	               NativeControls_GetAutoAccelerate(2) && !NativeControls_GetAutoAccelerate(3),
+	               "hand-edited values use the same validation as vibration");
+	CTR_TEST_CHECK(!NativeControls_GetAutoAccelerate(-1) && !NativeControls_GetAutoAccelerate(PLATFORM_INPUT_PAD_COUNT),
+	               "a non-player slot never receives an assist");
+}
+
 int main(void)
 {
 	// NativeControls_Refresh queries the real gamepad list, so the subsystem has to
@@ -1738,6 +1780,7 @@ int main(void)
 	TestUnknownNamesKeepDefaults();
 	TestFileRefusesToDisablePlayerOne();
 	TestVibrationPersistence();
+	TestAutoAcceleratePersistence();
 
 	const int result = CtrTest_Summary();
 

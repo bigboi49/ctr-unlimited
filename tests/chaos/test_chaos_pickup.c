@@ -151,6 +151,7 @@ static void TestCollectibles(void)
 int main(void)
 {
 	sdata->gGT = &s_tracker;
+	s_tracker.numPlyrCurrGame = 2;
 	TestCrates();
 	TestCollectibles();
 	return CtrTest_Summary();

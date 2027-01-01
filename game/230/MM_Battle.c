@@ -424,13 +424,13 @@ LAB_Battle_ValidSetup:
 
 	CTR_PSX_CLOBBER("$18");
 	// Process navigation only while the menu is fully in focus.
-	if ((MM_BATTLE_TRANSITION_STATE == IN_MENU) && ((MM_GAME_BUTTON_TAPS[0] & BATTLE_MENU_INPUT) != 0))
+	if ((MM_BATTLE_TRANSITION_STATE == IN_MENU) && ((SharedMenu_Tapped() & BATTLE_MENU_INPUT) != 0))
 	{
 		if (((s16)MM_BATTLE_EXPAND_MENU) < 0)
 		{
-			int buttonTapP1 = MM_GAME_BUTTON_TAPS[0];
+			int menuTap = SharedMenu_Tapped();
 			register u16 previousHighlightedRow CTR_PSX_REGISTER("$20") = MM_BATTLE_ROW_HIGHLIGHTED;
-			if ((buttonTapP1 & BTN_UP) != 0)
+			if ((menuTap & BTN_UP) != 0)
 			{
 				if ((MM_MENU_BATTLE_TYPE.rowSelected == BATTLE_LIFE_LIMIT_TYPE_ROW) && (((s16)previousHighlightedRow) == BATTLE_ROW_LIFE_COUNT))
 				{
@@ -447,7 +447,7 @@ LAB_Battle_ValidSetup:
 					}
 				}
 			}
-			else if ((buttonTapP1 & BTN_DOWN) != 0)
+			else if ((menuTap & BTN_DOWN) != 0)
 			{
 				register s32 battleTypeRow CTR_PSX_REGISTER("$4") = (s16)MM_MENU_BATTLE_TYPE.rowSelected;
 				if ((battleTypeRow == BATTLE_LIFE_LIMIT_TYPE_ROW) && (((s16)previousHighlightedRow) == BATTLE_ROW_LIFE_COUNT))
@@ -463,7 +463,7 @@ LAB_Battle_ValidSetup:
 					}
 				}
 			}
-			else if ((buttonTapP1 & BTN_LEFT) != 0)
+			else if ((menuTap & BTN_LEFT) != 0)
 			{
 				if (((u16)(previousHighlightedRow - BATTLE_ROW_WEAPON_TOP)) < BATTLE_WEAPON_ROW_COUNT)
 				{
@@ -481,7 +481,7 @@ LAB_Battle_ValidSetup:
 				}
 				}
 			}
-			else if ((buttonTapP1 & BTN_RIGHT) != 0)
+			else if ((menuTap & BTN_RIGHT) != 0)
 			{
 				if (((u16)(previousHighlightedRow - BATTLE_ROW_WEAPON_TOP)) < BATTLE_WEAPON_ROW_COUNT)
 				{
@@ -492,7 +492,7 @@ LAB_Battle_ValidSetup:
 					MM_BATTLE_ROW_HIGHLIGHTED = BATTLE_ROW_LIFE_COUNT;
 				}
 			}
-			else if ((buttonTapP1 & BATTLE_CONFIRM_INPUT) != 0)
+			else if ((menuTap & BATTLE_CONFIRM_INPUT) != 0)
 			{
 				OtherFX_Play(1, 1);
 				switch (MM_BATTLE_ROW_HIGHLIGHTED)
@@ -622,7 +622,7 @@ LAB_Battle_ValidSetup:
 					}
 				}
 			}
-			else if ((buttonTapP1 & BATTLE_BACK_INPUT) != 0)
+			else if ((menuTap & BATTLE_BACK_INPUT) != 0)
 			{
 				OtherFX_Play(2, 1);
 				MM_BATTLE_TRANSITION_START_AFTER_EXIT = 0;

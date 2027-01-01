@@ -68,7 +68,7 @@ void howl_PlayAudio_Update()
 
 			// if sound has no timer (plays inf)
 			statFlags = curr->flags;
-			if ((statFlags & 4) != 0)
+			if ((statFlags & HOWL_CHANNEL_SUSTAINED) != 0)
 			{
 				continue;
 			}

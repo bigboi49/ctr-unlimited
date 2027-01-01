@@ -1,4 +1,5 @@
 #include <common.h>
+#include "RB_Plant.h"
 
 // budget: 2584
 
@@ -384,12 +385,7 @@ void RB_Plant_LInB(struct Instance *inst)
 	inst->animFrame = 0;
 	inst->animIndex = PlantAnim_Rest;
 
-	plantBounds.max.x = 0x40;
-	plantBounds.min.x = -0x40;
-	plantBounds.max.y = 0x80;
-	plantBounds.min.y = -0x40;
-	plantBounds.max.z = 0x1e0;
-	plantBounds.min.z = 0;
+	plantBounds = RB_Plant_AttackBounds();
 
 	if (GAME_TRACKER->level1->ptrSpawnType1->count > 0)
 	{

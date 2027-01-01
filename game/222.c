@@ -1,7 +1,16 @@
 #include <common.h>
 #include <character_icon.h>
 #include <extended_lap_times.h>
+#include <spectator_race.h>
 #include "UI/UI_ResultGrid.h"
+
+extern struct MenuRow rowsArcadeRaceEnd[];
+static struct MenuRow rowsSpectatorRaceEnd[] = {
+	{LNG_RETRY, 0, 1, 0, 0},
+	{LNG_CHANGE_LEVEL, 0, 2, 1, 1},
+	{LNG_QUIT, 1, 2, 2, 2},
+	{.stringIndex = RECTMENU_STRING_NONE},
+};
 
 enum ArcadeAdventureEndMenuConstants
 {
@@ -549,6 +558,23 @@ void AA_EndEvent_DrawMenu(void)
 		return;
 	}
 
+	// Season points were committed at classification. Return to the HQ
+	// instead of offering a replay of the same scored event.
+	if (GAME_TRACKER->leagueRace==LEAGUE_SCHEDULED)
+	{
+		DecalFont_DrawLine("* RESULTS",256,promptPos.y,FONT_BIG,JUSTIFY_CENTER | ORANGE);
+		if (GAME_ANY_PLAYER_TAP & AA_CONFIRM_BUTTON_MASK)
+		{
+			RECTMENU_ClearInputAndTaps();
+			GAME_TRACKER->leagueRace=LEAGUE_RECAP;
+			GAME_TRACKER->hudFlags&=HUD_FLAG_CLEAR_RACE_HUD_MASK;
+			sdata->mainMenuState=MAIN_MENU_TITLE;
+			MainRaceTrack_RequestLoad(MAIN_MENU_LEVEL);
+		}
+		return;
+	}
+	if (GAME_TRACKER->leagueRace==LEAGUE_RECAP) { return; }
+
 	// If you're in Arcade mode
 	if ((GAME_TRACKER->gameMode1 & ARCADE_MODE) != 0)
 	{
@@ -559,6 +585,7 @@ void AA_EndEvent_DrawMenu(void)
 
 		if (GAME_TRACKER->numPlyrCurrGame == 1)
 		{
+			menuArcadeRaceEnd.rows = SpectatorRace_Active(GAME_TRACKER) ? rowsSpectatorRaceEnd : rowsArcadeRaceEnd;
 			RECTMENU_Show(&menuArcadeRaceEnd);
 		}
 		else

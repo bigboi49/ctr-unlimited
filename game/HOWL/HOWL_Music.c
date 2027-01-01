@@ -30,6 +30,7 @@ void Music_SetIntro(void)
 void Music_LoadBanks(void)
 {
 	CustomSca_Reset();
+	NativeAudio_ClearTrackVoice();
 	u32 bankID;
 	struct Bank thisBank;
 	struct GameTracker *gGT = sdata->gGT;
@@ -39,6 +40,17 @@ void Music_LoadBanks(void)
 		level = s_musicPreviewCurrent == MUSIC_PREVIEW_CUSTOM ? CRASH_COVE : s_musicPreviewCurrent;
 	}
 	const struct NativeTrackMetadata *customTrack = NativeTrackRegistry_Get(NativeTrackLibrary_Current(), level);
+	if (customTrack != NULL && customTrack->levPath != NULL)
+	{
+		char voicePath[1024];
+		size_t length = strlen(customTrack->levPath);
+		if (length >= 4 && length < sizeof(voicePath))
+		{
+			memcpy(voicePath, customTrack->levPath, length + 1);
+			memcpy(voicePath + length - 4, ".ctv", 5);
+			NativeAudio_PrepareTrackVoice(voicePath);
+		}
+	}
 	int retailMusic = customTrack != NULL ? NativeTrackLibrary_Music(customTrack) : -1;
 	if (customTrack != NULL)
 	{
@@ -162,7 +174,10 @@ u32 Music_AsyncParseBanks(void)
 				{
 					break;
 				}
-				Platform_Log("[CUSTOM MUSIC] No usable track audio; using default audio\n");
+				if (!NativeAudio_HasTrackMusic())
+				{
+					Platform_Log("[CUSTOM MUSIC] No usable track audio; using default audio\n");
+				}
 			}
 			index = data.levBank_FX[level];
 		}
@@ -548,6 +563,7 @@ void MusicPreview_Update(void)
 
 void Music_SetDefaults(void)
 {
+	NativeAudio_StopTrackMusic();
 	// no music playing
 	sdata->cseqBoolPlay = false;
 	sdata->cseqHighestIndex = -1;
@@ -667,6 +683,7 @@ void Music_Start(u32 songID)
 
 void Music_End(void)
 {
+	NativeAudio_StopTrackMusic();
 	sdata->cseqBoolPlay = false;
 
 	// no songs are playing

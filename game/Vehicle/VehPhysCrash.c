@@ -1,4 +1,6 @@
 #include "VehCommon.h"
+#include <game/HOWL/HOWL_RaceAudio.h>
+#include "VehStages.h"
 
 bool VehPhysCrash_TrySquashSmallerKart(struct Driver *first, struct Driver *second)
 {
@@ -345,6 +347,11 @@ void VehPhysCrash_AnyTwoCars(struct Thread *thread, struct DriverCollisionSearch
 
 	otherDriver = search->bucket.th->object;
 	selfDriver = thread->object;
+	// Parked finishers must not block racers who are still approaching.
+	if (((selfDriver->actionsFlagSet | otherDriver->actionsFlagSet) & ACTION_RACE_FINISHED) && VehStages_Get(GAME_TRACKER))
+	{
+		return;
+	}
 
 	hitStrength = VehPhysForce_ScaleValue(selfDriver, thread->driverHitRadius) +
 	              VehPhysForce_ScaleValue(otherDriver, otherDriver->instSelf->thread->driverHitRadius) - distance;
@@ -536,7 +543,7 @@ void VehPhysCrash_AnyTwoCars(struct Thread *thread, struct DriverCollisionSearch
 		CTR_PSX_KEEP_VALUE(impactStrength);
 		frameDelta = CTR_MipsSubLo(currentFrame, lastFeedbackFrame);
 		isCoolingDown = ((u32)frameDelta < VEH_PHYS_CRASH_FEEDBACK_COOLDOWN_FRAMES);
-		canPlayFeedback = isCoolingDown ^ 1;
+		canPlayFeedback = !isCoolingDown && (HowlRace_LocalKart(GAME_TRACKER, selfDriver) || HowlRace_LocalKart(GAME_TRACKER, otherDriver));
 
 		if (impactStrength > VEH_PHYS_CRASH_FEEDBACK_MIN_IMPACT)
 		{

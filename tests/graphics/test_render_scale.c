@@ -13,6 +13,11 @@
 
 int main(void)
 {
+	CTR_TEST_SECTION("Performance mode bounds the host raster");
+	CTR_TEST_CHECK_EQ(NativeRenderScale_TargetBudget(512, 0, 1920, 1), 1024, "native cap");
+	CTR_TEST_CHECK_EQ(NativeRenderScale_TargetBudget(512, 0, 800, 1), 800, "smaller native window");
+	CTR_TEST_CHECK_EQ(NativeRenderScale_TargetBudget(512, 1, 1920, 1), 512, "original stays original");
+	CTR_TEST_CHECK_EQ(NativeRenderScale_TargetBudget(512, 4, 1920, 0), 2048, "scale restored when disabled");
 	CTR_TEST_SECTION("mode ladder: 0 is Native, everything else snaps into 1..4");
 	CTR_TEST_CHECK(NativeRenderScale_ClampMode(0) == 0, "native mode survives the clamp");
 	CTR_TEST_CHECK(NativeRenderScale_ClampMode(1) == 1, "original mode survives the clamp");

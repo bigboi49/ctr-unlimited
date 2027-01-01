@@ -1,0 +1,104 @@
+{
+  "symbol": "custom_saphi_tribal_trials",
+  "identity": "saphi:16",
+  "directory": "saphi-tribal-trials",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "boundary_cost": 2,
+  "links": [
+    {
+      "from_quad": 1269,
+      "to_quad": 1387,
+      "takeoff": [
+        -12,
+        -528,
+        3996
+      ],
+      "landing": [
+        1100,
+        -290,
+        4020
+      ],
+      "width": 145,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        4095,
+        0,
+        88
+      ]
+    },
+    {
+      "from_quad": 1402,
+      "to_quad": 1400,
+      "takeoff": [2190, -290, 4000],
+      "landing": [3300, -43, 4010],
+      "width": 145,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [4096, 0, 37],
+      "jump_cues": [
+        {
+          "engines": ["balanced"],
+          "precision": 100,
+          "lane": -13
+        }
+      ]
+    }
+  ],
+  "areas": [],
+  "ramp_sectors": [
+    54,
+    59
+  ],
+  "branch_checkpoints": [
+    56
+  ],
+  "review_notes": "Right of centre on both raised turbo jumps. Checkpoint 56 belongs to the other half of the road.",
+  "parallel_lane_checkpoints": [
+    56
+  ],
+  "practised_arcs": [
+    {
+      "entries": [5, 6],
+      "points": [
+        [8275, 625, 3500],
+        [8669, 500, 3182],
+        [9040, 475, 2840],
+        [9293, 475, 2427],
+        [9470, 475, 1949],
+        [9547, 500, 1473],
+        [9500, 475, 975],
+        [9400, 450, 475],
+        [9325, 275, -50],
+        [9300, -75, -550],
+        [9300, -375, -1075],
+        [9400, -500, -1575],
+        [9600, -650, -2050],
+        [9750, -700, -2550],
+        [9850, -750, -3050],
+        [9850, -775, -3575],
+        [9825, -775, -4075],
+        [9675, -775, -4575],
+        [9375, -775, -4975],
+        [8975, -800, -5325]
+      ],
+      "enter_until": 4,
+      "release": 18,
+      "radius": 990,
+      "speed": 8150,
+      "sight": [
+        [0, 900]
+      ],
+      "narrow": true,
+      "engines": ["accel"],
+      "charge": {
+        "begin": 0,
+        "end": 18,
+        "target": 8000
+      }
+    }
+  ]
+}

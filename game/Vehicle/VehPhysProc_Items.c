@@ -1,13 +1,11 @@
-#include <common.h>
-
-enum
-{
-	VEH_ITEM_THREE_MISSILES_MIN_PLAYERS = 3,
-	VEH_ITEM_THREE_MISSILES_HELD_LIMIT = 2,
-};
+#include "VehItemOptions.h"
 
 void VehPhysProc_PlayItemAcquireSound(const struct Driver *driver)
 {
+	if (driver->driverID >= GAME_TRACKER->numPlyrCurrGame)
+	{
+		return;
+	}
 	const bool juiced = driver->numWumpas >= DRIVER_WUMPA_JUICED_COUNT;
 	OtherFX_Play(juiced ? ITEMSET_ACQUIRED_JUICED_FX : ITEMSET_ACQUIRED_NORMAL_FX, juiced);
 }
@@ -16,31 +14,17 @@ void VehPhysProc_PlayItemAcquireSound(const struct Driver *driver)
 void VehPhysProc_AssignHeldItem(struct Driver *driver, u8 itemID)
 {
 	struct GameTracker *gGT = GAME_TRACKER;
-	driver->heldItemID = itemID;
+	driver->heldItemID = VehItem_InventoryResult(itemID);
 	if (driver->heldItemID == HELD_ITEM_WARPBALL)
 	{
-		if ((gGT->gameMode1 & WARPBALL_HELD) != 0)
-		{
-			driver->heldItemID = HELD_ITEM_MISSILE_3X;
-		}
-		else
-		{
-			gGT->gameMode1 |= WARPBALL_HELD;
-		}
+		gGT->gameMode1 |= WARPBALL_HELD;
 	}
-	if (gGT->numPlyrCurrGame >= VEH_ITEM_THREE_MISSILES_MIN_PLAYERS &&
-	    (gGT->gameMode1 & BATTLE_MODE) == 0 && driver->heldItemID == HELD_ITEM_MISSILE_3X)
+	if (driver->heldItemID == HELD_ITEM_MISSILE_3X && VehItem_MissileLimitApplies())
 	{
-		if (gGT->numPlayersWith3Missiles < VEH_ITEM_THREE_MISSILES_HELD_LIMIT)
-		{
-			gGT->numPlayersWith3Missiles++;
-		}
-		else
-		{
-			driver->heldItemID = HELD_ITEM_MISSILE_1X;
-		}
+		gGT->numPlayersWith3Missiles++;
 	}
-	if ((u32)driver->heldItemID - HELD_ITEM_BOMB_3X < (HELD_ITEM_MISSILE_3X - HELD_ITEM_BOMB_3X + 1))
+	if (driver->heldItemID == HELD_ITEM_TURBO_3X ||
+	    (u32)driver->heldItemID - HELD_ITEM_BOMB_3X < (HELD_ITEM_MISSILE_3X - HELD_ITEM_BOMB_3X + 1))
 	{
 		driver->numHeldItems = HELD_ITEM_STACK_COUNT;
 	}

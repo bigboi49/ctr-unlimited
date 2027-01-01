@@ -1,41 +1,17 @@
-Crash Team Racing Expanded Windows x86 {{VERSION}} build
+Crash Team Racing Unlimited for Windows x86  {{VERSION}}
 
-Game assets are not included.
+1. Keep the executable and resources folder together.
+2. Create an assets folder next to the game. Put your own raw NTSC-U
+   Crash Team Racing data track in assets\ctr-u.bin. It must be MODE2/2352
+   with the data starting at byte zero.
+3. Run crash_team_racing_expanded.exe and select Expanded.
 
-Normal setup:
-- Put your own
-   NTSC-U retail CTR disc image in the assets folder next to crash_team_racing_expanded.exe:
+Use a Windows PC with an OpenGL 3.3 capable driver. The disc is required.
+Your settings and profiles are created locally.
 
-  assets/
-    ctr-u.bin
+To add optional content, close the game and open Install Packs.exe if
+included. Choose one or more trusted Unlimited ZIPs. For manual installs,
+copy the individual folders into assets\characters or assets\tracks.
 
-- Run:
-
-  crash_team_racing_expanded.exe
-
-The disc image must be the common single-track raw PSX BIN layout:
-MODE2/2352 sectors, with the data track starting at byte 0.
-A cooked 2048-byte ISO does not preserve the XA/STR sector data needed for
-audio and video playback.
-
-Extracted asset override:
-
-Extracted files are optional and mostly useful for development, modding, and
-debugging. If present, they override files from ctr-u.bin.
-
-Windows requirements:
-- Windows x86 or x86_64
-- OpenGL 3.3 capable GPU/driver
-
-No MSYS2 install is required to run this release build.
-
-Local custom track import:
-- Options > Custom Tracks > Import > Xdelta patch imports a local patch.
-- Standalone xdelta3 and CTR-tools are included in assets/tools, with licenses
-  and CTR-tools sources. See assets/tools/README.txt for details.
-- Import works offline. CTR-tools bigtool requires .NET Framework 4.6.2 or later;
-  the game does not install the .NET Framework itself.
-
-This build also ships config.ini and controls.ini, copied from the project's
-default settings so the options are visible and editable from the first run.
-Nothing needs to be extracted for them; the game reads the files next to it.
+Build instructions, source and pack guide
+https://github.com/bigboi49/ctr-unlimited

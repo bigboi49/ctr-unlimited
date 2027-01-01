@@ -1,5 +1,7 @@
 #include "VehCommon.h"
+#include "VehAI.h"
 #include "VehPickupItem.h"
+#include "VehItemEffects.c"
 
 typedef s16 VehPickupItemSignedHalfword CTR_MAY_ALIAS;
 
@@ -355,6 +357,11 @@ struct MaskHeadWeapon *VehPickupItem_MaskCreateRescue(struct Driver *driver)
 
 struct Driver *VehPickupItem_MissileGetTargetDriver(struct Driver *driver)
 {
+	if (driver->drivingAI.enabled)
+	{
+		// AI aiming belongs to the kart, including slot zero in spectator races.
+		return VehAI_MissileTarget(driver);
+	}
 	SVec3 rotation;
 	MATRIX matrix;
 	MATRIX inverseMatrix;
@@ -426,7 +433,7 @@ struct Driver *VehPickupItem_MissileGetTargetDriver(struct Driver *driver)
 			continue;
 		}
 
-		if (candidate->invisibleTimer != 0)
+		if (candidate->invisibleTimer != 0 || VehSmoke_Between(driver, candidate))
 		{
 			continue;
 		}
@@ -568,7 +575,15 @@ static void VehPickupItem_ShootTargeted(struct Driver *d, s32 weaponID, s32 flag
 	SVec3 beakerProbeBottom;
 	switch (weaponID)
 	{
-	// Turbo
+	case HELD_ITEM_SMOKE:
+		VehSmoke_Start(d);
+		break;
+	case HELD_ITEM_WUMPA_DRIP:
+		VehDrip_Start(d);
+		break;
+
+	// Each press spends one charge in VehPhysProc, like a triple missile.
+	case HELD_ITEM_TURBO_3X:
 	case WEAPON_ID_TURBO:
 	{
 		int boost = TURBO_ITEM_BOOST_NORMAL;
@@ -717,6 +732,10 @@ static void VehPickupItem_ShootTargeted(struct Driver *d, s32 weaponID, s32 flag
 		else
 		{
 			weaponInst->thread->funcThCollide = (void *)RB_Hazard_ThCollide_Missile;
+			if (victim && VehSmoke_Between(d, victim))
+			{
+				victim = NULL;
+			}
 			if (victim != 0)
 			{
 				tw->driverTarget = victim;
@@ -751,8 +770,10 @@ static void VehPickupItem_ShootTargeted(struct Driver *d, s32 weaponID, s32 flag
 				tw->flags |= TRACKER_FLAG_POWERED_UP;
 			}
 
-			gamepad = &GAMEPADS->gamepad[d->driverID];
-			if (((gamepad->buttonsHeldCurrFrame & BTN_DOWN) != 0) || ((flags & SHOOT_NOW_BACKWARD) != 0))
+			struct GamepadBuffer drivingPad = VehAI_GetInput(d);
+			gamepad = &drivingPad;
+            bool back=(gamepad->buttonsHeldCurrFrame & BTN_DOWN)!=0;
+            if (back || ((flags & SHOOT_NOW_BACKWARD) != 0))
 			{
 				tw->flags |= TRACKER_FLAG_BOMB_BACKWARD;
 				tw->vel.x = -(((tw->vel.x >> 1) * 3) / 5);
@@ -801,7 +822,7 @@ static void VehPickupItem_ShootTargeted(struct Driver *d, s32 weaponID, s32 flag
 		        victim->clockFlash = CLOCK_FLASH_FRAMES;
 			if (victim != d)
 			{
-				if (RB_Hazard_HurtDriver(victim, CLOCK_HURT_REASON, 0, 0) != 0)
+				if (RB_Hazard_HurtDriver(victim, g_twin.racing ? 0 : CLOCK_HURT_REASON, 0, 0) != 0)
 				{
 				    int duration =
                                         d->numWumpas >= DRIVER_WUMPA_JUICED_COUNT? CLOCK_HURT_DURATION_JUICED : CLOCK_HURT_DURATION_NORMAL;
@@ -873,6 +894,12 @@ static void VehPickupItem_ShootTargeted(struct Driver *d, s32 weaponID, s32 flag
 		weaponInst->alphaScale = SHIELD_ALPHA_SCALE;
 		shieldObj->animFrame = 0;
 		d->instBubbleHold = weaponInst;
+        if (g_twin.racing)
+        {
+            TwinTeam *team=&g_twin.teams[d->driverID];
+            TwinRules_Shield(&team->meter,(shieldObj->flags&SHIELD_FLAG_BLUE)!=0);
+            ++team->shields;
+        }
 		break;
 	}
 
@@ -1213,10 +1240,11 @@ static void VehPickupItem_ShootTargeted(struct Driver *d, s32 weaponID, s32 flag
 
 		RB_MinePool_Add(mw);
 
-		gamepad = &GAMEPADS->gamepad[d->driverID];
+		struct GamepadBuffer drivingPad = VehAI_GetInput(d);
+		gamepad = &drivingPad;
 		potionFlags = flags;
-		if ((gamepad->buttonsHeldCurrFrame & BTN_UP) != 0)
-		{
+        if (((gamepad->buttonsHeldCurrFrame & BTN_UP)!=0))
+        {
 			potionFlags |= POTION_THROW_FORWARD;
 		}
 
@@ -1380,10 +1408,16 @@ void VehPickupItem_ShootOnCirclePress(struct Driver *d)
 
 	if (d->pendingDamageType != 0)
 	{
-		VehPickState_NewState(d, d->pendingDamageType, d->pendingDamageAttacker, d->pendingDamageReasonByte);
+        if (g_twin.racing)
+        {
+            Twin_ItemHit(d,d->pendingDamageType,d->pendingDamageAttacker,d->pendingDamageReasonByte,TWIN_LIGHT);
+        }
+        else { VehPickState_NewState(d,d->pendingDamageType,d->pendingDamageAttacker,d->pendingDamageReasonByte); }
 	}
 
 	Chaos_ApplyItemRules(d);
+	VehSmoke_Tick(d, GAME_TRACKER->elapsedTimeMS);
+	VehDrip_Tick(d, GAME_TRACKER->elapsedTimeMS);
 
 	// If you want to fire a weapon
 	if ((d->actionsFlagSet & ACTION_WEAPON_FIRE_REQUEST) == 0)
@@ -1407,5 +1441,6 @@ void VehPickupItem_ShootOnCirclePress(struct Driver *d)
 		weapon = HELD_ITEM_BOMB_MISSILE_SHARED;
 	}
 
+    if (g_twin.racing) { ++g_twin.teams[d->driverID].uses; }
 	VehPickupItem_ShootNow(d, (s32)weapon, SHOOT_NOW_NO_FLAGS);
 }

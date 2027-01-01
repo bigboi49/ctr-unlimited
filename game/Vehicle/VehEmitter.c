@@ -1,4 +1,6 @@
 #include "VehCommon.h"
+#include <game/HOWL/HOWL_RaceAudio.h>
+#include "../RenderBucket/CustomVehiclePresentation.h"
 
 #define VEH_EMITTER_STRING_INNER(value) #value
 #define VEH_EMITTER_STRING(value)       VEH_EMITTER_STRING_INNER(value)
@@ -1063,6 +1065,8 @@ void VehEmitter_DriverMain(struct Thread *thread, struct Driver *driverArg)
 	register struct Instance *inst CTR_PSX_REGISTER("$23");
 	VECTOR exhaustPos;
 	VECTOR exhaustVel;
+	int exhaustHeight;
+	int exhaustRear;
 	volatile TerrainFlags terrainFlags;
 	register int skidSound CTR_PSX_REGISTER("$20");
 	register u32 skidFlags CTR_PSX_REGISTER("$22");
@@ -1109,7 +1113,7 @@ void VehEmitter_DriverMain(struct Thread *thread, struct Driver *driverArg)
 	playerModelIndex = DYNAMIC_PLAYER;
 	CTR_PSX_KEEP_VALUE(playerModelIndex);
 
-	if (initialModelIndex == playerModelIndex)
+	if (initialModelIndex == playerModelIndex && HowlRace_LocalKart(GAME_TRACKER, d))
 	{
 		register TerrainFlags terrainFlagsValue CTR_PSX_REGISTER("$11");
 		register int soundID CTR_PSX_REGISTER("$17") = -1;
@@ -1306,7 +1310,7 @@ void VehEmitter_DriverMain(struct Thread *thread, struct Driver *driverArg)
 			register struct Thread *wallThread CTR_PSX_REGISTER("$11");
 
 			VEH_EMITTER_LOAD_THREAD_ARGUMENT_AFTER(wallThread, thread, wallSound);
-			if (wallThread->modelIndex == DYNAMIC_PLAYER)
+			if (wallThread->modelIndex == DYNAMIC_PLAYER && HowlRace_LocalKart(GAME_TRACKER, d))
 			{
 				u32 *wallAudioPtr = &d->driverAudioPtrs[2];
 				u32 wallAudioFlags = (u32)(s16)d->engineVol << 16;
@@ -1396,7 +1400,7 @@ void VehEmitter_DriverMain(struct Thread *thread, struct Driver *driverArg)
 		VEH_EMITTER_LOAD_THREAD_ARGUMENT_AFTER(skidThread, thread, playerModel);
 		skidModelIndex = skidThread->modelIndex;
 		VEH_EMITTER_ZERO_AFTER_LOAD(skidFlags, skidModelIndex);
-		if (skidModelIndex != playerModel)
+		if (skidModelIndex != playerModel || !HowlRace_LocalKart(GAME_TRACKER, d))
 		{
 			goto skidPlayerAudioDone;
 		}
@@ -1594,11 +1598,23 @@ skidAudioDone:
 	gte_rtv0();
 	VEH_EMITTER_STORE_EXHAUST_VELOCITY(&exhaustVel);
 
-	packedPosition = ((inst->scale.x * VEH_EMITTER_EXHAUST_POS_X_NUM) >> VEH_EMITTER_EXHAUST_POS_X_SHIFT) & 0xffff;
-	packedComponent = ((inst->scale.y * VEH_EMITTER_EXHAUST_POS_Y_NUM) >> VEH_EMITTER_EXHAUST_POS_Y_SHIFT) << 16;
+	exhaustHeight = (inst->scale.y * VEH_EMITTER_EXHAUST_POS_Y_NUM) >> VEH_EMITTER_EXHAUST_POS_Y_SHIFT;
+	exhaustRear = (inst->scale.z * VEH_EMITTER_EXHAUST_POS_Z_NUM) >> VEH_EMITTER_EXHAUST_POS_Z_SHIFT;
+	CustomVehiclePresentation_AdjustExhaust(inst, &exhaustHeight, &exhaustRear);
+    const bool twinPipes=g_twin.racing;
+    int twinX=0;
+    if (twinPipes)
+    {
+        const TwinSocket nozzle=Twin_Exhaust();
+        twinX=(nozzle.x*32+500)/1000;
+        exhaustHeight=inst->scale.y*nozzle.y*4/1000;
+        exhaustRear=inst->scale.z*nozzle.z*4/1000;
+    }
+	packedPosition = ((inst->scale.x * (twinPipes?twinX:VEH_EMITTER_EXHAUST_POS_X_NUM)) >> VEH_EMITTER_EXHAUST_POS_X_SHIFT) & 0xffff;
+	packedComponent = exhaustHeight << 16;
 	packedPosition |= packedComponent;
 	MTC2(packedPosition, 0);
-	positionZ = (inst->scale.z * VEH_EMITTER_EXHAUST_POS_Z_NUM) >> VEH_EMITTER_EXHAUST_POS_Z_SHIFT;
+	positionZ = exhaustRear;
 	MTC2(positionZ, 1);
 	CTR_PSX_GTE_PIPELINE_DELAY();
 	gte_rtv0();
@@ -1611,11 +1627,11 @@ skidAudioDone:
 	exhaustVelPtr = &exhaustVel;
 	VehEmitter_Exhaust(exhaustDriverArg, exhaustPosArg, exhaustVelPtr);
 
-	packedPosition = ((inst->scale.x * VEH_EMITTER_EXHAUST_POS_SECOND_X_NUM) >> VEH_EMITTER_EXHAUST_POS_SECOND_X_SHIFT) & 0xffff;
-	packedComponent = ((inst->scale.y * VEH_EMITTER_EXHAUST_POS_Y_NUM) >> VEH_EMITTER_EXHAUST_POS_Y_SHIFT) << 16;
+	packedPosition = ((inst->scale.x * (twinPipes?-2*twinX:VEH_EMITTER_EXHAUST_POS_SECOND_X_NUM)) >> VEH_EMITTER_EXHAUST_POS_SECOND_X_SHIFT) & 0xffff;
+	packedComponent = exhaustHeight << 16;
 	packedPosition |= packedComponent;
 	MTC2(packedPosition, 0);
-	positionZ = (inst->scale.z * VEH_EMITTER_EXHAUST_POS_Z_NUM) >> VEH_EMITTER_EXHAUST_POS_Z_SHIFT;
+	positionZ = exhaustRear;
 	MTC2(positionZ, 1);
 	CTR_PSX_GTE_PIPELINE_DELAY();
 	gte_rtv0();

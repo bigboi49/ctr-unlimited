@@ -1,4 +1,5 @@
 #include "VehCommon.h"
+#include <platform/graphics/native_presentation.h>
 #include <model_footprint.h>
 
 enum
@@ -246,6 +247,7 @@ void VehGroundShadow_Main(void)
 		VehGroundShadow_AddPointer(entryCursor, scratch, 0xb8);
 		do
 		{
+			NativePresentation_BeginObject(INST_GETIDPP(driver->instSelf) + playerIndex, (const void *)VehGroundShadow_Main);
 			if (VEH_GROUND_SHADOW_SIGNED_BYTE(entryCursor, -2) == culledState)
 				goto next_driver;
 			if ((VEH_GROUND_SHADOW_HALF(entryCursor, 0x12) & HIDE_MODEL) != 0)
@@ -570,6 +572,7 @@ void VehGroundShadow_Main(void)
 			} while (quadIndex < VEH_GROUND_SHADOW_NUM_QUADS);
 
 		next_driver:
+			NativePresentation_EndObject();
 			entryCursor += 0x28;
 			driver = *(struct Driver **)entryCursor;
 			entryBase += 0x28;
@@ -582,6 +585,7 @@ void VehGroundShadow_Main(void)
 
 write_cursor:
 {
+	NativePresentation_EndObject();
 	struct GameTracker *tracker = GAME_TRACKER;
 	tracker->backBuffer->primMem.cursor = prim;
 }

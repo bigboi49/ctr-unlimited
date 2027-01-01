@@ -1,5 +1,9 @@
 #include <common.h>
 #include <widescreen.h>
+#include <game/CAM/CAM_Spectator.h>
+#include "UI_MapLayout.h"
+#include <game/Vehicle/VehItemEffects.h>
+#include <game/231/RB_Pickup.h>
 
 // To do: add a header
 
@@ -24,12 +28,45 @@ void UI_DrawWrongWay(const struct Driver *driver)
 	}
 }
 
+// Shared crate and drip presentation. Only the crate queue credits fruit here.
+// A drip is credited by its game clock even if the personal HUD is hidden.
+static void UI_WumpaFlight(const struct UiElement2D *hud, int x, int y, int left, int total)
+{
+	struct GameTracker *g = GAME_TRACKER;
+	SVec2 pos;
+	UI_Lerp2D_HUD(CTR_VECTOR_DATA(&pos), x, y, hud[UI_HUD_SLOT_FRUIT_MODEL].x,
+	              hud[UI_HUD_SLOT_FRUIT_MODEL].y, left, total);
+	struct Icon **icons = ICONGROUP_GETICONS(g->iconGroup[0xB]);
+	DecalHUD_DrawPolyFT4(icons[0], pos.x, pos.y, &g->backBuffer->primMem,
+	                    g->pushBuffer_UI.ptrOT, 0, hud[UI_HUD_SLOT_WEAPON].scale);
+}
+
+static void UI_WumpaRefill(struct Driver *d, const struct UiElement2D *hud)
+{
+	if (!d->raceItems.drops || d->raceItems.dripMS > VEH_DRIP_FLIGHT_MS ||
+	    d->numWumpas >= DRIVER_WUMPA_MAX_COUNT || !d->instSelf)
+	{
+		return;
+	}
+	// Use the kart's projected pickup point in this player's viewport.
+	const RECT *viewport = &GAME_TRACKER->pushBuffer[d->driverID].rect;
+	const SVec4 world = {d->instSelf->matrix.t[0], d->instSelf->matrix.t[1], d->instSelf->matrix.t[2], 0};
+	union RBPickupScreen screen;
+	RB_Pickup_SetCamera(d);
+	CTR_GteLoadPositionV0(&world);
+	gte_rtps();
+	CTR_GteStorePositionXY(screen.coords);
+	UI_WumpaFlight(hud, viewport->x + screen.coords[0], viewport->y + screen.coords[1] - 20,
+	               d->raceItems.dripMS, VEH_DRIP_FLIGHT_MS);
+}
+
 void UI_RenderFrame_Racing()
 {
 	s16 sVar1;
 	s16 sVar2;
 	u8 bVar3;
 	int partTimeVariable1;
+	SVec2 wumpaModelPos = {0};
 	u32 *ptrColor;
 	char *pbVar6;
 	int i;
@@ -44,7 +81,6 @@ void UI_RenderFrame_Racing()
 	struct UiElement2D *hudStructPtr;
 	struct UIMap *levPtrMap;
 	char cVar22;
-	SVec2 wumpaModelPos;
 	SVec2 letterCtrPos;
 	char string[24];
 	SVec2 turboCountPos;
@@ -62,8 +98,15 @@ void UI_RenderFrame_Racing()
 
 	struct GameTracker *gGT;
 	gGT = sdata->gGT;
+	struct Driver *watched = CAM_Spectator_Target();
+	if (watched)
+	{
+		if (!(gGT->gameMode1 & PAUSE_ALL) && !gGT->drivers[0]->drivingAI.enabled) { UI_UpdateHiddenDriver(gGT->drivers[0]); }
+		UI_Spectator_Draw(watched);
+		return;
+	}
 
-	int numPlyr = gGT->numPlyrCurrGame;
+	int numPlyr = Twin_Views(gGT);
 	int gameMode1 = gGT->gameMode1;
 
 	// Get pointer to array of HUD structs
@@ -72,11 +115,10 @@ void UI_RenderFrame_Racing()
 	levPtrMap = 0;
 
 	// adding this here so the compiler doesn't complain
-	wumpaModelPos.x = 0;
-	wumpaModelPos.y = 0;
 	turboCountPos.x = 0;
 	turboCountPos.y = 0;
 
+	if (g_twin.racing) { Twin_Hud(gGT); }
 	UI_WeaponBG_AnimateShine();
 
 	// if time on clock is zero
@@ -99,7 +141,7 @@ void UI_RenderFrame_Racing()
 		if ((gGT->hudFlags & HUD_FLAG_RENDER_LESS) == 0)
 		{
 			// If you press Triangle
-			if ((sdata->gGamepads->gamepad[0].buttonsTapped & 0x40000) != 0)
+			if (!(g_twin.racing && g_twin.crew==TWIN_RIDE) && (sdata->gGamepads->gamepad[0].buttonsTapped & 0x40000) != 0)
 			{
 				// if & 8, remove bit 8,
 				// if !& 8, add bit 8,
@@ -184,7 +226,11 @@ void UI_RenderFrame_Racing()
 			{
 				UI_DrawSpeedNeedle(hudStructPtr[UI_HUD_SLOT_SPEEDOMETER].x + offset, hudStructPtr[UI_HUD_SLOT_SPEEDOMETER].y, playerStruct);
 				UI_JumpMeter_Draw(hudStructPtr[UI_HUD_SLOT_JUMP_METER].x, hudStructPtr[UI_HUD_SLOT_JUMP_METER].y, playerStruct);
-				UI_DrawSlideMeter(hudStructPtr[UI_HUD_SLOT_SLIDE_METER].x + offset, hudStructPtr[UI_HUD_SLOT_SLIDE_METER].y, playerStruct);
+				// The racing pass below already draws the meter for active racers.
+				if ((gameMode1 & BATTLE_MODE) || (playerStruct->actionsFlagSet & ACTION_RACE_FINISHED))
+				{
+					UI_DrawSlideMeter(hudStructPtr[UI_HUD_SLOT_SLIDE_METER].x + offset, hudStructPtr[UI_HUD_SLOT_SLIDE_METER].y, playerStruct);
+				}
 				UI_DrawSpeedBG();
 			}
 
@@ -195,7 +241,7 @@ void UI_RenderFrame_Racing()
 				{
 					// Draw powerslide meter
 					UI_DrawSlideMeter(hudStructPtr[UI_HUD_SLOT_SLIDE_METER].x + offset, hudStructPtr[UI_HUD_SLOT_SLIDE_METER].y, playerStruct);
-					if (g_config.showReservesMeter && (numPlyr == 1))
+					if (!g_config.nitroKartGauge && g_config.showReservesMeter && (numPlyr == 1))
 					{
 						UI_DrawReservesMeter(hudStructPtr[UI_HUD_SLOT_SLIDE_METER].x + offset,
 						                     hudStructPtr[UI_HUD_SLOT_SLIDE_METER].y + 5, playerStruct);
@@ -224,65 +270,29 @@ void UI_RenderFrame_Racing()
 			// If game is not paused
 			if ((gameMode1 & PAUSE_ALL) == 0)
 			{
+				UI_WumpaRefill(playerStruct, hudStructPtr);
 				if (playerStruct->PickupWumpaHUD.numCollected != 0)
 				{
-					wumpaModelPos.x = hudStructPtr[UI_HUD_SLOT_FRUIT_MODEL].x;
-					wumpaModelPos.y = hudStructPtr[UI_HUD_SLOT_FRUIT_MODEL].y;
-
-					// if cooldown between items is over
-					if (playerStruct->PickupWumpaHUD.cooldown == 0)
+					enum { CRATE_FLIGHT_FRAMES = 5 };
+					UI_WumpaFlight(hudStructPtr, playerStruct->PickupWumpaHUD.startX, playerStruct->PickupWumpaHUD.startY,
+					               playerStruct->PickupWumpaHUD.cooldown, CRATE_FLIGHT_FRAMES);
+					if (playerStruct->PickupWumpaHUD.cooldown > 0)
 					{
-						// deduct from number of queued items to pick up
-						playerStruct->PickupWumpaHUD.numCollected--;
-
-						if (LOAD_IsOpen_RacingOrBattle() &&
-
-						    // If you're not in Adventure Arena
-						    ((gameMode1 & ADVENTURE_ARENA) == 0))
-						{
-							RB_Player_ModifyWumpa(playerStruct, 1);
-						}
-
-
-						// OtherFX_Play to get wumpa fruit
-						OtherFX_Play(0x42, 1);
-
-						// initial timer value
-						partTimeVariable1 = 5;
-
-						// if timer is already running, set new timer value
-						if (playerStruct->PickupWumpaHUD.numCollected != 0)
-						{
-							goto LAB_80053498;
-						}
+						playerStruct->PickupWumpaHUD.cooldown--;
 					}
 					else
 					{
-						UI_Lerp2D_HUD(CTR_VECTOR_DATA(&(wumpaModelPos)), (int)playerStruct->PickupWumpaHUD.startX, (int)playerStruct->PickupWumpaHUD.startY,
-						              hudStructPtr[UI_HUD_SLOT_FRUIT_MODEL].x, hudStructPtr[UI_HUD_SLOT_FRUIT_MODEL].y, playerStruct->PickupWumpaHUD.cooldown,
-						              5);
-
-						// subtract one from timer
-						partTimeVariable1 = playerStruct->PickupWumpaHUD.cooldown - 1;
-
-					LAB_80053498:
-
-						// set timer value
-						playerStruct->PickupWumpaHUD.cooldown = partTimeVariable1;
+						playerStruct->PickupWumpaHUD.numCollected--;
+						if (LOAD_IsOpen_RacingOrBattle() && (gameMode1 & ADVENTURE_ARENA) == 0)
+						{
+							RB_Player_ModifyWumpa(playerStruct, 1);
+						}
+						OtherFX_Play(HOWL_SFX_WUMPA_PICKUP, 1);
+						if (playerStruct->PickupWumpaHUD.numCollected)
+						{
+							playerStruct->PickupWumpaHUD.cooldown = CRATE_FLIGHT_FRAMES;
+						}
 					}
-
-					struct Icon **iconPtrArray = ICONGROUP_GETICONS(gGT->iconGroup[0xB]);
-
-					// "wumpaposter" icon group
-					DecalHUD_DrawPolyFT4(iconPtrArray[0], (int)wumpaModelPos.x, (int)wumpaModelPos.y,
-
-					                     // pointer to PrimMem struct
-					                     &gGT->backBuffer->primMem,
-
-					                     // pointer to OT memory
-					                     gGT->pushBuffer_UI.ptrOT,
-
-					                     0, hudStructPtr[UI_HUD_SLOT_WEAPON].scale);
 				}
 
 				if (playerStruct->PickupLetterHUD.cooldown != 0)
@@ -807,14 +817,8 @@ void UI_RenderFrame_Racing()
 
 			UI_Map_DrawTracking(levPtrMap, gGT->threadBuckets[TRACKING].thread);
 
-			mapPosX = 500;
-			mapPosY = 195;
-
-			if (numPlyr == 3)
-			{
-				mapPosX -= 60;
-				mapPosY += 10;
-			}
+			mapPosX = UI_Map_Right(numPlyr);
+			mapPosY = UI_Map_Bottom(numPlyr);
 
 			// Draw the map
 			UI_Map_DrawMap(
@@ -835,12 +839,11 @@ void UI_RenderFrame_Racing()
 		}
 	}
 
-	bVar3 = false;
-
 	// loop counter
 	i = 0;
 
-	// if numPlyrCurrGame is not 0
+	// Finishing positions belong to drivers, even with two views on one kart.
+	numPlyr = gGT->numPlyrCurrGame;
 	if (numPlyr != '\0')
 	{
 		// for(int i = 0; i < numPlyrCurrGame; i++)
@@ -899,33 +902,11 @@ void UI_RenderFrame_Racing()
 				}
 			}
 
-			// if item roll is not done
-			if (playerStruct->itemRollTimer != 0)
-			{
-				bVar3 = true;
-			}
-
 			// increment the iteration counter
 			i++;
 
 			// for(int i = 0; i < numPlyrCurrGame; i++)
 		} while (i < (int)numPlyr);
-	}
-	if ((
-	        // If game is not paused
-	        ((gameMode1 & PAUSE_ALL) == 0) &&
-
-	        // item roll is done
-	        (!bVar3)) &&
-
-	    // If you're drawing Weapon Roulette (randomizing)
-	    ((gameMode1 & ROLLING_ITEM) != 0))
-	{
-		// stop weapon shuffle sound
-		OtherFX_Stop2(0x5d);
-
-		// disable the randomizing effect in the HUD
-		gGT->gameMode1 &= ~ROLLING_ITEM;
 	}
 }
 
@@ -1011,7 +992,7 @@ void UI_RenderFrame_CrystChall(void)
 		UI_JumpMeter_Draw(hudStructPtr[UI_HUD_SLOT_JUMP_METER].x, hudStructPtr[UI_HUD_SLOT_JUMP_METER].y, player);
 
 		UI_DrawSlideMeter(hudStructPtr[UI_HUD_SLOT_SLIDE_METER].x, hudStructPtr[UI_HUD_SLOT_SLIDE_METER].y, player);
-		if (g_config.showReservesMeter)
+		if (!g_config.nitroKartGauge && g_config.showReservesMeter)
 		{
 			UI_DrawReservesMeter(hudStructPtr[UI_HUD_SLOT_SLIDE_METER].x, hudStructPtr[UI_HUD_SLOT_SLIDE_METER].y + 5, player);
 		}
@@ -1099,12 +1080,12 @@ void UI_RenderFrame_CrystChall(void)
 		// a published crystal HUD model.
 		if (hudCrystal == NULL)
 		{
-			goto LAB_800545e8;
+			return;
 		}
 
 		// make invisible
 		hudCrystal->flags |= HIDE_MODEL;
-		goto LAB_800545e8;
+		return;
 	}
 
 	// make visible
@@ -1136,34 +1117,6 @@ void UI_RenderFrame_CrystChall(void)
 		// posZ
 		hudCrystal->matrix.t[2] = hudStructPtr[UI_HUD_SLOT_CRYSTAL].z;
 	}
-
-LAB_800545e8:
-
-	// quit if game is paused, or item is
-	// rolling, or not drawing roulette
-	if ((gGT->gameMode1 & PAUSE_ALL) != 0)
-	{
-		return;
-	}
-	for (playerIndex = 0; playerIndex < gGT->numPlyrCurrGame; playerIndex++)
-	{
-		if (gGT->drivers[playerIndex]->itemRollTimer != 0)
-		{
-			return;
-		}
-	}
-	if ((gGT->gameMode1 & ROLLING_ITEM) == 0)
-	{
-		return;
-	}
-
-	// if not paused, item stopped rolling, and
-	// weapon roulette sound is playing, then
-	// stop the sound and remove flag
-	OtherFX_Stop2(HOWL_SFX_ITEM_ROULETTE);
-	gGT->gameMode1 &= ~(ROLLING_ITEM);
-
-	return;
 }
 
 void UI_RenderFrame_Wumpa3D_2P3P4P(struct GameTracker *gGT)

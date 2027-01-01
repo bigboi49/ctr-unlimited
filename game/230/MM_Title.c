@@ -1,5 +1,25 @@
 #include <common.h>
 #include <platform/native_build_info.h>
+#include <platform/native_launch.h>
+#include <platform/custom-tracks/native_track_library.h>
+#include <platform/native_log.h>
+
+static int MM_Title_TestTrack(void)
+{
+	const struct NativeLaunchOptions *launch = NativeLaunch_Get();
+	if (launch->trackIdentity[0] == '\0') { return launch->track; }
+	int levelID;
+	const struct NativeTrackRegistry *registry = NativeTrackLibrary_Current();
+	if (NativeTrackRegistry_Find(registry, launch->trackIdentity, &levelID))
+	{
+		const struct NativeTrackMetadata *track = NativeTrackRegistry_Get(registry, levelID);
+		if (track != NULL && (track->detectedModes & NATIVE_TRACK_DETECTED_ARCADE) != 0) { return levelID; }
+	}
+	Platform_LogWarn("[Test Race] Track '%s' unavailable or has no AI path; using Crash Cove\n", launch->trackIdentity);
+	return CRASH_COVE;
+}
+
+
 
 void MM_Title_DrawBranding(void)
 {
@@ -15,6 +35,15 @@ void MM_Title_DrawBranding(void)
 	// The title viewport is behind the isolated model viewport; UI slots are not.
 	u32 *brandingOT = MM_Characters_PreviewActive() ? &GAME_TRACKER->pushBuffer[0].ptrOT[0] : ot;
 	DecalFont_DrawLineScaledOT("EXPANDED", ringCenterX, MM_TITLE_EXPANDED_Y, FONT_BIG, JUSTIFY_CENTER | WHITE, FP(0.75), brandingOT);
+	if (RacerSession_Enabled() && sdata->ptrActiveMenu == &MM_MENU_MAIN &&
+	    !(MM_MENU_MAIN.state & DRAW_NEXT_MENU_IN_HIERARCHY))
+	{
+		const RacerProfile *p = RacerSession_Get(RacerSession_Player(0));
+		char badge[32];
+		snprintf(badge, sizeof(badge), "P1  %s", p ? p->stats.name : "GUEST");
+		const char *text = RacerSession_Unsaved() ? "PROFILE NOT SAVED" : badge;
+		DecalFont_DrawLineOT((char *)text, ringCenterX, 197, FONT_SMALL, JUSTIFY_CENTER | ORANGE, ot);
+	}
 	DecalFont_DrawLineScaledOT(NativeBuildInfo_GetTitleVersion(), MM_TITLE_VERSION_X, MM_TITLE_VERSION_Y, FONT_SMALL, WHITE, FP(0.75), ot);
 }
 
@@ -160,6 +189,26 @@ HANDLE_EXITING:
 
 		MM_Title_CameraReset();
 		MM_Title_KillThread();
+		if (GAME_TRACKER->spectatorRace || (GAME_TRACKER->leagueRace==LEAGUE_SCHEDULED && s_leagueMenu.fromMap))
+		{
+			MM_Characters_HideDrivers();
+			if (GAME_TRACKER->leagueRace==LEAGUE_SCHEDULED && !s_leagueMenu.fromMap)
+			{
+				LeagueMenu_FinishSetup(0);
+				break;
+			}
+			if (GAME_TRACKER->gameMode2 & CUP_ANY_KIND)
+			{
+				MM_DESIRED_MENU = &MM_MENU_CUP_SELECT;
+				MM_CupSelect_Init();
+			}
+			else
+			{
+				MM_DESIRED_MENU = &MM_MENU_TRACK_SELECT;
+				MM_TrackSelect_Init();
+			}
+			break;
+		}
 
 		// return to character selection
 		MM_DESIRED_MENU = &MM_MENU_CHARACTER_SELECT;
@@ -231,8 +280,19 @@ HANDLE_EXITING:
 		MM_Title_CameraReset();
 		MM_Title_KillThread();
 
-		cutsceneLev = CRASH_COVE;
+		cutsceneLev = NativeLaunch_Get()->testRace ? MM_Title_TestTrack() : CRASH_COVE;
 		MM_QuickRace_SetupRace();
+		if (NativeLaunch_Get()->testTrackMenu)
+		{
+			MM_Characters_HideDrivers();
+			if (NativeLaunch_Get()->previousTrack[0])
+				NativeTrackRegistry_Find(NativeTrackLibrary_Current(), NativeLaunch_Get()->previousTrack, &cutsceneLev);
+			GAME_TRACKER->currLEV = cutsceneLev;
+			MM_DESIRED_MENU = &MM_MENU_TRACK_SELECT;
+			MM_TrackSelect_Init();
+			break;
+		}
+		if (NativeLaunch_Get()->testPodium) { cutsceneLev = GEM_STONE_VALLEY; }
 		goto LAB_800abfc0;
 
 	// scrapbook
@@ -495,7 +555,7 @@ u16 MM_Title_ThTick(struct Thread *title)
 	ptrTitle = (struct Title *)title->object;
 
 	// If you press Cross, Circle, Triangle, or Square
-	if ((MM_GAME_BUTTON_TAPS[0] & TITLE_INTRO_SKIP_INPUT) != 0)
+	if ((SharedMenu_Tapped() & TITLE_INTRO_SKIP_INPUT) != 0)
 	{
 		// clear gamepad input (for menus)
 		RECTMENU_ClearInput();

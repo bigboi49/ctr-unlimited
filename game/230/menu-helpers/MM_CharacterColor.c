@@ -149,7 +149,7 @@ int MM_CharacterColor_Update(struct CharacterColorMenu *menu, const struct Nativ
 	const bool confirm = FullScreenMenu_Confirm(buttons);
 	if (menu->row < CHARACTER_COLOR_MENU_CHANNELS)
 	{
-		CharacterColor_UpdateSlider(menu, buttons, (u32)sdata->gGamepads->gamepad[0].buttonsHeldCurrFrame);
+		CharacterColor_UpdateSlider(menu, buttons, (u32)SharedMenu_Pad()->buttonsHeldCurrFrame);
 	}
 	else if (menu->row == CHARACTER_COLOR_MENU_HEX && confirm) { CharacterColor_BeginEditing(menu); }
 	else if (menu->row == CHARACTER_COLOR_MENU_RESET && confirm) { return CharacterColor_Leave(menu, entry, save, true); }

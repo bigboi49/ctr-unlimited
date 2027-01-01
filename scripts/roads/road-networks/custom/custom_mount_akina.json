@@ -1,0 +1,14 @@
+{
+  "symbol": "custom_mount_akina",
+  "identity": "local:mount-akina",
+  "directory": "mount-akina",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "checkpoint_order": "sequential",
+  "open_course": true,
+  "refine_corners": true,
+  "tile_edge": 64,
+  "boundary_cost": 2,
+  "links": [],
+  "areas": []
+}

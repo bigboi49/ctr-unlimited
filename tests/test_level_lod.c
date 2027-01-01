@@ -1,5 +1,6 @@
 #include <shared/ctr_test.h>
 #include "game/RenderLevel/RenderLevelLod.h"
+#include "game/RenderLevel/RenderLevelTextures.h"
 
 // common.h's resident sdata pointer needs storage even though LOD setup is pure.
 struct sData sdata_static;
@@ -144,6 +145,27 @@ static void TestSplitScreenScratch(void)
 
 int main(void)
 {
+	CTR_TEST_SECTION("Distinguishing inline UV words from relocated mosaics");
+	uint32_t level[13] = {0};
+	const uint32_t slots[] = {0, 28, 32, 48};
+	level[8] = level[9] = 0x102cff00;
+	RenderLevelTextures_Record(level, sizeof(level), slots, 4);
+	CTR_TEST_CHECK(!RenderLevelTextures_IsInline(&level[8]) && RenderLevelTextures_IsInline(&level[9]),
+	               "identical values use the track's relocation metadata");
+	CTR_TEST_CHECK(!RenderLevelTextures_IsInline(&level[7]) && !RenderLevelTextures_IsInline(&level[12]) &&
+	               !RenderLevelTextures_IsInline(level + 13), "slot boundaries and out-of-level pointers are safe");
+	// A new LEV may reuse the same arena. The first three Hot Air Skyway
+	// frames remain inline even when their packed UV/CLUT resembles a pointer.
+	const uint32_t nextSlots[] = {4, 12};
+	level[8] = 0x05e73980;
+	level[9] = 0x05e73380;
+	level[12] = 0x05e72c80;
+	RenderLevelTextures_Record(level, sizeof(level), nextSlots, 2);
+	CTR_TEST_CHECK(RenderLevelTextures_IsInline(&level[8]) && RenderLevelTextures_IsInline(&level[9]) &&
+	               RenderLevelTextures_IsInline(&level[12]) && !RenderLevelTextures_IsInline(&level[1]),
+	               "a newly loaded course replaces the previous mosaic layout");
+	RenderLevelTextures_Record(NULL, 0, NULL, 0);
+	CTR_TEST_CHECK(!RenderLevelTextures_IsInline(&level[9]), "unloading clears the slot map");
 	TestRaceAndHighDetailScratch();
 	TestSpecialScenes();
 	TestSplitScreenScratch();

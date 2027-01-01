@@ -1,4 +1,9 @@
 #include "VehCommon.h"
+#include "VehAI.h"
+#include "VehRev.h"
+#include <game/HOWL/HOWL_RaceAudio.h>
+#include <game/Vehicle/VehStages.h>
+#include <quadblock_vertices.h>
 
 enum
 {
@@ -6,12 +11,10 @@ enum
 	VEH_STUCK_RESPAWN_Y_OFFSET = 0x80,
 	VEH_STUCK_RESPAWN_PLAYER_CLEARANCE_XZ = 0x2000,
 	VEH_STUCK_MASK_HEAD_Y_OFFSET = 0x140,
-	VEH_STUCK_REV_MASK_RELEASE_HEIGHT = 0x4000,
 	VEH_STUCK_REV_MASK_GRAB_HEIGHT_TRIGGER = 0x1000,
 	VEH_STUCK_REV_SMALL_BOOST_FIRE_LEVEL = 0x20,
 	VEH_STUCK_REV_BIG_BOOST_FIRE_LEVEL = 0x80,
 	VEH_STUCK_REV_START_BOOST_RESERVES = 960,
-	VEH_STUCK_REV_MASK_DESCENT_STEP = 0x200,
 	VEH_STUCK_REV_CAMERA_HEIGHT_OFFSET = 0x40,
 	VEH_STUCK_REV_OVERREV_FX = 0xf,
 	VEH_STUCK_REV_FILL_STEP_MAX = 5000,
@@ -173,6 +176,99 @@ static inline void VehStuckProc_MaskGrab_SearchBsp(struct Driver *d, struct Scra
 	}
 }
 
+// The ordinary checkpoint list is circular, even on point-to-point tracks.
+// Search the current stage's grounded NAV samples backwards, never across a
+// portal. A busy finish area must not send a driver back to the race grid.
+static bool VehStuckProc_StageRescue(struct Driver *driver, const struct QuadBlock *source, struct ScratchpadStruct *sps)
+{
+	struct GameTracker *game = GAME_TRACKER;
+	const struct TrackStages *course = VehStages_Get(game);
+	if (!course || !game->level1->LevNavTable) { return false; }
+	const struct NavHeader *header = game->level1->LevNavTable[0];
+	if (!header || course->frames != header->numPoints || !course->count) { return false; }
+	const struct NavFrame *route = (const struct NavFrame *)(header + 1);
+	int stage = course->format == TRACK_PORTAL_LAP ? 0 : driver->lapIndex;
+	if (stage < 0) { stage = 0; }
+	if (stage >= course->count) { stage = course->count - 1; }
+	const struct TrackGate *gate = &course->gates[stage];
+	const int total = game->level1->cnt_restart_points;
+	// One checkpoint spans several metres of road and can straddle a bend.
+	// Find the closest actually supported line to the last good tile. Bound
+	// the search to that checkpoint's neighbourhood and this side of a portal.
+	const int cell = source->checkpointIndex * course->frames / total;
+	const int span = (course->frames + total - 1) / total;
+	const struct BoundingBox *box = &source->bbox;
+	const int x = (box->min.x + box->max.x) / 2;
+	const int y = (box->min.y + box->max.y) / 2;
+	const int z = (box->min.z + box->max.z) / 2;
+	int origin = cell;
+	int64_t best = INT64_MAX;
+	for (int lane = 0; lane < 3; ++lane)
+	{
+		const struct NavHeader *line = game->level1->LevNavTable[lane];
+		if (!line || line->numPoints != header->numPoints) { continue; }
+		const struct NavFrame *path = (const struct NavFrame *)(line + 1);
+		for (int i = cell - span; i <= cell + span * 2; ++i)
+		{
+			if (i < gate->first || i > gate->last) { continue; }
+			const int64_t dx = path[i].pos.x - x, dy = path[i].pos.y - y, dz = path[i].pos.z - z;
+			const int64_t distance = dx * dx + dz * dz + 4 * dy * dy;
+			if (distance < best)
+			{
+				best = distance;
+				origin = i;
+				route = path;
+			}
+		}
+	}
+	// An authored stage jump includes the runway before the boost pad.
+	// Respawning at the lip makes a second attempt impossible from rest.
+	// Respect the chosen lane and never roll back across a stage portal.
+	int rollback = 0;
+	while (origin > gate->first && (route[origin].flags & VEH_AI_NAV_JUMP) && rollback++ < 96)
+	{
+		--origin;
+	}
+	origin -= 3;
+	if (origin > gate->last - 4) { origin = gate->last - 4; }
+	if (origin < gate->first) { origin = gate->first; }
+	int chosen = -1;
+	for (int index = origin; index >= gate->first && origin - index <= 32; index -= 3)
+	{
+		const SVec3 p = route[index].pos;
+		driver->posCurr = (Vec3){p.x * 256, (p.y + VEH_STUCK_RESPAWN_Y_OFFSET) * 256, p.z * 256};
+		VehStuckProc_MaskGrab_SearchBsp(driver, sps);
+		if (!sps->boolDidTouchQuadblock || (sps->collision.stepFlags & COLL_STEP_FLAG_KILL_PLANE)) { continue; }
+		if (chosen < 0) { chosen = index; }
+		bool occupied = false;
+		for (struct Thread *thread = game->threadBuckets[PLAYER].thread; thread; thread = thread->siblingThread)
+		{
+			const struct Driver *other = thread->object;
+			if (other && other != driver && abs(other->posCurr.x / 256 - p.x) < 90 &&
+			    abs(other->posCurr.z / 256 - p.z) < 90 && abs(other->posCurr.y / 256 - p.y) < 180)
+			{
+				occupied = true;
+				break;
+			}
+		}
+		if (!occupied) { chosen = index; break; }
+	}
+	// Exported stage lines are ground-checked. If a dynamic object occupies
+	// every candidate, keep the local checkpoint and the stage's own heading.
+	if (chosen < 0) { chosen = origin; }
+	const SVec3 p = route[chosen].pos;
+	driver->posCurr = (Vec3){p.x * 256, (p.y + VEH_STUCK_RESPAWN_Y_OFFSET) * 256, p.z * 256};
+	// Look along the next few metres, smoothing single-sample steering
+	// changes without pointing across the gap to the next dungeon.
+	int ahead = chosen + 6;
+	if (ahead > gate->last) { ahead = gate->last; }
+	const int dx = route[ahead].pos.x - p.x, dz = route[ahead].pos.z - p.z;
+	const int yaw = dx || dz ? ratan2(dx, dz) : route[chosen].rot[1] * 16;
+	driver->rotCurr = (SVec3Slot){0, yaw, 0, 0};
+	driver->distanceDrivenBackwards = 0;
+	return true;
+}
+
 void VehStuckProc_MaskGrab_FindDestPos(struct Driver *d, struct QuadBlock *quad)
 {
 	struct Driver *driver CTR_PSX_REGISTER("$17") = d;
@@ -218,6 +314,11 @@ void VehStuckProc_MaskGrab_FindDestPos(struct Driver *d, struct QuadBlock *quad)
 		sps->ptr_mesh_info = gGT->level1->ptr_mesh_info;
 		sps->Union.QuadBlockColl.quadFlagsIgnored = QUADBLOCK_FLAG_NO_CAMERA_RESPAWN_PROBE | QUADBLOCK_FLAG_NO_COLLISION_RESPONSE;
 		sps->Union.QuadBlockColl.quadFlagsWanted = QUADBLOCK_FLAG_GROUND;
+		if (VehStuckProc_StageRescue(driver, sourceQuad, sps))
+		{
+			if (driver->driverID < gGT->numPlyrCurrGame) { gGT->cameraDC[driver->driverID].flags |= CAMERA_FLAG_DIRECTION_CHANGED; }
+			return;
+		}
 		{
 			register struct Level *level CTR_PSX_REGISTER("$2") = gGT->level1;
 			register struct CheckpointNode *restartPoints CTR_PSX_REGISTER("$4");
@@ -361,20 +462,23 @@ fallback:
 
 	fallbackTracker = GAME_TRACKER;
 	CTR_PSX_KEEP_VALUE(fallbackTracker);
-	driver->posCurr.x = CTR_MipsSll(CTR_MipsAddLo(fallbackTracker->level1->ptr_mesh_info->ptrVertexArray[(s16)sourceQuad->index[0]].pos.x,
-	                                              fallbackTracker->level1->ptr_mesh_info->ptrVertexArray[(s16)sourceQuad->index[3]].pos.x),
+	driver->posCurr.x = CTR_MipsSll(CTR_MipsAddLo(fallbackTracker->level1->ptr_mesh_info->ptrVertexArray[QuadBlock_VertexIndex(sourceQuad, 0)].pos.x,
+	                                              fallbackTracker->level1->ptr_mesh_info->ptrVertexArray[QuadBlock_VertexIndex(sourceQuad, 3)].pos.x),
 	                                7);
-	driver->posCurr.y = CTR_MipsSll(CTR_MipsAddLo(CTR_MipsAddLo(fallbackTracker->level1->ptr_mesh_info->ptrVertexArray[(s16)sourceQuad->index[0]].pos.y,
-	                                                            fallbackTracker->level1->ptr_mesh_info->ptrVertexArray[(s16)sourceQuad->index[3]].pos.y),
+	driver->posCurr.y = CTR_MipsSll(CTR_MipsAddLo(CTR_MipsAddLo(fallbackTracker->level1->ptr_mesh_info->ptrVertexArray[QuadBlock_VertexIndex(sourceQuad, 0)].pos.y,
+	                                                            fallbackTracker->level1->ptr_mesh_info->ptrVertexArray[QuadBlock_VertexIndex(sourceQuad, 3)].pos.y),
 	                                              VEH_STUCK_RESPAWN_Y_OFFSET),
 	                                7);
-	driver->posCurr.z = CTR_MipsSll(CTR_MipsAddLo(fallbackTracker->level1->ptr_mesh_info->ptrVertexArray[(s16)sourceQuad->index[0]].pos.z,
-	                                              fallbackTracker->level1->ptr_mesh_info->ptrVertexArray[(s16)sourceQuad->index[3]].pos.z),
+	driver->posCurr.z = CTR_MipsSll(CTR_MipsAddLo(fallbackTracker->level1->ptr_mesh_info->ptrVertexArray[QuadBlock_VertexIndex(sourceQuad, 0)].pos.z,
+	                                              fallbackTracker->level1->ptr_mesh_info->ptrVertexArray[QuadBlock_VertexIndex(sourceQuad, 3)].pos.z),
 	                                7);
 }
 
 finish:
-	GAME_TRACKER->cameraDC[driver->driverID].flags |= 1;
+	if (driver->driverID < GAME_TRACKER->numPlyrCurrGame)
+	{
+		GAME_TRACKER->cameraDC[driver->driverID].flags |= 1;
+	}
 }
 
 
@@ -434,7 +538,10 @@ void VehStuckProc_MaskGrab_Update(struct Thread *t, struct Driver *d)
 
 
 	// CameraDC flag
-	GAME_TRACKER->cameraDC[d->driverID].flags |= CAMERA_FLAG_DIRECTION_CHANGED;
+	if (d->driverID < GAME_TRACKER->numPlyrCurrGame)
+	{
+		GAME_TRACKER->cameraDC[d->driverID].flags |= CAMERA_FLAG_DIRECTION_CHANGED;
+	}
 
 
 	VehStuckProc_MaskGrab_FindDestPos(d, d->lastValid);
@@ -801,7 +908,7 @@ void VehStuckProc_PlantEaten_Animate(struct Thread *t, struct Driver *d)
 	(void)t;
 
 	// if any plant is eating me
-	if (((plant != NULL) &&
+	if (((plant != NULL) && driver->driverID < GAME_TRACKER->numPlyrCurrGame &&
 
 	     // if not initialized
 	     (driver->KartStates.EatenByPlant.boolInited == false)) &&
@@ -991,6 +1098,7 @@ void VehStuckProc_RevEngine_Update(struct Thread *t, struct Driver *d)
 			// You get a small boost
 			VehFire_Increment(d, VEH_STUCK_REV_START_BOOST_RESERVES, 0, VEH_STUCK_REV_SMALL_BOOST_FIRE_LEVEL);
 		}
+		UI_NitroGauge_Boost(d);
 	}
 
 	// full meter
@@ -1030,8 +1138,14 @@ void VehStuckProc_RevEngine_PhysLinear(struct Thread *t, struct Driver *d)
 		return;
 	}
 
-	GAME_TRACKER->cameraDC[d->driverID].flags |= CAMERA_FLAG_MASK_GRAB;
-	GAME_TRACKER->cameraDC[d->driverID].maskGrabHeightOffset = VEH_STUCK_REV_CAMERA_HEIGHT_OFFSET;
+	if (d->driverID < GAME_TRACKER->numPlyrCurrGame)
+	{
+		GAME_TRACKER->cameraDC[d->driverID].flags |= CAMERA_FLAG_MASK_GRAB;
+	}
+	if (d->driverID < GAME_TRACKER->numPlyrCurrGame)
+	{
+		GAME_TRACKER->cameraDC[d->driverID].maskGrabHeightOffset = VEH_STUCK_REV_CAMERA_HEIGHT_OFFSET;
+	}
 
 	d->posCurr.y = CTR_MipsSubLo(d->posCurr.y, VEH_STUCK_REV_MASK_DESCENT_STEP);
 
@@ -1105,7 +1219,10 @@ void VehStuckProc_RevEngine_Animate(struct Thread *t, struct Driver *d)
 					d->KartStates.RevEngine.chargeState = REV_ENGINE_CHARGE_IDLE;
 					d->KartStates.RevEngine.lockoutFlags |= REV_ENGINE_LOCKOUT_ALL;
 
-					OtherFX_Play_Echo(VEH_STUCK_REV_OVERREV_FX, 1, ((u32)d->actionsFlagSet >> 16) & 1);
+					if (HowlRace_LocalKart(GAME_TRACKER, d))
+					{
+						OtherFX_Play_Echo(VEH_STUCK_REV_OVERREV_FX, 1, ((u32)d->actionsFlagSet >> 16) & 1);
+					}
 				}
 			}
 			else
@@ -1306,7 +1423,10 @@ void VehStuckProc_RevEngine_Init(struct Thread *t, struct Driver *d)
 		d->actionsFlagSet &= ~ACTION_TOUCH_GROUND;
 
 		// CameraDC flag
-		GAME_TRACKER->cameraDC[d->driverID].flags |= CAMERA_FLAG_DIRECTION_CHANGED;
+		if (d->driverID < GAME_TRACKER->numPlyrCurrGame)
+		{
+			GAME_TRACKER->cameraDC[d->driverID].flags |= CAMERA_FLAG_DIRECTION_CHANGED;
+		}
 	}
 
 	d->boolFirstFrameSinceRevEngine = true;
@@ -2019,7 +2139,10 @@ void VehStuckProc_Warp_Init(struct Thread *th, struct Driver *d)
 	inst->vertSplit = (s16)CTR_MipsSra(d->quadBlockHeight, VEH_WARP_POSITION_SHIFT);
 
 	// CameraDC, freecam mode
-	GAME_TRACKER->cameraDC[d->driverID].cameraMode = CAMERA_MODE_FREECAM;
+	if (d->driverID < GAME_TRACKER->numPlyrCurrGame)
+	{
+		GAME_TRACKER->cameraDC[d->driverID].cameraMode = CAMERA_MODE_FREECAM;
+	}
 
 	d->funcPtrs[DRIVER_FUNC_AUDIO] = VehPhysProc_Driving_Audio;
 	d->funcPtrs[DRIVER_FUNC_PHYS_ANGULAR] = VehStuckProc_Warp_PhysAngular;

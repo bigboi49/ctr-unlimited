@@ -1,0 +1,197 @@
+{
+  "symbol": "custom_saphi_frozen_depths",
+  "identity": "saphi:4",
+  "directory": "saphi-frozen-depths",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "boundary_cost": 2,
+  "links": [
+    {
+      "from_quad": 930,
+      "to_quad": 942,
+      "takeoff": [-740, -2022, -861],
+      "landing": [-601, -2141, -78],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [718, 0, 4033],
+      "jump_cues": [
+        {
+          "engines": ["speed"],
+          "precision": 100,
+          "lane": -41
+        }
+      ]
+    },
+    {
+      "from_quad": 942,
+      "to_quad": 915,
+      "kind": 3,
+      "takeoff": [
+        -653,
+        -1980,
+        567
+      ],
+      "landing": [
+        -743,
+        -2100,
+        1410
+      ],
+      "width": 130,
+      "runup": 690,
+      "launch_window": 155,
+      "launch_direction": [
+        -435,
+        0,
+        4073
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "quad": 158,
+      "checkpoint": 27,
+      "allow_steep": true
+    },
+    {
+      "quad": 162,
+      "checkpoint": 27,
+      "allow_steep": true
+    },
+    {
+      "quad": 103,
+      "checkpoint": 33,
+      "allow_steep": true
+    },
+    {
+      "quad": 105,
+      "checkpoint": 33,
+      "allow_steep": true
+    },
+    {
+      "quad": 104,
+      "checkpoint": 32,
+      "allow_steep": true
+    },
+    {
+      "quad": 159,
+      "checkpoint": 28,
+      "allow_steep": true
+    },
+    {
+      "quad": 333,
+      "checkpoint": 12,
+      "allow_steep": true
+    },
+    {
+      "quad": 335,
+      "checkpoint": 11,
+      "allow_steep": true
+    },
+    {
+      "quad": 539,
+      "checkpoint": 52,
+      "allow_steep": true
+    },
+    {
+      "quad": 589,
+      "checkpoint": 58,
+      "allow_steep": true
+    },
+    {
+      "quad": 592,
+      "checkpoint": 59,
+      "allow_steep": true
+    },
+    {
+      "quad": 631,
+      "checkpoint": 62,
+      "allow_steep": true
+    },
+    {
+      "quad": 634,
+      "checkpoint": 61,
+      "allow_steep": true
+    },
+    {
+      "quad": 1282,
+      "checkpoint": 68,
+      "allow_steep": true
+    },
+    {
+      "quad": 1502,
+      "checkpoint": 69,
+      "allow_steep": true
+    },
+    {
+      "quad": 1504,
+      "checkpoint": 70,
+      "allow_steep": true
+    },
+    {
+      "quad": 1525,
+      "checkpoint": 72,
+      "allow_steep": true
+    },
+    {
+      "quad": 1561,
+      "checkpoint": 71,
+      "allow_steep": true
+    },
+    {
+      "quad": 1564,
+      "checkpoint": 70,
+      "allow_steep": true
+    }
+  ],
+  "ramp_sectors": [
+    82,
+    86
+  ],
+  "branch_checkpoints": [],
+  "review_notes": "Retain the steep banks at 27 and 33. Two gaps share the small landing platform at 86. Both halves of the steep downhill section are part of the road.",
+  "practised_sectors": [
+    {
+      "first": 90,
+      "last": 98,
+      "crest": 1,
+      "retry": 9,
+      "tap": 3,
+      "engines": ["speed"]
+    }
+  ],
+  "practised_arcs": [
+    {
+      "entries": [68, 69],
+      "points": [
+        [625, -3350, -7875],
+        [241, -3375, -8237],
+        [-190, -3525, -8511],
+        [-645, -3425, -8702],
+        [-1138, -3175, -8726],
+        [-1500, -3150, -8500],
+        [-1525, -3325, -8000],
+        [-1375, -3375, -7500],
+        [-1225, -3400, -6975],
+        [-1150, -3425, -6450],
+        [-1100, -3425, -5925],
+        [-1075, -3375, -5400]
+      ],
+      "enter_until": 4,
+      "release": 10,
+      "radius": 990,
+      "speed": 8150,
+      "sight": [
+        [0, 900]
+      ],
+      "narrow": true,
+      "engines": ["speed"],
+      "charge": {
+        "begin": 0,
+        "end": 10,
+        "target": 1280
+      }
+    }
+  ]
+}

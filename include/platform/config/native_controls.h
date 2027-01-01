@@ -137,6 +137,10 @@ bool NativeControls_CanVibrate(int device);
 bool NativeControls_GetPlayerVibration(int player);
 void NativeControls_SetPlayerVibration(int player, bool enabled);
 
+// The assist follows the local player slot across device changes. Default off.
+bool NativeControls_GetAutoAccelerate(int player);
+void NativeControls_SetAutoAccelerate(int player, bool enabled);
+
 // Binding value in the platform encoding: an SDL_Scancode for the keyboard, or a
 // button/axis with NATIVE_CONTROLS_BINDING_FLAG_* flags for a gamepad.
 s32 NativeControls_GetBinding(int device, int binding);

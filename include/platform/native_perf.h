@@ -34,6 +34,7 @@ enum NativePerfBucket
 	NATIVE_PERF_BUCKET_SWAP_WINDOW,
 	NATIVE_PERF_BUCKET_VSYNC_WAIT,
 	NATIVE_PERF_BUCKET_AUDIO_VBLANK,
+	NATIVE_PERF_BUCKET_AI_DECISIONS,
 	NATIVE_PERF_BUCKET_COUNT
 };
 
@@ -55,9 +56,12 @@ struct NativePerfFrameInfo
 #if defined(CTR_INTERNAL)
 int NativePerf_ConfigureFromArgs(int argc, char **argv);
 int NativePerf_IsEnabled(void);
+void NativePerf_FrameCheckPresent(void);
+int NativePerf_FrameCheckTick(const char *prefix, int racers, int views, int performance, int texelBlend, int imports, const char *detail, int reduced);
 void NativePerf_Shutdown(void);
 void NativePerf_BeginFrame(const struct NativePerfFrameInfo *info);
 void NativePerf_EndFrame(const struct NativePerfFrameInfo *info);
+void NativePerf_RecordSplit(u32 triangles, int scenery, int twoPass);
 void NativePerf_RecordGpuFrame(u32 frameIndex, f64 gpuMs);
 void NativePerf_BeginScope(enum NativePerfBucket bucket);
 void NativePerf_EndScope(enum NativePerfBucket bucket);
@@ -86,6 +90,13 @@ static inline void NativePerf_BeginFrame(const struct NativePerfFrameInfo *info)
 static inline void NativePerf_EndFrame(const struct NativePerfFrameInfo *info)
 {
 	(void)info;
+}
+
+static inline void NativePerf_RecordSplit(u32 triangles, int scenery, int twoPass)
+{
+	(void)triangles;
+	(void)scenery;
+	(void)twoPass;
 }
 
 static inline void NativePerf_RecordGpuFrame(u32 frameIndex, f64 gpuMs)

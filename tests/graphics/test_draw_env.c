@@ -1,6 +1,12 @@
 #include <shared/ctr_test.h>
 #include <common.h>
 
+#include <platform/native_launch.h>
+const struct NativeLaunchOptions *NativeLaunch_Get(void)
+{
+	static const struct NativeLaunchOptions options = {0};
+	return &options;
+}
 #include <platform/native_libgpu.c>
 #include <game/PushBuffer.c>
 

@@ -38,6 +38,14 @@ certify that a track is playable. Folder import and on-demand reads check LEV
 pointer-map bounds and a minimum level header, and VRM image bounds. These are
 not comprehensive gameplay or asset validation.
 
+## Installing track packs
+
+The [pack installer](PACKS.md) checks each track folder before moving it
+into `assets/tracks`. Keep the ID stable for saves and navigation. Both
+the HUD and track selector use the course projection in the prepared map.
+A developer build of `test_track_map.exe TRACK_LEV TRACK_VRM` can check
+an individual pair.
+
 ## Import and runtime
 
 `NativeTrackImport_Directory` (`platform/custom-tracks/native_track_import.c`)
@@ -78,3 +86,16 @@ callbacks. Split-screen uses the imported 1P assets. Custom music is loaded
 from optional SCA files with runtime SPU and sample compatibility checks; an
 incompatible or missing bank falls back to game audio. Preview and minimap
 decoding are independent and optional.
+
+Native track music also accepts SCA version 2: the four-byte signature
+`SCA\x02` followed by a RIFF/WAVE containing 44,100 Hz, stereo, signed 16-bit
+little-endian PCM. The complete file is limited to 96 MiB. This is an internal
+PC extension; SCA v1 instrument banks retain their existing format. Set
+`music = custom` and package it as `track.sca` alongside the level.
+
+The audio owner loads PCM before playback and mixes a separate looping bus
+with SPU and XA audio. Music volume, song ducking, pause, stop and audio
+checkpoints include this bus. Checkpoints serialize the source path and sample
+position and reload PCM before resuming; they do not serialize a live pointer.
+Recorded music keeps its original tempo on the final lap. Invalid files fall
+back to retail music. Retail banks remain loaded for effects and other songs.

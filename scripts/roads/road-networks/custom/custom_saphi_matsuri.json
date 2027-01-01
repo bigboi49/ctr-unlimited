@@ -1,0 +1,470 @@
+{
+  "symbol": "custom_saphi_matsuri",
+  "identity": "saphi:25",
+  "directory": "saphi-matsuri",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "boundary_cost": 2,
+  "links": [],
+  "areas": [
+    {
+      "quad": 1422,
+      "checkpoint": 32,
+      "exclude": true
+    },
+    {
+      "quad": 1423,
+      "checkpoint": 32,
+      "exclude": true
+    },
+    {
+      "quad": 1430,
+      "checkpoint": 33,
+      "exclude": true
+    },
+    {
+      "quad": 1431,
+      "checkpoint": 33,
+      "exclude": true
+    },
+    {
+      "quad": 1465,
+      "checkpoint": 32,
+      "exclude": true
+    },
+    {
+      "quad": 1466,
+      "checkpoint": 32,
+      "exclude": true
+    },
+    {
+      "quad": 1483,
+      "checkpoint": 33,
+      "exclude": true
+    },
+    {
+      "quad": 1485,
+      "checkpoint": 33,
+      "exclude": true
+    },
+    {
+      "quad": 1536,
+      "checkpoint": 49,
+      "exclude": true
+    },
+    {
+      "quad": 1537,
+      "checkpoint": 51,
+      "exclude": true
+    },
+    {
+      "quad": 1538,
+      "checkpoint": 50,
+      "exclude": true
+    },
+    {
+      "quad": 1567,
+      "checkpoint": 49,
+      "exclude": true
+    },
+    {
+      "quad": 1568,
+      "checkpoint": 50,
+      "exclude": true
+    },
+    {
+      "quad": 1569,
+      "checkpoint": 51,
+      "exclude": true
+    },
+    {
+      "quad": 1775,
+      "checkpoint": 84,
+      "exclude": true
+    },
+    {
+      "quad": 1776,
+      "checkpoint": 84,
+      "exclude": true
+    },
+    {
+      "quad": 1782,
+      "checkpoint": 78,
+      "exclude": true
+    },
+    {
+      "quad": 1849,
+      "checkpoint": 54,
+      "exclude": true
+    },
+    {
+      "quad": 1850,
+      "checkpoint": 53,
+      "exclude": true
+    },
+    {
+      "quad": 1893,
+      "checkpoint": 53,
+      "exclude": true
+    },
+    {
+      "quad": 1894,
+      "checkpoint": 54,
+      "exclude": true
+    },
+    {
+      "quad": 2034,
+      "checkpoint": 88,
+      "exclude": true
+    },
+    {
+      "quad": 2035,
+      "checkpoint": 89,
+      "exclude": true
+    },
+    {
+      "quad": 2036,
+      "checkpoint": 88,
+      "exclude": true
+    },
+    {
+      "quad": 2037,
+      "checkpoint": 89,
+      "exclude": true
+    },
+    {
+      "quad": 2054,
+      "checkpoint": 79,
+      "exclude": true
+    },
+    {
+      "quad": 2093,
+      "checkpoint": 85,
+      "exclude": true
+    },
+    {
+      "quad": 2094,
+      "checkpoint": 85,
+      "exclude": true
+    },
+    {
+      "quad": 2098,
+      "checkpoint": 86,
+      "exclude": true
+    },
+    {
+      "quad": 2099,
+      "checkpoint": 87,
+      "exclude": true
+    },
+    {
+      "quad": 2100,
+      "checkpoint": 86,
+      "exclude": true
+    },
+    {
+      "quad": 2101,
+      "checkpoint": 87,
+      "exclude": true
+    },
+    {
+      "quad": 2102,
+      "checkpoint": 80,
+      "exclude": true
+    },
+    {
+      "quad": 2103,
+      "checkpoint": 81,
+      "exclude": true
+    },
+    {
+      "quad": 2163,
+      "checkpoint": 90,
+      "exclude": true
+    },
+    {
+      "quad": 2164,
+      "checkpoint": 90,
+      "exclude": true
+    },
+    {
+      "quad": 2177,
+      "checkpoint": 91,
+      "exclude": true
+    },
+    {
+      "quad": 2178,
+      "checkpoint": 92,
+      "exclude": true
+    },
+    {
+      "quad": 2179,
+      "checkpoint": 91,
+      "exclude": true
+    },
+    {
+      "quad": 2180,
+      "checkpoint": 92,
+      "exclude": true
+    },
+    {
+      "quad": 2190,
+      "checkpoint": 93,
+      "exclude": true
+    },
+    {
+      "quad": 2191,
+      "checkpoint": 93,
+      "exclude": true
+    },
+    {
+      "quad": 2525,
+      "checkpoint": 82,
+      "exclude": true
+    },
+    {
+      "quad": 2934,
+      "checkpoint": 96,
+      "exclude": true
+    },
+    {
+      "quad": 2935,
+      "checkpoint": 96,
+      "exclude": true
+    },
+    {
+      "quad": 2947,
+      "checkpoint": 94,
+      "exclude": true
+    },
+    {
+      "quad": 2948,
+      "checkpoint": 95,
+      "exclude": true
+    },
+    {
+      "quad": 2949,
+      "checkpoint": 97,
+      "exclude": true
+    },
+    {
+      "quad": 2950,
+      "checkpoint": 94,
+      "exclude": true
+    },
+    {
+      "quad": 2951,
+      "checkpoint": 95,
+      "exclude": true
+    },
+    {
+      "quad": 2952,
+      "checkpoint": 97,
+      "exclude": true
+    },
+    {
+      "quad": 2979,
+      "checkpoint": 98,
+      "exclude": true
+    },
+    {
+      "quad": 2980,
+      "checkpoint": 99,
+      "exclude": true
+    },
+    {
+      "quad": 2981,
+      "checkpoint": 100,
+      "exclude": true
+    },
+    {
+      "quad": 2982,
+      "checkpoint": 98,
+      "exclude": true
+    },
+    {
+      "quad": 2983,
+      "checkpoint": 99,
+      "exclude": true
+    },
+    {
+      "quad": 2984,
+      "checkpoint": 100,
+      "exclude": true
+    },
+    {
+      "quad": 2985,
+      "checkpoint": 103,
+      "exclude": true
+    },
+    {
+      "quad": 2986,
+      "checkpoint": 103,
+      "exclude": true
+    },
+    {
+      "quad": 2996,
+      "checkpoint": 101,
+      "exclude": true
+    },
+    {
+      "quad": 2997,
+      "checkpoint": 102,
+      "exclude": true
+    },
+    {
+      "quad": 2998,
+      "checkpoint": 101,
+      "exclude": true
+    },
+    {
+      "quad": 2999,
+      "checkpoint": 102,
+      "exclude": true
+    },
+    {
+      "quad": 3021,
+      "checkpoint": 104,
+      "exclude": true
+    },
+    {
+      "quad": 3022,
+      "checkpoint": 105,
+      "exclude": true
+    },
+    {
+      "quad": 3023,
+      "checkpoint": 106,
+      "exclude": true
+    },
+    {
+      "quad": 3024,
+      "checkpoint": 104,
+      "exclude": true
+    },
+    {
+      "quad": 3025,
+      "checkpoint": 105,
+      "exclude": true
+    },
+    {
+      "quad": 3026,
+      "checkpoint": 106,
+      "exclude": true
+    },
+    {
+      "quad": 3042,
+      "checkpoint": 107,
+      "exclude": true
+    },
+    {
+      "quad": 3043,
+      "checkpoint": 108,
+      "exclude": true
+    },
+    {
+      "quad": 3044,
+      "checkpoint": 109,
+      "exclude": true
+    },
+    {
+      "quad": 3045,
+      "checkpoint": 107,
+      "exclude": true
+    },
+    {
+      "quad": 3046,
+      "checkpoint": 108,
+      "exclude": true
+    },
+    {
+      "quad": 3047,
+      "checkpoint": 109,
+      "exclude": true
+    },
+    {
+      "quad": 5830,
+      "checkpoint": 110,
+      "exclude": true
+    },
+    {
+      "quad": 5831,
+      "checkpoint": 110,
+      "exclude": true
+    }
+  ],
+  "branch_checkpoints": [
+    14,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    47,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    89,
+    90,
+    91,
+    92,
+    93,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99,
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110
+  ],
+  "review_notes": "Follow the through course past the side branches. 14 and 47 have a parallel lane.",
+  "parallel_lane_checkpoints": [
+    14,
+    47
+  ],
+  "practised_sectors": [
+    {
+      "first": 141,
+      "last": 148,
+      "crest": 2,
+      "retry": 9,
+      "tap": 3,
+      "engines": ["accel"]
+    }
+  ]
+}

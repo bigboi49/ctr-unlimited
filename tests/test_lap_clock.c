@@ -56,6 +56,13 @@ void MainGameEnd_Initialize(void) {}
 
 int main(void)
 {
+	setvbuf(stdout, NULL, _IONBF, 0);
+	static char *strings[LNG_RETAIL_STRING_COUNT];
+	for (int i = 0; i < LNG_RETAIL_STRING_COUNT; i++)
+	{
+		strings[i] = "LABEL";
+	}
+	sdata->lngStrings = strings;
 	struct Driver driver = {0};
 	sdata->gGT = &tracker;
 	tracker.gameMode1 = ARCADE_MODE;

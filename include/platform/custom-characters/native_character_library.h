@@ -50,6 +50,10 @@ struct NativeCharacterMetadata
 	char name[NATIVE_CHARACTER_TEXT_BYTES];
 	char shortName[NATIVE_CHARACTER_TEXT_BYTES];
 	char author[NATIVE_CHARACTER_TEXT_BYTES];
+	/* Source franchise retained independently of the character-select team. */
+	char universe[NATIVE_CHARACTER_TEXT_BYTES];
+	/* Roster team; empty uses universe, then Guests for older packages. */
+	char team[NATIVE_CHARACTER_TEXT_BYTES];
 	char base[NATIVE_CHARACTER_TEXT_BYTES];
 	/* Character this one is a skin of: a retail racer name, as for base, or a custom
 	   identity. Empty for a standalone character. */
@@ -87,6 +91,8 @@ struct NativeCharacterVoiceSample
 /* Replaces the scan only on success. Results remain valid until the next scan. */
 int NativeCharacterLibrary_Refresh(const char *directory);
 int NativeCharacterLibrary_RefreshAssets(void);
+// Returns true only if a new roster replaced the previous snapshot.
+int NativeCharacterLibrary_RefreshChangedAssets(void);
 size_t NativeCharacterLibrary_Count(void);
 const struct NativeCharacterMetadata *NativeCharacterLibrary_Get(size_t index);
 void NativeCharacterLibrary_Shutdown(void);

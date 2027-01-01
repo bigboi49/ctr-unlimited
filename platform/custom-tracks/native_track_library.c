@@ -1,4 +1,5 @@
 #include <platform/custom-tracks/native_track_library.h>
+#include <platform/custom-tracks/native_track_file.h>
 #include <platform/native_ini.h>
 #include <platform/native_external_file.h>
 
@@ -27,7 +28,6 @@ static struct NativeTrackRegistry *s_nativeTrackLibrary;
 
 enum
 {
-	TRACK_DETECT_MAX_BYTES = 64 * 1024 * 1024,
 	TRACK_DETECT_HEADER_BYTES = 0x18c,
 	TRACK_DETECT_INST_BYTES = 0x40,
 	TRACK_DETECT_NAV_TABLE_OFFSET = 0x188,
@@ -127,7 +127,7 @@ static int TrackDetect_Lev(const unsigned char *bytes, size_t size, unsigned int
 static int TrackDetect_File(const char *path, unsigned int *modes)
 {
 	SDL_PathInfo info;
-	if (!SDL_GetPathInfo(path, &info) || info.type != SDL_PATHTYPE_FILE || info.size > TRACK_DETECT_MAX_BYTES)
+	if (!SDL_GetPathInfo(path, &info) || info.type != SDL_PATHTYPE_FILE || info.size > NATIVE_TRACK_FILE_MAX_BYTES)
 	{
 		return 0;
 	}
@@ -291,7 +291,7 @@ int NativeTrackLibrary_ReadDirectory(struct NativeTrackRegistry *registry, const
 	metadata.trackRomLodOverride = strcmp(fields[7], "on") == 0 ? NATIVE_TRACK_ROM_LOD_ON :
 	                              strcmp(fields[7], "off") == 0 ? NATIVE_TRACK_ROM_LOD_OFF : NATIVE_TRACK_ROM_LOD_AUTO;
 	SDL_PathInfo levInfo;
-	if (SDL_GetPathInfo(paths[0], &levInfo) && levInfo.size <= TRACK_DETECT_MAX_BYTES)
+	if (SDL_GetPathInfo(paths[0], &levInfo) && levInfo.size <= NATIVE_TRACK_FILE_MAX_BYTES)
 	{
 		size_t levSize = 0;
 		unsigned char *lev = SDL_LoadFile(paths[0], &levSize);

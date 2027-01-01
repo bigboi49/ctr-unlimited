@@ -1,0 +1,166 @@
+{
+  "symbol": "custom_culling_of_stratholme",
+  "identity": "local:culling-of-stratholme",
+  "directory": "culling-of-stratholme",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "boundary_cost": 2,
+  "links": [],
+  "retained_area_order": [
+    6058, 6031, 6030, 6024, 6023, 6022, 6827, 6828, 6829,
+    6837, 6839, 6833, 6840, 6836, 6826, 7538, 7533, 7534,
+    7529, 7530, 7527, 7539, 7540, 7535, 7536
+  ],
+  "areas": [
+    {
+      "quad": 6691,
+      "checkpoint": 129,
+      "exclude": true
+    },
+    {
+      "quad": 5206,
+      "checkpoint": 160,
+      "exclude": true
+    },
+    {
+      "quad": 5207,
+      "checkpoint": 161,
+      "exclude": true
+    },
+    {
+      "quad": 7332,
+      "checkpoint": 160,
+      "exclude": true
+    },
+    {
+      "quad": 7333,
+      "checkpoint": 163,
+      "exclude": true
+    },
+    {
+      "quad": 7334,
+      "checkpoint": 162,
+      "exclude": true
+    },
+    {
+      "quad": 7335,
+      "checkpoint": 163,
+      "exclude": true
+    },
+    {
+      "quad": 7336,
+      "checkpoint": 164,
+      "exclude": true
+    },
+    {
+      "quad": 7337,
+      "checkpoint": 164,
+      "exclude": true
+    }
+  ],
+  "checkpoint_radius": 550,
+  "parallel_lane_checkpoints": [
+    198
+  ],
+  "review_notes": "Keep the street and Town Hall floors within the restart corridor. Exclude disconnected tile 6691 and the inside of the walled prop at the top of the stairs. Enter the turn on the clear half of its two floor edges. A continuous outer lane joins 197 to 199 alongside 198.",
+  "branch_checkpoints": [
+    198
+  ],
+  "approach_windows": [
+    {
+      "from_quad": 5214,
+      "to_quad": 5215,
+      "axis": "x",
+      "limits": [
+        7220,
+        7392
+      ]
+    },
+    {
+      "from_quad": 5215,
+      "to_quad": 7339,
+      "axis": "x",
+      "limits": [
+        7220,
+        7392
+      ]
+    }
+  ],
+  "practised_sectors": [
+    {
+      "first": 132,
+      "last": 139,
+      "tap": 6,
+      "sight": -21,
+      "engines": ["balanced"]
+    }
+  ],
+  "practised_arcs": [
+    {
+      "entries": [201, 202],
+      "points": [
+        [13600, 1250, -2575],
+        [13700, 1275, -3100],
+        [13875, 1250, -3600],
+        [14050, 1275, -4100],
+        [14074, 1075, -4603],
+        [13967, 700, -5137],
+        [13832, 450, -5639],
+        [13794, 250, -6155],
+        [13826, -25, -6676],
+        [13853, -250, -7207],
+        [13799, -375, -7742],
+        [13690, -475, -8248],
+        [13504, -500, -8748],
+        [13315, -600, -9243],
+        [13096, -600, -9711],
+        [12850, -625, -10175],
+        [12650, -675, -10675],
+        [12475, -750, -11175],
+        [12325, -825, -11675]
+      ],
+      "enter_until": 4,
+      "release": 17,
+      "radius": 990,
+      "speed": 8150,
+      "sight": [
+        [0, 700]
+      ],
+      "narrow": true,
+      "engines": ["speed"]
+    },
+    {
+      "entries": [135, 136],
+      "points": [
+        [4950, -650, 8275],
+        [5348, -625, 7948],
+        [5696, -575, 7547],
+        [5971, -450, 7098],
+        [6196, -225, 6624],
+        [6297, 25, 6100],
+        [6300, 50, 5600],
+        [6225, -125, 5075],
+        [6100, -250, 4550],
+        [5900, -300, 4075],
+        [5700, -275, 3575],
+        [5550, -350, 3075],
+        [5450, -350, 2575],
+        [5300, -325, 2050],
+        [5125, -300, 1575],
+        [4925, -225, 1075],
+        [4850, -275, 550],
+        [4950, -275, 50],
+        [5225, -125, -400]
+      ],
+      "enter_until": 4,
+      "release": 17,
+      "radius": 990,
+      "speed": 8150,
+      "sight": [
+        [0, 900]
+      ],
+      "narrow": true,
+      "engines": ["turn"]
+    }
+  ]
+}

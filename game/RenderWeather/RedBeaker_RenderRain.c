@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/231/RB_Rain.h>
 #include <platform/native_pgxp.h>
 
 #define RED_BEAKER_CENTER_XY 0x02000080u
@@ -109,7 +110,7 @@ static void RedBeaker_RenderPass(u32 **primCursor, u32 *ot, u32 color, u32 drawM
 	struct RedBeakerRng rng = RedBeaker_NextRng(&state0, &state1);
 	s32 remaining = frameCount;
 
-	while (remaining != 0)
+	while (remaining > 0)
 	{
 		u32 xy0;
 		u32 xy1;
@@ -257,7 +258,7 @@ void RedBeaker_RenderRain(struct PushBuffer *pb, struct PrimMem *primMem, struct
 			cloudZ = RedBeaker_ReadS16(instBase, 0x94);
 			CTC2((u32)cloudZ, 7);
 
-			if (cloudZ < 0 || cloudZ >= 0xc00)
+			if (cloudZ < 0 || cloudZ >= 0xc00 || !RB_RainCloud_Fits(prim, primMem->guardEnd, rainLocal->frameCount))
 			{
 				continue;
 			}

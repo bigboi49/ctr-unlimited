@@ -947,7 +947,7 @@ int GAMEPAD_ProcessAnyoneVars(struct GamepadSystem *gGamepads)
 
 void GAMEPAD_JogCon1(struct Driver *d, u8 val, u16 timeMS)
 {
-	if ((d->actionsFlagSet & ACTION_BOT) != 0)
+	if ((d->actionsFlagSet & ACTION_BOT) != 0 || d->driverID >= GAME_TRACKER->numPlyrCurrGame)
 	{
 		return;
 	}
@@ -966,7 +966,7 @@ void GAMEPAD_JogCon1(struct Driver *d, u8 val, u16 timeMS)
 
 void GAMEPAD_JogCon2(struct Driver *d, u8 val, s16 timeMS)
 {
-	if ((d->actionsFlagSet & ACTION_BOT) != 0)
+	if ((d->actionsFlagSet & ACTION_BOT) != 0 || d->driverID >= GAME_TRACKER->numPlyrCurrGame)
 	{
 		return;
 	}
@@ -980,7 +980,7 @@ void GAMEPAD_JogCon2(struct Driver *d, u8 val, s16 timeMS)
 
 void GAMEPAD_ShockFreq(struct Driver *d, int frame, int val)
 {
-	if ((d->actionsFlagSet & ACTION_BOT) != 0)
+	if ((d->actionsFlagSet & ACTION_BOT) != 0 || d->driverID >= GAME_TRACKER->numPlyrCurrGame)
 	{
 		return;
 	}
@@ -1009,7 +1009,7 @@ void GAMEPAD_ShockFreq(struct Driver *d, int frame, int val)
 
 void GAMEPAD_ShockForce1(struct Driver *d, int frame, int val)
 {
-	if ((d->actionsFlagSet & ACTION_BOT) != 0)
+	if ((d->actionsFlagSet & ACTION_BOT) != 0 || d->driverID >= GAME_TRACKER->numPlyrCurrGame)
 	{
 		return;
 	}
@@ -1040,7 +1040,7 @@ void GAMEPAD_ShockForce1(struct Driver *d, int frame, int val)
 
 void GAMEPAD_ShockForce2(struct Driver *d, int frame, int val)
 {
-	if ((d->actionsFlagSet & ACTION_BOT) != 0)
+	if ((d->actionsFlagSet & ACTION_BOT) != 0 || d->driverID >= GAME_TRACKER->numPlyrCurrGame)
 	{
 		return;
 	}

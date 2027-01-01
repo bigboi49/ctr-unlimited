@@ -15,6 +15,7 @@
 
 # Runtime state.
 /memcards/
+/racer-profiles.dat
 /chaos/
 *.log
 
@@ -45,3 +46,49 @@ __pycache__/
 
 # Feature plans
 /.plans
+
+# Unlimited local settings, profiles, test runs and optional packs.
+/config.ini
+/profile.ini
+/controls.ini
+/camera.ini
+/errors.txt
+/*.sav
+/*.dat
+/league/
+/profiles/
+/saves/
+/packs/
+/local-packs/
+/game/Vehicle/navigation/*
+!/game/Vehicle/navigation/lanes.inc
+!/game/Vehicle/navigation/repairs.inc
+.env
+.env.*
+*.iso
+*.bin
+*.cue
+*.big
+*.BIG
+*.lev
+*.vrm
+*.ctr
+*.ctv
+*.sca
+*.sfx
+*.xa
+*.xdelta
+*.ctrreplay
+*.ctrstates
+*.zip
+*.7z
+*.rar
+*.bmp
+*.mkv
+*.mp4
+*.dmp
+*.pfx
+*.key
+*.pem
+*.user
+*.rai

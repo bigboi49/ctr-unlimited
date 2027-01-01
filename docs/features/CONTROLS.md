@@ -2,12 +2,12 @@
 
 The **Controls** screen decides which device each of the four
 players uses, and lets you rebind every button and stick direction on it.
-Bindings, device assignments, deadzones and vibration apply immediately and are
-remembered in `controls.ini`.
+The game saves bindings, device assignments, deadzones, vibration and Auto
+Accelerate in `controls.ini`. Changes take effect immediately.
 
 ## Opening the screen
 
-Options → **Controls**. The title reads `CONTROLS P1` through
+Open **Options → System → Controls**. The title reads `CONTROLS P1` through
 `CONTROLS P4`, so you always know whose controls you are looking at.
 The same screen is available through **Options** in pause menus. Returning to
 the pause menu keeps the game paused until you resume it.
@@ -15,6 +15,31 @@ the pause menu keeps the game paused until you resume it.
 ![The Controls screen for player 1: L1 and R1 hints flank the CONTROLS P1 title, a DEVICE row
 shows the assigned controller, one row per button lists its current binding, and Restore Defaults
 sits at the bottom](images/controls-menu.jpg)
+
+## Auto Accelerate
+
+Opening Controls selects the slot of the player who pressed Confirm.
+Check the player number in the title before making changes. Highlight
+**AUTO ACCELERATE** under **VIBRATION** and press `Cross` to switch it on or
+off. Each player slot starts with the option off. The choice follows the slot
+when you change controllers or profiles.
+
+Automatic acceleration starts at the green light and pauses during a rescue.
+For a boost, press the accelerator yourself just before the light turns green
+or the mask sets your kart back on the track. You can also leave the button
+alone and let automatic acceleration resume when you land.
+
+On the Nitro Kart HUD, watch the curved gauge beside your kart during both
+windows and while powersliding. The short outside line follows the fill.
+Aim for orange or red, past the fixed divider, when you launch or land.
+A quick burst confirms success. During a slide the burst also shows how
+many boosts you have earned. The arc disappears as soon as the last
+attempt is spent. The short bar below your kart shows remaining reserves
+and pulses when you boost. You can hide it independently of the arc.
+
+Brake or reverse to interrupt the assist, then release the control to accelerate
+again. Manual throttle on the right stick also takes priority. The assist leaves
+the Adventure hub and AI drivers alone.
 
 ## Choosing a device for each player
 
@@ -80,17 +105,16 @@ unless your stick actually drifts.
 Like the bindings, the figure belongs to the device rather than the player, so
 it is shared by two identical controllers, and `Restore Defaults` puts it back to 0. The keyboard has no axes, so the row is not shown for it.
 
-## Editing someone else's controls
+## Shared menus and editing another player's controls
 
-`L1` and `R1` on player 1's device switch between players, and the cursor jumps
-back to the top of the list.
+Any connected local controller can navigate the main menu. During a race,
+each local participant can pause, select an option and resume. The menu
+uses one controller's input at a time. A new press takes priority over a
+held direction. Character selection and driving stay independent.
 
-Everything else on the screen answers to player 1's device *or* the selected
-player's own, so the second player can rebind their own pad without player 1
-handing it over. The player switch stays on player 1's shoulders on purpose.
-
-A player set to **Disabled** has no device, so only player 1 can reach the screen
-for them — which is enough to give them a device back.
+Use `L1` and `R1` on either controller to switch slots in Controls. The
+cursor returns to the top of the list. This also lets you select a
+**Disabled** slot and give it a device again.
 
 ## `controls.ini`
 
@@ -102,6 +126,12 @@ than numbers, so the file can be edited by hand:
 [Assignment]
 player1 = auto
 player2 = auto
+
+[AutoAccelerate]
+player1 = false
+player2 = true
+player3 = false
+player4 = false
 
 [device keyboard]
 name = Keyboard

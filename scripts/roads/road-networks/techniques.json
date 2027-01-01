@@ -1,0 +1,223 @@
+{
+  "0": {
+    "balanced": "standard",
+    "accel": "sequence",
+    "speed": "standard",
+    "turn": "standard",
+    "sight": [
+      -15,
+      -60,
+      0,
+      -35
+    ]
+  },
+  "1": {
+    "balanced": "standard",
+    "accel": "sequence",
+    "speed": "standard",
+    "turn": "standard",
+    "sight": [
+      60,
+      35,
+      -5,
+      35
+    ]
+  },
+  "2": {
+    "balanced": "sequence",
+    "accel": "sweep",
+    "speed": "standard",
+    "turn": "standard",
+    "sight": [
+      20,
+      -15,
+      0,
+      -15
+    ]
+  },
+  "3": {
+    "balanced": "sweep",
+    "accel": "sequence",
+    "speed": "standard",
+    "turn": "sweep",
+    "sight": [
+      -60,
+      -5,
+      -5,
+      20
+    ]
+  },
+  "4": {
+    "balanced": "sequence",
+    "accel": "standard",
+    "speed": "sweep",
+    "turn": "sweep",
+    "sight": [
+      0,
+      -60,
+      0,
+      0
+    ]
+  },
+  "5": {
+    "balanced": "standard",
+    "accel": "standard",
+    "speed": "charge",
+    "turn": "sequence",
+    "sight": [
+      0,
+      60,
+      0,
+      -28
+    ]
+  },
+  "6": {
+    "balanced": "charge",
+    "accel": "standard",
+    "speed": "sequence",
+    "turn": "standard",
+    "sight": [
+      0,
+      0,
+      0,
+      60
+    ]
+  },
+  "7": {
+    "balanced": "sweep",
+    "accel": "standard",
+    "speed": "standard",
+    "turn": "sequence",
+    "sight": [
+      0,
+      -35,
+      10,
+      35
+    ]
+  },
+  "8": {
+    "balanced": "standard",
+    "accel": "standard",
+    "speed": "charge",
+    "turn": "charge",
+    "sight": [
+      -5,
+      8,
+      35,
+      -44
+    ],
+    "early_crest": [
+      "balanced",
+      "accel"
+    ]
+  },
+  "9": {
+    "balanced": "sequence",
+    "accel": "sequence",
+    "speed": "standard",
+    "turn": "charge",
+    "sight": [
+      0,
+      35,
+      0,
+      -35
+    ]
+  },
+  "10": {
+    "balanced": "standard",
+    "accel": "charge",
+    "speed": "sequence",
+    "turn": "sequence",
+    "sight": [
+      35,
+      0,
+      0,
+      0
+    ]
+  },
+  "11": {
+    "balanced": "charge",
+    "accel": "charge",
+    "speed": "sequence",
+    "turn": "standard",
+    "sight": [
+      10,
+      35,
+      0,
+      0
+    ]
+  },
+  "12": {
+    "balanced": "standard",
+    "accel": "charge",
+    "speed": "standard",
+    "turn": "standard",
+    "sight": [
+      -15,
+      60,
+      -35,
+      -60
+    ],
+    "carry_ramps": true
+  },
+  "13": {
+    "balanced": "sequence",
+    "accel": "sequence",
+    "speed": "sweep",
+    "turn": "standard",
+    "sight": [
+      0,
+      0,
+      20,
+      20
+    ]
+  },
+  "14": {
+    "balanced": "charge",
+    "accel": "sequence",
+    "speed": "sequence",
+    "turn": "charge",
+    "sight": [
+      -15,
+      60,
+      0,
+      60
+    ]
+  },
+  "15": {
+    "balanced": "standard",
+    "accel": "standard",
+    "speed": "sequence",
+    "turn": "standard",
+    "sight": [
+      60,
+      35,
+      35,
+      -35
+    ]
+  },
+  "16": {
+    "balanced": "sweep",
+    "accel": "charge",
+    "speed": "sweep",
+    "turn": "charge",
+    "sight": [
+      0,
+      -15,
+      35,
+      0
+    ]
+  },
+  "17": {
+    "balanced": "charge",
+    "accel": "standard",
+    "speed": "sweep",
+    "turn": "charge",
+    "sight": [
+      -5,
+      -35,
+      -60,
+      -35
+    ]
+  }
+}

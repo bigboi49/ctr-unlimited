@@ -1,15 +1,22 @@
 #include <common.h>
 
-// NOTE(aalhendi): These lists alternate between InstDef* and Instance* in place.
-// Both records keep their peer at 0x2c. Shared PVS lists therefore toggle once
-// per reference, just as retail does; do not deduplicate the traversal.
-// Alias-qualified slots and byte-safe peer reads support either declared type.
+// Spatially shared PVS lists must convert idempotently: a reference can be
+// visited by several surfaces, while every entry must end in the same form.
 typedef void *LevInstDefLink CTR_MAY_ALIAS;
 CTR_STATIC_ASSERT(offsetof(struct InstDef, ptrInstance) == offsetof(struct Instance, instDef));
 
 static inline void *LevInstDef_Peer(const void *record)
 {
 	return (void *)CTR_ReadU32AlignedLE((const u8 *)record + offsetof(struct InstDef, ptrInstance));
+}
+
+static bool LevInstDef_IsDefinition(const void *record)
+{
+	const struct Level *level = GAME_TRACKER->level1;
+	uintptr_t address = (uintptr_t)record;
+	uintptr_t first = (uintptr_t)level->ptrInstDefs;
+	return address >= first && address - first < (size_t)level->numInstances * sizeof(struct InstDef) &&
+	       (address - first) % sizeof(struct InstDef) == 0;
 }
 
 
@@ -31,7 +38,7 @@ void LevInstDef_UnPack(struct mesh_info *ptr_mesh_info)
 			// loop through all instance pointers visible on quadblock
 			for (visInstSrc = (LevInstDefLink *)qbCurr->pvs->visInstSrc; visInstSrc[0] != NULL; visInstSrc++)
 			{
-				visInstSrc[0] = LevInstDef_Peer(visInstSrc[0]);
+				if (LevInstDef_IsDefinition(visInstSrc[0])) { visInstSrc[0] = LevInstDef_Peer(visInstSrc[0]); }
 			}
 		}
 	}
@@ -44,7 +51,7 @@ void LevInstDef_UnPack(struct mesh_info *ptr_mesh_info)
 		// loop through all instDef pointers in the LEV
 		for (; visInstSrc[0] != 0; visInstSrc++)
 		{
-			visInstSrc[0] = LevInstDef_Peer(visInstSrc[0]);
+			if (LevInstDef_IsDefinition(visInstSrc[0])) { visInstSrc[0] = LevInstDef_Peer(visInstSrc[0]); }
 		}
 	}
 }
@@ -69,7 +76,7 @@ void LevInstDef_RePack(struct mesh_info *ptr_mesh_info, b32 boolAdvHub)
 			// loop through all instance pointers visible on quadblock
 			for (visInstSrc = (LevInstDefLink *)qbCurr->pvs->visInstSrc; visInstSrc[0] != NULL; visInstSrc++)
 			{
-				visInstSrc[0] = LevInstDef_Peer(visInstSrc[0]);
+				if (!LevInstDef_IsDefinition(visInstSrc[0])) { visInstSrc[0] = LevInstDef_Peer(visInstSrc[0]); }
 			}
 		}
 	}
@@ -82,7 +89,10 @@ void LevInstDef_RePack(struct mesh_info *ptr_mesh_info, b32 boolAdvHub)
 		// loop through all instDef pointers in the LEV
 		for (; visInstSrc[0] != NULL; visInstSrc++)
 		{
-			struct Instance *inst = visInstSrc[0];
+			// The level-wide list may alias a surface list already repacked above.
+			// Its adventure cleanup still owns every instance exactly once.
+			struct Instance *inst = LevInstDef_IsDefinition(visInstSrc[0]) ?
+				LevInstDef_Peer(visInstSrc[0]) : visInstSrc[0];
 			struct InstDef *instDef = inst->instDef;
 
 			// if on adv hub
@@ -95,7 +105,7 @@ void LevInstDef_RePack(struct mesh_info *ptr_mesh_info, b32 boolAdvHub)
 				}
 
 				// Return the level-owned instance to the free pool.
-				LIST_AddFront(&GAME_TRACKER->JitPools.instance.free, (struct Item *)visInstSrc[0]);
+				LIST_AddFront(&GAME_TRACKER->JitPools.instance.free, (struct Item *)inst);
 			}
 
 			// go back to instDef

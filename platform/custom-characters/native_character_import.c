@@ -108,7 +108,7 @@ static int CharacterImport_Compare(const char *original, const char *patched, ui
 
 static int CharacterImport_ValidModel(const char *path)
 {
-	enum { MODEL_IMPORT_MAX_BYTES = 16 * 1024 * 1024 };
+	enum { MODEL_IMPORT_MAX_BYTES = 32 * 1024 * 1024 };
 	struct NativeExternalFile *file = NativeExternalFile_Open(path);
 	size_t size = file != NULL ? NativeExternalFile_Size(file) : 0;
 	size_t capacity = file != NULL ? NativeExternalFile_SectorBytes(file) : 0;
@@ -420,7 +420,7 @@ enum ExpandedLngString NativeCharacterImport_Discover(struct NativeCharacterImpo
 }
 
 /* Package copies only hold ordinary files and directories, within these bounds. */
-enum { FOLDER_IMPORT_MAX_DEPTH = 4, FOLDER_IMPORT_MAX_FILES = 256, FOLDER_IMPORT_MAX_BYTES = 64 * 1024 * 1024 };
+enum { FOLDER_IMPORT_MAX_DEPTH = 4, FOLDER_IMPORT_MAX_FILES = 256, FOLDER_IMPORT_MAX_BYTES = 128 * 1024 * 1024 };
 
 struct CharacterImportCopy
 {

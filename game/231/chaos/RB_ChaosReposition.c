@@ -77,9 +77,9 @@ static void Chaos_ReleaseRepositionHold(struct Driver *driver)
 	}
 }
 
-static void Chaos_MoveDriver(struct Driver *driver, const Vec3 *position, int yaw)
+static void Chaos_MoveDriver(struct Driver *driver, const Vec3 *position, int yaw, bool routePortal)
 {
-	Chaos_ReleaseRepositionHold(driver);
+	if (!routePortal) { Chaos_ReleaseRepositionHold(driver); }
 	driver->posCurr = *position;
 	driver->posPrev = driver->posCurr;
 	driver->underDriver = NULL;
@@ -103,12 +103,30 @@ static void Chaos_MoveDriver(struct Driver *driver, const Vec3 *position, int ya
 	driver->instSelf->matrix.t[0] = driver->posCurr.x >> FRACTIONAL_BITS_8;
 	driver->instSelf->matrix.t[1] = driver->posCurr.y >> FRACTIONAL_BITS_8;
 	driver->instSelf->matrix.t[2] = driver->posCurr.z >> FRACTIONAL_BITS_8;
-	Chaos_FollowBody(driver->driverID, driver);
-	sdata->chaosRuntime.touchingTurboPad[driver->driverID] = false;
-	OtherFX_Play(SOUND_INVISIBILITY, 1);
+	if (routePortal)
+	{
+		// A portal can carry any racer. Camera and Chaos hold arrays only
+		// have player slots. Reset the actual viewer, including spectate.
+		for (int i = 0; i < GAME_TRACKER->numPlyrCurrGame; ++i)
+		{
+			struct CameraDC *camera = &GAME_TRACKER->cameraDC[i];
+			if (camera->driverToFollow == driver)
+			{
+				camera->flags |= CAMERA_FLAG_DIRECTION_CHANGED | CAMERA_FLAG_RESET_RAIN_POS;
+				camera->heightSmoothing = (struct CameraHeightSmoothing){0};
+				OtherFX_Play(SOUND_INVISIBILITY, 1);
+			}
+		}
+	}
+	else
+	{
+		Chaos_FollowBody(driver->driverID, driver);
+		sdata->chaosRuntime.touchingTurboPad[driver->driverID] = false;
+		OtherFX_Play(SOUND_INVISIBILITY, 1);
+	}
 }
 
-static bool Chaos_RepositionDriver(struct Driver *driver, const struct ChaosTrackDestination *destination)
+static bool Chaos_RepositionDriver(struct Driver *driver, const struct ChaosTrackDestination *destination, bool routePortal)
 {
 	struct GameTracker *tracker = GAME_TRACKER;
 	if (tracker->level1->ptr_mesh_info == NULL)
@@ -137,7 +155,7 @@ static bool Chaos_RepositionDriver(struct Driver *driver, const struct ChaosTrac
 	driver->AxisAngle2_normalVec = normal;
 	driver->AxisAngle3_normalVec = normal;
 	driver->normalVecUP = normal;
-	Chaos_MoveDriver(driver, &position, destination->yaw);
+	Chaos_MoveDriver(driver, &position, destination->yaw, routePortal);
 	driver->underDriver = ground;
 	driver->lastValid = ground;
 	driver->currBlockTouching = ground;
@@ -149,6 +167,31 @@ static bool Chaos_RepositionDriver(struct Driver *driver, const struct ChaosTrac
 	    ground->checkpointIndex : destination->checkpoint;
 	driver->distanceToFinish_curr = destination->distanceToFinish;
 	driver->distanceToFinish_checkpoint = destination->distanceToFinish;
+	return true;
+}
+
+// Reuse the grounded relocation path without the random Chaos effect or
+// the per-player hold state. Keep actual speed, reserves and inventory.
+bool TrackPortal_Arrive(struct Driver *driver, const struct NavFrame *entry, int lateral)
+{
+	const int yaw = entry->rot[1] * 16;
+	struct ChaosTrackDestination target = {
+		.pos = {entry->pos.x * 256, entry->pos.y * 256, entry->pos.z * 256},
+		.yaw = yaw, .checkpoint = entry->goBackCount,
+		.distanceToFinish = GAME_TRACKER->level1->ptr_restart_points[0].distToFinish * 8};
+	struct ChaosTrackDestination lane = target;
+	lane.pos.x += MATH_Sin(yaw + ANG_HALF_PI) * lateral / 16;
+	lane.pos.z -= MATH_Sin(yaw) * lateral / 16;
+	if (!Chaos_RepositionDriver(driver, &lane, true) && !Chaos_RepositionDriver(driver, &target, true))
+	{
+		return false;
+	}
+	driver->collisionFlags |= DRIVER_COLL_FLAG_GROUNDED;
+	driver->checkpoint.currentIndex = entry->goBackCount;
+	driver->drivingAI.located = false;
+	driver->drivingAI.stuckTicks = driver->drivingAI.reverseTicks = 0;
+	driver->drivingAI.tacticTicks = driver->drivingAI.commitTicks = 0;
+	driver->drivingAI.laneOffset = driver->drivingAI.laneTarget = 0;
 	return true;
 }
 
@@ -238,7 +281,7 @@ void Chaos_DefectiveTeleportDriver(struct Driver *driver)
 	{
 		return;
 	}
-	Chaos_MoveDriver(driver, &position, yaw);
+	Chaos_MoveDriver(driver, &position, yaw, false);
 	driver->actionsFlagSet &= ~ACTION_TOUCH_GROUND;
 	driver->actionsFlagSet |= ACTION_AIRBORNE;
 	driver->currentTerrain = TERRAIN_NONE;
@@ -301,7 +344,7 @@ void Chaos_TeleportDriver(struct Driver *driver)
 	const int unwrapped = driver->distanceToFinish_curr % length - length / CHAOS_TELEPORT_LAP_DIVISOR;
 	struct ChaosTrackDestination destination;
 	if (Chaos_FindTrackDestination(driver, (unwrapped + length) % length, &destination) &&
-	    Chaos_RepositionDriver(driver, &destination) && unwrapped < 0 &&
+	    Chaos_RepositionDriver(driver, &destination, false) && unwrapped < 0 &&
 	    sdata->chaosRuntime.teleportForwardCrossings[driver->driverID] < UINT8_MAX)
 	{
 		sdata->chaosRuntime.teleportForwardCrossings[driver->driverID]++;

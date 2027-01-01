@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/twin-turbo/TwinTurbo.h>
 
 enum UIInstanceConstants
 {
@@ -79,7 +80,7 @@ struct Instance *UI_INSTANCE_BirthWithThread(int modelID, int tickFunc, int hudS
 		return NULL;
 	}
 
-	hudStruct = data.hudStructPtr[gGT->numPlyrCurrGame - 1];
+	hudStruct = data.hudStructPtr[Twin_Views(gGT) - 1];
 	driverThread = gGT->threadBuckets[PLAYER].thread;
 
 	while (driverThread != 0)
@@ -308,6 +309,7 @@ void UI_INSTANCE_InitAll(void)
 	int i;
 
 	gGT = sdata->gGT;
+	UI_NitroGauge_Reset();
 	sdata->menuReadyToPass &= ~UI_INSTANCE_MENU_READY_SHOW_MENU;
 	gGT->renderFlags |= RENDER_FLAG_SPLIT_SCREEN_LINES;
 

@@ -1,0 +1,516 @@
+{
+  "symbol": "custom_saphi_ursa_glacier",
+  "identity": "saphi:18",
+  "directory": "saphi-ursa-glacier",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "boundary_cost": 2,
+  "links": [
+    {
+      "from_quad": 538,
+      "to_quad": 562,
+      "takeoff": [
+        -10053,
+        -270,
+        -2564
+      ],
+      "landing": [
+        -10593,
+        -900,
+        -1946
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -2696,
+        0,
+        3084
+      ]
+    },
+    {
+      "from_quad": 717,
+      "to_quad": 807,
+      "takeoff": [
+        -14523,
+        -1436,
+        4706
+      ],
+      "landing": [
+        -13943,
+        -1477,
+        6387
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        1335,
+        0,
+        3872
+      ]
+    },
+    {
+      "from_quad": 716,
+      "to_quad": 805,
+      "takeoff": [
+        -14919,
+        -1397,
+        4907
+      ],
+      "landing": [
+        -14480,
+        -1462,
+        6659
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        994,
+        0,
+        3973
+      ]
+    },
+    {
+      "from_quad": 1136,
+      "to_quad": 987,
+      "takeoff": [
+        -266,
+        1688,
+        -11397
+      ],
+      "landing": [
+        374,
+        1550,
+        -12669
+      ],
+      "width": 52,
+      "kind": 3,
+      "launch_direction": [
+        2622,
+        0,
+        -3147
+      ],
+      "launch_window": 175,
+      "runup": 1130
+    },
+    {
+      "from_quad": 940,
+      "to_quad": 948,
+      "takeoff": [
+        -8785,
+        -731,
+        11830
+      ],
+      "landing": [
+        -7560,
+        -981,
+        12500
+      ],
+      "width": 155,
+      "kind": 3,
+      "launch_direction": [
+        3594,
+        0,
+        1965
+      ],
+      "launch_window": 175,
+      "runup": 1130
+    },
+    {
+      "from_quad": 904,
+      "to_quad": 947,
+      "takeoff": [
+        -8610,
+        -736,
+        11454
+      ],
+      "landing": [
+        -7390,
+        -932,
+        11942
+      ],
+      "width": 145,
+      "kind": 3,
+      "launch_direction": [
+        3803,
+        0,
+        1521
+      ],
+      "launch_window": 175,
+      "runup": 1130
+    },
+    {
+      "from_quad": 833,
+      "to_quad": 844,
+      "takeoff": [
+        -12670,
+        -1007,
+        7742
+      ],
+      "landing": [
+        -11200,
+        -1465,
+        8450
+      ],
+      "kind": 2,
+      "width": 92
+    },
+    {
+      "from_quad": 903,
+      "to_quad": 855,
+      "takeoff": [
+        -9825,
+        -756,
+        9695
+      ],
+      "landing": [
+        -9858,
+        -1363,
+        10665
+      ],
+      "width": 101,
+      "kind": 3,
+      "launch_direction": [
+        -139,
+        0,
+        4094
+      ],
+      "runup": 870,
+      "launch_window": 135
+    },
+    {
+      "from_quad": 852,
+      "to_quad": 855,
+      "takeoff": [
+        -11685,
+        -1005,
+        10455
+      ],
+      "landing": [
+        -10310,
+        -1410,
+        10854
+      ],
+      "width": 155,
+      "kind": 3,
+      "runup": 975,
+      "launch_window": 160,
+      "launch_direction": [
+        3933,
+        0,
+        1144
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "quad": 1120,
+      "checkpoint": 32,
+      "allow_steep": true
+    },
+    {
+      "quad": 1136,
+      "checkpoint": 32,
+      "allow_steep": true
+    },
+    {
+      "quad": 1214,
+      "checkpoint": 33,
+      "allow_steep": true
+    },
+    {
+      "quad": 903,
+      "checkpoint": 101,
+      "allow_steep": true
+    },
+    {
+      "quad": 906,
+      "checkpoint": 101,
+      "allow_steep": true
+    },
+    {
+      "quad": 904,
+      "checkpoint": 105,
+      "allow_steep": true
+    },
+    {
+      "quad": 940,
+      "checkpoint": 105,
+      "allow_steep": true
+    },
+    {
+      "quad": 804,
+      "checkpoint": 99,
+      "allow_steep": true
+    },
+    {
+      "quad": 833,
+      "checkpoint": 99,
+      "allow_steep": true
+    },
+    {
+      "quad": 852,
+      "checkpoint": 103,
+      "allow_steep": true
+    },
+    {
+      "quad": 857,
+      "checkpoint": 103,
+      "allow_steep": true
+    },
+    {
+      "quad": 860,
+      "checkpoint": 103,
+      "allow_steep": true
+    }
+  ],
+  "checkpoint_successors": {
+    "103": [
+      104
+    ]
+  },
+  "ramp_sectors": [
+    29,
+    105
+  ],
+  "branch_checkpoints": [
+    102,
+    103
+  ],
+  "review_notes": "Stay on the through road past 102-103. Map the detached ice ledge and its launch to 104 for karts that land or respawn there. Use the actual unnumbered ramp surfaces at 32, 101 and 105. Use the boost off the actual descending ledge at 99 and land toward the next opening. Line up through the gap between the two pillars on either side of the shared road edge at 54 and 55.",
+  "steering_windows": [
+    {
+      "from_quad": 2427,
+      "to_quad": 2430,
+      "axis": "z",
+      "limits": [
+        -3183,
+        -3019
+      ]
+    },
+    {
+      "from_quad": 2455,
+      "to_quad": 2429,
+      "axis": "z",
+      "limits": [
+        -3019,
+        -2855
+      ]
+    },
+    {
+      "from_quad": 2429,
+      "to_quad": 2408,
+      "axis": "z",
+      "limits": [
+        -2739,
+        -2575
+      ]
+    },
+    {
+      "from_quad": 2430,
+      "to_quad": 2379,
+      "axis": "z",
+      "limits": [
+        -2903,
+        -2739
+      ]
+    }
+  ],
+  "retained_area_order": [
+    833,
+    834,
+    844,
+    845,
+    846,
+    847,
+    855,
+    888,
+    897,
+    903,
+    904,
+    906,
+    909,
+    940,
+    941,
+    945,
+    946,
+    947,
+    948,
+    987,
+    1022,
+    1023,
+    1040,
+    1041,
+    1119,
+    1120,
+    1121,
+    1122,
+    1134,
+    1136,
+    1160,
+    1161,
+    1162,
+    1163,
+    1164,
+    1165,
+    1166,
+    1167,
+    1214,
+    1239,
+    1240,
+    1275,
+    1276,
+    1277,
+    1293,
+    1294,
+    1295,
+    1296,
+    1297,
+    1298,
+    1308,
+    1309,
+    1422,
+    1423,
+    1443,
+    1444,
+    1467,
+    1519,
+    1520,
+    1521,
+    1522,
+    1534,
+    1558,
+    1559,
+    1560,
+    1561,
+    1571,
+    1597,
+    1598,
+    1599,
+    1667,
+    1680,
+    1699,
+    1700,
+    1701,
+    1702,
+    1703,
+    1704,
+    1719,
+    1720,
+    1853,
+    1854,
+    1923,
+    1986,
+    1987,
+    1988,
+    2006,
+    2014,
+    2015,
+    2028,
+    2037,
+    2051,
+    2052,
+    2053,
+    2054,
+    2055,
+    2056,
+    2057,
+    2058,
+    2110,
+    2111,
+    2120,
+    2121,
+    2122,
+    2123,
+    2155,
+    2163,
+    2164,
+    2165,
+    2166,
+    2167,
+    2168,
+    2169,
+    2193,
+    2194,
+    2205,
+    2206,
+    2207,
+    2208,
+    2277,
+    2336,
+    2337,
+    2338,
+    2339,
+    2340,
+    2351,
+    2352,
+    2353,
+    2354,
+    2355,
+    2356,
+    2379,
+    2408,
+    2414,
+    2415,
+    2416,
+    2427,
+    2428,
+    2429,
+    2430,
+    2454,
+    2455,
+    2591,
+    2622,
+    2625,
+    2659,
+    2690,
+    2725,
+    2726,
+    2727,
+    2728,
+    2800,
+    2811,
+    2837,
+    2869,
+    2876,
+    2903,
+    2934,
+    2953,
+    2954,
+    2955,
+    2956,
+    2957,
+    2974,
+    2975,
+    3086,
+    3087,
+    3088,
+    3089,
+    3090,
+    3091,
+    3099,
+    3100,
+    3101,
+    3102,
+    3148,
+    3149,
+    3171,
+    3172,
+    3192,
+    3193,
+    818,
+    819,
+    852,
+    857,
+    858,
+    859,
+    860,
+    861,
+    862
+  ]
+}

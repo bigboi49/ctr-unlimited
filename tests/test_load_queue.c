@@ -4,6 +4,7 @@
 #include <game/LOAD/LOAD_BotModels.c>
 #include <game/LOAD/LOAD_Queue.c>
 
+void Platform_LogWarn(const char *fmt, ...) { (void)fmt; }
 struct sData sdata_static;
 struct Data data;
 

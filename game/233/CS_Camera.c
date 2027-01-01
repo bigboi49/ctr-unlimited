@@ -1,4 +1,5 @@
 #include <common.h>
+#include <platform/native_launch.h>
 
 enum CutsceneCameraConstants
 {
@@ -315,6 +316,8 @@ void CS_Camera_ThTick_Podium(struct Thread *th)
 		if (maxFrame != 0)
 		{
 			u16 frameTime = podium->pathFrame32 + GAME_TRACKER->elapsedTimeMS;
+			// A direct test opens on the racers, beyond the presenter camera sweep.
+			if (NativeLaunch_Get()->testPodium && podium->pathFrame32 == 0) { frameTime = maxFrame; }
 			s32 frameTimeSigned = (s16)frameTime;
 			SVec3 pos;
 			SVec3 rot;

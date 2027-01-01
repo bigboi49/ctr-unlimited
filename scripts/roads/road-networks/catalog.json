@@ -1,0 +1,74 @@
+[
+  {
+    "settings": "crash-cove.json",
+    "track": "island1"
+  },
+  {
+    "settings": "coco-park.json",
+    "track": "coco1"
+  },
+  {
+    "settings": "roo-tubes.json",
+    "track": "tube1"
+  },
+  {
+    "settings": "tiger-temple.json",
+    "track": "temple1"
+  },
+  {
+    "settings": "dingo-canyon.json",
+    "track": "proto8"
+  },
+  {
+    "settings": "blizzard-bluff.json",
+    "track": "desert2"
+  },
+  {
+    "settings": "papu-pyramid.json",
+    "track": "temple2"
+  },
+  {
+    "settings": "dragon-mines.json",
+    "track": "proto9"
+  },
+  {
+    "settings": "sewer-speedway.json",
+    "track": "sewer1"
+  },
+  {
+    "settings": "polar-pass.json",
+    "track": "ice1"
+  },
+  {
+    "settings": "mystery-caves.json",
+    "track": "cave1"
+  },
+  {
+    "settings": "cortex-castle.json",
+    "track": "castle1"
+  },
+  {
+    "settings": "ngin-labs.json",
+    "track": "labs1"
+  },
+  {
+    "settings": "tiny-arena.json",
+    "track": "arena2"
+  },
+  {
+    "settings": "hot-air-skyway.json",
+    "track": "blimp1"
+  },
+  {
+    "settings": "oxide-station.json",
+    "track": "space"
+  },
+  {
+    "settings": "slide-coliseum.json",
+    "track": "secret1"
+  },
+  {
+    "settings": "turbo-track.json",
+    "track": "secret2"
+  }
+]

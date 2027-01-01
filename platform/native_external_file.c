@@ -12,6 +12,8 @@
 #include <string.h>
 #if defined(_WIN32)
 #include <io.h>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #include <sys/stat.h>
 #else
 #include <unistd.h>
@@ -171,4 +173,54 @@ int NativeExternalFile_RemoveTree(const char *path)
 		return 0;
 	}
 	return SDL_RemovePath(path);
+}
+
+// File notifications keep unchanged directories off the menu's I/O path.
+// The caller opens a new watch before rescanning so edits during a scan
+// stay pending. Polling here never blocks.
+struct NativeDirectoryWatch { void *handle; };
+
+struct NativeDirectoryWatch *NativeDirectoryWatch_Open(const char *directory)
+{
+#if defined(_WIN32)
+	if (!directory) { return NULL; }
+	const int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, directory, -1, NULL, 0);
+	if (size <= 0) { return NULL; }
+	wchar_t *path = malloc((size_t)size * sizeof(*path));
+	if (!path) { return NULL; }
+	HANDLE handle = INVALID_HANDLE_VALUE;
+	if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, directory, -1, path, size))
+	{
+		handle = FindFirstChangeNotificationW(path, TRUE, FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_FILE_NAME |
+		                                                 FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE);
+	}
+	free(path);
+	if (handle == INVALID_HANDLE_VALUE) { return NULL; }
+	struct NativeDirectoryWatch *watch = malloc(sizeof(*watch));
+	if (!watch) { FindCloseChangeNotification(handle); return NULL; }
+	watch->handle = handle;
+	return watch;
+#else
+	(void)directory;
+	return NULL;
+#endif
+}
+
+int NativeDirectoryWatch_Changed(const struct NativeDirectoryWatch *watch)
+{
+#if defined(_WIN32)
+	return !watch || WaitForSingleObject(watch->handle, 0) != WAIT_TIMEOUT;
+#else
+	(void)watch;
+	return 1;
+#endif
+}
+
+void NativeDirectoryWatch_Close(struct NativeDirectoryWatch *watch)
+{
+	if (!watch) { return; }
+#if defined(_WIN32)
+	FindCloseChangeNotification(watch->handle);
+#endif
+	free(watch);
 }

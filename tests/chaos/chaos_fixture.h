@@ -10,6 +10,8 @@
 #include <game/Vehicle/VehPhysForce.h>
 #include <game/Vehicle/VehPickupItem.h>
 
+#include <game/twin-turbo/TwinTurbo.h>
+TwinSession g_twin;
 struct sData sdata_static;
 struct Data data;
 NativeConfig g_config;
@@ -257,6 +259,9 @@ static int s_wrongWayVoiceID;
 static bool s_voicePlayFails;
 static int s_testLocalizedVoiceID;
 static int s_testFallbackVoiceID;
+static bool s_testGameVoiceFails;
+static int s_testShortVoicePlays;
+static int s_testShortVoiceResult = 1;
 static bool s_testLocalizedVoiceSucceeds;
 static struct Driver *s_voiceDriver;
 static struct
@@ -364,7 +369,7 @@ int CDSYS_XAPlay(int category, int voice)
 	if (category == CDSYS_XA_TYPE_GAME)
 	{
 		s_testFallbackVoiceID = voice;
-		return 1;
+		return !s_testGameVoiceFails;
 	}
 	CTR_TEST_CHECK_EQ(category, CDSYS_XA_TYPE_EXTRA, "wrong-way voices use the normal mask speech bank");
 	s_wrongWayVoiceID = voice;
@@ -533,7 +538,22 @@ void VehPickupItem_ShootWarpball(struct Driver *driver, struct Driver *target)
 enum { VEH_PHYS_PROC_SPIN_INITIAL_RATE = 300 };
 #include <game/Vehicle/VehPhysProc_TakeControl.c>
 #include <game/Vehicle/VehPickState.c>
+
+// Chaos always runs outside League, including its real damage callbacks.
+void LeagueSession_Hit(unsigned attacker, unsigned victim)
+{
+	(void)attacker;
+	(void)victim;
+	CtrTest_Bail("Chaos must never write a League hit");
+}
 #include <game/Vehicle/VehPhysGeneral.c>
+
+/* These isolated Chaos fixtures have no authored track obstacles. */
+int TrackHazards_SpeedForDriver(const struct Driver *driver, int speed)
+{
+	(void)driver;
+	return speed;
+}
 #include <game/Vehicle/VehPhysProc_Items.c>
 // Keep the damage-path guard double while exercising real Wumpa crediting.
 #define RB_Player_KillPlayer RB_Player_KillPlayer_Unused
@@ -604,6 +624,11 @@ void Platform_LogError(const char *format, ...)
 	(void)format;
 	s_externalErrors++;
 }
+void UI_NitroGauge_PulseReserves(const struct Driver *driver)
+{
+	(void)driver;
+}
+
 #include <game/Vehicle/VehFire.c>
 #include <game/Vehicle/VehAfterColl.c>
 #include <game/UI/UI_Lerp2D.c>
@@ -699,6 +724,11 @@ void RB_Player_KillPlayer(struct Driver *attacker, struct Driver *victim)
 		CtrTest_Bail("unexpected attacker in race damage");
 	}
 }
+void NativePgxp_LoadTransform(const void *key, const s16 *rotation, const s32 *translation, int bank)
+{
+	(void)key; (void)rotation; (void)translation; (void)bank;
+	CtrTest_Bail("isolated Chaos effects need no projection transform");
+}
 void CTC2(u32 value, s32 reg)
 {
 	(void)value;
@@ -725,6 +755,11 @@ s32 doCOP2(s32 op)
 }
 int OtherFX_Play(u32 soundID, int flags)
 {
+	if (soundID >= 28 && soundID < 60)
+	{
+		s_testShortVoicePlays++;
+		return s_testShortVoiceResult;
+	}
 	if (soundID == 0x40)
 	{
 		return OtherFX_Play_LowLevel(soundID, flags, HOWL_SFX_DEFAULT_FLAGS);
@@ -807,6 +842,17 @@ void GAMEPAD_ShockForce1(struct Driver *driver, int frame, int value)
 	(void)value;
 }
 
+static bool s_fireSecondaryAvailable, s_firePrimaryAvailable;
+static int s_fireSecondaryFreed;
+static struct Instance s_firePrimary, s_fireSecondary;
+static struct Thread s_fireThread;
+static struct Turbo s_fireTurbo;
+
+void INSTANCE_Death(struct Instance *inst)
+{
+	s_fireSecondaryFreed += inst == &s_fireSecondary;
+}
+
 struct Instance *INSTANCE_BirthWithThread(s32 modelID, const char *name, s32 poolType,
                                         s32 bucket, void *tick, s32 objSize, struct Thread *parent)
 {
@@ -817,6 +863,12 @@ struct Instance *INSTANCE_BirthWithThread(s32 modelID, const char *name, s32 poo
 	(void)tick;
 	(void)objSize;
 	(void)parent;
+	if (s_firePrimaryAvailable)
+	{
+		s_fireThread = (struct Thread){.inst = &s_firePrimary, .object = &s_fireTurbo};
+		s_firePrimary = (struct Instance){.thread = &s_fireThread};
+		return &s_firePrimary;
+	}
 	return NULL;
 }
 
@@ -825,7 +877,7 @@ struct Instance *INSTANCE_Birth3D(struct Model *model, const char *name, struct 
 	(void)model;
 	(void)name;
 	(void)thread;
-	return NULL;
+	return s_fireSecondaryAvailable ? &s_fireSecondary : NULL;
 }
 
 void VehTurbo_ThTick(struct Thread *thread)
@@ -870,10 +922,18 @@ void GAMEPAD_JogCon1(struct Driver *driver, u8 value, u16 timeMS)
 	(void)driver; (void)value; (void)timeMS;
 	CtrTest_Bail("scale/contact checks must not run ordinary crash rumble");
 }
+static bool s_recordCollisionPairs;
+static int s_collisionDriver;
+static u8 s_collisionPairs[RACE_FIELD_CONFIG_MAX_RACERS][RACE_FIELD_CONFIG_MAX_RACERS];
 void PROC_CollidePointWithBucket(struct Thread *thread, struct BucketSearchParams *search)
 {
-	(void)thread; (void)search;
-	CtrTest_Bail("scale/contact checks must not search collision buckets");
+	(void)search;
+	if (!s_recordCollisionPairs) { CtrTest_Bail("scale/contact checks must not search collision buckets"); }
+	for (; thread; thread = thread->siblingThread)
+	{
+		struct Driver *candidate = thread->object;
+		s_collisionPairs[s_collisionDriver][candidate->driverID]++;
+	}
 }
 void PROC_CollidePointWithSelf(struct Thread *thread, struct BucketSearchParams *search)
 {

@@ -1,0 +1,577 @@
+{
+  "symbol": "custom_the_nexus",
+  "identity": "local:the-nexus",
+  "directory": "the-nexus",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "boundary_cost": 2,
+  "links": [],
+  "areas": [
+    {
+      "quad": 267,
+      "checkpoint": 196,
+      "allow_water": true
+    },
+    {
+      "quad": 270,
+      "checkpoint": 196,
+      "allow_water": true
+    },
+    {
+      "quad": 300,
+      "checkpoint": 196,
+      "allow_water": true
+    },
+    {
+      "quad": 302,
+      "checkpoint": 196,
+      "allow_water": true
+    },
+    {
+      "quad": 304,
+      "checkpoint": 196,
+      "allow_water": true
+    },
+    {
+      "quad": 512,
+      "checkpoint": 193,
+      "allow_water": true
+    },
+    {
+      "quad": 514,
+      "checkpoint": 193,
+      "allow_water": true
+    },
+    {
+      "quad": 517,
+      "checkpoint": 193,
+      "allow_water": true
+    },
+    {
+      "quad": 519,
+      "checkpoint": 192,
+      "allow_water": true
+    },
+    {
+      "quad": 521,
+      "checkpoint": 192,
+      "allow_water": true
+    },
+    {
+      "quad": 522,
+      "checkpoint": 192,
+      "allow_water": true
+    },
+    {
+      "quad": 530,
+      "checkpoint": 192,
+      "allow_water": true
+    },
+    {
+      "quad": 532,
+      "checkpoint": 192,
+      "allow_water": true
+    },
+    {
+      "quad": 533,
+      "checkpoint": 192,
+      "allow_water": true
+    },
+    {
+      "quad": 534,
+      "checkpoint": 192,
+      "allow_water": true
+    },
+    {
+      "quad": 544,
+      "checkpoint": 192,
+      "allow_water": true
+    },
+    {
+      "quad": 546,
+      "checkpoint": 192,
+      "allow_water": true
+    },
+    {
+      "quad": 547,
+      "checkpoint": 192,
+      "allow_water": true
+    },
+    {
+      "quad": 548,
+      "checkpoint": 192,
+      "allow_water": true
+    },
+    {
+      "quad": 549,
+      "checkpoint": 192,
+      "allow_water": true
+    },
+    {
+      "quad": 550,
+      "checkpoint": 192,
+      "allow_water": true
+    },
+    {
+      "quad": 552,
+      "checkpoint": 192,
+      "allow_water": true
+    },
+    {
+      "quad": 616,
+      "checkpoint": 194,
+      "allow_water": true
+    },
+    {
+      "quad": 617,
+      "checkpoint": 194,
+      "allow_water": true
+    },
+    {
+      "quad": 618,
+      "checkpoint": 193,
+      "allow_water": true
+    },
+    {
+      "quad": 619,
+      "checkpoint": 193,
+      "allow_water": true
+    },
+    {
+      "quad": 620,
+      "checkpoint": 195,
+      "allow_water": true
+    },
+    {
+      "quad": 621,
+      "checkpoint": 195,
+      "allow_water": true
+    },
+    {
+      "quad": 622,
+      "checkpoint": 195,
+      "allow_water": true
+    },
+    {
+      "quad": 623,
+      "checkpoint": 194,
+      "allow_water": true
+    },
+    {
+      "quad": 624,
+      "checkpoint": 193,
+      "allow_water": true
+    },
+    {
+      "quad": 625,
+      "checkpoint": 195,
+      "allow_water": true
+    },
+    {
+      "quad": 626,
+      "checkpoint": 194,
+      "allow_water": true
+    },
+    {
+      "quad": 627,
+      "checkpoint": 194,
+      "allow_water": true
+    },
+    {
+      "quad": 628,
+      "checkpoint": 195,
+      "allow_water": true
+    },
+    {
+      "quad": 629,
+      "checkpoint": 193,
+      "allow_water": true
+    },
+    {
+      "quad": 630,
+      "checkpoint": 194,
+      "allow_water": true
+    },
+    {
+      "quad": 631,
+      "checkpoint": 193,
+      "allow_water": true
+    },
+    {
+      "quad": 632,
+      "checkpoint": 194,
+      "allow_water": true
+    },
+    {
+      "quad": 633,
+      "checkpoint": 195,
+      "allow_water": true
+    },
+    {
+      "quad": 634,
+      "checkpoint": 193,
+      "allow_water": true
+    },
+    {
+      "quad": 636,
+      "checkpoint": 195,
+      "allow_water": true
+    },
+    {
+      "quad": 637,
+      "checkpoint": 196,
+      "allow_water": true
+    },
+    {
+      "quad": 638,
+      "checkpoint": 195,
+      "allow_water": true
+    },
+    {
+      "quad": 639,
+      "checkpoint": 195,
+      "allow_water": true
+    },
+    {
+      "quad": 640,
+      "checkpoint": 195,
+      "allow_water": true
+    },
+    {
+      "quad": 642,
+      "checkpoint": 195,
+      "allow_water": true
+    },
+    {
+      "quad": 643,
+      "checkpoint": 195,
+      "allow_water": true
+    },
+    {
+      "quad": 644,
+      "checkpoint": 195,
+      "allow_water": true
+    },
+    {
+      "quad": 645,
+      "checkpoint": 194,
+      "allow_water": true
+    },
+    {
+      "quad": 647,
+      "checkpoint": 194,
+      "allow_water": true
+    },
+    {
+      "quad": 648,
+      "checkpoint": 194,
+      "allow_water": true
+    },
+    {
+      "quad": 649,
+      "checkpoint": 194,
+      "allow_water": true
+    },
+    {
+      "quad": 650,
+      "checkpoint": 193,
+      "allow_water": true
+    },
+    {
+      "quad": 651,
+      "checkpoint": 192,
+      "allow_water": true
+    },
+    {
+      "quad": 652,
+      "checkpoint": 193,
+      "allow_water": true
+    },
+    {
+      "quad": 654,
+      "checkpoint": 193,
+      "allow_water": true
+    },
+    {
+      "quad": 1380,
+      "checkpoint": 172,
+      "allow_water": true
+    },
+    {
+      "quad": 1383,
+      "checkpoint": 171,
+      "allow_water": true
+    },
+    {
+      "quad": 1386,
+      "checkpoint": 171,
+      "allow_water": true
+    },
+    {
+      "quad": 1388,
+      "checkpoint": 170,
+      "allow_water": true
+    },
+    {
+      "quad": 1391,
+      "checkpoint": 170,
+      "allow_water": true
+    },
+    {
+      "quad": 1392,
+      "checkpoint": 172,
+      "allow_water": true
+    },
+    {
+      "quad": 1395,
+      "checkpoint": 172,
+      "allow_water": true
+    },
+    {
+      "quad": 1398,
+      "checkpoint": 170,
+      "allow_water": true
+    },
+    {
+      "quad": 1410,
+      "checkpoint": 172,
+      "allow_water": true
+    },
+    {
+      "quad": 1411,
+      "checkpoint": 172,
+      "allow_water": true
+    },
+    {
+      "quad": 1412,
+      "checkpoint": 172,
+      "allow_water": true
+    },
+    {
+      "quad": 1414,
+      "checkpoint": 172,
+      "allow_water": true
+    },
+    {
+      "quad": 1415,
+      "checkpoint": 171,
+      "allow_water": true
+    },
+    {
+      "quad": 1416,
+      "checkpoint": 171,
+      "allow_water": true
+    },
+    {
+      "quad": 1417,
+      "checkpoint": 171,
+      "allow_water": true
+    },
+    {
+      "quad": 1419,
+      "checkpoint": 171,
+      "allow_water": true
+    },
+    {
+      "quad": 1420,
+      "checkpoint": 171,
+      "allow_water": true
+    },
+    {
+      "quad": 1421,
+      "checkpoint": 170,
+      "allow_water": true
+    },
+    {
+      "quad": 1422,
+      "checkpoint": 170,
+      "allow_water": true
+    },
+    {
+      "quad": 1424,
+      "checkpoint": 170,
+      "allow_water": true
+    },
+    {
+      "quad": 1425,
+      "checkpoint": 170,
+      "allow_water": true
+    },
+    {
+      "quad": 1426,
+      "checkpoint": 170,
+      "allow_water": true
+    },
+    {
+      "quad": 2996,
+      "checkpoint": 169,
+      "allow_water": true
+    },
+    {
+      "quad": 852,
+      "checkpoint": 185,
+      "exclude": true
+    },
+    {
+      "quad": 905,
+      "checkpoint": 185,
+      "exclude": true
+    },
+    {
+      "quad": 908,
+      "checkpoint": 185,
+      "exclude": true
+    },
+    {
+      "quad": 909,
+      "checkpoint": 185,
+      "exclude": true
+    },
+    {
+      "quad": 3974,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 9037,
+      "checkpoint": 45,
+      "exclude": true
+    },
+    {
+      "quad": 12235,
+      "checkpoint": 73,
+      "exclude": true
+    }
+  ],
+  "tile_edge": 72,
+  "checkpoint_radius": 538,
+  "review_notes": "Survey the original QIX1 floor, including the ice tunnel and supporting water surfaces.",
+  "branch_checkpoints": [
+    3,
+    208
+  ],
+  "parallel_lane_checkpoints": [
+    3,
+    208
+  ],
+  "practised_sectors": [
+    {
+      "first": 180,
+      "last": 191,
+      "crest": 1,
+      "retry": 6,
+      "engines": ["accel"]
+    }
+  ],
+  "practised_arcs": [
+    {
+      "entries": [83, 84],
+      "points": [
+        [11600, -150, 14200],
+        [11075, -125, 14275],
+        [10550, -150, 14425],
+        [10100, -150, 14675],
+        [9775, -150, 15075],
+        [9650, -150, 15575],
+        [9800, -125, 16075],
+        [10075, -150, 16525],
+        [10375, -125, 16950],
+        [10500, -225, 17450],
+        [10425, -225, 17975],
+        [10125, -200, 18400],
+        [9725, -275, 18725],
+        [9275, -350, 19000],
+        [8800, -375, 19225]
+      ],
+      "enter_until": 4,
+      "release": 13,
+      "radius": 990,
+      "speed": 8150,
+      "sight": [
+        [0, 1040],
+        [4, 930]
+      ],
+      "narrow": true,
+      "engines": ["accel"],
+      "charge": {
+        "begin": 0,
+        "end": 13,
+        "target": 1920
+      }
+    },
+    {
+      "entries": [202, 203],
+      "points": [
+        [-12100, 0, -350],
+        [-11675, 0, -675],
+        [-11300, 25, -1050],
+        [-10975, 150, -1450],
+        [-10725, 300, -1925],
+        [-10575, 450, -2425],
+        [-10300, 500, -2855],
+        [-9955, 375, -3211],
+        [-9546, 325, -3491],
+        [-9110, 350, -3555],
+        [-8663, 375, -3365],
+        [-8334, 350, -2964],
+        [-7961, 300, -2589],
+        [-7590, 200, -2212],
+        [-7146, 125, -1908],
+        [-6675, 25, -1725],
+        [-6150, 0, -1600]
+      ],
+      "enter_until": 4,
+      "release": 15,
+      "radius": 990,
+      "speed": 8150,
+      "sight": [
+        [0, 900],
+        [5, 1080],
+        [8, 630]
+      ],
+      "narrow": true,
+      "engines": ["speed"],
+      "charge": {
+        "begin": 0,
+        "end": 10,
+        "target": 3200
+      }
+    },
+    {
+      "entries": [202, 203],
+      "points": [
+        [-12025, 0, -350],
+        [-11625, 0, -675],
+        [-11275, 25, -1050],
+        [-10950, 150, -1450],
+        [-10775, 300, -1925],
+        [-10650, 525, -2425],
+        [-10450, 600, -2900],
+        [-10125, 450, -3300],
+        [-9675, 325, -3525],
+        [-9175, 350, -3500],
+        [-8750, 525, -3250],
+        [-8450, 425, -2850],
+        [-8100, 350, -2450],
+        [-7700, 225, -2150],
+        [-7250, 125, -1875],
+        [-6800, 50, -1650],
+        [-6350, 0, -1425]
+      ],
+      "enter_until": 4,
+      "release": 15,
+      "radius": 990,
+      "speed": 8150,
+      "sight": [
+        [0, 900]
+      ],
+      "narrow": true,
+      "engines": ["turn"],
+      "charge": {
+        "begin": 0,
+        "end": 15,
+        "target": 1280
+      }
+    }
+  ]
+}

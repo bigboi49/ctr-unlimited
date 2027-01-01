@@ -42,10 +42,14 @@ typedef struct
 	// <= 0 when the projection had no usable depth, which keeps the polygon on
 	// retail affine texture mapping.
 	float w;
+	// Opt-in imported scenery depth, in unscaled world-view units.
+	float sceneryDepth;
+	u32 fogRGBA;
 	// Retail packed SXY (x low, y high) this vertex was truncated to. Every
 	// lookup compares it, so a stale shadow can never apply precision to a
 	// packet word that holds a different vertex.
 	u32 value;
+	u64 motionKey;
 } NativePgxpVertex;
 
 // gGT->db[0] and db[1] allocate their primitive memory separately, so the
@@ -56,6 +60,7 @@ enum
 };
 
 void NativePgxp_SetPrimRegion(int index, const void *start, size_t size);
+void NativePgxp_StoreProjected(const void *address, const NativePgxpVertex *vertex);
 
 // CPU-side precision (like DuckStation's "PGXP CPU"): the vertices CTR builds
 // itself rather than reading from the level. Retail builds subdivision
@@ -131,6 +136,9 @@ void NativePgxp_GteInvalidateInput(int reg);
 
 // GPU side.
 int NativePgxp_Lookup(const void *addr, u32 value, NativePgxpVertex *out);
+
+void NativePgxp_TagSceneryDepth(const void *addr, u32 value, int projectionShift);
+void NativePgxp_TagFog(const void *addr, u32 value, u32 fogRGBA);
 
 void NativePgxp_EndFrame(void);
 

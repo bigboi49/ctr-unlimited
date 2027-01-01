@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/twin-turbo/TwinTurbo.h>
 
 enum
 {
@@ -228,7 +229,7 @@ void UI_DrawPosSuffix(s16 posX, s16 posY, struct Driver *d, s16 flags)
 	// The solo race number uses its own anchor, well below the suffix.
 	// Finish cards supply animated coordinates and must keep using those.
 	const struct UiElement2D *soloNumber = NULL;
-	if (gGT->numPlyrCurrGame == 1 && (gGT->gameMode1 & BATTLE_MODE) == 0 && (d->actionsFlagSet & ACTION_RACE_FINISHED) == 0)
+	if (Twin_Views(gGT) == 1 && (gGT->gameMode1 & BATTLE_MODE) == 0 && (d->actionsFlagSet & ACTION_RACE_FINISHED) == 0)
 	{
 		soloNumber = &data.hudStructPtr[0][UI_HUD_SLOT_BIG1];
 	}

@@ -73,6 +73,7 @@ void Voiceline_PoolInit(void)
 
 void Voiceline_ClearTimeStamp(void)
 {
+	memset(sdata->customCharacterVoiceCooldowns, 0, sizeof(sdata->customCharacterVoiceCooldowns));
 	for (s32 i = 0; i < 16; i++)
 	{
 		// Clear audio timestamps arrays
@@ -130,12 +131,30 @@ static u32 Voiceline_RequestPlay_NextAudioRNG(void)
 	return sdata->audioRNG;
 }
 
+static bool Voiceline_CustomReady(int driver, u32 event)
+{
+	if (driver < 0) { return true; }
+	const struct CustomCharacterVoiceCooldown *history = &sdata->customCharacterVoiceCooldowns[driver];
+	u32 now = (u32)sdata->gGT->timer;
+	return (!history->started || now - history->lastStart >= HOWL_CUSTOM_VOICE_GAP_FRAMES) &&
+	       (!history->eventStarted[event] || now - history->eventStart[event] >= HOWL_CUSTOM_VOICE_REPEAT_FRAMES);
+}
+
+static void Voiceline_CustomStarted(int driver, u32 event)
+{
+	if (driver < 0) { return; }
+	struct CustomCharacterVoiceCooldown *history = &sdata->customCharacterVoiceCooldowns[driver];
+	history->lastStart = history->eventStart[event] = (u32)sdata->gGT->timer;
+	history->started = history->eventStarted[event] = true;
+}
+
 void Voiceline_RequestPlay(u32 voiceID, u32 characterID, u32 characterID2)
 {
 	u8 voiceType;
 	u32 elapsedFrames;
 	u32 canImmediate;
 	u32 canQueue;
+	int played = 0;
 
 	if (voiceID >= 0x18)
 	{
@@ -157,11 +176,14 @@ void Voiceline_RequestPlay(u32 voiceID, u32 characterID, u32 characterID2)
 		return;
 	}
 
+	int customDriver = CustomCharacter_GetAudioDriver((int)characterID);
+	if (!Voiceline_CustomReady(customDriver, voiceID)) { return; }
 	voiceType = data.voiceID[voiceID];
 
 	if ((s32)voiceID >= 8)
 	{
-		u32 alreadyPlayed = sdata->timeSet1[characterID] & (1 << (voiceID & 0x1f));
+		u32 alreadyPlayed = customDriver >= 0 ? sdata->customCharacterVoiceCooldowns[customDriver].eventStarted[voiceID] :
+		                    sdata->timeSet1[characterID] & (1 << (voiceID & 0x1f));
 		u32 rng = Voiceline_RequestPlay_NextAudioRNG();
 
 		if (alreadyPlayed != 0)
@@ -180,6 +202,11 @@ void Voiceline_RequestPlay(u32 voiceID, u32 characterID, u32 characterID2)
 	}
 
 	elapsedFrames = (u32)CTR_MipsSubLo(sdata->gGT->frameTimer_MainFrame_ResetDB, sdata->timeSet2[characterID]);
+	if (customDriver >= 0)
+	{
+		const struct CustomCharacterVoiceCooldown *history = &sdata->customCharacterVoiceCooldowns[customDriver];
+		elapsedFrames = history->started ? (u32)sdata->gGT->timer - history->lastStart : HOWL_CUSTOM_VOICE_GAP_FRAMES;
+	}
 	canImmediate = 0;
 	if (elapsedFrames >= 0x3d)
 	{
@@ -191,7 +218,7 @@ void Voiceline_RequestPlay(u32 voiceID, u32 characterID, u32 characterID2)
 	{
 		canQueue = 0;
 	}
-	else if ((sdata->voicelineCooldown != 0) && (((u8 *)sdata->backupParams_FUN_8002cf28)[0xa] == characterID))
+	else if (customDriver < 0 && (sdata->voicelineCooldown != 0) && (((u8 *)sdata->backupParams_FUN_8002cf28)[0xa] == characterID))
 	{
 		canQueue = 0;
 	}
@@ -230,14 +257,15 @@ void Voiceline_RequestPlay(u32 voiceID, u32 characterID, u32 characterID2)
 playImmediate:
 	if (voiceType == 0)
 	{
-		OtherFX_Play((characterID + 0x1c) & 0xffff, 2);
+		played = OtherFX_Play((characterID + 0x1c) & 0xffff, 2);
 	}
 	else if (voiceType == 1)
 	{
-		OtherFX_Play((characterID + 0x2c) & 0xffff, 2);
+		played = OtherFX_Play((characterID + 0x2c) & 0xffff, 2);
 	}
 
-	sdata->timeSet2[characterID] = sdata->gGT->frameTimer_MainFrame_ResetDB;
+	if (customDriver < 0) { sdata->timeSet2[characterID] = sdata->gGT->frameTimer_MainFrame_ResetDB; }
+	else if (played != 0) { Voiceline_CustomStarted(customDriver, voiceID); }
 	return;
 
 queueVoiceline:
@@ -246,13 +274,13 @@ queueVoiceline:
 		return;
 	}
 
-	sdata->timeSet1[characterID] |= 1 << (voiceID & 0x1f);
+	if (customDriver < 0) { sdata->timeSet1[characterID] |= 1 << (voiceID & 0x1f); }
 
 	for (struct Item *item = sdata->Voiceline2.first; item != NULL; item = item->next)
 	{
 		struct VoicelineItem *voiceLine = (struct VoicelineItem *)item;
 
-		if ((voiceID == (u32)voiceLine->voiceID) && (characterID == voiceLine->characterID) &&
+		if ((customDriver >= 0 || voiceID == (u32)voiceLine->voiceID) && (characterID == voiceLine->characterID) &&
 		    sdata->customCharacterVoiceDrivers[voiceLine - sdata->voicelinePool] == sdata->customCharacterAudioDriver)
 		{
 			return;
@@ -303,6 +331,8 @@ static void Voiceline_StartPlayForSpeaker(struct Item *voiceLine)
 	u32 voiceID = (u16)voiceLineItem->voiceID;
 	u32 characterID = voiceLineItem->characterID;
 	u32 voiceSetIndex;
+	int customDriver = CustomCharacter_GetAudioDriver((int)characterID);
+	if (voiceID >= HOWL_CUSTOM_VOICE_EVENTS || !Voiceline_CustomReady(customDriver, voiceID)) { return; }
 
 	CTR_WriteU32LE(&sdata->backupParams_FUN_8002cf28[0], CTR_ReadU32LE((u8 *)voiceLineItem + 0x0));
 	CTR_WriteU32LE(&sdata->backupParams_FUN_8002cf28[1], CTR_ReadU32LE((u8 *)voiceLineItem + 0x4));
@@ -356,6 +386,7 @@ static void Voiceline_StartPlayForSpeaker(struct Item *voiceLine)
 	}
 
 	sdata->voicelineCooldown = (s16)(CDSYS_XAGetTrackLength(CDSYS_XA_TYPE_GAME, xaID) / 5) + 0x1e;
+	Voiceline_CustomStarted(customDriver, voiceID);
 	Chaos_SetVoicelineXA(voiceLineItem);
 }
 

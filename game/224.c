@@ -1,4 +1,7 @@
 #include <common.h>
+#include <game/CustomTrialTargets.h>
+#include <platform/custom-tracks/native_track_library.h>
+#include <stdio.h>
 #include <character_icon.h>
 
 enum TimeTrialEndMenuConstants
@@ -74,6 +77,22 @@ void TT_EndEvent_DisplayTime(s32 paramX, s16 paramY, u32 raceClockFlags)
 	DecalFont_DrawLine(GAME_LANGUAGE_STRINGS[LNG_YOUR_TIME], paramX, ((u32)pos.y - 0x4c), FONT_BIG, (JUSTIFY_CENTER | ORANGE));
 
 	UI_DrawRaceClock(pos.x, pos.y, raceClockFlags, d);
+	if ((GAME_TRACKER->gameMode1 & TIME_TRIAL) && GAME_TRACKER->levelID >= NATIVE_TRACK_CUSTOM_ID_BASE)
+	{
+		const CustomTrialTarget *goals = CustomTrial_Find(NativeTrackRegistry_Get(NativeTrackLibrary_Current(), GAME_TRACKER->levelID));
+		if (goals)
+		{
+			for (int i = 0; i < 2; ++i)
+			{
+				const int target = i ? goals->oxide : goals->tropy;
+				const bool won = d->timeElapsedInRace > 0 && d->timeElapsedInRace < target;
+				char line[48];
+				snprintf(line, sizeof(line), "%s%s %s%s", goals->estimated ? "EST " : "",
+				         i ? "OXIDE" : "N.TROPY", RECTMENU_DrawTime(target), won ? " BEATEN" : "");
+				DecalFont_DrawLine(line, paramX, pos.y + 22 + 11 * i, FONT_SMALL, JUSTIFY_CENTER | (won ? ORANGE : PERIWINKLE));
+			}
+		}
+	}
 
 	rectangle.x = (pos.x - DecalFont_GetLineWidth(GAME_LANGUAGE_STRINGS[LNG_TOTAL], FONT_BIG)) - 6;
 	rectangle.y = pos.y - 0x50;

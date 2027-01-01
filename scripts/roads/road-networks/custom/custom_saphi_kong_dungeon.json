@@ -1,0 +1,459 @@
+{
+  "symbol": "custom_saphi_kong_dungeon",
+  "identity": "saphi:17",
+  "directory": "saphi-kong-dungeon",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "boundary_cost": 2,
+  "links": [
+    {
+      "from_quad": 1336,
+      "to_quad": 1402,
+      "takeoff": [
+        -5274,
+        -51,
+        11839
+      ],
+      "landing": [
+        -2592,
+        -381,
+        11931
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        4094,
+        0,
+        141
+      ]
+    },
+    {
+      "from_quad": 1337,
+      "to_quad": 1403,
+      "takeoff": [
+        -5274,
+        -51,
+        11499
+      ],
+      "landing": [
+        -2580,
+        -381,
+        11408
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        4094,
+        0,
+        -138
+      ]
+    },
+    {
+      "from_quad": 1499,
+      "to_quad": 3046,
+      "takeoff": [
+        2857,
+        -817,
+        10448
+      ],
+      "landing": [
+        3398,
+        -995,
+        9924
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        2942,
+        0,
+        -2850
+      ]
+    },
+    {
+      "from_quad": 1498,
+      "to_quad": 3202,
+      "takeoff": [
+        3041,
+        -827,
+        10815
+      ],
+      "landing": [
+        3661,
+        -1011,
+        10455
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        3539,
+        0,
+        -2061
+      ]
+    },
+    {
+      "from_quad": 3066,
+      "to_quad": 3124,
+      "takeoff": [
+        6180,
+        -435,
+        8620
+      ],
+      "landing": [
+        6970,
+        -951,
+        8260
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        3601,
+        0,
+        -1954
+      ]
+    },
+    {
+      "from_quad": 3036,
+      "to_quad": 3098,
+      "takeoff": [
+        5480,
+        -451,
+        7730
+      ],
+      "landing": [
+        6460,
+        -933,
+        7140
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        3508,
+        0,
+        -2112
+      ]
+    },
+    {
+      "from_quad": 3093,
+      "to_quad": 3266,
+      "takeoff": [
+        8510,
+        -634,
+        6500
+      ],
+      "landing": [
+        9210,
+        -786,
+        6180
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        3725,
+        0,
+        -1703
+      ]
+    },
+    {
+      "from_quad": 3416,
+      "to_quad": 2657,
+      "takeoff": [
+        16793,
+        145,
+        -2636
+      ],
+      "landing": [
+        18756,
+        -1283,
+        -5363
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        2393,
+        0,
+        -3324
+      ]
+    },
+    {
+      "from_quad": 3415,
+      "to_quad": 2654,
+      "takeoff": [
+        16470,
+        145,
+        -2826
+      ],
+      "landing": [
+        18345,
+        -1287,
+        -5675
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        2252,
+        0,
+        -3421
+      ]
+    },
+    {
+      "from_quad": 2264,
+      "to_quad": 2224,
+      "takeoff": [
+        19442,
+        -1427,
+        -14000
+      ],
+      "landing": [
+        17398,
+        -1600,
+        -14598
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -3931,
+        0,
+        -1150
+      ]
+    },
+    {
+      "from_quad": 2265,
+      "to_quad": 2222,
+      "takeoff": [
+        19598,
+        -1427,
+        -14341
+      ],
+      "landing": [
+        17539,
+        -1600,
+        -15109
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -3838,
+        0,
+        -1431
+      ]
+    },
+    {
+      "from_quad": 1795,
+      "to_quad": 1782,
+      "takeoff": [
+        14359,
+        -1436,
+        -15140
+      ],
+      "landing": [
+        12513,
+        -1348,
+        -15043
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -4090,
+        0,
+        216
+      ]
+    },
+    {
+      "from_quad": 1794,
+      "to_quad": 1781,
+      "takeoff": [
+        14361,
+        -1436,
+        -15506
+      ],
+      "landing": [
+        12461,
+        -1348,
+        -15551
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -4095,
+        0,
+        -96
+      ]
+    },
+    {
+      "from_quad": 1753,
+      "to_quad": 1689,
+      "takeoff": [
+        10410,
+        -1364,
+        -15260
+      ],
+      "landing": [
+        8116,
+        -1777,
+        -14809
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -4019,
+        0,
+        791
+      ]
+    },
+    {
+      "from_quad": 1754,
+      "to_quad": 1690,
+      "takeoff": [
+        10476,
+        -1364,
+        -14900
+      ],
+      "landing": [
+        8230,
+        -1777,
+        -14298
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -3957,
+        0,
+        1060
+      ]
+    },
+    {
+      "from_quad": 467,
+      "to_quad": 566,
+      "takeoff": [
+        -10718,
+        -88,
+        6016
+      ],
+      "landing": [
+        -11047,
+        -45,
+        7684
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -793,
+        0,
+        4019
+      ]
+    },
+    {
+      "from_quad": 518,
+      "to_quad": 587,
+      "takeoff": [
+        -10307,
+        -97,
+        6074
+      ],
+      "landing": [
+        -10540,
+        -58,
+        8043
+      ],
+      "width": 190,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -483,
+        0,
+        4067
+      ]
+    }
+  ],
+  "areas": [],
+  "checkpoint_successors": {
+    "76": [
+      84,
+      91
+    ],
+    "90": [
+      99
+    ],
+    "98": [
+      99
+    ]
+  },
+  "ramp_sectors": [
+    0,
+    112
+  ],
+  "branch_checkpoints": [
+    34,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    91,
+    92,
+    93,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99
+  ],
+  "review_notes": "Use the drivable outside arc at the broken branch, then the continuous floor from 90 to 100.",
+  "parallel_lane_checkpoints": [
+    34,
+    99
+  ],
+  "practised_forks": [
+    {
+      "entries": [
+        74,
+        75
+      ],
+      "gates": [
+        86,
+        94
+      ],
+      "joins": [
+        100,
+        100
+      ],
+      "faster_gate": 86
+    }
+  ]
+}

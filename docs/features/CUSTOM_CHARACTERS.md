@@ -3,6 +3,24 @@
 Custom characters are added alongside the retail roster. Import a
 character from a folder or an Xdelta patch.
 
+## Preview a voice on character select
+
+Highlight a racer and hold **L1**. The driving stats temporarily show the
+controls for the highlighted racer. Tap a direction while holding L1 to
+play a reaction without moving the cursor. Release L1 to browse again.
+
+| D-pad | Reaction |
+| --- | --- |
+| Up | Boost |
+| Down | Hurt |
+| Left | Taunt |
+| Right | Overtake |
+
+Repeating a direction alternates the available takes. For vehicles with
+engine sounds, Up and Down select the two boost revs. Left and Right select
+the two overtaking revs. Random has no preview. Each local player can use
+their own controller. A new preview replaces the one playing.
+
 ## Import a character
 
 From the main menu, open **Options > Custom Content > Import**.
@@ -67,6 +85,13 @@ Short voices are `boost_short` and `hurt_short` (`.sfx`); voice lines are `boost
 `hurt_1`, `spin_1`, `jump_1`, `taunt_1`, `protected_1`, `overtake_1` and `attack_1`,
 each also with `_2` (`.xa`).
 
+During a race, each custom racer has a five-second minimum gap between voice
+events and a twelve-second cooldown before the same event can repeat. Short
+reactions and spoken lines share that racer's cooldown. Each racer can have one
+pending line; a queued line is discarded if another reaction puts it on cooldown.
+The timers begin when playback succeeds and reset for a new race. Menu voice
+previews play immediately. Retail characters retain their existing voice timing.
+
 `character.ini` can set what the review would otherwise start from:
 
 ```ini
@@ -75,6 +100,8 @@ id = example:my-character
 name = My Character
 short_name = Mine
 author = Character Creator
+universe = Toy Story
+team = Toy Box
 base = polar
 mask = aku
 engine = turn
@@ -99,6 +126,54 @@ for a detail. `mask` (`aku` or `uka`) and `engine` (`balanced`, `acceleration`,
 `bump`, `jump`) and `[audio]` take the choices described in
 [Animations](#animations) and [Voices](#voices): `custom`, `fallback` or `off`, and
 `fallback` or `off` for `missing_voices`. Paths are relative to the folder.
+
+## Browse by game or team
+
+Each player has a separate filter, cursor, scroll position and preview.
+The grid shows eight columns and four rows in solo, or eight columns and
+two rows per player in multiplayer. The gold marker shows how far down the
+list you are. The preview shows the chosen racer's engine and its **Speed**,
+**Accel** and **Turn** ratings.
+
+Press **R1** (default keyboard **Right Shift**) to open your filter. Use
+Up/Down to browse games. Confirm **Kingdom Hearts**, for example, to see
+the whole cast. To narrow it down, move Right and choose a team such as
+**Wonderland**. Move Left to return to games. **All Games** lets you browse
+teams across all games, including teams such as **Spira** with racers
+from more than one title.
+
+| Action | Controller | Default keyboard |
+| --- | --- | --- |
+| Apply the highlighted game or team | Cross | C |
+| Cancel the filter without losing your place | Triangle or R1 | Z or Right Shift |
+| Clear your filter while the picker is open | L1 | Left Shift |
+| Move a page in the picker | L2 / R2 | Left Ctrl / Right Ctrl |
+| Cycle games or teams back on the grid | L2 / R2 | Left Ctrl / Right Ctrl |
+
+Select **? Random** and press Confirm to roll within your current filter.
+The portraits cycle and the cursor lands on an available racer. Confirm
+again to choose them, or keep browsing. Back cancels a roll. All panels
+exclude racers already confirmed by another player.
+
+The `universe` field supplies the game name. The optional `team` field
+groups families such as **Wonderland** and **Toy Box**. Older packs use
+their game as the team, or **Guests** if neither label exists. Matching
+labels ignore case. The menu groups **Tekken 3** under **Tekken** and
+**Toy Story Racer** under **Toy Story**. Retail racers belong to
+**Crash Team Racing** and the **Crash** team. Skins follow their parent.
+New games and teams appear automatically from active character packs.
+
+Use the D-pad or arrows to move. Moving beyond the visible rows scrolls the
+roster. Up from the first row wraps to the last available racer in that column.
+Confirm chooses a racer. For a racer with skins, use Left/Right to preview
+them, Confirm to select or Back to return to the roster. A confirmed entry
+is unavailable to other players. Back cancels a confirmation or lets player
+one leave the screen.
+
+For layout checks, launch with `--test-character-select --preview-players 2`,
+`3` or `4`. This explicit menu preview hides missing-controller messages while
+in the main-menu scene; race controller checks remain active. Without this test
+option, normal multiplayer still uses the ordinary controller checks.
 
 ## Manage characters
 
@@ -182,3 +257,17 @@ base character.
   installed. Reinstalling it restores its portrait and ghost model.
 - **Model with wrong colors or textures:** the model uses textures the package does
   not supply, or was made for another detail level.
+
+### Direct development previews
+
+Start the executable with one of `--test-character-select`, `--test-podium` or
+`--test-race`, plus `--race-character local:your-character`. Character select
+opens with that character highlighted. The podium test skips the presenter camera
+sweep to show the real celebration without awarding progress. Race tests skip the
+start countdown.
+
+`--race-track 3` chooses Crash Cove, `--race-racers 8` chooses an eight-kart grid,
+and `--windowed` overrides fullscreen for the session. Track IDs range from 0 to
+17; grid sizes range from 2 to 16. Character-select and race/podium destinations
+cannot be combined in the same invocation. Without these test flags, startup
+continues to follow the saved settings.

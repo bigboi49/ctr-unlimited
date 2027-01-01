@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/players/RacerProfiles.h>
 #include <chaos/chaos_save.h>
 #include <adventure_difficulty_save.h>
 #include <game/custom-characters/character_adventure.h>
@@ -1671,7 +1672,8 @@ static void SelectProfile_FinalizeAdventure(struct RectMenu *menu)
 		}
 		memmove(gGT->prevNameEntered, sdata->advProgress.name, sizeof(gGT->prevNameEntered));
 		memmove(gGT->currNameEntered, sdata->advProgress.name, sizeof(gGT->currNameEntered));
-		sdata->ptrDesiredMenu = QueueLoadTrack_GetMenuPtr();
+		struct RectMenu *next = QueueLoadTrack_GetMenuPtr();
+		if (!MM_Racers_AdventureLoad(next, sdata->advMultiplayer.numPlayers)) { sdata->ptrDesiredMenu = next; }
 		return;
 	}
 

@@ -1,5 +1,7 @@
 #include <shared/ctr_test.h>
 #include <common.h>
+#include <game/twin-turbo/TwinTurbo.h>
+TwinSession g_twin;
 
 struct sData sdata_static;
 NativeConfig g_config;
@@ -26,6 +28,15 @@ static int s_sessionReturns;
 
 // No custom characters are active in setup tests.
 size_t NativeCharacterLibrary_ActiveCount(void) { return 0; }
+const struct NativeCharacterMetadata *NativeCharacterLibrary_GetActive(size_t index) { (void)index; return NULL; }
+bool NativeCharacterLibrary_SkinParent(const struct NativeCharacterMetadata *entry, int *retailID,
+                                      const struct NativeCharacterMetadata **custom)
+{
+	(void)entry;
+	*retailID = -1;
+	*custom = NULL;
+	return false;
+}
 
 int LOAD_PredictRaceFieldSize(int gameMode1, s32 cupID, int players)
 {

@@ -1,4 +1,6 @@
 #include "VehCommon.h"
+#include <spectator_race.h>
+#include "VehAI.h"
 #include <custom-characters/character_resources.h>
 
 enum
@@ -231,7 +233,9 @@ void VehBirth_TeleportSelf(struct Driver *d, u32 spawnFlag, int spawnPosY)
 			spawnOrder = (u8 *)VEH_KART_SPAWN_ORDER;
 			driverID = driver->driverID;
 			tracker = GAME_TRACKER;
-			spawnIndex = spawnOrder[driverID];
+			// Preserve unique grid ranks. Only the physical start is shared
+			// so rear rows do not add distance to a ghost comparison.
+			spawnIndex = SpectatorRace_TrialField(tracker) ? (u8)data.kartSpawnOrder.time_trial_1 : spawnOrder[driverID];
 			CTR_PSX_KEEP_VALUE(spawnIndex);
 
 			VehStartGrid_GetTransform(tracker->level1, spawnIndex, &posBottom, &gridRot);
@@ -466,7 +470,14 @@ VehBirth_RotationReady:
 			funcCursor -= sizeof(DriverFunc);
 		} while (funcIndex >= 0);
 
-		CAM_StartOfRace(&GAME_TRACKER->cameraDC[driver->driverID]);
+		if (driver->driverID < GAME_TRACKER->numPlyrCurrGame)
+		{
+			CAM_StartOfRace(&GAME_TRACKER->cameraDC[driver->driverID]);
+		}
+		if (driver->drivingAI.enabled)
+		{
+			VehAI_ResetForSpawn(driver, (spawnFlag & VEH_BIRTH_SPAWN_RACE_START) != 0);
+		}
 
 		driver->instSelf->thread->funcThTick = ((GAME_TRACKER->gameMode1 & (GAME_CUTSCENE | MAIN_MENU)) == 0) ? NULL : VehBirth_NullThread;
 
@@ -495,6 +506,8 @@ VehBirth_RotationReady:
 
 	driver->heldItemID = HELD_ITEM_NONE;
 	driver->numHeldItems = 0;
+	memset(&driver->raceItems, 0, sizeof(driver->raceItems));
+	memset(&driver->wallPin, 0, sizeof(driver->wallPin));
 	driver->PickupLetterHUD.numCollected = 0;
 
 	if ((GAME_TRACKER->gameMode2 & CHEAT_MASK) != 0)
@@ -679,7 +692,7 @@ void VehBirth_NonGhost(struct Thread *t, int index)
 	// NOTE(aalhendi): Retail leaves terrainMeta2 unset until COLL_FIXED;
 	// native cannot dereference the PS1 low-memory null-space before then.
 	d->terrainMeta2 = d->terrainMeta1;
-	if ((GAME_TRACKER->gameMode1 & GAME_MODE_MENU_OR_CUTSCENE_MASK) == 0 && playerIndex < GAME_TRACKER->numPlyrCurrGame)
+	if ((GAME_TRACKER->gameMode1 & GAME_MODE_MENU_OR_CUTSCENE_MASK) == 0 && playerIndex < GAME_TRACKER->numPlyrCurrGame && !SpectatorRace_TrialField(GAME_TRACKER))
 	{
 		const int defaultClass = Character_DriverEngine(playerIndex);
 		VehBirth_SetConstsForClass(d, VehBirth_EngineClassForPlayer(playerIndex, defaultClass));

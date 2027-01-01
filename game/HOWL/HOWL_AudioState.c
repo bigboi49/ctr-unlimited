@@ -1,4 +1,5 @@
 #include <common.h>
+#include "HOWL_RaceAudio.h"
 
 void Audio_SetState(u32 state)
 {
@@ -192,21 +193,10 @@ void Audio_SetMaskSong(u32 tempo)
 	}
 }
 
-// Retail starts the end-of-race sequence from AUDIO_LAST_LAP, a state it
-// only reaches while the human driver is on the final lap next to the finish
-// line. Ending the race on request can leave that driver still out on track,
-// so pick the same sequence up from whichever racing state is active instead
-// of waiting for transitions that will never happen.
+// Short races, forced finishes and stage transitions can skip the
+// last-lap approach. Resume only once race control has ended the event.
 static void Audio_ResumeRaceEndSequence(struct GameTracker *gGT)
 {
-	struct Driver *human = NULL;
-
-	// Only an event that may auto-end can have been ended this way
-	if (!PlayLevel_CanAutoEndRace(gGT))
-	{
-		return;
-	}
-
 	if ((gGT->gameMode1 & END_OF_RACE) == 0)
 	{
 		return;
@@ -226,21 +216,8 @@ static void Audio_ResumeRaceEndSequence(struct GameTracker *gGT)
 		return;
 	}
 
-	int driverSlotCount = gGT->numPlyrNextGame + gGT->numBotsNextGame;
-
-	for (int driverIndex = 0; driverIndex < driverSlotCount; driverIndex++)
-	{
-		struct Driver *candidate = gGT->driversInRaceOrder[driverIndex];
-
-		if ((candidate != NULL) && (candidate->instSelf->thread->modelIndex == DYNAMIC_PLAYER))
-		{
-			human = candidate;
-			break;
-		}
-	}
-
-	// Nothing to resume until the race is over for that driver
-	if ((human == NULL) || ((human->actionsFlagSet & ACTION_RACE_FINISHED) == 0))
+	if ((gGT->gameMode1 & (BATTLE_MODE | MAIN_MENU | ADVENTURE_ARENA | GAME_CUTSCENE)) || gGT->boolDemoMode ||
+	    !MainGameEnd_AllHumansFinished(gGT) || !HowlRace_RankedKart(gGT, false, NULL))
 	{
 		return;
 	}
@@ -260,9 +237,38 @@ static void Audio_ResumeRaceEndSequence(struct GameTracker *gGT)
 	}
 }
 
+// The shuffle is one shared loop. Retry a failed allocation on the
+// next tick and keep playing until every local roulette has resolved.
+static void Audio_UpdateRoulette(struct GameTracker *game)
+{
+	const bool rolling = HowlRace_HasRoulette(game);
+	if (game->gameMode1 & ROLLING_ITEM)
+	{
+		if (!rolling)
+		{
+			OtherFX_Stop2(HOWL_SFX_ITEM_ROULETTE);
+			game->gameMode1 &= ~ROLLING_ITEM;
+			return;
+		}
+		// A pause or bank reset can have removed the voice while the
+		// gameplay timer was frozen. Do not leave a silent loop latched.
+		Smart_EnterCriticalSection();
+		const bool playing = Channel_FindSound(HOWL_SFX_ITEM_ROULETTE) != 0;
+		Smart_ExitCriticalSection();
+		if (playing)
+		{
+			return;
+		}
+		game->gameMode1 &= ~ROLLING_ITEM;
+	}
+	if (rolling && OtherFX_Play_LowLevel(HOWL_SFX_ITEM_ROULETTE, 0, HOWL_SFX_DEFAULT_FLAGS | HOWL_SFX_GAIN_DOUBLE_FLAG))
+	{
+		game->gameMode1 |= ROLLING_ITEM;
+	}
+}
+
 void Audio_Update1(void)
 {
-	s32 i;
 	int raceOrderIndex;
 	s16 uVar1;
 	b32 humanWon;
@@ -272,6 +278,10 @@ void Audio_Update1(void)
 	int iVar7;
 	struct GameTracker *gGT = sdata->gGT;
 
+	if (sdata->audioState >= AUDIO_RACE_INTRO && sdata->audioState <= AUDIO_LAST_LAP)
+	{
+		Audio_UpdateRoulette(gGT);
+	}
 	Audio_ResumeRaceEndSequence(gGT);
 
 	switch (sdata->audioState - 1)
@@ -312,25 +322,13 @@ void Audio_Update1(void)
 	case AUDIO_RACING - 1:
 		Audio_SetMaskSong(0);
 
-		// human driver in the lead
-		for (i = 0; i < (int)len(gGT->driversInRaceOrder); i++)
-		{
-			d = gGT->driversInRaceOrder[i];
-
-			if ((d != NULL) && ((d->actionsFlagSet & ACTION_BOT) == 0))
-			{
-				break;
-			}
-			d = 0;
-		}
+		d = HowlRace_RankedKart(gGT, false, NULL);
 
 		Voiceline_Update();
 
 		Level_AmbientSound();
 
-		// Demo mode converts P1 to ACTION_BOT, leaving retail's human-driver
-		// scan empty. PS1 can read low RAM through a null pointer; host cannot.
-		if (d == NULL)
+		if (!d || gGT->boolDemoMode)
 		{
 			break;
 		}
@@ -348,17 +346,7 @@ void Audio_Update1(void)
 	case AUDIO_PRE_LAST_LAP - 1:
 		Audio_SetMaskSong(0);
 
-		// human driver in the lead
-		for (i = 0; i < (int)len(gGT->driversInRaceOrder); i++)
-		{
-			d = gGT->driversInRaceOrder[i];
-
-			if ((d != NULL) && ((d->actionsFlagSet & ACTION_BOT) == 0))
-			{
-				break;
-			}
-			d = 0;
-		}
+		d = HowlRace_RankedKart(gGT, false, NULL);
 
 		if (d == NULL)
 		{
@@ -417,17 +405,7 @@ void Audio_Update1(void)
 	case AUDIO_POST_LAST_LAP - 1:
 		Audio_SetMaskSong(20);
 
-		// human driver in the lead
-		for (i = 0; i < (int)len(gGT->driversInRaceOrder); i++)
-		{
-			d = gGT->driversInRaceOrder[i];
-
-			if ((d != NULL) && ((d->actionsFlagSet & ACTION_BOT) == 0))
-			{
-				break;
-			}
-			d = 0;
-		}
+		d = HowlRace_RankedKart(gGT, true, NULL);
 
 		Voiceline_Update();
 
@@ -452,18 +430,7 @@ void Audio_Update1(void)
 	case AUDIO_LAST_LAP - 1:
 		raceOrderIndex = -1;
 
-		// human driver in the lead
-		for (i = 0; i < (int)len(gGT->driversInRaceOrder); i++)
-		{
-			d = gGT->driversInRaceOrder[i];
-
-			if ((d != NULL) && (d->instSelf->thread->modelIndex == DYNAMIC_PLAYER))
-			{
-				raceOrderIndex = i;
-				break;
-			}
-			d = 0;
-		}
+		d = HowlRace_RankedKart(gGT, false, &raceOrderIndex);
 
 		if (d == NULL)
 		{
@@ -491,11 +458,7 @@ void Audio_Update1(void)
 
 		Level_AmbientSound();
 
-		// Adventure co-op holds the round open until the second racer is across
-		// the line, so the race-end music waits for that instead of firing on the
-		// first arrival. The state is re-evaluated every frame, so this only holds
-		// the music back while the partner is still on track.
-		if (MainGameEnd_IsCoopRace(gGT) && !MainGameEnd_AllHumansFinished(gGT))
+		if (!MainGameEnd_AllHumansFinished(gGT))
 		{
 			break;
 		}
@@ -509,7 +472,7 @@ void Audio_Update1(void)
 				if ((gGT->gameModeEnd & NTROPY_JUST_BEAT) == 0)
 				{
 					// defeat music
-					uVar1 = 5;
+					uVar1 = HOWL_XA_DEFEAT;
 
 					// Co-op races grade both racers; other races start with the
 					// retail "human in front won" test, then apply event rules.
@@ -532,7 +495,7 @@ void Audio_Update1(void)
 						OtherFX_Play(0x5f, 0);
 
 						// victory (fanfare) music
-						uVar1 = 4;
+						uVar1 = HOWL_XA_VICTORY;
 					}
 				}
 

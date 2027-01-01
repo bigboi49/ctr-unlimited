@@ -49,6 +49,7 @@ bool Chaos_ShouldFreezeAudioChannel(const struct ChannelStats *channel)
 	return s_freezeAudio;
 }
 
+#include <game/HOWL/HOWL_RaceAudio.h>
 #include <game/HOWL/HOWL_Bank.c>
 #include <game/HOWL/HOWL_Sample.c>
 #include <game/HOWL/HOWL_OtherFX.c>
@@ -194,6 +195,7 @@ struct ChannelStats *Channel_SearchFX_Destroy(int type, int sound, int mask)
 
 void CDSYS_XAPauseRequest(void) {}
 void CseqMusic_Pause(void) {}
+void NativeAudio_SetTrackMusicVolume(int volume) { (void)volume; }
 void CseqMusic_Resume(void) {}
 void CseqMusic_StopAll(void) {}
 void CseqMusic_Stop(u16 song) { (void)song; }
@@ -255,8 +257,80 @@ static void Reset(void)
 	Bank_InvalidateLocalizedVoices();
 }
 
+static void TestRaceAudioOwners(void)
+{
+	CTR_TEST_SECTION("Local race feedback follows admitted racers");
+	static struct Driver field[4];
+	struct GameTracker *race = &s_tracker;
+	race->numPlyrCurrGame = 2;
+	race->gameMode1 = ARCADE_MODE;
+	for (int i = 0; i < 3; i++)
+	{
+		field[i].driverID = i;
+		race->drivers[i] = &field[i];
+	}
+	race->driversInRaceOrder[0] = &field[2];
+	race->driversInRaceOrder[1] = &field[1];
+	race->driversInRaceOrder[2] = &field[0];
+	int rank = -1;
+	CTR_TEST_CHECK(!HowlRace_LocalKart(race, &field[2]), "a player-physics AI without the bot flag cannot own local feedback");
+	CTR_TEST_CHECK(!HowlRace_LocalKart(race, &field[3]), "a ghost with a matching player number cannot own local feedback");
+	CTR_TEST_CHECK(HowlRace_RankedKart(race, false, &rank) == &field[1] && rank == 1, "an AI win is not a local victory");
+	CTR_TEST_CHECK(HowlRace_RankedKart(race, true, NULL) == &field[0], "the last split-screen player sets the finish approach");
+	for (int i = 0; i < 3; i++)
+	{
+		field[i].heldItemID = HELD_ITEM_ROULETTE;
+		field[i].itemRollTimer = 30;
+	}
+	CTR_TEST_CHECK(HowlRace_HasRoulette(race), "two simultaneous local rolls start one shared cue");
+	field[0].itemRollTimer = 0;
+	CTR_TEST_CHECK(HowlRace_HasRoulette(race), "second player keeps the cue after the first roll resolves");
+	field[1].actionsFlagSet = ACTION_RACE_FINISHED;
+	CTR_TEST_CHECK(HowlRace_LocalFeedback(race, &field[0]) && !HowlRace_LocalFeedback(race, &field[1]),
+	               "the racing player keeps boost cues while the finished kart coasts");
+	CTR_TEST_CHECK(HowlRace_RankedKart(race, false, NULL) == &field[1], "the finished kart retains its place");
+	CTR_TEST_CHECK(!HowlRace_HasRoulette(race), "a bot or a finished racer cannot keep the loop playing");
+	field[1].actionsFlagSet = 0;
+	race->gameMode1 |= END_OF_RACE;
+	CTR_TEST_CHECK(!HowlRace_HasRoulette(race), "race end silences any remaining roll");
+	race->gameMode1 &= ~END_OF_RACE;
+	race->numPlyrCurrGame = 1;
+	CTR_TEST_CHECK(!HowlRace_HasRoulette(race), "a nonlocal roll cannot start a cue");
+	CTR_TEST_CHECK(HowlRace_RankedKart(race, false, &rank) == &field[0] && rank == 2, "one-player races use only the local driver");
+	race->spectatorRace = true;
+	CTR_TEST_CHECK(HowlRace_RankedKart(race, false, &rank) == &field[2] && rank == 0, "spectator races follow the field");
+	memset(race, 0, sizeof(*race));
+}
+
+static void TestRaceCuePriority(void)
+{
+	CTR_TEST_SECTION("Crowded race audio");
+	struct ChannelStats channels[] = {
+	    {.type = HOWL_CHANNEL_TYPE_MUSIC},
+	    {.type = HOWL_CHANNEL_TYPE_ENGINE_FX},
+	    {.type = HOWL_CHANNEL_TYPE_OTHER_FX, .flags = HOWL_CHANNEL_SUSTAINED},
+	    {.type = HOWL_CHANNEL_TYPE_OTHER_FX, .soundID = 0x10000 | HOWL_SFX_TURBO_BURST},
+	    {.type = HOWL_CHANNEL_TYPE_OTHER_FX, .soundID = 0x20000 | HOWL_SFX_ITEM_ROULETTE},
+	    {.type = HOWL_CHANNEL_TYPE_OTHER_FX, .vol = 80, .timeLeft = 12},
+	    {.type = HOWL_CHANNEL_TYPE_OTHER_FX, .vol = 92, .timeLeft = 5},
+	    {.type = HOWL_CHANNEL_TYPE_OTHER_FX, .vol = 80, .timeLeft = 3},
+	};
+	for (int i = 0; i < (int)len(channels) - 1; i++)
+	{
+		channels[i].link.links.next = &channels[i + 1];
+	}
+	CTR_TEST_CHECK(HowlRace_QuietEffect(channels) == &channels[7], "prefer the quietest expendable effect nearest its end");
+	s_freezeAudio = true;
+	CTR_TEST_CHECK(HowlRace_QuietEffect(channels) == NULL, "time-stopped channels survive");
+	s_freezeAudio = false;
+	channels[4].link.links.next = NULL;
+	CTR_TEST_CHECK(HowlRace_QuietEffect(channels) == NULL, "protect music, engines, loops and other players' feedback");
+}
+
 int main(void)
 {
+	TestRaceAudioOwners();
+	TestRaceCuePriority();
 	CTR_TEST_SECTION("ordinary playback resolves a missing sample into a level-local cache");
 	Reset();
 	CTR_TEST_CHECK(OtherFX_Play(0, 1) != 0, "first playback loads and starts a missing sample");

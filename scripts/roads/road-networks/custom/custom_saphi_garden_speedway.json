@@ -1,0 +1,19 @@
+{
+  "directory": "saphi-garden-speedway",
+  "symbol": "custom_saphi_garden_speedway",
+  "identity": "saphi:103",
+  "terrain_aware": true,
+  "boundary_cost": 2,
+  "links": [],
+  "areas": [
+    {
+      "quad": 335,
+      "checkpoint": 5
+    },
+    {
+      "quad": 339,
+      "checkpoint": 5
+    }
+  ],
+  "manoeuvres": true
+}

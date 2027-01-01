@@ -14,6 +14,8 @@ int NativeTrackFile_Read(struct NativeTrackFile *f, void *p, size_t n) { (void)f
 void NativeTrackFile_Close(struct NativeTrackFile *f) { (void)f; }
 
 #include <platform/custom-tracks/native_track_validate.c>
+#include <platform/custom-tracks/native_track_environment.c>
+#include <platform/custom-tracks/native_track_hazards.c>
 #include <platform/custom-tracks/native_track_map.c>
 
 static void Write32(unsigned char *p, uint32_t n)
@@ -62,6 +64,27 @@ int main(int argc, char **argv)
 		free(lev); free(vrm);
 		return ok ? 0 : 1;
 	}
+	CTR_TEST_SECTION("custom map aspect and icon projection");
+	CTR_TEST_CHECK(NativeTrackMap_IsBuilderSize(63, 47) && NativeTrackMap_IsBuilderSize(127, 47) &&
+	               !NativeTrackMap_IsBuilderSize(96, 44) && !NativeTrackMap_IsBuilderSize(127, 46),
+	               "both builder image widths share projection while imported art keeps its authored dimensions");
+	struct NativeTrackMapSize size = NativeTrackMap_Fit(20000, 20000, 112, 94);
+	CTR_TEST_CHECK(size.width == 112 && size.height == 64, "a square course remains square to within one display pixel");
+	size = NativeTrackMap_Fit(20000, 40000, 112, 94);
+	CTR_TEST_CHECK(size.width == 84 && size.height == 94, "a north-south route fits by height");
+	for (int width = 63; width <= 112; width += 7)
+	{
+		for (int sprite = 4; sprite <= 9; sprite++)
+		{
+			for (int x = -17875; x <= 13500; x += 1255)
+			{
+				int edge = NativeTrackMap_IconEdge(x, -17875, 13500, width, sprite);
+				int error = (edge * 2 + sprite) * 31375 - 2 * (x + 17875) * width;
+				CTR_TEST_CHECK(abs(error) <= 31375, "offset world bounds project the icon centre to within half a pixel");
+			}
+		}
+	}
+	CTR_TEST_CHECK(NativeTrackMap_IconEdge(202, 202, 202, 63, 6) == 0, "zero extent is safe");
 	CTR_TEST_SECTION("custom minimap from bounded LEV and VRM");
 	unsigned char lev[4 + NATIVE_TRACK_LEV_HEADER_MIN_BYTES + 4] = {0}, vrm[128] = {0};
 	Write32(lev, NATIVE_TRACK_LEV_HEADER_MIN_BYTES);

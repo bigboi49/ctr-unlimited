@@ -87,4 +87,34 @@ static inline int CharacterSelectList_ScrollTo(const struct CharacterSelectList 
 	return firstRow < 0 ? 0 : firstRow > lastFirstRow ? lastFirstRow : firstRow;
 }
 
+// Slot zero is an action on the expanded roster. Count eligible families
+// before indexing so a run of locked slots cannot bias the following racer.
+static inline int CharacterSelectList_Roll(const struct CharacterSelectList *list, unsigned draw)
+{
+    int available = 0;
+    for (int i = 1; i < list->count; i++)
+    {
+        if (CharacterSelectList_IsSelectable(list, i)) { available++; }
+    }
+    if (!available) { return -1; }
+    int ticket = (int)(draw % (unsigned)available);
+    for (int i = 1; i < list->count; i++)
+    {
+        if (CharacterSelectList_IsSelectable(list, i) && ticket-- == 0) { return i; }
+    }
+    return -1;
+}
+
+struct CharacterSelectScrollThumb { int offset; int length; };
+
+static inline struct CharacterSelectScrollThumb CharacterSelectList_Thumb(int rows, int visible, int first, int height)
+{
+    if (visible <= 0 || rows <= visible || height < 2) { return (struct CharacterSelectScrollThumb){0}; }
+    int length = height * visible / rows;
+    if (length < 6) { length = 6; }
+    if (length >= height) { length = height - 1; }
+    int travel = height - length;
+    return (struct CharacterSelectScrollThumb){travel * first / (rows - visible), length};
+}
+
 #endif

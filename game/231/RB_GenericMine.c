@@ -183,13 +183,13 @@ void RB_GenericMine_CollideDriver(struct Thread *t, struct Thread *driverThread)
 	if ((u32)model - STATIC_BEAKER_RED < 2)
 	{
 		// if collision, and if this was a red potion
-		if (RB_Hazard_HurtDriver(d, 1, mw->instParent->thread->object, mw->cooldown != 0 ? 4 : 2) != 0 && (mw->flags & MINE_WEAPON_FLAG_RED_BEAKER) != 0)
+		if (Twin_ItemHit(d, 1, mw->instParent->thread->object, mw->cooldown != 0 ? 4 : 2, (mw->flags & MINE_WEAPON_FLAG_RED_BEAKER) ? TWIN_RED : TWIN_LIGHT) != 0 && (mw->flags & MINE_WEAPON_FLAG_RED_BEAKER) != 0)
 		{
 			RB_RainCloud_Init(d);
 		}
 
 		// if this driver is not an AI
-		if ((d->actionsFlagSet & ACTION_BOT) == 0)
+		if (d->driverID < GAME_TRACKER->numPlyrCurrGame)
 		{
 			gGT = GAME_TRACKER;
 			// current fade value (bright white)
@@ -222,7 +222,7 @@ void RB_GenericMine_CollideDriver(struct Thread *t, struct Thread *driverThread)
 		{
 			struct Instance *attached;
 			// blasted driver
-			RB_Hazard_HurtDriver(d, 2, 0, 2);
+			Twin_ItemHit(d, 2, 0, 2, TWIN_TNT);
 
 			// icon damage timer, draw icon as red
 			d->damageColorTimer = 0x1e;
@@ -248,7 +248,7 @@ void RB_GenericMine_CollideDriver(struct Thread *t, struct Thread *driverThread)
 		// if driver has squished timer
 		if (d->squishTimer != 0)
 		{
-			RB_Hazard_HurtDriver(d, 2, 0, 2);
+			Twin_ItemHit(d, 2, 0, 2, TWIN_TNT);
 
 			d->damageColorTimer = 0x1e;
 			RB_GenericMine_ThDestroy(t, inst, mw);
@@ -258,7 +258,7 @@ void RB_GenericMine_CollideDriver(struct Thread *t, struct Thread *driverThread)
 		// if model is Nitro
 		if ((s16)model == PU_EXPLOSIVE_CRATE)
 		{
-			RB_Hazard_HurtDriver(d, 2, mw->instParent->thread->object, 2);
+			Twin_ItemHit(d, 2, mw->instParent->thread->object, 2, Twin_IsMine(t) ? TWIN_MINE : TWIN_NITRO);
 
 			// icon damage timer, draw icon as green
 			d->damageColorTimer = -0x1e;

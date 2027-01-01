@@ -1,0 +1,227 @@
+{
+  "directory": "saphi-dark-ruins",
+  "symbol": "custom_saphi_dark_ruins",
+  "identity": "saphi:23",
+  "terrain_aware": true,
+  "boundary_cost": 2,
+  "links": [
+    {
+      "from_quad": 933,
+      "to_quad": 905,
+      "takeoff": [
+        2065,
+        143,
+        -235
+      ],
+      "landing": [
+        3092,
+        -152,
+        -290
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        4090,
+        0,
+        -219
+      ]
+    },
+    {
+      "from_quad": 934,
+      "to_quad": 906,
+      "takeoff": [
+        2069,
+        122,
+        418
+      ],
+      "landing": [
+        3035,
+        -215,
+        355
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        4087,
+        0,
+        -267
+      ]
+    },
+    {
+      "from_quad": 1319,
+      "to_quad": 1325,
+      "takeoff": [
+        -5256,
+        2438,
+        3729
+      ],
+      "landing": [
+        -4806,
+        2122,
+        2304
+      ],
+      "width": 210,
+      "kind": 2
+    },
+    {
+      "from_quad": 1318,
+      "to_quad": 1325,
+      "takeoff": [
+        -4599,
+        2437,
+        3633
+      ],
+      "landing": [
+        -4806,
+        2122,
+        2304
+      ],
+      "width": 210,
+      "kind": 2
+    },
+    {
+      "from_quad": 1325,
+      "to_quad": 1362,
+      "takeoff": [
+        -4673,
+        2142,
+        1855
+      ],
+      "landing": [
+        -3682,
+        1300,
+        855
+      ],
+      "width": 210,
+      "kind": 2
+    },
+    {
+      "from_quad": 1362,
+      "to_quad": 1264,
+      "takeoff": [
+        -3297,
+        1320,
+        590
+      ],
+      "landing": [
+        -2186,
+        462,
+        312
+      ],
+      "width": 210,
+      "kind": 2
+    },
+    {
+      "from_quad": 1264,
+      "to_quad": 1242,
+      "takeoff": [
+        -1724,
+        482,
+        240
+      ],
+      "landing": [
+        -916,
+        -66,
+        473
+      ],
+      "width": 210,
+      "kind": 2
+    },
+    {
+      "from_quad": 492,
+      "to_quad": 959,
+      "takeoff": [
+        -277,
+        646,
+        10473
+      ],
+      "landing": [
+        -539,
+        706,
+        9031
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -732,
+        0,
+        -4030
+      ]
+    },
+    {
+      "from_quad": 514,
+      "to_quad": 959,
+      "takeoff": [
+        -1104,
+        646,
+        10387
+      ],
+      "landing": [
+        -539,
+        706,
+        9031
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        1575,
+        0,
+        -3781
+      ]
+    },
+    {
+      "from_quad": 959,
+      "to_quad": 960,
+      "takeoff": [
+        -519,
+        801,
+        8468
+      ],
+      "landing": [
+        -634,
+        470,
+        7255
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -387,
+        0,
+        -4078
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "quad": 959,
+      "checkpoint": 39
+    },
+    {
+      "quad": 1242,
+      "checkpoint": 65
+    },
+    {
+      "quad": 1243,
+      "checkpoint": 65
+    },
+    {
+      "quad": 1318,
+      "checkpoint": 61
+    },
+    {
+      "quad": 1319,
+      "checkpoint": 61
+    }
+  ],
+  "manoeuvres": true
+}

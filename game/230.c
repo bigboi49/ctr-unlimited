@@ -228,6 +228,7 @@
 #define MM_DRAW_SOLID_BOX_WITH_PRIM_MEM CTR_Box_DrawSolidBox
 #define MM_DRAW_LINE_WIDE_FLAGS         DecalFont_DrawLine
 
+#include <game/SharedMenuInput.h>
 #include "230/R230.c"
 #include "230/D230.c"
 #include "230/MM_Battle.c"
@@ -238,6 +239,7 @@
 #include "230/config/MM_ConfigMenu.c"
 #include "230/MM_AudioConfig.c"
 #include "230/config/MM_ControlsConfig.c"
+#include "230/MM_Racers.c"
 #include "230/MM_MenuFlow.c"
 #include "230/chaos/MM_Chaos.c"
 #include "230/chaos/MM_ChaosTestRace.c"

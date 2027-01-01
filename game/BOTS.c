@@ -1,7 +1,10 @@
 #include <common.h>
+#include <game/HOWL/HOWL_RaceAudio.h>
+#include "Vehicle/VehAI.h"
 #include "BOTS.h"
 #include "BOTS_AdventureGrid.h"
 #include <platform/custom-tracks/native_track_library.h>
+#include <platform/custom-tracks/native_track_hazards.h>
 
 enum
 {
@@ -543,7 +546,7 @@ void BOTS_UpdateGlobals(void)
 			continue;
 		}
 
-		if ((d->actionsFlagSet & ACTION_BOT) != 0)
+		if ((d->actionsFlagSet & ACTION_BOT) != 0 || d->drivingAI.enabled)
 		{
 			if (sdata->bestRobotRank == 0)
 			{
@@ -1625,7 +1628,7 @@ UpdateTireColorTimer:
 
 		// Keep AI dynamics in retail units; scaling motion also scales acceleration
 		// without compounding the stored speed or bypassing terrain/damage limits.
-		const int navigationSpeed = Chaos_SpeedForDriver(botDriver, botDriver->botData.aiPhysics.speedLinear);
+		const int navigationSpeed = TrackHazards_SpeedForDriver(botDriver, Chaos_SpeedForDriver(botDriver, botDriver->botData.aiPhysics.speedLinear));
 		deltaPosThisFrame = CTR_MipsSra(CTR_MipsMulLo(navigationSpeed, elapsedMilliseconds), 5); // iVar4
 		if (deltaPosThisFrame < 0)
 		{
@@ -2085,7 +2088,7 @@ UpdateTireColorTimer:
 			{
 				if ((botDriver->actionsFlagSet & ACTION_TOUCH_GROUND) == 0)
 				{
-					if (botDriver->instSelf->thread->modelIndex == DYNAMIC_PLAYER)
+					if (botDriver->instSelf->thread->modelIndex == DYNAMIC_PLAYER && HowlRace_LocalKart(gGT, botDriver))
 					{
 						int mapped = VehCalc_MapToRange(CTR_MipsSubLo(botDriver->jumpHeightCurr, botDriver->jumpHeightPrev), 0x300, 0x1400, 0x4b, 200); // uVar8
 
@@ -2152,7 +2155,7 @@ UpdateTireColorTimer:
 
 					botDriver->botData.aiPhysics.speedY = CTR_MipsAddLo(deltaPosThisFrame, 0x1400);
 
-					if (botThread->modelIndex == DYNAMIC_PLAYER)
+					if (botThread->modelIndex == DYNAMIC_PLAYER && HowlRace_LocalKart(gGT, botDriver))
 					{
 						OtherFX_Play_Echo(8, 1, (oldActionsFlags & ACTION_ENGINE_ECHO) != 0);
 					}
@@ -2605,7 +2608,7 @@ UpdateTireColorTimer:
 
 	botDriver->angle = botDriver->rotCurr.y;
 
-	const int linearSpeed = Chaos_SpeedForDriver(botDriver, botDriver->botData.aiPhysics.speedLinear);
+	const int linearSpeed = TrackHazards_SpeedForDriver(botDriver, Chaos_SpeedForDriver(botDriver, botDriver->botData.aiPhysics.speedLinear));
 	const int reportedSpeed = linearSpeed > INT16_MAX ? INT16_MAX : linearSpeed;
 	botDriver->speedApprox = (s16)reportedSpeed;
 
@@ -3120,6 +3123,11 @@ struct Driver *BOTS_Driver_Init(int driverID)
 		}
 	}
 
+	if (!IS_BOSS_RACE(GAME_TRACKER->gameMode1))
+	{
+		return VehAI_Spawn(driverID, navPathIndex);
+	}
+
 	// path data found
 	struct Thread *t = PROC_BirthWithObject(
 	    // creation flags
@@ -3180,6 +3188,11 @@ struct NavFrame *BOTS_FindClosestNavFrame(int path, const Vec3 *position)
 
 static bool BOTS_ConvertDriver(struct Driver *d, bool recordFinish)
 {
+	d->drivingAI.enabled = false;
+	if (d->driverID >= GAME_TRACKER->numPlyrCurrGame)
+	{
+		d->instSelf->thread->modelIndex = DYNAMIC_ROBOT_CAR;
+	}
 	// if already AI, quit
 	if ((d->actionsFlagSet & ACTION_BOT) != 0)
 	{
@@ -3263,7 +3276,7 @@ static bool BOTS_ConvertDriver(struct Driver *d, bool recordFinish)
 
 	d->actionsFlagSet = (oldActionFlagsSet & ~(ACTION_JUMP_BUTTON_HELD | ACTION_ACCEL_PREVENTION)) | ACTION_BOT;
 
-	if (recordFinish && (oldActionFlagsSet & ACTION_RACE_FINISHED) != 0)
+	if (recordFinish && d->driverID < GAME_TRACKER->numPlyrCurrGame && (oldActionFlagsSet & ACTION_RACE_FINISHED) != 0)
 	{
 		CAM_EndOfRace(&sdata->gGT->cameraDC[d->driverID], d);
 	}

@@ -9,6 +9,7 @@
 #include <psx/libgpu.h>
 
 #include <platform/native_renderer.h>
+#include <platform/native_launch.h>
 #include <platform/native_gpu.h>
 #include <platform/graphics/native_text_vertices.h>
 #include <platform/native_perf.h>
@@ -316,6 +317,13 @@ void DrawOTag(void *p)
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_DRAW_OTAG);
 	do
 	{
+		// Fast AI validation still builds the entire ordering table. Avoid
+		// submitting it to GL, then expire the normal per-frame caches below.
+		if (NativeLaunch_Get()->validationNoPresent)
+		{
+			ClearSplits();
+			break;
+		}
 		if (g_GPUDisabledState)
 		{
 			ClearSplits();
@@ -333,6 +341,7 @@ void DrawOTag(void *p)
 	} while (g_dbg_emulatorPaused);
 	// The OT is consumed, so every precise vertex bound to it is now stale.
 	NativePgxp_EndFrame();
+	NativeScenery_EndFrame();
 	NativeTextVertices_EndFrame();
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_DRAW_OTAG);
 }

@@ -51,7 +51,7 @@ void MM_AudioConfig_Leave(void)
 void MM_MenuProc_Audio(struct RectMenu *menu)
 {
 	struct GameTracker *gGT = sdata->gGT;
-	struct GamepadBuffer *pad = &sdata->gGamepads->gamepad[0];
+	struct GamepadBuffer *pad = SharedMenu_Pad();
 	struct FullScreenMenu_Scroll scroll = {0};
 	FullScreenMenu_NavScroll(pad, &scroll, &menu->rowSelected, AUDIO_CONFIG_ROW_COUNT);
 

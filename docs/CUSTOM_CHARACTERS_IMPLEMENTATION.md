@@ -183,12 +183,16 @@ Retail icon geometry and preview sizes are preserved; with customs present,
 
 `game/230/character-select/MM_CharactersExpanded.c` is the expanded screen. It
 is included by `MM_Characters.c` after the helpers it shares with the retail
-grid in `MM_CharacterSelectShared.c`: menu state and exits, engine input,
-confirm/back, names and window frames. Its list holds the unlocked retail
-characters by ID, then the active customs in library order. Each player has a
-cursor and a scroll position over that list, below their own preview window.
-1P keeps the retail layout with 8 columns. 2P gives each half 5 columns at
-`FP(0.75)`. 3P/4P give each player a quadrant with 7 columns at `FP(0.5)`.
+grid in `MM_CharacterSelectShared.c`. Its roster groups unlocked retail and
+active custom families by team while keeping stable entry identities.
+`CharacterSelectSections_Grid` sets an eight-column stride and four visible
+rows for solo or two per local player in multiplayer. Portrait size depends
+on the panel and aspect ratio. Each player stores their own first visible
+row. Drawing calculates this row from the family cursor even while a skin
+picker is open and submits only visible portraits. Solo can filter by team.
+The two-player layout has side-by-side panels. Three and four players use
+two tiers of compact panels. `UI_EngineStats_DrawRatings` reads the same
+ratings as the standard picker for the engine from `Character_DriverEngine`.
 `game/230/character-select/character_select_list.h` is the pure list model, with
 no drawing or I/O. `_Move` wraps within the row or column and skips entries that
 are not selectable. `_NearestSelectable` and `_ScrollTo` handle the rest of the
@@ -199,6 +203,15 @@ enforced on confirm, and
 `MM_CharactersExpanded_ReleaseTaken` moves cursors off a character another player
 has just confirmed. Each grid follows its player's window transition and draws
 whole rows only. Cursors are restored by identity on entry.
+
+The roster view places a virtual Random action in cell zero. Real cells map
+to the filtered family list at `cell - 1`. Skin lists retain zero-based
+member indices. The action never enters the saved character list or race grid.
+`CharacterSelectList_Roll` samples selectable families, excluding cell zero.
+The animated roll only swaps icons until it checks availability again at
+landing. The player then uses normal confirmation and skin selection.
+`CharacterSelectList_Thumb` uses each panel's first visible row and includes
+the Random cell when computing the scroll range.
 
 `game/LOAD/custom-characters/` owns model and icon resolution through
 `include/custom-characters/character_resources.h`:
@@ -252,6 +265,16 @@ identities that evicts the least recently shown one, so browsing any number of
 characters never touches the menu's pack; every viewport requests its preview each
 frame, so an evicted model is never still displayed. Cache reset precedes releasing
 level allocations, frees the previews and preserves selection snapshots.
+
+Host RGBA artwork follows preview ownership as well as model ownership.
+`NativeModelTextures_PreparePreview` returns an opaque lease stored by the
+preview or import-candidate owner. LRU eviction, reset and candidate cleanup
+release that lease. A texture shared by multiple previews is removed only when
+the last preview releases it; artwork retained by ordinary race/track preparation
+remains session-resident. This keeps browsing a growing roster within the 256 MiB
+live texture budget. Cache removal invalidates resolved renderer lookups, and
+leases from an old renderer generation cannot release newly loaded textures.
+Uploads remain in loading paths, never in per-triangle drawing.
 
 Icons are prepared on opening selection or from driver snapshots during level
 loading, for the driver snapshots and every installed entry with a valid base, so
@@ -407,6 +430,17 @@ XA tracks use the first matching local index, not retail-ID subtraction.
 Speaker context follows immediate and queued playback; short-voice caches are
 per driver. Options voice previews use the followed driver and restore context.
 
+`HOWL_Voiceline.c` applies custom speech history per speaking driver, independent
+of the compatibility base's `timeSet1`/`timeSet2` entries. It admits one pending
+event per custom driver, rechecks at dequeue, and starts history only after a
+successful immediate SFX or XA start. The gap is 150 gameplay ticks (five seconds
+at 30 Hz); repetition of an event requires 360 ticks. Both constants live in
+`namespace_HOWL.h`. `customCharacterVoiceCooldowns` is part of the native sData
+extension, so the existing checkpoint region captures it. `Voiceline_ClearTimeStamp`
+clears it with retail history. Direct menu previews bypass the event scheduler.
+The focused `test_character_voice_cooldowns` suite covers shared bases, queue
+limits, boundaries, failed starts, short/XA interaction, race reset and clock wrap.
+
 `CustomCharacter_VoiceChoice` applies the voice choices, snapshotted with the
 selection, to whether the package has a voice: its own file, the base's voice, or
 silence. A muted short voice makes `OtherFX_Play` play nothing; a muted line ends
@@ -420,6 +454,53 @@ with its own short-voice cache slot.
 without reading game state. Audio snapshots retain their source so restoration
 does not apply a newly selected character's overrides. HOWL retains SPU cache
 ownership and upload handling.
+
+## Full-car visual packages
+
+The local `character-tools` pipeline accepts `vehicle_presentation: "wheel_grid_16"`
+for a single full-car GLB part. Set `character.wheels` to `off` to suppress CTR's
+wheel sprites. The package still supplies a normal fixed `engine`; vehicle physics,
+collision, controls, items and AI receive no car-specific modifiers.
+
+The GLB supplies the ordinary `turn`, `reverse`, `bump`, `jump` clips and four
+additional clips: `vehicle_turn`, `vehicle_reverse`, `vehicle_bump`, `vehicle_jump`.
+Their pose counts are 21, 7, 15 and 4; each pose has 16 successive wheel-spin
+samples, laid out pose first, spin second. Sample times are exact multiples of
+1/30 second. The importer validates counts and exports all eight clips into each
+racing detail. Humanoid idle clips cannot be combined with this format. Podium
+animations are separate ordinary clips.
+
+`game/RenderBucket/CustomVehiclePresentation.c` owns frame selection. It recognizes
+the native model flag and named animation grid, checks the selected clip, and
+chooses geometry without changing the instance's animation or driver state.
+Front-wheel steering follows `wheelRotation`; spin follows `speedApprox` and
+elapsed level time. A fixed cache sized from `GameTracker.drivers` prevents
+multiple viewports from advancing wheels twice. Instance, level-time discontinuity
+and presentation-generation changes reset the cache. Menu wheels remain centred.
+The retail ten-minute distance statistics limit does not stop wheel animation.
+
+Full-car adapters use a roughly 2.2-metre reference body footprint with forward along +Z.
+`CustomVehiclePresentation_AdjustExhaust` places the paired smoke and boost emitters
+0.112 m high and 1.088 m behind the centre, scaled with the instance; other
+models retain their original sockets. `VehEmitter` consumes FP8 offsets and
+`VehTurbo` converts the same sockets to whole units for flame transforms.
+New full-car sources should fit that
+convention or extend this owner with explicit sockets. This moves only effects,
+not weapon launch, collision or pickup positions.
+
+The Initial D adapter normalizes each source to the existing 1.12 reference
+scale. It places the wheel pivots using the source arch centres and the
+offset between the TMD pivot and the outside of the tyre. The saved recipe
+then scales the complete presentation by 1.08 about the fixed rear socket
+at Z = -1.088. The body and wheels share the same transform for the race,
+preview and podium. The instance scale and gameplay footprint stay unchanged.
+
+`character-tools/prepare_initial_d.py` is the first adapter: it reads the user's
+TPK containers, standard TMD geometry and 4-bit TIM textures, keeping the AE86
+body rigid and duplicating its original wheel mesh at four axle positions.
+Source hashes and conversion dimensions are stored beside the GLB. Saved recipes
+are authoritative. `voices: {"mode":"off"}` explicitly disables character voices
+and retail voice fallback while retaining engine, item and world sounds.
 
 ## Compatibility boundaries
 
@@ -454,3 +535,14 @@ Karts without wheels (`driver->wheelSize == 0`) cast a ground shadow shaped like
 instead of the retail texture, which has wheels baked in: `LOAD_GetModelFootprint` measures the
 model's detail (a racer model holds the one its level picked) from above and `VehGroundShadowFootprint.c`
 draws it. Outlines are cached per model and dropped with the character model cache when a level loads.
+
+Native custom models in the main menu use four-unit depth buckets instead of
+retail's 32-unit buckets. `RenderBucket_ModelDepthShift` supplies the same scale
+to depth-range allocation, every polygon lookup (including clamped and split
+paths), and solid/reflected tyre sprites. The shared policy is in
+`game/RenderBucket/RenderBucket_ModelDepth.h`; tyre staging captures the selected
+model's scale in its native scratch extension. Mixing the retail tyre scale with
+the finer model range would clamp far tyres to its front edge.
+This reduces competing surfaces in dense armour and hair previews while
+preserving race and retail-model ordering. The existing ordering-table allocator
+still bounds the allocation; model geometry and alpha cutouts are retained.

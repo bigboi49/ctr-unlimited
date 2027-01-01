@@ -1,4 +1,38 @@
-#include <common.h>
+#include "RB_Teeth.h"
+
+RBTeethObservation RB_Teeth_Observe(Vec3 near)
+{
+	const struct GameTracker *game = GAME_TRACKER;
+	RBTeethObservation result = {0};
+	if (!game->level1)
+	{
+		return result;
+	}
+	float best = 1200.0f * 1200;
+	for (u32 i = 0; i < game->level1->numInstances; i++)
+	{
+		const struct InstDef *definition = &game->level1->ptrInstDefs[i];
+		const struct Instance *instance = definition->ptrInstance;
+		if (definition->modelID != STATIC_TEETH || !instance)
+		{
+			continue;
+		}
+		const Vec3 position = {instance->matrix.t[0], instance->matrix.t[1], instance->matrix.t[2]};
+		const float x = position.x - near.x, z = position.z - near.z;
+		const float distance = x * x + z * z;
+		if (distance >= best || abs(position.y - near.y) > 500)
+		{
+			continue;
+		}
+		best = distance;
+		const struct Teeth *teeth = instance->thread ? instance->thread->object : NULL;
+		result = (RBTeethObservation){.available = true,
+		                              .position = position,
+		                              .opening = teeth && teeth->direction == TEETH_DIRECTION_OPENING,
+		                              .open = (game->gameMode1 & RELIC_RACE) || (teeth && teeth->timeOpen > 0)};
+	}
+	return result;
+}
 
 void RB_Teeth_LInB(struct Instance *inst)
 {

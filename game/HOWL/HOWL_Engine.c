@@ -1,5 +1,8 @@
 #include <common.h>
 #include <character_defaults.h>
+#include <spectator_race.h>
+
+enum { ENGINE_NEARBY_MIX_PERCENT = 63 };
 
 // Initialize car engine audio system for one driver
 b32 EngineAudio_InitOnce(u32 soundID, u32 flags)
@@ -50,7 +53,7 @@ b32 EngineAudio_InitOnce(u32 soundID, u32 flags)
 		channel->LR = LR;
 		channel->timeLeft = 0;
 		channel->soundID = soundID;
-		channel->flags |= 4;
+		channel->flags |= HOWL_CHANNEL_SUSTAINED;
 	}
 
 	Smart_ExitCriticalSection();
@@ -135,6 +138,10 @@ s16 EngineAudio_Recalculate(u32 soundID, u32 sfx)
 
 void EngineSound_Player(struct Driver *driver)
 {
+	if (driver->driverID >= GAME_TRACKER->numPlyrCurrGame)
+	{
+		return;
+	}
 	u8 id = driver->driverID;
 	u32 volume;
 	u32 distortion;
@@ -471,6 +478,11 @@ void EngineSound_AI(struct Driver *ai, struct Driver *cameraDriver, int slotInde
 	EngineSound_AI_UpdateSmoothing(ai, targetPitch);
 
 	volume = EngineSound_AI_CalculateVolume(ai, slotIndex, distance);
+	if (!SpectatorRace_Active(GAME_TRACKER))
+	{
+		// Leave about 4 dB of headroom for the local engines and HUD cues.
+		volume = volume * ENGINE_NEARBY_MIX_PERCENT / 100;
+	}
 	distortion = EngineSound_AI_CalculateDistortion(ai, distanceDelta);
 
 	if ((int)lr < 0)
@@ -558,10 +570,20 @@ void EngineSound_NearestAIs(void)
 	{
 		struct Driver *ai = thread->object;
 
+		// Split-screen listeners can share a neighbour. Mix that engine
+		// once, using the closest listener's distance and stereo image.
+		int nearest = 0;
+		int distance = 0x7fffffff;
 		for (int i = 0; i < gGT->numPlyrCurrGame; i++)
 		{
-			EngineSound_NearestAIs_InsertClosest(ai, i, EngineSound_NearestAIs_GetDistance(ai, i), closestDrivers, closestDistances, closestPlayers);
+			const int candidate = EngineSound_NearestAIs_GetDistance(ai, i);
+			if (candidate < distance)
+			{
+				nearest = i;
+				distance = candidate;
+			}
 		}
+		EngineSound_NearestAIs_InsertClosest(ai, nearest, distance, closestDrivers, closestDistances, closestPlayers);
 	}
 
 	for (int i = 0; i < 2; i++)
@@ -581,6 +603,11 @@ void EngineSound_NearestAIs(void)
 
 			EngineSound_AI(ai, cameraDriver, i, closestDistances[i], closestDistances[i] - sdata->audioDefaults[2 + i], lr);
 			sdata->audioDefaults[2 + i] = closestDistances[i];
+		}
+		else if (sdata->audioDefaults[i] != 0)
+		{
+			sdata->audioDefaults[i] = 0;
+			EngineAudio_Recalculate(0x10 + i, HOWL_SFX_CENTER_NO_DISTORTION);
 		}
 	}
 }

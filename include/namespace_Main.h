@@ -1,6 +1,8 @@
 #ifndef CTR_NATIVE_NAMESPACE_MAIN_H
 #define CTR_NATIVE_NAMESPACE_MAIN_H
 
+enum LeagueEvent { LEAGUE_OFF, LEAGUE_EXHIBITION, LEAGUE_SCHEDULED, LEAGUE_RECAP };
+
 enum GameMode1
 {
 	PAUSE_1 = 0x1,
@@ -1377,7 +1379,7 @@ struct GameTracker
 	//  determines if you see Oxide Intro,
 	//  or Demo Mode, from main menu inactivity
 	u8 boolSeenOxideIntro;
-	u8 pad_boolSeenOxideIntro;
+	u8 leagueRace; // LeagueEvent, never ordinary Arcade
 
 	// 2584
 
@@ -1387,6 +1389,8 @@ struct GameTracker
 	// Podium_InitModels, which knows the round result while the ranks are still valid,
 	// and read later by the podium model load and by the cutscene dance script.
 	u8 podium_secondPlaceCelebrates;
+	bool spectatorRace;
+	u16 trialFieldSeed; // zero outside an explicitly requested spectator time trial
 };
 
 #endif

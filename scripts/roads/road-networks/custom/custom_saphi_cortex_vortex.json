@@ -1,0 +1,832 @@
+{
+  "directory": "saphi-cortex-vortex",
+  "symbol": "custom_saphi_cortex_vortex",
+  "identity": "saphi:44",
+  "terrain_aware": true,
+  "boundary_cost": 2,
+  "links": [
+    {
+      "from_quad": 1003,
+      "to_quad": 924,
+      "takeoff": [
+        1140,
+        1170,
+        15864
+      ],
+      "landing": [
+        76,
+        678,
+        20842
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -856,
+        0,
+        4006
+      ]
+    },
+    {
+      "from_quad": 1004,
+      "to_quad": 5182,
+      "takeoff": [
+        180,
+        1167,
+        15874
+      ],
+      "landing": [
+        -541,
+        678,
+        20694
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -606,
+        0,
+        4051
+      ]
+    },
+    {
+      "from_quad": 296,
+      "to_quad": 1090,
+      "takeoff": [
+        25765,
+        1018,
+        16306
+      ],
+      "landing": [
+        25532,
+        540,
+        11253
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -189,
+        0,
+        -4092
+      ]
+    },
+    {
+      "from_quad": 298,
+      "to_quad": 1080,
+      "takeoff": [
+        25128,
+        1018,
+        16279
+      ],
+      "landing": [
+        24905,
+        510,
+        11315
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -184,
+        0,
+        -4092
+      ]
+    },
+    {
+      "from_quad": 299,
+      "to_quad": 1080,
+      "takeoff": [
+        24491,
+        1018,
+        16252
+      ],
+      "landing": [
+        24905,
+        510,
+        11315
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        342,
+        0,
+        -4082
+      ]
+    },
+    {
+      "from_quad": 1460,
+      "to_quad": 1593,
+      "takeoff": [
+        15543,
+        1072,
+        810
+      ],
+      "landing": [
+        11940,
+        741,
+        857
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -4096,
+        0,
+        53
+      ]
+    },
+    {
+      "from_quad": 1459,
+      "to_quad": 1593,
+      "takeoff": [
+        15576,
+        1072,
+        1447
+      ],
+      "landing": [
+        11940,
+        741,
+        857
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -4043,
+        0,
+        -656
+      ]
+    },
+    {
+      "from_quad": 1457,
+      "to_quad": 1592,
+      "takeoff": [
+        15609,
+        1072,
+        2084
+      ],
+      "landing": [
+        11870,
+        748,
+        1799
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -4084,
+        0,
+        -311
+      ]
+    },
+    {
+      "from_quad": 2088,
+      "to_quad": 2168,
+      "takeoff": [
+        2808,
+        2134,
+        4635
+      ],
+      "landing": [
+        1386,
+        1303,
+        5597
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -3393,
+        0,
+        2295
+      ]
+    },
+    {
+      "from_quad": 2335,
+      "to_quad": 2168,
+      "takeoff": [
+        2255,
+        2115,
+        3722
+      ],
+      "landing": [
+        1386,
+        1303,
+        5597
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -1722,
+        0,
+        3716
+      ]
+    },
+    {
+      "from_quad": 5683,
+      "to_quad": 5715,
+      "takeoff": [
+        -2262,
+        960,
+        1854
+      ],
+      "landing": [
+        -1755,
+        1064,
+        179
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        1187,
+        0,
+        -3920
+      ]
+    },
+    {
+      "from_quad": 6720,
+      "to_quad": 6951,
+      "takeoff": [
+        -1148,
+        1090,
+        -6192
+      ],
+      "landing": [
+        -1435,
+        659,
+        -8743
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -458,
+        0,
+        -4070
+      ]
+    },
+    {
+      "from_quad": 6719,
+      "to_quad": 6939,
+      "takeoff": [
+        -2130,
+        1090,
+        -6192
+      ],
+      "landing": [
+        -2072,
+        659,
+        -8743
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        93,
+        0,
+        -4095
+      ]
+    },
+    {
+      "from_quad": 6370,
+      "to_quad": 6010,
+      "takeoff": [
+        -14867,
+        938,
+        3539
+      ],
+      "landing": [
+        -10817,
+        1108,
+        3546
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        4096,
+        0,
+        7
+      ]
+    },
+    {
+      "from_quad": 6369,
+      "to_quad": 6118,
+      "takeoff": [
+        -14831,
+        936,
+        2903
+      ],
+      "landing": [
+        -10798,
+        1105,
+        2605
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        4085,
+        0,
+        -302
+      ]
+    },
+    {
+      "from_quad": 6368,
+      "to_quad": 6118,
+      "takeoff": [
+        -14795,
+        934,
+        2266
+      ],
+      "landing": [
+        -10798,
+        1105,
+        2605
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        4081,
+        0,
+        346
+      ]
+    },
+    {
+      "from_quad": 1003,
+      "to_quad": 916,
+      "takeoff": [
+        1140,
+        1170,
+        15864
+      ],
+      "landing": [
+        2031,
+        732,
+        20986
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        702,
+        0,
+        4035
+      ]
+    },
+    {
+      "from_quad": 1004,
+      "to_quad": 916,
+      "takeoff": [
+        180,
+        1167,
+        15874
+      ],
+      "landing": [
+        2031,
+        732,
+        20986
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        1395,
+        0,
+        3851
+      ]
+    },
+    {
+      "from_quad": 330,
+      "to_quad": 1119,
+      "takeoff": [
+        22787,
+        1093,
+        16174
+      ],
+      "landing": [
+        22175,
+        543,
+        11212
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -501,
+        0,
+        -4065
+      ]
+    },
+    {
+      "from_quad": 338,
+      "to_quad": 1119,
+      "takeoff": [
+        22152,
+        1093,
+        16228
+      ],
+      "landing": [
+        22175,
+        543,
+        11212
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        19,
+        0,
+        -4096
+      ]
+    },
+    {
+      "from_quad": 331,
+      "to_quad": 1128,
+      "takeoff": [
+        21517,
+        1093,
+        16282
+      ],
+      "landing": [
+        21538,
+        541,
+        11230
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        17,
+        0,
+        -4096
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "quad": 7188,
+      "checkpoint": 214
+    },
+    {
+      "quad": 1993,
+      "checkpoint": 23,
+      "exclude": true
+    },
+    {
+      "quad": 2008,
+      "checkpoint": 24,
+      "exclude": true
+    },
+    {
+      "quad": 2144,
+      "checkpoint": 22,
+      "exclude": true
+    },
+    {
+      "quad": 5525,
+      "checkpoint": 25,
+      "exclude": true
+    },
+    {
+      "quad": 2070,
+      "checkpoint": 21,
+      "exclude": true
+    },
+    {
+      "quad": 5523,
+      "checkpoint": 25,
+      "exclude": true
+    },
+    {
+      "quad": 2080,
+      "checkpoint": 20,
+      "exclude": true
+    },
+    {
+      "quad": 2254,
+      "checkpoint": 19,
+      "exclude": true
+    },
+    {
+      "quad": 2253,
+      "checkpoint": 19,
+      "exclude": true
+    },
+    {
+      "quad": 2200,
+      "checkpoint": 134,
+      "exclude": true
+    },
+    {
+      "quad": 2206,
+      "checkpoint": 134,
+      "exclude": true
+    },
+    {
+      "quad": 5646,
+      "checkpoint": 135,
+      "exclude": true
+    },
+    {
+      "quad": 5645,
+      "checkpoint": 136,
+      "exclude": true
+    },
+    {
+      "quad": 6443,
+      "checkpoint": 251,
+      "exclude": true
+    },
+    {
+      "quad": 6444,
+      "checkpoint": 251,
+      "exclude": true
+    },
+    {
+      "quad": 6446,
+      "checkpoint": 251,
+      "exclude": true
+    },
+    {
+      "quad": 6445,
+      "checkpoint": 251,
+      "exclude": true
+    },
+    {
+      "quad": 900,
+      "checkpoint": 63,
+      "exclude": true
+    },
+    {
+      "quad": 902,
+      "checkpoint": 63,
+      "exclude": true
+    },
+    {
+      "quad": 905,
+      "checkpoint": 63,
+      "exclude": true
+    },
+    {
+      "quad": 1196,
+      "checkpoint": 91,
+      "exclude": true
+    },
+    {
+      "quad": 1197,
+      "checkpoint": 91,
+      "exclude": true
+    },
+    {
+      "quad": 1199,
+      "checkpoint": 91,
+      "exclude": true
+    },
+    {
+      "quad": 8069,
+      "checkpoint": 210,
+      "exclude": true
+    },
+    {
+      "quad": 8070,
+      "checkpoint": 210,
+      "exclude": true
+    },
+    {
+      "quad": 8073,
+      "checkpoint": 210,
+      "exclude": true
+    },
+    {
+      "quad": 1058,
+      "checkpoint": 90,
+      "exclude": true
+    },
+    {
+      "quad": 1059,
+      "checkpoint": 90,
+      "exclude": true
+    },
+    {
+      "quad": 1101,
+      "checkpoint": 86,
+      "exclude": true
+    },
+    {
+      "quad": 1102,
+      "checkpoint": 86,
+      "exclude": true
+    },
+    {
+      "quad": 6460,
+      "checkpoint": 251,
+      "exclude": true
+    },
+    {
+      "quad": 6461,
+      "checkpoint": 250,
+      "exclude": true
+    },
+    {
+      "quad": 7069,
+      "checkpoint": 232,
+      "exclude": true
+    },
+    {
+      "quad": 7097,
+      "checkpoint": 232,
+      "exclude": true
+    },
+    {
+      "quad": 901,
+      "checkpoint": 63,
+      "exclude": true
+    },
+    {
+      "quad": 1220,
+      "checkpoint": 91,
+      "exclude": true
+    },
+    {
+      "quad": 5716,
+      "checkpoint": 137,
+      "exclude": true
+    },
+    {
+      "quad": 5739,
+      "checkpoint": 132,
+      "exclude": true
+    },
+    {
+      "quad": 7840,
+      "checkpoint": 189,
+      "exclude": true
+    }
+  ],
+  "manoeuvres": true,
+  "branch_checkpoints": [
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    134,
+    135,
+    136,
+    137,
+    138,
+    139,
+    179,
+    180,
+    181,
+    182,
+    183,
+    184,
+    185,
+    186,
+    187,
+    188,
+    189,
+    190,
+    191,
+    192,
+    193,
+    194,
+    195,
+    196,
+    197,
+    198,
+    199,
+    200,
+    201,
+    202,
+    203,
+    204,
+    205,
+    206,
+    207,
+    208,
+    209,
+    210,
+    211,
+    250,
+    251
+  ],
+  "checkpoint_successors": {
+    "32": [
+      33,
+      62
+    ],
+    "146": [
+      147,
+      179
+    ],
+    "211": [
+      212
+    ],
+    "88": [
+      89
+    ],
+    "61": [
+      90
+    ],
+    "90": [
+      91
+    ],
+    "92": [
+      89
+    ],
+    "178": [
+      212
+    ],
+    "33": [
+      34
+    ]
+  },
+  "route_splits": [
+    {
+      "entries": [
+        30,
+        31
+      ],
+      "gates": [
+        35,
+        64
+      ],
+      "joins": [
+        93,
+        93
+      ]
+    },
+    {
+      "entries": [
+        144,
+        145
+      ],
+      "gates": [
+        149,
+        181
+      ],
+      "joins": [
+        213,
+        213
+      ]
+    }
+  ]
+}

@@ -1,8 +1,10 @@
 #include <common.h>
+#include "RenderLevel/TrackSky.h"
 
 struct DrawSkyContext
 {
 	const struct ShortVertex *verts;
+	struct NativeSkyBlend skyBlend;
 	u32 *ot;
 	u32 screenBounds;
 	const u8 *primGuardEnd;
@@ -43,6 +45,26 @@ static int DrawSky_IsVisible(u32 gteFlag, u32 sxy0, u32 sxy1, u32 sxy2, u32 scre
 	return (s32)(bounds << 16) >= 0;
 }
 
+static u32 DrawSky_VertexColor(const struct DrawSkyContext *ctx, const struct ShortVertex *v)
+{
+	const u32 base=DrawSky_ReadWord(&v->Color,0);
+	if (!ctx->skyBlend.weight) { return base; }
+	// The optional alternate palette occupies the padding after Z on
+	// custom sky vertices. Standard skies keep the ordinary two colours.
+	const unsigned colors=DrawSky_ReadWord(&v->Position,4)>>16;
+	u32 target=v->Position.vy>0 ? ctx->skyBlend.top : ctx->skyBlend.horizon;
+	if ((colors & 0x8000u) && GAME_TRACKER->levelID >= NATIVE_TRACK_CUSTOM_ID_BASE)
+	{
+		target=0;
+		for (unsigned i=0; i<3; ++i)
+		{
+			const u32 c=(colors>>(5*i)) & 31u;
+			target|=((c<<3)|(c>>2))<<(8*i);
+		}
+	}
+	return NativeTrackEnvironment_Color(base,target,ctx->skyBlend.weight);
+}
+
 static void DrawSky_LoadFaceVertices(struct DrawSkyContext *ctx, const struct SkyboxFace *face)
 {
 	const char *verts = (const char *)ctx->verts;
@@ -52,15 +74,15 @@ static void DrawSky_LoadFaceVertices(struct DrawSkyContext *ctx, const struct Sk
 
 	MTC2(DrawSky_ReadWord(&a->Position, 0x0), 0);
 	MTC2(DrawSky_ReadWord(&a->Position, 0x4), 1);
-	MTC2(DrawSky_ReadWord(&a->Color, 0x0), 20);
+	MTC2(DrawSky_VertexColor(ctx,a), 20);
 
 	MTC2(DrawSky_ReadWord(&b->Position, 0x0), 2);
 	MTC2(DrawSky_ReadWord(&b->Position, 0x4), 3);
-	MTC2(DrawSky_ReadWord(&b->Color, 0x0), 21);
+	MTC2(DrawSky_VertexColor(ctx,b), 21);
 
 	MTC2(DrawSky_ReadWord(&c->Position, 0x0), 4);
 	MTC2(DrawSky_ReadWord(&c->Position, 0x4), 5);
-	MTC2(DrawSky_ReadWord(&c->Color, 0x0), 22);
+	MTC2(DrawSky_VertexColor(ctx,c), 22);
 }
 
 static void DrawSky_EmitPrimitive(u32 **primCursor, u32 *ot)
@@ -151,6 +173,7 @@ void DrawSky_Full(void *skybox, struct PushBuffer *pb, struct PrimMem *primMem)
 		scratch->baseCountOffset = baseCountOffset;
 
 		ctx.verts = sky->ptrVertex;
+		ctx.skyBlend = TrackSky_ForView(pb);
 		ctx.ot = &pb->ptrOT[0x3ff];
 		ctx.screenBounds = DrawSky_ReadWord(pb, 0x20);
 		ctx.primGuardEnd = primMem->guardEnd;

@@ -3,6 +3,27 @@
 #include <common.h>
 #include <custom-characters/character_resources.h>
 #include <macros.h>
+#include <platform/custom-tracks/native_track_library.h>
+#include <platform/custom-tracks/native_track_file.h>
+#include <platform/native_model_textures.h>
+#include <stdlib.h>
+
+// A checkpoint restores the arena, not the external texture trailer.
+static bool NativeCheckpoint_RestoreLevelArtwork(int levelID)
+{
+	const struct NativeTrackRegistry *library = NativeTrackLibrary_Current();
+	if (levelID < NATIVE_TRACK_CUSTOM_ID_BASE) { return true; }
+	struct NativeTrackFile *file = NativeTrackFile_Open(library, levelID, NATIVE_TRACK_FILE_LEV);
+	if (!file) { return false; }
+	size_t capacity = NativeTrackFile_SectorBytes(file);
+	size_t arena = 0;
+	void *bytes = capacity && capacity <= NATIVE_TRACK_FILE_MAX_BYTES ? malloc(capacity) : NULL;
+	bool loaded = bytes && NativeTrackFile_Read(file, bytes, capacity) &&
+	    NativeModelTextures_PrepareTrack(bytes, NativeTrackFile_Size(file), &arena);
+	free(bytes);
+	NativeTrackFile_Close(file);
+	return loaded;
+}
 
 #include <platform.h>
 #include "ctr_scratchpad.h"
@@ -17,7 +38,7 @@
 // and retail globals are defined, so they can snapshot the same process-local
 // regions the game mutates.
 #define NATIVE_CHECKPOINT_MAGIC              NATIVE_CHECKPOINT_FOURCC('C', 'T', 'R', 'C')
-#define NATIVE_CHECKPOINT_VERSION            7u
+#define NATIVE_CHECKPOINT_VERSION            19u
 #define NATIVE_CHECKPOINT_ADDRESS_RANGE_CAP  19u
 #define NATIVE_CHECKPOINT_POINTER_SLOT_CAP   65536u
 #define NATIVE_CHECKPOINT_CREDITS_STRING_CAP 4096u
@@ -149,8 +170,11 @@ internal void NativeCheckpoint_WriteU32Slot(void *slot, u32 value)
 	}
 }
 
+static u32 s_nativePracticeArenaGeneration;
+
 void NativeCheckpoint_OnMempackArenaReset(void)
 {
+	s_nativePracticeArenaGeneration++;
 	s_nativeCheckpointPointerSlotCount = 0;
 }
 
@@ -2279,6 +2303,9 @@ int NativeCheckpoint_Restore(const void *src, int srcSize)
 		}
 	}
 	LANG_Refresh(g_config.textLanguage);
+	NativeModelTextures_EndLevel();
+	if (sdata->gGT && !NativeCheckpoint_RestoreLevelArtwork(sdata->gGT->levelID)) { return 0; }
+	LOAD_RestoreCharacterTextures();
 	if (sdata->gGT != NULL)
 	{
 		if ((sdata->gGT->gameMode1 & MAIN_MENU) != 0)
@@ -2292,4 +2319,123 @@ int NativeCheckpoint_Restore(const void *src, int srcSize)
 	}
 
 	return 1;
+}
+
+// A section retry never crosses a load or imports memory from a file. The CPU
+// regions and allocator are identical to quick save. Pointers stay at their
+// original addresses. The presenter, audio stream, and host clock keep running.
+struct NativePracticeSlice
+{
+	void *address;
+	u32 bytes;
+};
+
+struct NativePracticeSnapshot
+{
+	const void *level;
+	u32 generation, slots, random, count, size;
+	int pack, levelID;
+	struct NativePracticeSlice slices[len(((struct NativeCheckpointHeader *)0)->regions) + 1];
+	u8 *payload;
+};
+
+static bool NativeCheckpoint_AddSlice(struct NativePracticeSnapshot *snapshot, void *ptr, u32 bytes)
+{
+	if (!ptr || snapshot->count >= len(snapshot->slices) || bytes > INT32_MAX - snapshot->size)
+	{
+		return false;
+	}
+	snapshot->slices[snapshot->count++] = (struct NativePracticeSlice){ptr, bytes};
+	snapshot->size += bytes;
+	return true;
+}
+
+static bool NativeCheckpoint_PracticeArena(struct NativePracticeSnapshot *snapshot)
+{
+	const struct PlatformMempackArena *arena = Platform_GetMempackArena();
+	const struct Mempack *pack = sdata->PtrMempack;
+	const uintptr_t low = (uintptr_t)pack->firstFreeByte, high = (uintptr_t)pack->lastFreeByte;
+	if (!arena || !arena->base || (uintptr_t)arena->base > (uintptr_t)arena->start ||
+	    pack->start != arena->start || pack->endOfMemory != arena->endOfMemory ||
+	    low < (uintptr_t)arena->start || high < low || high > (uintptr_t)arena->endOfMemory)
+	{
+		return false;
+	}
+	// Low allocations include the thread pools and level. High allocations
+	// include the allocator guard. Leave the large unused gap untouched.
+	return NativeCheckpoint_AddSlice(snapshot, arena->base, low - (uintptr_t)arena->base) &&
+	       NativeCheckpoint_AddSlice(snapshot, pack->lastFreeByte, (uintptr_t)arena->endOfMemory - high);
+}
+
+struct NativePracticeSnapshot *NativeCheckpoint_CapturePractice(void)
+{
+	struct NativeCheckpointHeader header;
+	if (!sdata || !sdata->gGT || !sdata->gGT->level1 || !sdata->PtrMempack || !NativeCheckpoint_InitHeader(&header))
+	{
+		return NULL;
+	}
+	struct NativePracticeSnapshot state = {0};
+	state.level = sdata->gGT->level1;
+	state.levelID = sdata->gGT->levelID;
+	state.generation = s_nativePracticeArenaGeneration;
+	state.slots = s_nativeCheckpointPointerSlotCount;
+	state.random = PSX_BIOS_GetRandSeed();
+	state.pack = NativeCheckpoint_GetActiveMempackIndex();
+	for (u32 i = 0; i < header.regionCount; i++)
+	{
+		const u32 kind = header.regions[i].kind;
+		if (kind == NATIVE_CHECKPOINT_REGION_NATS || kind == NATIVE_CHECKPOINT_REGION_PMAP)
+		{
+			continue;
+		}
+		if (kind == NATIVE_CHECKPOINT_REGION_MPAK)
+		{
+			if (!NativeCheckpoint_PracticeArena(&state)) { return NULL; }
+		}
+		else if (!NativeCheckpoint_AddSlice(&state, NativeCheckpoint_GetRegionPtr(kind), header.regions[i].size))
+		{
+			return NULL;
+		}
+	}
+	struct NativePracticeSnapshot *snapshot = malloc(sizeof(*snapshot) + state.size);
+	if (!snapshot) { return NULL; }
+	*snapshot = state;
+	snapshot->payload = (u8 *)(snapshot + 1);
+	u8 *out = snapshot->payload;
+	for (u32 i = 0; i < snapshot->count; i++)
+	{
+		const struct NativePracticeSlice part = snapshot->slices[i];
+		memcpy(out, part.address, part.bytes);
+		out += part.bytes;
+	}
+	return snapshot;
+}
+
+int NativeCheckpoint_PracticeBytes(const struct NativePracticeSnapshot *snapshot)
+{
+	return snapshot ? (int)snapshot->size : 0;
+}
+
+int NativeCheckpoint_RestorePractice(const struct NativePracticeSnapshot *snapshot)
+{
+	if (!snapshot || snapshot->generation != s_nativePracticeArenaGeneration || !sdata || !sdata->gGT ||
+	    snapshot->level != sdata->gGT->level1 || snapshot->levelID != sdata->gGT->levelID ||
+	    snapshot->pack != NativeCheckpoint_GetActiveMempackIndex() || snapshot->slots != s_nativeCheckpointPointerSlotCount)
+	{
+		return 0;
+	}
+	const u8 *in = snapshot->payload;
+	for (u32 i = 0; i < snapshot->count; i++)
+	{
+		const struct NativePracticeSlice part = snapshot->slices[i];
+		memcpy(part.address, in, part.bytes);
+		in += part.bytes;
+	}
+	PSX_BIOS_SetRandSeed(snapshot->random);
+	return 1;
+}
+
+void NativeCheckpoint_ReleasePractice(struct NativePracticeSnapshot *snapshot)
+{
+	free(snapshot);
 }

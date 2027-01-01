@@ -1,6 +1,7 @@
 /* Saphi SCA bank loading, adapted from ctr-native-ap HOWL_CustomMusic.c. */
 #include <platform/custom-tracks/native_track_file.h>
 #include <platform/native_log.h>
+#include <platform/native_audio.h>
 #include <platform/native_spu_memory.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,6 +35,7 @@ static u32 CustomSca_U32(const unsigned char *p)
 
 static void CustomSca_Reset(void)
 {
+	NativeAudio_ClearTrackMusic();
 	while (s_scaCount != 0)
 	{
 		s_scaCount--;
@@ -122,6 +124,13 @@ static int CustomSca_Parse(size_t size, unsigned int slots, unsigned int *countO
 
 static int CustomSca_LoadBankFrom(struct Bank *bank, const struct NativeTrackRegistry *registry, int level)
 {
+	const struct NativeTrackMetadata *metadata = NativeTrackRegistry_Get(registry, level);
+	if (metadata != NULL && NativeAudio_PrepareTrackMusic(metadata->scaPath))
+	{
+		Platform_Log("[CUSTOM MUSIC] Loaded native PCM track: %s\n", metadata->scaPath);
+		/* Keep the retail instrument banks available for items and fallback songs. */
+		return 0;
+	}
 	struct NativeTrackFile *file = NativeTrackFile_Open(registry, level, NATIVE_TRACK_FILE_SCA);
 	if (file == NULL) { return 0; }
 	size_t size = NativeTrackFile_Size(file), padded = NativeTrackFile_SectorBytes(file);

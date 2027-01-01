@@ -4,12 +4,15 @@
 // The AI roster and the extended-multiplayer grid follow the shared race-field
 // rules, so the loader and the driver spawner cannot disagree on the field size.
 #include <race_field.h>
+#include <spectator_race.h>
 #include "LOAD_Roster.h"
 #include "LOAD_CharacterDetail.h"
 #include <game/custom-characters/character_records.h>
 
 #if defined(CTR_INTERNAL)
 #include <platform/native_checkpoint.h>
+#include <platform/native_launch.h>
+#include <platform/custom-characters/native_character_library.h>
 #include <platform/config/native_config.h>
 #endif
 
@@ -77,7 +80,7 @@ b32 LOAD_UsesExtendedMultiplayerGrid(void)
 {
 	struct GameTracker *gGT = sdata->gGT;
 
-	return RaceField_UsesExtendedGrid(gGT->gameMode1, gGT->cup.cupID, g_config.extendedMultiplayer);
+	return RaceField_UsesExtendedGrid(gGT->gameMode1, gGT->cup.cupID, g_config.extendedMultiplayer || gGT->leagueRace==LEAGUE_SCHEDULED);
 }
 
 // Retail ran the Purple Gem Cup solo and wrote the bosses to driver slots 1-4.
@@ -106,11 +109,20 @@ static b32 LOAD_IsCharacterUsedByPlayer(s16 characterID)
 
 int LOAD_PredictRaceFieldSize(int gameMode1, s32 cupID, int playerCount)
 {
+	if (GAME_TRACKER->spectatorRace && SpectatorRace_Supported(gameMode1, GAME_TRACKER->gameMode2)) { playerCount = 0; }
 	struct LOAD_Roster roster;
-	LOAD_RosterPrepareAvailable(&roster, playerCount, LOAD_IsRandomBotSelectionEnabled(),
-	                            g_config.botSelectionMode == BOT_SELECTION_RANDOM_UNLOCKED, MM_Characters_IsCharacterUnlocked);
-	int racers = RaceField_ConfiguredRacerCount(gameMode1, cupID, playerCount, g_config.extendedMultiplayer,
-	                                            g_config.raceKartCount, roster.count);
+	const bool random = LOAD_IsRandomBotSelectionEnabled();
+	const bool season = GAME_TRACKER->leagueRace==LEAGUE_SCHEDULED;
+	LOAD_RosterPrepareAvailable(&roster, season && LeagueSession_IsFinal(playerCount) ? 0 : playerCount, random, random && LOAD_OnlyUnlockedBots(),
+	                            MM_Characters_IsCharacterUnlocked);
+	if (g_twin.crew) { Twin_FilterRoster(&roster); }
+	int racers = RaceField_ConfiguredRacerCount(gameMode1, cupID, playerCount, g_config.extendedMultiplayer || season,
+	                                            season ? RACE_FIELD_CONFIG_MAX_RACERS : g_config.raceKartCount, roster.count);
+	if (season && racers>playerCount)
+	{
+		LeagueSession_Match(&roster,playerCount,racers-playerCount);
+		racers = playerCount + roster.count;
+	}
 	LOAD_RosterRelease(&roster);
 	return racers;
 }
@@ -240,6 +252,35 @@ void LOAD_Robots1P(int characterID)
 
 static void (*const LOAD_DriverMPK_SetPointer)(struct LoadQueueSlot *) = LOAD_QUEUE_CALLBACK_SET_POINTER;
 
+#if defined(CTR_INTERNAL)
+// A performance capture may request an exact field of installed imports.
+// Resolve the entire list before changing any slot. The ordinary race loader
+// still determines detail, allocates models and creates their textures.
+static void LOAD_FrameCheckRoster(int count)
+{
+	const struct NativeLaunchOptions *options = NativeLaunch_Get();
+	if (!options->frameCheck || !options->frameRoster[0] || count < 1 || count > RACE_FIELD_CONFIG_MAX_RACERS) { return; }
+	char names[sizeof(options->frameRoster)];
+	strcpy(names, options->frameRoster);
+	char *next = names;
+	struct LOAD_RosterEntry entries[RACE_FIELD_CONFIG_MAX_RACERS];
+	for (int i=0; i<count; ++i)
+	{
+		if (!next) { return; }
+		char *id = next;
+		next = strchr(id, ',');
+		if (next) { *next++ = 0; }
+		const struct NativeCharacterMetadata *entry = NativeCharacterLibrary_Find(id);
+		if (!entry) { return; }
+		int base = CustomCharacter_GetBaseID(entry->base);
+		if (base < 0 || base >= GAME_CHARACTER_COUNT) { return; }
+		entries[i] = (struct LOAD_RosterEntry){(s16)base,entry};
+	}
+	if (next) { return; }
+	for (int i=0; i<count; ++i) { LOAD_RosterSelectDriver(&entries[i], i); }
+}
+#endif
+
 static int LOAD_QueueDriverMPK(struct BigHeader *bigfile, int levelLOD, void (*callback)(struct LoadQueueSlot *))
 {
 	int i;
@@ -252,14 +293,17 @@ static int LOAD_QueueDriverMPK(struct BigHeader *bigfile, int levelLOD, void (*c
 
 	const int players = gGT->numPlyrCurrGame;
 	const int previousCount = sdata->loadedRaceFieldSize;
-	const b32 configuredGrid = RaceField_UsesConfiguredGrid(gameMode1, gGT->cup.cupID, players, g_config.extendedMultiplayer);
+	const b32 configuredGrid = RaceField_UsesConfiguredGrid(gameMode1, gGT->cup.cupID, players, g_config.extendedMultiplayer || gGT->leagueRace==LEAGUE_SCHEDULED);
 	int racerCount = 0;
 	LOAD_ResetExtraCharacterModels();
 	LOAD_ResetCharacterModelCache();
 	if (configuredGrid)
 	{
 		racerCount = LOAD_PredictRaceFieldSize(gameMode1, gGT->cup.cupID, players);
-		racerCount = LOAD_SelectRaceBots(players, racerCount, previousCount);
+		racerCount = LOAD_SelectRaceBots(SpectatorRace_Active(gGT) ? 0 : players, racerCount, previousCount);
+#if defined(CTR_INTERNAL)
+		LOAD_FrameCheckRoster(racerCount);
+#endif
 	}
 
 	int lastFileIndexMPK;

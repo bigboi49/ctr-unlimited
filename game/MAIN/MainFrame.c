@@ -1,5 +1,9 @@
 #include <common.h>
+#include <game/twin-turbo/TwinTurbo.h>
+#include "../Vehicle/VehAI.h"
+#include "../CAM/CAM_Spectator.h"
 #include <water_visibility.h>
+#include <platform/custom-tracks/native_track_hazards.h>
 
 static void MainFrame_RegisterGpuLinkRanges(struct GameTracker *gGT)
 {
@@ -19,7 +23,7 @@ static void MainFrame_RegisterGpuLinkRanges(struct GameTracker *gGT)
 		NativeGpuLinks_RegisterRangeChecked(otLabels[i], db->otMem.start, db->otMem.capacityBytes);
 	}
 
-	u32 swapchainOTBytes = ((u32)gGT->numPlyrCurrGame << 12) | 0x18u;
+	u32 swapchainOTBytes = ((u32)Twin_Views(gGT) << 12) | 0x18u;
 	for (int i = 0; i < 2; i++)
 	{
 		NativeGpuLinks_RegisterRangeChecked(swapchainLabels[i], gGT->otSwapchainDB[i], swapchainOTBytes);
@@ -81,11 +85,11 @@ void MainFrame_ResetDB(struct GameTracker *gGT)
 	CTR_EmptyFunc_MainFrame_ResetDB();
 	DecalGlobal_EmptyFunc_MainFrame_ResetDB();
 
-	ClearOTagR((u32 *)otSwapchainDB, sdata->gGT->numPlyrCurrGame << 10 | 6);
+	ClearOTagR((u32 *)otSwapchainDB, Twin_Views(gGT) << 10 | 6);
 
-	for (iVar4 = 0; iVar4 < sdata->gGT->numPlyrCurrGame; iVar4++)
+	for (iVar4 = 0; iVar4 < Twin_Views(gGT); iVar4++)
 	{
-		gGT->pushBuffer[iVar4].ptrOT = (u32 *)((int)otSwapchainDB + (sdata->gGT->numPlyrCurrGame - iVar4 - 1) * 0x1000 + 0x18);
+		gGT->pushBuffer[iVar4].ptrOT = (u32 *)((int)otSwapchainDB + (Twin_Views(gGT) - iVar4 - 1) * 0x1000 + 0x18);
 	}
 
 	for (; iVar4 < 4; iVar4++)
@@ -304,9 +308,10 @@ void MainFrame_GameLogic(struct GameTracker *gGT, struct GamepadSystem *gGamepad
 			{
 				if (iVar4 == 0)
 				{
+					VehAI_UpdateAll(gGT);
 					for (psVar12 = gGT->threadBuckets[iVar4].thread; psVar12 != 0; psVar12 = psVar12->siblingThread)
 					{
-						if (Chaos_ShouldFreezeThread(psVar12))
+						if (Chaos_ShouldFreezeThread(psVar12) || ((struct Driver *)psVar12->object)->drivingAI.enabled)
 						{
 							continue;
 						}
@@ -315,6 +320,13 @@ void MainFrame_GameLogic(struct GameTracker *gGT, struct GamepadSystem *gGamepad
 						Chaos_SetAudioOwner(previousAudio);
 					}
 
+                    if (g_twin.racing)
+                    {
+                        for (int crew=0;crew<len(gGT->drivers);++crew)
+                        {
+                            if (gGT->drivers[crew]) { Twin_Drive(gGT->drivers[crew]); }
+                        }
+                    }
 					// run all driver funcPtrs,
 					// all drivers must run the same DRIVER_FUNC_* stage
 					// at the same time, that's why the stages exist
@@ -330,6 +342,7 @@ void MainFrame_GameLogic(struct GameTracker *gGT, struct GamepadSystem *gGamepad
 							}
 
 							psVar9 = (struct Driver *)psVar12->object;
+							if (psVar9->drivingAI.enabled) { continue; }
 
 							pcVar5 = psVar9->funcPtrs[iVar11];
 
@@ -340,6 +353,7 @@ void MainFrame_GameLogic(struct GameTracker *gGT, struct GamepadSystem *gGamepad
 								Chaos_SetAudioOwner(previousAudio);
 							}
 						}
+						VehAI_RunStage(gGT, iVar11);
 					}
 				}
 
@@ -379,6 +393,7 @@ void MainFrame_GameLogic(struct GameTracker *gGT, struct GamepadSystem *gGamepad
 		}
 	}
 
+	TrackHazards_Tick(gGT);
 	PROC_CheckAllForDead();
 
 	if ((gGT->gameMode1 & PAUSE_ALL) == 0 && !Chaos_IsTimeStopped())
@@ -439,10 +454,11 @@ void MainFrame_GameLogic(struct GameTracker *gGT, struct GamepadSystem *gGamepad
 					{
 						if (!RaceFlag_IsFullyOnScreen())
 						{
-							for (iVar4 = 0; iVar4 < gGT->numPlyrCurrGame; iVar4++)
+                            const int pads=g_twin.racing ? (NativeLaunch_Get()->validationSplit ? 0 : Twin_LocalPads(0)) : gGT->numPlyrCurrGame;
+							for (iVar4 = 0; iVar4 < pads; iVar4++)
 							{
 								if ((((uVar5 != 0) && ((
-								                          !MainFrame_HaveAllPads((u16)gGT->numPlyrNextGame) &&
+								                          !MainFrame_HaveAllPads((u16)(g_twin.racing?pads:gGT->numPlyrNextGame)) &&
 								                          ((gGT->gameMode1 & PAUSE_ALL) == 0)))) ||
 								     ((gGamepads->gamepad[iVar4].buttonsTapped & BTN_START) != 0)) &&
 								    (gGT->overlayIndex_Threads != OVERLAY_INDEX_NONE))
@@ -637,7 +653,11 @@ static int MainFrame_VisMemHasQuad(const int *visFaceList, const struct QuadBloc
 
 static void MainFrame_VisMemAddDriverPVS(struct GameTracker *gGT, int playerIndex)
 {
-	struct Driver *driver = gGT->drivers[playerIndex];
+	struct Driver *driver = gGT->cameraDC[playerIndex].driverToFollow;
+	if (!driver)
+	{
+		driver = gGT->drivers[playerIndex];
+	}
 	struct mesh_info *mesh = gGT->level1->ptr_mesh_info;
 	struct QuadBlock *quad = driver->underDriver;
 	struct PVS *pvs;
@@ -681,17 +701,21 @@ void MainFrame_VisMemFullFrame(struct GameTracker *gGT, struct Level *level)
 		return;
 	}
 
-	if (gGT->numPlyrCurrGame == 0)
+	if (Twin_Views(gGT) == 0)
 	{
 		return;
 	}
 
 	mesh = level->ptr_mesh_info;
 
-	for (playerIndex = 0; playerIndex < gGT->numPlyrCurrGame; playerIndex++)
+	for (playerIndex = 0; playerIndex < Twin_Views(gGT); playerIndex++)
 	{
 		struct CameraDC *camDC = &gGT->cameraDC[playerIndex];
-		struct Driver *driver = gGT->drivers[playerIndex];
+		struct Driver *driver = gGT->cameraDC[playerIndex].driverToFollow;
+		if (!driver)
+		{
+			driver = gGT->drivers[playerIndex];
+		}
 		struct QuadBlock *driverQuad = driver->underDriver;
 		struct PVS *driverPVS = NULL;
 
@@ -757,6 +781,7 @@ void MainFrame_VisMemFullFrame(struct GameTracker *gGT, struct Level *level)
 		}
 
 		Chaos_ApplyLevelVisibilityRules(camDC->pushBuffer, visMem, mesh, playerIndex);
+		CAM_Spectator_ApplyVisibility(camDC, visMem, level);
 
 		if ((level->configFlags & 4) == 0)
 		{

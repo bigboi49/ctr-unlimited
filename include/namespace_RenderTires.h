@@ -58,8 +58,9 @@ struct DrawTiresScratch
 	s16 depthOffsetEndBytes;
 	s32 otRangeStart;
 	s32 otRangeEnd;
-	// Native-only stack extension: retain centers before the GTE's IR saturation.
+	// Native-only stack extension: unsaturated centers and model ordering scale.
 	Vec3 wheelCenters[4];
+	s32 modelDepthShift;
 };
 
 CTR_STATIC_ASSERT(sizeof(union DrawTiresScratchWord) == 0x4);
@@ -99,6 +100,7 @@ CTR_STATIC_ASSERT(offsetof(struct DrawTiresScratch, depthOffsetEndBytes) == 0x16
 CTR_STATIC_ASSERT(offsetof(struct DrawTiresScratch, otRangeStart) == 0x170);
 CTR_STATIC_ASSERT(offsetof(struct DrawTiresScratch, otRangeEnd) == 0x174);
 CTR_STATIC_ASSERT(offsetof(struct DrawTiresScratch, wheelCenters) == 0x178);
-CTR_STATIC_ASSERT(sizeof(struct DrawTiresScratch) == 0x1a8);
+CTR_STATIC_ASSERT(offsetof(struct DrawTiresScratch, modelDepthShift) == 0x1a8);
+CTR_STATIC_ASSERT(sizeof(struct DrawTiresScratch) == 0x1ac);
 
 #endif

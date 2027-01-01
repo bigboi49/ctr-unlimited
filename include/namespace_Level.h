@@ -202,6 +202,8 @@ enum QuadBlockTriNormalDividendIndex
 struct QuadBlock
 {
 	// 0x0
+	// Retail inline indices; QIX1 native records use a relocated u32[9] pointer.
+	// Consumers must use QuadBlock_VertexIndex (quadblock_vertices.h).
 	u16 index[9];
 
 	// 0x12
@@ -245,7 +247,7 @@ struct QuadBlock
 	s8 mulNormVecY; // -127 for AntiGrav Sewer
 
 	// 0x3C
-	s16 blockID;
+	u16 blockID;
 
 	// 0x3E
 	// used for checkpoint progression

@@ -5,8 +5,11 @@
  */
 
 #include <macros.h>
+#include <platform/graphics/native_presentation.h>
+#include <platform/graphics/native_scenery.h>
 #include <platform/graphics/native_text_vertices.h>
 #include "platform/native_gpu.h"
+#include <platform/native_model_textures.h>
 
 #include <platform.h>
 
@@ -97,17 +100,24 @@ typedef struct
 	bool psxTextureOutputSTP;
 	bool psxDrawMaskSet;
 	bool allowAnisotropic;
+	bool sceneryDepth;
 
-	u16 startVertex;
-	u16 numVerts;
+	// Modern tracks and large grids can exceed the old 16-bit batch.
+	int startVertex;
+	int numVerts;
+	// Relative offsets keep the list valid in a copied presentation.
+	int nextRange;
+	bool mesh;
+	bool joined;
 
 	const char *debugText;
 } GPUDrawSplit;
 
-#define MAX_DRAW_SPLITS 4096
+// Dense world meshes interleave thousands of materials in depth order.
+// Keep these runs in one submission until the vertex or split guard fires.
+#define MAX_DRAW_SPLITS 8192
 // The longest supported line packet emits three quads after one AddSplit.
 #define NATIVE_GPU_MAX_VERTICES_PER_PRIMITIVE 18
-#define NATIVE_GPU_SPLIT_VERTEX_LIMIT 65535
 
 typedef struct
 {
@@ -121,6 +131,8 @@ typedef struct
 	bool framebufferFeedbackRunActive;
 	bool uiPhase;
 	bool spritePrimitive;
+	bool sceneryDepth;
+	bool mesh;
 
 	GrVertex vertexBuffer[MAX_VERTEX_BUFFER_SIZE];
 	GPUDrawSplit splits[MAX_DRAW_SPLITS];
@@ -129,6 +141,162 @@ typedef struct
 } NativeGpuState;
 
 global_variable NativeGpuState s_gpu;
+typedef struct { u32 corner, base; } NativeMeshRef;
+static NativeMeshRef s_meshRefs[MAX_VERTEX_BUFFER_SIZE];
+
+// Each game tick uploads its geometry once. Both presentations reuse those
+// GPU buffers; only the interpolation uniform and draw state change.
+enum { PRESENT_MAX_BATCHES = 256 };
+typedef struct { GPUDrawSplit *splits; int splitCapacity, splitCount; u32 stream; } NativePresentationBatch;
+static NativePresentationBatch s_presentBatches[PRESENT_MAX_BATCHES];
+static int s_presentBatchCount;
+static int s_presentPaletteAfterBatch;
+
+// FILL is executed immediately by the OT parser, outside the recorded draw
+// batches. Replay its clear in order too. In Original mode the intermediate
+// scanout changes the draw page before the second presentation starts.
+typedef struct
+{
+	int afterBatch;
+	RECT16 rect;
+	u8 r, g, b;
+} NativePresentationFill;
+static NativePresentationFill s_presentFills[PRESENT_MAX_BATCHES];
+static int s_presentFillCount;
+static GrVertex *s_presentScratch;
+static int s_presentScratchCapacity;
+
+void NativeGpu_ReleasePresentation(void)
+{
+    for (int i=0;i<PRESENT_MAX_BATCHES;++i) { free(s_presentBatches[i].splits); }
+    memset(s_presentBatches,0,sizeof(s_presentBatches));
+    s_presentBatchCount=0;
+    s_presentPaletteAfterBatch=-1;
+    s_presentFillCount=0;
+    free(s_presentScratch);
+    s_presentScratch=NULL;
+    s_presentScratchCapacity=0;
+}
+
+void NativeGpu_BeginPresentation(void)
+{
+    s_presentBatchCount=0;
+    s_presentPaletteAfterBatch=-1;
+    s_presentFillCount=0;
+    NativeRenderer_BeginPresentation();
+}
+static const NativeMeshData *s_drawMesh;
+static inline const NativeMeshPoint *NativeGpu_MeshPoint(const NativeMeshRef *ref)
+{
+	const NativeMeshCorner *c=&s_drawMesh->corners[ref->corner&0xfffffu];
+	return &s_drawMesh->points[(ref->base&0xffffffu)+(c->indexUV>>16)];
+}
+
+// The non-recorded path is needed when capture has no available stream,
+// or when a texture override or draw offset prevents indexed submission.
+static GrVertex NativeGpu_ExpandMeshVertex(NativeMeshRef ref)
+{
+	const NativeMeshCorner *c=&s_drawMesh->corners[ref.corner&0xfffffu];
+	const NativeMeshPoint *p=NativeGpu_MeshPoint(&ref);
+	const float scale=1.f/(1<<(ref.base>>24));
+	const int u=(ref.corner>>20)&31, v=(ref.corner>>25)&31;
+	return (GrVertex){.x=p->x,.y=p->y,.w=p->z,.sceneryDepth=p->z*scale,
+		.page=(s16)(-1-u*256),.clut=(s16)(v*256),.u=(u8)c->indexUV,.v=(u8)(c->indexUV>>8),
+		.bright=2,.dither=(u8)(ref.corner>>30),.r=(u8)c->colorMist,.g=(u8)(c->colorMist>>8),
+		.b=(u8)(c->colorMist>>16),.a=255,.fogRGBA=(u32)p->fogLo|((u32)p->fogHi<<16),
+		.previousX=p->px,.previousY=p->py,.previousW=p->pz,.previousDepth=p->pz*scale};
+}
+
+#include "graphics/native_scenery_batch.h"
+
+// Build the presentation copy only. The original stream remains usable if
+// allocation or capture fails. Both passes draw the same ordered references.
+static int NativeGpu_PackPresentation(GPUDrawSplit *runs, int count, GrVertex **upload)
+{
+    int full=0;
+    for (int i=0;i<count;i++) { if (!runs[i].mesh) { full+=runs[i].numVerts; } }
+    const int refs=s_gpu.vertexIndex-full;
+    if (refs<=0) { return s_gpu.vertexIndex; }
+    const int stride=sizeof(GrVertex)/sizeof(NativeMeshRef);
+    const int needed=full+(refs+stride-1)/stride;
+    if (needed>s_presentScratchCapacity)
+    {
+        const int n=(needed+4095)&~4095;
+        GrVertex *buffer=realloc(s_presentScratch,n*sizeof(GrVertex));
+        if (!buffer) { return 0; }
+        s_presentScratchCapacity=n;
+        s_presentScratch=buffer;
+    }
+    GrVertex *scratch=s_presentScratch;
+    // The last group of compact references may not fill a whole vertex.
+    if (refs%stride) { memset(scratch+needed-1,0,sizeof(*scratch)); }
+    NativeGpu_BatchScenery(runs,count,s_meshRefs);
+    int vertex=0, index=full*stride;
+    for (int i=0;i<count;i++)
+    {
+        GPUDrawSplit *draw=&runs[i];
+        if (draw->joined) { continue; }
+        if (!draw->mesh)
+        {
+            memcpy(scratch+vertex,s_gpu.vertexBuffer+draw->startVertex,draw->numVerts*sizeof(GrVertex));
+            draw->startVertex=vertex;
+            vertex+=draw->numVerts;
+            continue;
+        }
+        const int start=index;
+        const GPUDrawSplit *range=draw;
+        for (;;)
+        {
+            memcpy((NativeMeshRef *)scratch+index,s_meshRefs+range->startVertex,range->numVerts*sizeof(NativeMeshRef));
+            index+=range->numVerts;
+            if (!range->nextRange) { break; }
+            range+=range->nextRange;
+        }
+        draw->numVerts=index-start;
+        draw->startVertex=start;
+    }
+    *upload=scratch;
+    return needed;
+}
+
+static void NativeGpu_ExpandRanges(GPUDrawSplit *draws,int count)
+{
+	for (int i=0;i<count;++i)
+	{
+		if (!draws[i].mesh) { continue; }
+		const int end=draws[i].startVertex+draws[i].numVerts;
+		for (int j=draws[i].startVertex;j<end;j++)
+		{
+			s_gpu.vertexBuffer[j]=NativeGpu_ExpandMeshVertex(s_meshRefs[j]);
+		}
+		draws[i].mesh=false;
+	}
+}
+
+static bool NativeGpu_RecordPresentation(void)
+{
+    if (!NativePresentation_Active() || s_gpu.vertexIndex==0 || s_presentBatchCount==PRESENT_MAX_BATCHES) { return false; }
+    NativePresentationBatch *batch=&s_presentBatches[s_presentBatchCount];
+    if (batch->splitCapacity<s_gpu.splitIndex)
+    {
+        enum { SPLIT_GROWTH = 128 };
+        const int capacity=(s_gpu.splitIndex+SPLIT_GROWTH-1)/SPLIT_GROWTH*SPLIT_GROWTH;
+        GPUDrawSplit *memory=realloc(batch->splits,capacity*sizeof(*memory));
+        if (!memory) { return false; }
+        batch->splits=memory; batch->splitCapacity=capacity;
+    }
+    batch->splitCount=s_gpu.splitIndex;
+    memcpy(batch->splits,&s_gpu.splits[1],batch->splitCount*sizeof(GPUDrawSplit));
+    GrVertex *upload=s_gpu.vertexBuffer;
+    const int size=NativeGpu_PackPresentation(batch->splits,batch->splitCount,&upload);
+    if (!size) { return false; }
+    NativeGpu_BatchTwoPass(batch->splits,batch->splitCount,upload);
+    batch->stream=NativeRenderer_UploadPresentation(upload,size);
+    if (!batch->stream) { return false; }
+    s_presentBatchCount++;
+    NativeRenderer_SetPresentationAlpha(.5f);
+    return true;
+}
 
 struct NativeGpuSnapshot
 {
@@ -219,6 +387,8 @@ int NativeGpu_RestoreState(const void *src, int srcSize)
 	g_GPUDisabledState = snapshot->gpuDisabledState;
 	s_gpu.psxDrawMaskSet = snapshot->psxDrawMaskSet;
 	ClearSplits();
+	NativePresentation_Invalidate();
+	NativeGpu_BeginPresentation();
 	return 1;
 }
 
@@ -323,6 +493,7 @@ internal void NativeGpu_ApplyPgxp(GrVertex *vertex, VERTTYPE *const *points, int
 {
 	float depth[4];
 	b32 perspective = NATIVE_PGXP_TEXTURES_ACTIVE();
+	b32 scenery = perspective;
 
 	for (int i = 0; i < count; i++)
 	{
@@ -333,14 +504,24 @@ internal void NativeGpu_ApplyPgxp(GrVertex *vertex, VERTTYPE *const *points, int
 		{
 			// Keep precise shared corners even on a partially matched polygon, so
 			// two adjacent polygons still meet exactly where they met before.
-			vertex[i].x = precise.x + ofsX;
-			vertex[i].y = precise.y + ofsY;
+			vertex[i].x = precise.x;
+			vertex[i].y = precise.y;
 			depth[i] = precise.w;
+			vertex[i].sceneryDepth = precise.sceneryDepth;
+			vertex[i].fogRGBA = precise.fogRGBA;
+			vertex[i].w = perspective ? precise.w : 0;
+			NativePresentation_ApplyVertex(&vertex[i], precise.motionKey);
+			vertex[i].x += ofsX;
+			vertex[i].y += ofsY;
+			vertex[i].previousX += ofsX;
+			vertex[i].previousY += ofsY;
 			perspective &= (precise.w > 0.0f);
+			scenery &= precise.sceneryDepth > 0.0f;
 		}
 		else
 		{
 			perspective = 0;
+			scenery = 0;
 		}
 	}
 
@@ -350,6 +531,16 @@ internal void NativeGpu_ApplyPgxp(GrVertex *vertex, VERTTYPE *const *points, int
 		{
 			vertex[i].w = depth[i];
 		}
+	}
+	else
+	{
+		for (int i=0;i<count;i++) { vertex[i].w=0.0f; vertex[i].previousW=0.0f; }
+	}
+	// A partially matched polygon must use the same fallback for every corner.
+	// In geometry-only mode, preserve the original clip depth as well.
+	if (!scenery || !perspective)
+	{
+		for (int i = 0; i < count; i++) { vertex[i].sceneryDepth = 0.0f; vertex[i].previousDepth=0.0f; }
 	}
 }
 
@@ -879,7 +1070,7 @@ internal void NativeGpu_FlushFullBatch(void)
 	s_gpu.framebufferFeedbackRunActive = feedbackRunActive;
 }
 
-internal void AddSplit(bool semiTrans, bool textured, bool framebufferFeedback)
+internal void AddSplitMode(bool semiTrans, bool textured, bool framebufferFeedback, bool blendOnly)
 {
 	int tpage = activeDrawEnv.tpage;
 
@@ -892,10 +1083,8 @@ internal void AddSplit(bool semiTrans, bool textured, bool framebufferFeedback)
 		s_gpu.framebufferFeedbackRunActive = false;
 	}
 
-	// Split vertex offsets and lengths are u16 even though the vertex buffer is
-	// larger. Finish the batch before either field or the buffer can overflow.
-	if (s_gpu.vertexIndex > NATIVE_GPU_SPLIT_VERTEX_LIMIT - NATIVE_GPU_MAX_VERTICES_PER_PRIMITIVE ||
-	    s_gpu.vertexIndex > (int)MAX_VERTEX_BUFFER_SIZE - NATIVE_GPU_MAX_VERTICES_PER_PRIMITIVE)
+	// Keep the largest primitive together at the end of the batch.
+	if (s_gpu.vertexIndex > (int)MAX_VERTEX_BUFFER_SIZE - NATIVE_GPU_MAX_VERTICES_PER_PRIMITIVE)
 	{
 		NativeGpu_FlushFullBatch();
 	}
@@ -905,7 +1094,7 @@ internal void AddSplit(bool semiTrans, bool textured, bool framebufferFeedback)
 	BlendMode blendMode = semiTrans ? GET_TPAGE_BLEND(tpage) : BM_NONE;
 	TexFormat texFormat = GetTPageFormat(tpage);
 	TextureID textureId = textured ? NativeRenderer_GetVRAMTexture() : NativeRenderer_GetWhiteTexture();
-	bool psxTexturedSemiTrans = semiTrans && textured;
+	bool psxTexturedSemiTrans = semiTrans && textured && !blendOnly;
 	// NOTE(aalhendi): PS1 framebuffer bit 15 follows sampled texture STP for
 	// textured draws unless E6 forces it. Recursive screen-copy effects depend
 	// on this bit surviving after the blended textured pass.
@@ -917,13 +1106,32 @@ internal void AddSplit(bool semiTrans, bool textured, bool framebufferFeedback)
 		// override texture format, zero tpage
 		texFormat = TF_32_BIT_RGBA;
 		textureId = s_gpu.overrideTexture;
+		// The smoke material has continuous opacity, not a PSX STP bit.
+		if (textureId == NativeRenderer_GetSmokeTexture())
+		{
+			blendMode = BM_ALPHA;
+			psxTexturedSemiTrans = false;
+		}
+	}
+
+	// Indexed PSX road polygons with average blending can choose between
+	// replace and half blend per fragment. Resolve this before allocating a
+	// split so the parser can append consecutive faces directly, preserving
+	// the order and the flat page/CLUT attributes on each triangle.
+	if (psxTexturedSemiTrans && blendMode == BM_AVERAGE && psxTextureOutputSTP &&
+	    (texFormat == TF_4_BIT || texFormat == TF_8_BIT) && allowAnisotropic &&
+	    !framebufferFeedback && activeDrawEnv.dfe && !s_gpu.mesh && !s_gpu.sceneryDepth &&
+	    !s_gpu.currentSplitDebugText && NativeRenderer_HasTexelBlend())
+	{
+		blendMode = BM_TEXEL_AVERAGE;
+		psxTexturedSemiTrans = false;
 	}
 
 	// FIXME: compare drawing environment too?
 	if (!psxTexturedSemiTrans && curSplit->blendMode == blendMode && curSplit->texFormat == texFormat && curSplit->textureId == textureId &&
 	    curSplit->drawPrimMode == s_gpu.drawPrimMode && curSplit->psxTexturedSemiTrans == psxTexturedSemiTrans &&
 	    curSplit->psxTextureOutputSTP == psxTextureOutputSTP && curSplit->psxDrawMaskSet == s_gpu.psxDrawMaskSet &&
-	    curSplit->allowAnisotropic == allowAnisotropic &&
+	    curSplit->allowAnisotropic == allowAnisotropic && curSplit->sceneryDepth == s_gpu.sceneryDepth && curSplit->mesh == s_gpu.mesh &&
 	    curSplit->drawenv.clip.x == activeDrawEnv.clip.x && curSplit->drawenv.clip.y == activeDrawEnv.clip.y &&
 	    curSplit->drawenv.clip.w == activeDrawEnv.clip.w && curSplit->drawenv.clip.h == activeDrawEnv.clip.h && curSplit->drawenv.dfe == activeDrawEnv.dfe &&
 	    curSplit->debugText == s_gpu.currentSplitDebugText)
@@ -947,6 +1155,7 @@ internal void AddSplit(bool semiTrans, bool textured, bool framebufferFeedback)
 	split->psxTextureOutputSTP = psxTextureOutputSTP;
 	split->psxDrawMaskSet = s_gpu.psxDrawMaskSet;
 	split->allowAnisotropic = allowAnisotropic;
+	split->sceneryDepth = s_gpu.sceneryDepth;
 	split->drawenv = activeDrawEnv;
 	split->dispenv = activeDispEnv;
 	split->debugText = s_gpu.currentSplitDebugText;
@@ -956,6 +1165,74 @@ internal void AddSplit(bool semiTrans, bool textured, bool framebufferFeedback)
 
 	split->startVertex = s_gpu.vertexIndex;
 	split->numVerts = 0;
+	split->joined = false;
+	split->mesh = s_gpu.mesh;
+	split->nextRange = 0;
+}
+
+internal void AddSplit(bool semiTrans, bool textured, bool framebufferFeedback)
+{
+	AddSplitMode(semiTrans, textured, framebufferFeedback, false);
+}
+
+// Scenery UVs are unsigned bytes with no sprite offsets. Near-plane
+// clipping and the animated UV step have already run. Test all cells
+// touched by the triangle's rectangle, including any cutout texels.
+internal bool NativeGpu_BlendOnly(const GrVertex *v, const uint16_t *prefix)
+{
+	extern int g_dbg_texturelessMode;
+	if (!prefix || g_dbg_texturelessMode) { return false; }
+	unsigned u0 = v->u, u1 = v->u, v0 = v->v, v1 = v->v;
+	for (int i = 0; i < 3; ++i)
+	{
+		if (v[i].tcx || v[i].tcy) { return false; }
+		if (v[i].u < u0) { u0 = v[i].u; }
+		if (v[i].u > u1) { u1 = v[i].u; }
+		if (v[i].v < v0) { v0 = v[i].v; }
+		if (v[i].v > v1) { v1 = v[i].v; }
+	}
+	return NativeModelPage_BlendOnly(prefix, u0, v0, u1, v1);
+}
+
+/* Bind a model's content key for this primitive only. Retail pages and the
+ * portrait override continue through their existing paths. */
+internal struct NativeModelPage AddModelSplitForFace(bool semiTrans, u16 tpage, u16 clut, const GrVertex *scenery)
+{
+	struct NativeModelPage tile=NativeModelTextures_Page(tpage, clut);
+	u32 texture = tile.handle;
+	u32 previous = s_gpu.overrideTexture;
+	int width = s_gpu.overrideTextureWidth, height = s_gpu.overrideTextureHeight;
+	if (texture != 0 && previous == 0)
+	{
+		s_gpu.overrideTexture = texture;
+		s_gpu.overrideTextureWidth = tile.width;
+		s_gpu.overrideTextureHeight = tile.height;
+	}
+	s_gpu.mesh = s_gpu.mesh && texture && !previous;
+	const bool blendOnly = semiTrans && scenery && !previous && texture && NativeGpu_BlendOnly(scenery, tile.opaquePrefix);
+	AddSplitMode(semiTrans, true, texture == 0 && NativeGpu_TPageOverlapsActiveDrawPage(tpage), blendOnly);
+	s_gpu.overrideTexture = previous;
+	s_gpu.overrideTextureWidth = width;
+	s_gpu.overrideTextureHeight = height;
+	if (previous) { tile.x=tile.y=0; }
+	return tile;
+}
+
+internal struct NativeModelPage AddModelSplit(bool semiTrans, u16 tpage, u16 clut)
+{
+	return AddModelSplitForFace(semiTrans, tpage, clut, NULL);
+}
+
+// Host RGBA draws do not sample the PSX page/CLUT pair. A negative page
+// distinguishes an atlas offset from the normal nonnegative VRAM indices.
+internal void ModelPage_Apply(struct NativeModelPage tile, GrVertex *vertices, int count)
+{
+	if (!tile.x && !tile.y) { return; }
+	for (int i=0;i<count;i++)
+	{
+		vertices[i].page=(s16)(-1-tile.x);
+		vertices[i].clut=(s16)tile.y;
+	}
 }
 
 internal void AddSpriteSplit(bool semiTrans, bool framebufferFeedback)
@@ -967,6 +1244,7 @@ internal void AddSpriteSplit(bool semiTrans, bool framebufferFeedback)
 
 void DrawSplit(const GPUDrawSplit *split)
 {
+	if (split->joined) { return; }
 	if (split->debugText)
 	{
 		NativeRenderer_PushDebugLabel(split->debugText);
@@ -987,12 +1265,14 @@ void DrawSplit(const GPUDrawSplit *split)
 		return;
 	}
 
+	NativePerf_RecordSplit(split->numVerts / 3, split->sceneryDepth, split->psxTexturedSemiTrans);
 	NativeRenderer_SetStencilMode(split->drawPrimMode); // draw with mask 0x16
 
 	NativeRenderer_SetupClipMode(&split->drawenv.clip, &split->dispenv, drawOnScreen);
 	// Resizing the offscreen target invalidates the sampler binding. Select
 	// the target before the texture used to draw its background and models.
 	NativeRenderer_SetOffscreenState(&split->drawenv.clip, !drawOnScreen);
+	NativeRenderer_UseMesh(split->mesh);
 	NativeRenderer_SetTexture(split->textureId, split->texFormat, split->allowAnisotropic);
 
 	if (split->texFormat == TF_32_BIT_RGBA)
@@ -1013,10 +1293,12 @@ void DrawSplit(const GPUDrawSplit *split)
 		// so draw this primitive-sized split twice with shader-side STP masks.
 		NativeRenderer_SetBlendMode(BM_NONE);
 		NativeRenderer_SetPSXTextureSemiTransPass(1);
+		NativeRenderer_SetSceneryDepth(split->sceneryDepth && drawOnScreen, true);
 		NativeRenderer_DrawTriangles(split->startVertex, split->numVerts / 3);
 
 		NativeRenderer_SetBlendMode(split->blendMode);
 		NativeRenderer_SetPSXTextureSemiTransPass(2);
+		NativeRenderer_SetSceneryDepth(split->sceneryDepth && drawOnScreen, false);
 		NativeRenderer_DrawTriangles(split->startVertex, split->numVerts / 3);
 
 		NativeRenderer_SetPSXTextureSemiTransPass(0);
@@ -1024,7 +1306,8 @@ void DrawSplit(const GPUDrawSplit *split)
 	else
 	{
 		NativeRenderer_SetBlendMode(split->blendMode);
-		NativeRenderer_SetPSXTextureSemiTransPass(0);
+		NativeRenderer_SetPSXTextureSemiTransPass(split->blendMode == BM_TEXEL_AVERAGE ? 3 : 0);
+		NativeRenderer_SetSceneryDepth(split->sceneryDepth && drawOnScreen, split->blendMode == BM_NONE);
 		NativeRenderer_DrawTriangles(split->startVertex, split->numVerts / 3);
 	}
 
@@ -1042,6 +1325,29 @@ internal void SetPSXMaskState(u32 code)
 //
 // Draws all polygons after AggregatePTAG
 //
+void NativeGpu_ReplayPresentation(void)
+{
+	int fill = 0;
+	for (int b = 0; b <= s_presentBatchCount; ++b)
+	{
+		while (fill < s_presentFillCount && s_presentFills[fill].afterBatch == b)
+		{
+			const NativePresentationFill *f = &s_presentFills[fill++];
+			NativeRenderer_Clear(f->rect.x, f->rect.y, f->rect.w, f->rect.h, f->r, f->g, f->b);
+		}
+		if (b == s_presentBatchCount) { break; }
+		const NativePresentationBatch *batch=&s_presentBatches[b];
+		NativeRenderer_SetPresentationAlpha(1.0f);
+		NativeRenderer_BindPresentation(batch->stream);
+		for (int i=0;i<batch->splitCount;i++) { DrawSplit(&batch->splits[i]); }
+		NativeRenderer_UseMesh(false);
+		if (b + 1 == s_presentPaletteAfterBatch)
+		{
+			NativeRenderer_ApplyTimeStopPalette();
+		}
+	}
+}
+
 void DrawAllSplits()
 {
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_DRAW_ALL_SPLITS);
@@ -1071,20 +1377,28 @@ void DrawAllSplits()
 	}
 #endif
 
+
 	// next code ideally should be called before EndScene
-	NativeRenderer_UpdateVertexBuffer(s_gpu.vertexBuffer, s_gpu.vertexIndex);
-
-	for (int i = 1; i <= s_gpu.splitIndex; i++)
+	GPUDrawSplit *draws=s_gpu.splits+1;
+	const int originalSplitCount = s_gpu.splitIndex;
+	s_gpu.splitIndex = NativeGpu_BatchIndexed(draws, originalSplitCount, s_gpu.vertexBuffer);
+	if (NativeGpu_RecordPresentation())
 	{
-		DrawSplit(&s_gpu.splits[i]);
+		draws=s_presentBatches[s_presentBatchCount-1].splits;
 	}
+	else
+	{
+		NativeGpu_ExpandRanges(draws,s_gpu.splitIndex);
+		NativeRenderer_SetPresentationAlpha(1.0f);
+		NativeRenderer_UpdateVertexBuffer(s_gpu.vertexBuffer, s_gpu.vertexIndex);
+	}
+	for (int i=0;i<s_gpu.splitIndex;++i) { DrawSplit(&draws[i]); }
+	NativeRenderer_UseMesh(false);
 
-	// Sampled before the counters are rewound: this frame has now submitted
-	// everything it was going to. Both arrays here are fixed size and silently
-	// drop work when exhausted, so their peaks are what say whether they are
-	// large enough (see platform/native_memtrack.h).
+	// Record peaks before rewinding. Hitting either guard forces an
+	// additional submission, even when the material order is unchanged.
 	NativeMemTrack_Observe(NATIVE_MEMTRACK_FRAME_VERTICES, (u32)s_gpu.vertexIndex, MAX_VERTEX_BUFFER_SIZE);
-	NativeMemTrack_Observe(NATIVE_MEMTRACK_DRAW_SPLITS, (u32)(s_gpu.splitIndex + 1), MAX_DRAW_SPLITS);
+	NativeMemTrack_Observe(NATIVE_MEMTRACK_DRAW_SPLITS, (u32)(originalSplitCount + 1), MAX_DRAW_SPLITS);
 
 	ClearSplits();
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_DRAW_ALL_SPLITS);
@@ -1214,6 +1528,7 @@ void ParsePrimitivesLinkedList(u32 *p, int singlePrimitive)
 	{
 		// walk OT_TAG linked list
 		u8 *basePacket = (u8 *)p;
+		unsigned packets = 0;
 		while (true)
 		{
 			if (basePacket == s_uiBoundary)
@@ -1227,8 +1542,11 @@ void ParsePrimitivesLinkedList(u32 *p, int singlePrimitive)
 				// world before grading it, then draw HUD primitives normally.
 				s_timeStopPaletteBoundary = NULL;
 				DrawAllSplits();
+				s_presentPaletteAfterBatch = s_presentBatchCount;
 				NativeRenderer_ApplyTimeStopPalette();
 			}
+			// A previous endpoint may be due while a large native OT is parsed.
+			if ((++packets & 511u) == 0) { Platform_SceneryCheckpoint(); }
 			const int tagLength = getlen(basePacket);
 			if (tagLength > 0)
 			{
@@ -1517,7 +1835,7 @@ internal int ProcessFlatPoly(P_TAG *polyTag)
 		// It is an official hack from SCE devs to not use DR_TPAGE and instead use null polygon
 		if (!IsNull(poly))
 		{
-			AddSplit(semiTrans, true, NativeGpu_TPageOverlapsActiveDrawPage(poly->tpage));
+			struct NativeModelPage tile = AddModelSplit(semiTrans, poly->tpage, poly->clut);
 
 			GrVertex *firstVertex = &s_gpu.vertexBuffer[s_gpu.vertexIndex];
 			MakeVertexTriangle(firstVertex, &poly->x0, &poly->x1, &poly->x2);
@@ -1525,6 +1843,7 @@ internal int ProcessFlatPoly(P_TAG *polyTag)
 			                     GET_TPAGE_DITHER(activeDrawEnv.tpage) || activeDrawEnv.dtd);
 			MakeColourTriangle(firstVertex, shadeTexOn, &poly->r0, &poly->r0, &poly->r0);
 
+			ModelPage_Apply(tile,firstVertex,3);
 			s_gpu.vertexIndex += 3;
 		}
 		return 7;
@@ -1550,7 +1869,7 @@ internal int ProcessFlatPoly(P_TAG *polyTag)
 		POLY_FT4 *poly = (POLY_FT4 *)polyTag;
 		activeDrawEnv.tpage = poly->tpage;
 
-		AddSplit(semiTrans, true, NativeGpu_TPageOverlapsActiveDrawPage(poly->tpage));
+		struct NativeModelPage tile = AddModelSplit(semiTrans, poly->tpage, poly->clut);
 
 		GrVertex *firstVertex = &s_gpu.vertexBuffer[s_gpu.vertexIndex];
 		MakeVertexQuad(firstVertex, &poly->x0, &poly->x1, &poly->x3, &poly->x2);
@@ -1560,6 +1879,7 @@ internal int ProcessFlatPoly(P_TAG *polyTag)
 
 		TriangulateQuad();
 
+		ModelPage_Apply(tile,firstVertex,6);
 		s_gpu.vertexIndex += 6;
 
 		return 9;
@@ -1596,13 +1916,20 @@ internal int ProcessGouraudPoly(P_TAG *polyTag)
 		POLY_GT3 *poly = (POLY_GT3 *)polyTag;
 		activeDrawEnv.tpage = poly->tpage;
 
-		AddSplit(semiTrans, true, NativeGpu_TPageOverlapsActiveDrawPage(poly->tpage));
+		// Prepare before choosing a batch, so PGXP resolves each corner only once.
+		// Keep a local copy because AddModelSplit may flush the vertex buffer.
+		GrVertex prepared[3];
+		MakeVertexTriangle(prepared, &poly->x0, &poly->x1, &poly->x2);
+		s_gpu.sceneryDepth = prepared[0].sceneryDepth > 0.0f;
+		struct NativeModelPage tile = AddModelSplit(semiTrans, poly->tpage, poly->clut);
+		s_gpu.sceneryDepth = false;
 
 		GrVertex *firstVertex = &s_gpu.vertexBuffer[s_gpu.vertexIndex];
-		MakeVertexTriangle(firstVertex, &poly->x0, &poly->x1, &poly->x2);
+		memcpy(firstVertex, prepared, sizeof(prepared));
 		MakeTexcoordTriangle(firstVertex, &poly->u0, &poly->u1, &poly->u2, poly->tpage, poly->clut, GET_TPAGE_DITHER(activeDrawEnv.tpage) || activeDrawEnv.dtd);
 		MakeColourTriangle(firstVertex, shadeTexOn, &poly->r0, &poly->r1, &poly->r2);
 
+		ModelPage_Apply(tile,firstVertex,3);
 		s_gpu.vertexIndex += 3;
 
 		return 9;
@@ -1629,7 +1956,7 @@ internal int ProcessGouraudPoly(P_TAG *polyTag)
 		POLY_GT4 *poly = (POLY_GT4 *)polyTag;
 		activeDrawEnv.tpage = poly->tpage;
 
-		AddSplit(semiTrans, true, NativeGpu_TPageOverlapsActiveDrawPage(poly->tpage));
+		struct NativeModelPage tile = AddModelSplit(semiTrans, poly->tpage, poly->clut);
 
 		GrVertex *firstVertex = &s_gpu.vertexBuffer[s_gpu.vertexIndex];
 		MakeVertexQuad(firstVertex, &poly->x0, &poly->x1, &poly->x3, &poly->x2);
@@ -1639,6 +1966,7 @@ internal int ProcessGouraudPoly(P_TAG *polyTag)
 
 		TriangulateQuad();
 
+		ModelPage_Apply(tile,firstVertex,6);
 		s_gpu.vertexIndex += 6;
 
 		return 12;
@@ -1971,6 +2299,82 @@ internal int ProcessPsyXPrims(P_TAG *polyTag)
 // returns processed primitive primLength in longs
 int ParsePrimitive(P_TAG *polyTag)
 {
+	const bool flatMesh=polyTag->code==NATIVE_FLAT_PACKET;
+	if ((polyTag->code==0xf0 || flatMesh) && getlen(polyTag)==2)
+	{
+		// A full field may spend several milliseconds walking the ordering
+		// table after its last model. Present a due frame during that work.
+		u32 index=((NativeSceneryPacket *)polyTag)->index;
+		const NativeSceneryTriangle *previous=NULL;
+		s_drawMesh=NativeScenery_Mesh();
+		struct NativeModelPage tile={0};
+		float ofsX,ofsY;
+		DrawEnvOffset(&ofsX,&ofsY);
+		for (;;)
+		{
+			if (!flatMesh && (index & 511u)==0) { Platform_SceneryCheckpoint(); }
+			const NativeSceneryTriangle *triangle=NativeScenery_GetTriangle(index);
+			if (!triangle) { break; }
+			// A run never crosses draw-state commands. Reuse its model split
+			// until the texture changes or AddSplit needs to flush the buffer.
+			u32 meshId=triangle->mesh, base=triangle->points;
+			const bool mesh=!triangle->racer && !flatMesh && !s_gpu.overrideTexture && activeDrawEnv.dfe &&
+			                ofsX==0 && ofsY==0 && NativePresentation_Active() &&
+			                (triangle->tpage & NATIVE_MODEL_HOST_TPAGE) &&
+			                (meshId || NativeScenery_StreamFace(triangle,&meshId,&base));
+			if (!previous || s_gpu.splits[s_gpu.splitIndex].mesh!=mesh || triangle->semiTrans || previous->semiTrans || previous->tpage!=triangle->tpage || previous->clut!=triangle->clut ||
+			    (!flatMesh && !tile.handle) ||
+			    s_gpu.vertexIndex>(int)MAX_VERTEX_BUFFER_SIZE-NATIVE_GPU_MAX_VERTICES_PER_PRIMITIVE)
+			{
+				s_gpu.sceneryDepth=!triangle->racer;
+				s_gpu.mesh=mesh;
+				if (flatMesh) { AddSplit(false,false,false); }
+				else
+				{
+					activeDrawEnv.tpage=triangle->tpage;
+					tile=AddModelSplitForFace(triangle->semiTrans,triangle->tpage,triangle->clut,
+					                            triangle->racer ? NULL : triangle->vertices);
+				}
+				s_gpu.sceneryDepth=false;
+				s_gpu.mesh=false;
+			}
+			if (s_gpu.splits[s_gpu.splitIndex].mesh)
+			{
+				const u32 flags=((u32)(tile.x>>8)<<20)|((u32)(tile.y>>8)<<25)|
+				                ((u32)(GET_TPAGE_DITHER(triangle->tpage)||activeDrawEnv.dtd)<<30);
+				for (int j=0;j<3;++j)
+				{
+					s_meshRefs[s_gpu.vertexIndex+j]=(NativeMeshRef){(meshId-1+j)|flags,base};
+				}
+			}
+			else
+			{
+				GrVertex *vertices=&s_gpu.vertexBuffer[s_gpu.vertexIndex];
+				if (!triangle->mesh) { memcpy(vertices,triangle->vertices,sizeof(triangle->vertices)); }
+				else
+				{
+					for (int j=0;j<3;j++)
+					{
+						vertices[j]=NativeGpu_ExpandMeshVertex((NativeMeshRef){meshId-1+j,base});
+						vertices[j].page=triangle->tpage&31;
+						vertices[j].clut=triangle->clut;
+					}
+				}
+				ModelPage_Apply(tile,vertices,3);
+				for (int i=0;i<3;i++)
+				{
+					vertices[i].x+=ofsX; vertices[i].y+=ofsY;
+					vertices[i].previousX+=ofsX; vertices[i].previousY+=ofsY;
+					vertices[i].dither=!flatMesh && (GET_TPAGE_DITHER(triangle->tpage)||activeDrawEnv.dtd);
+				}
+			}
+			s_gpu.vertexIndex+=3;
+			if (!triangle->nextInBatch || triangle->nextInBatch>index) { break; }
+			previous=triangle;
+			index=triangle->nextInBatch-1;
+		}
+		return 2;
+	}
 	const int primType = polyTag->code & 0xF0;
 
 	int primLength = 0;
@@ -2039,6 +2443,10 @@ int ParsePrimitive(P_TAG *polyTag)
 			if (NativeGpu_HasPendingSplits())
 			{
 				DrawAllSplits();
+			}
+			if (NativePresentation_Active() && s_presentFillCount < PRESENT_MAX_BATCHES)
+			{
+				s_presentFills[s_presentFillCount++] = (NativePresentationFill){s_presentBatchCount, rect, fill->r0, fill->g0, fill->b0};
 			}
 			ClearImage(&rect, fill->r0, fill->g0, fill->b0);
 			primLength = 3;

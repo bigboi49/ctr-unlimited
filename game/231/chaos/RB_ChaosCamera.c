@@ -1,4 +1,5 @@
 #include <common.h>
+#include <quadblock_vertices.h>
 #include <chaos/chaos_gate.h>
 #include <game/Vehicle/VehPhysForce.h>
 #include "RB_ChaosRuntime.h"
@@ -44,13 +45,13 @@ static bool Chaos_TopDownHidesQuadBlock(const struct Driver *driver, const struc
 		{0, 4, 5}, {4, 6, 5}, {6, 4, 1}, {5, 6, 2},
 		{8, 6, 7}, {7, 3, 8}, {1, 7, 6}, {2, 6, 8},
 	};
-	const int numTriangles = block->index[2] == block->index[3] ? 4 : (int)len(triangles);
+	const int numTriangles = QuadBlock_HasSecondTriangle(block) ? (int)len(triangles) : 4;
 	bool ceiling = false;
 	for (int i = 0; i < numTriangles; i++)
 	{
-		const SVec3 *a = &vertices[block->index[triangles[i][0]]].pos;
-		const SVec3 *b = &vertices[block->index[triangles[i][1]]].pos;
-		const SVec3 *c = &vertices[block->index[triangles[i][2]]].pos;
+		const SVec3 *a = &vertices[QuadBlock_VertexIndex(block, triangles[i][0])].pos;
+		const SVec3 *b = &vertices[QuadBlock_VertexIndex(block, triangles[i][1])].pos;
+		const SVec3 *c = &vertices[QuadBlock_VertexIndex(block, triangles[i][2])].pos;
 		const s64 normalY = (s64)(c->z - a->z) * (b->x - a->x) - (s64)(c->x - a->x) * (b->z - a->z);
 		if (normalY > 0)
 		{

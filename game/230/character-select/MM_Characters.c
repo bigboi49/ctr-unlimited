@@ -53,6 +53,8 @@ enum
 	MM_CHARACTER_SELECT_ICON_DECAL_OFFSET_Y = 4,
 	MM_CHARACTER_SELECT_ICON_RECT_W = 0x34,
 	MM_CHARACTER_SELECT_ICON_RECT_H = 0x21,
+	// Keep each portrait panel inside its cell; drop shadows overlap dense grids.
+	MM_CHARACTER_SELECT_PANEL_NO_SHADOW = 4,
 	MM_CHARACTER_SELECT_WHEEL_SIZE = 0xccc,
 	MM_CHARACTER_SELECT_CURSOR_LABEL_OFFSET_X = -6,
 	MM_CHARACTER_SELECT_CURSOR_LABEL_OFFSET_Y = -3,
@@ -184,6 +186,7 @@ static struct CharacterGrid *MM_Characters_ActiveGrid(void)
 // The expanded list replaces the retail grid when there are more standalone custom
 // characters than its slots, or skins to choose from; see MM_CharactersExpanded.c.
 static bool MM_CharactersExpanded_IsActive(void);
+static bool MM_CharactersExpanded_ShowRandom(int playerIndex);
 static void MM_CharactersExpanded_Prepare(void);
 static void MM_CharactersExpanded_SetMenuLayout(void);
 static void MM_CharactersExpanded_ResetCursors(void);
@@ -601,8 +604,8 @@ LAB_Characters_DrawWindows_Loop:
 	SVec3 position = {(s16)driverInst->matrix.t[0], (s16)driverInst->matrix.t[1], (s16)driverInst->matrix.t[2]};
 	rot = MM_CHARACTER_SELECT_DRIVER_ROT;
 	rot.y += MM_CHARACTER_SELECT_ANGLE[playerIndex];
-	MenuModelPreview_Present(playerIndex, &pb->rect, model, MM_Characters_PreviewHasWheels(playerIndex, *currCharacterID), &position, &rot,
-	                         MM_CHARACTER_SELECT_DISTANCE_TO_SCREEN, boolShowDrivers != 0);
+	MenuModelPreview_Present(playerIndex, &pb->rect, model, model != NULL && MM_Characters_PreviewHasWheels(playerIndex, *currCharacterID), &position, &rot,
+	                         MM_CHARACTER_SELECT_DISTANCE_TO_SCREEN, boolShowDrivers != 0 && !MM_CharactersExpanded_ShowRandom(playerIndex));
 	playerIndex++;
 	CTR_PSX_LOAD_SYMBOL_PAGE(gameTrackerPage, RETAIL_GAME_TRACKER_ASM_NAME);
 	CTR_PSX_LOAD_WORD_FROM_PAGE(transitionOffsetOrPointer, gameTrackerPage, RETAIL_GAME_TRACKER_ASM_NAME, (u32)GAME_TRACKER);
@@ -763,10 +766,21 @@ void MM_Characters_PreventOverlap(void)
 
 void MM_Characters_RestoreIDs(void)
 {
+    if (g_twin.crew)
+    {
+        Twin_EndGrid();
+        GAME_TRACKER->numPlyrNextGame=2;
+    }
 	s16 playerIndex;
-	NativeCharacterLibrary_RefreshAssets();
 	MM_ACTIVE_CHARACTER_SELECT_META = NULL;
-	LOAD_RefreshCharacterIcons();
+	if (NativeCharacterLibrary_RefreshChangedAssets())
+	{
+		LOAD_RefreshCharacterIcons();
+	}
+	else
+	{
+		LOAD_PrepareCharacterIcons();
+	}
 	MM_Characters_PrepareCustomEntries();
 	MM_CharactersExpanded_Prepare();
 
@@ -1055,6 +1069,7 @@ void MM_Characters_MenuProc(struct RectMenu *unused)
 		iconPerPlayer[playerIndex] = entry >= 0 ? entry : CRASH_BANDICOOT;
 	}
 
+    if (g_twin.garage) { MM_TwinGarage(); return; }
 	if (!MM_Characters_UpdateMenuState()) { return; }
 	if (MM_CharactersExpanded_IsActive())
 	{
@@ -1147,7 +1162,7 @@ dontDrawSelectCharacter:
 		MM_Characters_AnimateColors((u8 *)&playerColor, playerIndex, (int)(s16)(MM_CHARACTER_SELECT_FLAGS & (u16)(1 << playerIndex)));
 
 		preInputCharacterMeta = &MM_ACTIVE_CHARACTER_SELECT_META[(s16)candidateIcon];
-		MM_Characters_HandleEngineInput(playerIndex);
+
 
 		if ((MM_CHARACTER_SELECT_MENU_STATE == IN_MENU) &&
 		    // If you press the D-Pad, or Cross, Square, Triangle, Circle
@@ -1396,7 +1411,7 @@ outerPlayerLoopComplete:
 			Widescreen_CompressRect(&iconRect);
 
 			// Draw 2D Menu rectangle background
-			RECTMENU_DrawInnerRect(&iconRect, 0, GAME_TRACKER->backBuffer->otMem.uiOT);
+			RECTMENU_DrawInnerRect(&iconRect, MM_CHARACTER_SELECT_PANEL_NO_SHADOW, GAME_TRACKER->backBuffer->otMem.uiOT);
 		}
 	}
 

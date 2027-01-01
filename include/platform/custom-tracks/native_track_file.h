@@ -3,6 +3,10 @@
 
 #include <stddef.h>
 #include <platform/custom-tracks/native_track_registry.h>
+#include <platform/custom-tracks/native_track_capacity.h>
+
+/* Host texture trailers are uploaded separately from the relocatable arena. */
+enum { NATIVE_TRACK_FILE_MAX_BYTES = NATIVE_TRACK_FILE_MAX_MIB * 1024 * 1024 };
 
 enum NativeTrackFileRole
 {

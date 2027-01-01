@@ -1,6 +1,7 @@
 # The native Windows build prepares standalone tools next to the source-tree
 # assets used by development builds. Only the game target needs them.
-if(WIN32)
+option(CTR_TRACK_IMPORT_TOOLS "Set up the optional Windows xdelta importer" OFF)
+if(WIN32 AND CTR_TRACK_IMPORT_TOOLS)
     find_program(CTR_TRACK_TOOLS_POWERSHELL NAMES pwsh powershell REQUIRED)
     add_custom_target(ctr_track_tools
         COMMAND "${CTR_TRACK_TOOLS_POWERSHELL}"

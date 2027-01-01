@@ -1,4 +1,6 @@
 #include <common.h>
+#include "VehAI.h"
+#include <game/twin-turbo/TwinTurbo.h>
 
 #include "VehStartGrid.c"
 #include "VehBirth.c"
@@ -20,3 +22,10 @@
 #include "VehStuckProc.c"
 #include "VehTurbo.c"
 #include "VehTalkMask.c"
+#include "VehAIWorld.c"
+#include "VehAIRoad.c"
+#include "VehAIManoeuvre.c"
+#include "VehAICombat.c"
+#include "VehAI.c"
+#include "VehAIArcade.c"
+#include <game/twin-turbo/TwinActions.c>

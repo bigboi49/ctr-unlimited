@@ -18,6 +18,10 @@ int RB_CtrLetter_ThCollide(struct Thread *letterTh, struct Thread *driverTh, voi
 	if (sps->Input1.modelID == DYNAMIC_PLAYER)
 	{
 		driver = driverTh->object;
+		if (driver->driverID >= GAME_TRACKER->numPlyrCurrGame)
+		{
+			return 0;
+		}
 
 		posWorld.x = (s16)letterInst->matrix.t[0];
 		posWorld.y = (s16)letterInst->matrix.t[1];

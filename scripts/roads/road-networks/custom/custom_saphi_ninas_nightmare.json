@@ -1,0 +1,454 @@
+{
+  "directory": "saphi-ninas-nightmare",
+  "symbol": "custom_saphi_ninas_nightmare",
+  "identity": "saphi:125",
+  "terrain_aware": true,
+  "boundary_cost": 2,
+  "links": [
+    {
+      "from_quad": 1362,
+      "to_quad": 1370,
+      "kind": 0,
+      "takeoff": [
+        15406,
+        7434,
+        11377
+      ],
+      "landing": [
+        16224,
+        7424,
+        11454
+      ]
+    },
+    {
+      "from_quad": 1370,
+      "to_quad": 1362,
+      "kind": 0,
+      "takeoff": [
+        15406,
+        7434,
+        11377
+      ],
+      "landing": [
+        16224,
+        7424,
+        11454
+      ]
+    },
+    {
+      "from_quad": 1362,
+      "to_quad": 1401,
+      "kind": 0,
+      "takeoff": [
+        15289,
+        7469,
+        11895
+      ],
+      "landing": [
+        15406,
+        7434,
+        11377
+      ]
+    },
+    {
+      "from_quad": 1401,
+      "to_quad": 1362,
+      "kind": 0,
+      "takeoff": [
+        15289,
+        7469,
+        11895
+      ],
+      "landing": [
+        15406,
+        7434,
+        11377
+      ]
+    },
+    {
+      "from_quad": 1362,
+      "to_quad": 1342,
+      "kind": 0,
+      "takeoff": [
+        16055,
+        7459,
+        11687
+      ],
+      "landing": [
+        16224,
+        7424,
+        11454
+      ]
+    },
+    {
+      "from_quad": 1342,
+      "to_quad": 1362,
+      "kind": 0,
+      "takeoff": [
+        16055,
+        7459,
+        11687
+      ],
+      "landing": [
+        16224,
+        7424,
+        11454
+      ]
+    },
+    {
+      "from_quad": 3300,
+      "to_quad": 3367,
+      "takeoff": [
+        15002,
+        5404,
+        -4637
+      ],
+      "landing": [
+        14775,
+        5185,
+        -5821
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -771,
+        0,
+        -4023
+      ]
+    },
+    {
+      "from_quad": 3350,
+      "to_quad": 3365,
+      "takeoff": [
+        14446,
+        5403,
+        -4470
+      ],
+      "landing": [
+        14038,
+        5177,
+        -5672
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -1317,
+        0,
+        -3879
+      ]
+    },
+    {
+      "from_quad": 3349,
+      "to_quad": 3429,
+      "takeoff": [
+        13828,
+        5404,
+        -4289
+      ],
+      "landing": [
+        13292,
+        5172,
+        -5499
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -1659,
+        0,
+        -3745
+      ]
+    },
+    {
+      "from_quad": 3351,
+      "to_quad": 3429,
+      "takeoff": [
+        13375,
+        5407,
+        -4163
+      ],
+      "landing": [
+        13292,
+        5172,
+        -5499
+      ],
+      "width": 210,
+      "kind": 3,
+      "runup": 1100,
+      "launch_window": 195,
+      "launch_direction": [
+        -254,
+        0,
+        -4088
+      ]
+    },
+    {
+      "from_quad": 3351,
+      "to_quad": 3446,
+      "kind": 1,
+      "takeoff": [
+        13260,
+        5411,
+        -4145
+      ],
+      "landing": [
+        11530,
+        5318,
+        -5610
+      ],
+      "width": 92,
+      "min_speed": 16500,
+      "runup": 2350,
+      "launch_window": 175,
+      "launch_direction": [
+        -3126,
+        0,
+        -2648
+      ],
+      "launch_at_gate": true
+    },
+    {
+      "from_quad": 3745,
+      "to_quad": 3752,
+      "kind": 2,
+      "takeoff": [
+        5520,
+        5467,
+        -7750
+      ],
+      "landing": [
+        5460,
+        5184,
+        -8150
+      ],
+      "width": 135,
+      "min_speed": 0,
+      "runup": 740
+    }
+  ],
+  "manoeuvres": true,
+  "branch_checkpoints": [
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    137
+  ],
+  "areas": [
+    {
+      "quad": 61,
+      "checkpoint": 140,
+      "exclude": true
+    },
+    {
+      "quad": 70,
+      "checkpoint": 141,
+      "exclude": true
+    },
+    {
+      "quad": 63,
+      "checkpoint": 140,
+      "exclude": true
+    },
+    {
+      "quad": 107,
+      "checkpoint": 139,
+      "exclude": true
+    },
+    {
+      "quad": 62,
+      "checkpoint": 141,
+      "exclude": true
+    },
+    {
+      "quad": 71,
+      "checkpoint": 142,
+      "exclude": true
+    },
+    {
+      "quad": 109,
+      "checkpoint": 139,
+      "exclude": true
+    },
+    {
+      "quad": 104,
+      "checkpoint": 138,
+      "exclude": true
+    },
+    {
+      "quad": 72,
+      "checkpoint": 142,
+      "exclude": true
+    },
+    {
+      "quad": 254,
+      "checkpoint": 142,
+      "exclude": true
+    },
+    {
+      "quad": 108,
+      "checkpoint": 138,
+      "exclude": true
+    },
+    {
+      "quad": 256,
+      "checkpoint": 142,
+      "exclude": true
+    },
+    {
+      "quad": 255,
+      "checkpoint": 144,
+      "exclude": true
+    },
+    {
+      "quad": 257,
+      "checkpoint": 144,
+      "exclude": true
+    },
+    {
+      "quad": 240,
+      "checkpoint": 146,
+      "exclude": true
+    },
+    {
+      "quad": 210,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 241,
+      "checkpoint": 147,
+      "exclude": true
+    },
+    {
+      "quad": 211,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 242,
+      "checkpoint": 147,
+      "exclude": true
+    },
+    {
+      "quad": 226,
+      "checkpoint": 148,
+      "exclude": true
+    },
+    {
+      "quad": 1090,
+      "checkpoint": 115,
+      "exclude": true
+    },
+    {
+      "quad": 1403,
+      "checkpoint": 137,
+      "exclude": true
+    },
+    {
+      "quad": 1572,
+      "checkpoint": 103,
+      "exclude": true
+    },
+    {
+      "quad": 2398,
+      "checkpoint": 91,
+      "exclude": true
+    },
+    {
+      "quad": 2646,
+      "checkpoint": 86,
+      "exclude": true
+    },
+    {
+      "quad": 2752,
+      "checkpoint": 80,
+      "exclude": true
+    },
+    {
+      "quad": 2914,
+      "checkpoint": 76,
+      "exclude": true
+    },
+    {
+      "quad": 3709,
+      "checkpoint": 26,
+      "exclude": true
+    },
+    {
+      "quad": 3746,
+      "checkpoint": 37,
+      "exclude": true
+    },
+    {
+      "quad": 4256,
+      "checkpoint": 68,
+      "exclude": true
+    }
+  ],
+  "parallel_lane_checkpoints": [
+    137
+  ],
+  "checkpoint_successors": {
+    "39": [
+      40,
+      55
+    ],
+    "40": [
+      41,
+      55
+    ],
+    "65": [
+      54
+    ],
+    "37": [
+      38
+    ],
+    "28": [
+      37
+    ],
+    "54": [
+      66
+    ]
+  },
+  "route_splits": [
+    {
+      "entries": [
+        37,
+        38
+      ],
+      "gates": [
+        42,
+        58
+      ],
+      "joins": [
+        66,
+        66
+      ]
+    }
+  ],
+  "jump_sectors": [
+    7,
+    11
+  ]
+}

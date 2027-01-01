@@ -1,0 +1,136 @@
+{
+  "symbol": "custom_saphi_sunken_sprint",
+  "identity": "saphi:123",
+  "directory": "saphi-sunken-sprint",
+  "terrain_aware": true,
+  "manoeuvres": true,
+  "boundary_cost": 2,
+  "links": [
+    {
+      "from_quad": 1067,
+      "to_quad": 1077,
+      "takeoff": [
+        -3884,
+        1837,
+        -5856
+      ],
+      "landing": [
+        -3697,
+        896,
+        -5842
+      ],
+      "width": 190,
+      "kind": 2
+    },
+    {
+      "from_quad": 1049,
+      "to_quad": 1060,
+      "takeoff": [
+        -452,
+        1047,
+        -5812
+      ],
+      "landing": [
+        -335,
+        420,
+        -5769
+      ],
+      "width": 190,
+      "kind": 2
+    },
+    {
+      "from_quad": 1140,
+      "to_quad": 1130,
+      "takeoff": [
+        -9880,
+        407,
+        11882
+      ],
+      "landing": [
+        -9602,
+        369,
+        11470
+      ],
+      "kind": 0
+    },
+    {
+      "from_quad": 1129,
+      "to_quad": 1192,
+      "takeoff": [
+        -8490,
+        617,
+        11184
+      ],
+      "landing": [
+        -8453,
+        568,
+        11663
+      ],
+      "kind": 0
+    }
+  ],
+  "areas": [
+    {
+      "quad": 219,
+      "checkpoint": 41,
+      "exclude": true
+    },
+    {
+      "quad": 731,
+      "checkpoint": 80,
+      "exclude": true
+    },
+    {
+      "quad": 1180,
+      "checkpoint": 52,
+      "exclude": true
+    },
+    {
+      "quad": 1755,
+      "checkpoint": 111,
+      "exclude": true
+    },
+    {
+      "quad": 1837,
+      "checkpoint": 111,
+      "exclude": true
+    },
+    {
+      "quad": 1974,
+      "checkpoint": 105,
+      "exclude": true
+    },
+    {
+      "quad": 1975,
+      "checkpoint": 105,
+      "exclude": true
+    }
+  ],
+  "branch_checkpoints": [],
+  "review_notes": "Consecutive steps down at 117 and 119. No hop required. Use the welded half-edges into the clear lane at 62-63, inside the pillar.",
+  "exposure_cost": {
+    "1117": 3300,
+    "1118": 3300,
+    "1128": 2100
+  },
+  "approach_windows": [
+    {
+      "from_quad": 1130,
+      "to_quad": 1129,
+      "axis": "z",
+      "limits": [
+        11560,
+        11980
+      ]
+    },
+    {
+      "from_quad": 1192,
+      "to_quad": 1188,
+      "axis": "x",
+      "limits": [
+        -8170,
+        -7810
+      ]
+    }
+  ]
+}

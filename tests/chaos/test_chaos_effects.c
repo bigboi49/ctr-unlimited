@@ -1,15 +1,18 @@
 #include <common.h>
+#include <game/ParticleBudget.h>
 // Keep the fixture's unexpected-projection guards for the isolated effect paths.
 void TestUnexpectedCTC2(u32 value, s32 reg);
 void TestUnexpectedMTC2(u32 value, s32 reg);
 u32 TestUnexpectedMFC2(s32 reg);
 s32 TestUnexpectedMFC2_S(s32 reg);
 s32 TestUnexpectedCOP2(s32 op);
+void TestUnexpectedPgxpLoadTransform(const void *key, const s16 *rotation, const s32 *translation, int bank);
 #define CTC2 TestUnexpectedCTC2
 #define MTC2 TestUnexpectedMTC2
 #define MFC2 TestUnexpectedMFC2
 #define MFC2_S TestUnexpectedMFC2_S
 #define doCOP2 TestUnexpectedCOP2
+#define NativePgxp_LoadTransform TestUnexpectedPgxpLoadTransform
 #define CHAOS_FIXTURE_REAL_LAP_STATS
 #include <chaos/chaos_fixture.h>
 #undef CTC2
@@ -17,6 +20,7 @@ s32 TestUnexpectedCOP2(s32 op);
 #undef MFC2
 #undef MFC2_S
 #undef doCOP2
+#undef NativePgxp_LoadTransform
 
 #include <platform/native_pgxp.c>
 #include <platform/native_gte_core.c>
@@ -77,9 +81,30 @@ void UI_SaveLapTime(int numLaps, int lapTime, s16 driverID)
 }
 b32 MainGameEnd_IsCoopRace(struct GameTracker *tracker) { (void)tracker; return false; }
 b32 MainGameEnd_AdventureRaceWon(struct GameTracker *tracker) { (void)tracker; return false; }
+void UI_RaceEnd_GetDriverClock(struct Driver *driver) { driver->actionsFlagSet |= ACTION_RACE_TIMER_FROZEN; }
 void BOTS_Driver_Convert(struct Driver *driver) { driver->actionsFlagSet |= ACTION_BOT; }
+static int s_finishCameraCalls, s_finishPadStops, s_requestedStage;
+void GAMEPAD_JogCon2(struct Driver *driver, u8 value, s16 timeMS)
+{
+	CTR_TEST_CHECK(driver && value == 0 && timeMS == 0, "the staged finish stops vibration");
+	s_finishPadStops++;
+}
+void CAM_EndOfRace(struct CameraDC *camera, struct Driver *driver)
+{
+	CTR_TEST_CHECK(driver && camera == &s_tracker.cameraDC[driver->driverID], "finish camera belongs to that racer");
+	s_finishCameraCalls++;
+}
+void NativeAudio_SetTrackMusicStage(int stage)
+{
+	s_requestedStage = stage;
+}
 #define VehLap_UpdateProgress TestLapProgress
 #include <game/PlayLevel.c>
+const struct NativeLaunchOptions *NativeLaunch_Get(void)
+{
+	static const struct NativeLaunchOptions launch = {0};
+	return &launch;
+}
 #undef VehLap_UpdateProgress
 #include <game/Vehicle/VehPhysProc_Input.c>
 #include <chaos/chaos_jump_fixture.h>
@@ -643,12 +668,15 @@ static void TestIdentityCrisis(void)
 	data.metaPhys[0] = (struct MetaPhys){.offset = SPEED_CLASS_STAT_OFFSET, .size = 2, .value = {10000, 12000, 14000, 8000}};
 	g_config.speedMultiplier = 100;
 	struct Model originalModels[2] = {0};
-	struct Instance instances[2] = {{.model = &originalModels[0], .animFrame = 100}, {.model = &originalModels[1]}};
+	struct Instance *instances[] = {
+		&(struct Instance){.model = &originalModels[0], .animFrame = 100},
+		&(struct Instance){.model = &originalModels[1]},
+	};
 	struct Driver human = {
-		.driverID = 0, .instSelf = &instances[0], .heldItemID = HELD_ITEM_POTION,
+		.driverID = 0, .instSelf = instances[0], .heldItemID = HELD_ITEM_POTION,
 		.reserves = 500, .speed = 10000, .posCurr = {10, 20, 30}, .kartState = KS_SPINNING,
 	};
-	struct Driver partner = {.driverID = 1, .instSelf = &instances[1]};
+	struct Driver partner = {.driverID = 1, .instSelf = instances[1]};
 	struct Driver bot = {.driverID = 2, .actionsFlagSet = ACTION_BOT};
 	s_tracker.drivers[0] = &human;
 	s_tracker.drivers[1] = &partner;
@@ -673,7 +701,7 @@ static void TestIdentityCrisis(void)
 		               "the first human excludes every character present before their change");
 		CTR_TEST_CHECK(data.characterIDs[1] != character && data.characterIDs[1] != beforePartner && data.characterIDs[1] != NITROS_OXIDE,
 		               "the partner excludes their current character, the transformed human and bots");
-		CTR_TEST_CHECK(instances[0].model == sdata->chaosCharacterModels[character], "the existing instance uses the selected character model");
+		CTR_TEST_CHECK(instances[0]->model == sdata->chaosCharacterModels[character], "the existing instance uses the selected character model");
 		CTR_TEST_CHECK_EQ(human.const_Speed_ClassStat, data.metaPhys[0].value[engine], "the selected character supplies the driving class");
 		CTR_TEST_CHECK_EQ(s_engineStopped[0], (u32)(EngineClass_AudioClass(previousClass) * 4), "transformation stops the live class engine");
 		CTR_TEST_CHECK_EQ(s_engineStarted[0], (u32)(engine * 4), "transformation starts the selected character engine");
@@ -693,8 +721,8 @@ static void TestIdentityCrisis(void)
 	human.kartScale = 2.0f;
 	partner.kartScale = 0.5f;
 	Chaos_Activate(CHAOS_EFFECT_IDENTITY_CRISIS, 1000);
-	CTR_TEST_CHECK(s_transformationSmoke[0].owner.driverInst == &instances[0] &&
-	               s_transformationSmoke[CHAOS_TRANSFORM_SMOKE_COUNT].owner.driverInst == &instances[1],
+	CTR_TEST_CHECK(s_transformationSmoke[0].owner.driverInst == instances[0] &&
+	               s_transformationSmoke[CHAOS_TRANSFORM_SMOKE_COUNT].owner.driverInst == instances[1],
 	               "each cloud stays attached to its own moving kart");
 	CTR_TEST_CHECK(s_transformationSmoke[0].driverID == -1 &&
 	               (s_transformationSmoke[0].flagsSetColor & PARTICLE_SET_COLOR_FLAG_DRIVER_LOCAL) != 0,
@@ -725,16 +753,20 @@ static void TestIdentityCrisis(void)
 	CTR_TEST_CHECK_EQ(data.characterIDs[1], finishedCharacter, "announcement expiry does not undo a transformation");
 	Chaos_Reset();
 	CTR_TEST_CHECK(data.characterIDs[0] == CRASH_BANDICOOT && data.characterIDs[1] == COCO_BANDICOOT &&
-	               instances[0].model == &originalModels[0] && instances[1].model == &originalModels[1],
+	               instances[0]->model == &originalModels[0] && instances[1]->model == &originalModels[1],
 	               "race teardown restores both original identities, including finished humans");
 	CTR_TEST_CHECK_EQ(s_engineStarted[0], (u32)(data.MetaDataCharacters[CRASH_BANDICOOT].engineID * 4),
 	                  "race teardown restores the original character engine after mixed class changes");
 }
 
+// The fixture hosts one race at a time, just like s_tracker. Heap storage permits
+// indexing Instance headers without declaring an array of its trailing-array type.
+static struct Instance *s_racerInstances;
+
 struct RacerWorld
 {
 	struct Driver drivers[RACE_FIELD_CONFIG_MAX_RACERS];
-	struct Instance instances[RACE_FIELD_CONFIG_MAX_RACERS];
+	struct Instance *instances;
 	struct Thread threads[RACE_FIELD_CONFIG_MAX_RACERS];
 };
 
@@ -742,6 +774,8 @@ static void SetupRacers(struct RacerWorld *world, int humans, int bots)
 {
 	SetupRace(CHAOS_TRIGGER_EXTERNAL);
 	memset(world, 0, sizeof(*world));
+	memset(s_racerInstances, 0, RACE_FIELD_CONFIG_MAX_RACERS * sizeof(*s_racerInstances));
+	world->instances = s_racerInstances;
 	memset(s_tracker.drivers, 0, sizeof(s_tracker.drivers));
 	s_tracker.numPlyrCurrGame = humans;
 	s_tracker.numBotsNextGame = bots;
@@ -1030,6 +1064,106 @@ static void SetupProjectedTeleport(struct TeleportWorld *world)
 	// Retail projects from the two nodes after the surface's checkpoint.
 	s_teleportGround.checkpointIndex = 0;
 	s_projectLapProgress = true;
+}
+
+static void TestCustomCourseGates(void)
+{
+	struct TeleportWorld world;
+	SetupTeleport(&world, 1, 0);
+	struct Driver *driver = &world.racers.drivers[0];
+	struct { struct NavHeader header; struct NavFrame frames[40]; } nav = {0};
+	nav.header.numPoints = 40;
+	struct NavHeader *headers[] = {&nav.header, &nav.header, &nav.header};
+	world.level.LevNavTable = headers;
+	union {
+		u32 align;
+		u8 bytes[sizeof(struct TrackStages) + 3 * sizeof(struct TrackGate)];
+	} storage = {0};
+	struct TrackStages *course = (struct TrackStages *)storage.bytes;
+	course->format = TRACK_STAGES;
+	course->count = 3;
+	course->frames = 40;
+	course->gates[0] = (struct TrackGate){0, 13, 350, TRACK_GATE_PORTAL};
+	course->gates[1] = (struct TrackGate){14, 26, 350, TRACK_GATE_SPLIT};
+	course->gates[2] = (struct TrackGate){26, 39, 350, TRACK_GATE_FINISH};
+	for (int i = 0; i < 40; ++i)
+	{
+		nav.frames[i].pos = (SVec3){i < 14 ? 0 : 5000, 32, 100 * i};
+		nav.frames[i].goBackCount = i / 4;
+	}
+	s_tracker.levelID = NATIVE_TRACK_CUSTOM_ID_BASE;
+	s_tracker.numLaps = 3;
+	s_tracker.trafficLightsTimer = 0;
+	world.level.unk3 = course;
+	s_finishCameraCalls = s_finishPadStops = s_requestedStage = 0;
+	CTR_TEST_SECTION("an open course only counts a forward crossing inside the gate");
+	driver->checkpoint.currentIndex = 3;
+	driver->posPrev = (Vec3){500 * 256, 32 * 256, 1200 * 256};
+	driver->posCurr = (Vec3){500 * 256, 32 * 256, 1280 * 256};
+	PlayLevel_StageProgress(&s_tracker, driver, course, false, false);
+	CTR_TEST_CHECK_EQ(driver->lapIndex, 0, "passing beside the portal cannot skip a stage");
+	driver->posPrev = (Vec3){0, 32 * 256, 1280 * 256};
+	driver->posCurr = (Vec3){0, 32 * 256, 1200 * 256};
+	PlayLevel_StageProgress(&s_tracker, driver, course, false, false);
+	CTR_TEST_CHECK_EQ(driver->lapIndex, 0, "reversing through the portal does not count");
+	driver->posPrev = driver->posCurr;
+	driver->posCurr.z = 1280 * 256;
+	PlayLevel_StageProgress(&s_tracker, driver, course, false, false);
+	CTR_TEST_CHECK(driver->lapIndex == 1 && driver->posCurr.x == 5000 * 256 && driver->posCurr.z == 1400 * 256,
+	               "the stage portal places a human on the next route point");
+	CTR_TEST_CHECK_EQ(driver->distanceToFinish_checkpoint, world.nodes[3].distToFinish * 8,
+	                  "arrival keeps the global collision distance separate from stage progress");
+	CTR_TEST_CHECK_EQ(driver->distanceToFinish_curr, world.nodes[0].distToFinish * 8,
+	                  "the next timing segment starts at full length");
+	CTR_TEST_CHECK_EQ(s_requestedStage, 1, "crossing the portal requests the second stage");
+	CTR_TEST_SECTION("an alternate lane uses the same stage clock as the primary one");
+	struct { struct NavHeader header; struct NavFrame frames[40]; } branch;
+	memcpy(&branch, &nav, sizeof(nav));
+	headers[1] = &branch.header;
+	for (int j = 16; j < 25; ++j)
+	{
+		branch.frames[j].pos.x = 6000;
+		branch.frames[j].pos.z = 100 * j + 200;
+	}
+	driver->checkpoint.currentIndex = 5;
+	driver->posCurr = (Vec3){6000 * 256, 32 * 256, 2200 * 256};
+	driver->posPrev = driver->posCurr;
+	PlayLevel_StageProgress(&s_tracker, driver, course, false, false);
+	CTR_TEST_CHECK_EQ(driver->distanceToFinish_curr, 40000, "frame 20 is halfway through stage two on either lane");
+	driver->checkpoint.currentIndex = 6;
+	driver->posPrev = (Vec3){5000 * 256, 32 * 256, 2500 * 256};
+	driver->posCurr = (Vec3){5000 * 256, 32 * 256, 2580 * 256};
+	PlayLevel_StageProgress(&s_tracker, driver, course, false, false);
+	CTR_TEST_CHECK(driver->lapIndex == 2 && driver->posCurr.z == 2580 * 256,
+	               "a road checkpoint advances the clock without moving the driver");
+	driver->checkpoint.currentIndex = 9;
+	driver->posPrev.z = 3800 * 256;
+	driver->posCurr.z = 3880 * 256;
+	PlayLevel_StageProgress(&s_tracker, driver, course, false, false);
+	CTR_TEST_CHECK(driver->lapIndex == 3 && (driver->actionsFlagSet & ACTION_RACE_FINISHED),
+	               "the final gate finishes a single pass without returning to the start");
+
+	CTR_TEST_CHECK_EQ(s_requestedStage, 2, "the finish keeps the final stage active");
+	CTR_TEST_CHECK(s_finishCameraCalls == 1 && s_finishPadStops == 1, "staged finish hands off the camera and stops vibration once");
+	CTR_TEST_SECTION("a return portal loops until the selected last lap");
+	course->count = 1;
+	course->format = TRACK_PORTAL_LAP;
+	course->frames = nav.header.numPoints = 14;
+	s_tracker.numLaps = 2;
+	driver->lapIndex = 0;
+	driver->actionsFlagSet = 0;
+	driver->checkpoint.currentIndex = 9;
+	driver->posPrev = (Vec3){0, 32 * 256, 1200 * 256};
+	driver->posCurr = (Vec3){0, 32 * 256, 1280 * 256};
+	PlayLevel_StageProgress(&s_tracker, driver, course, false, false);
+	CTR_TEST_CHECK(driver->lapIndex == 1 && !driver->posCurr.z && !driver->checkpoint.currentIndex,
+	               "the first crossing returns to the start");
+	driver->checkpoint.currentIndex = 9;
+	driver->posPrev.z = 1200 * 256;
+	driver->posCurr.z = 1280 * 256;
+	PlayLevel_StageProgress(&s_tracker, driver, course, false, false);
+	CTR_TEST_CHECK(driver->lapIndex == 2 && driver->posCurr.z == 1280 * 256 && (driver->actionsFlagSet & ACTION_RACE_FINISHED),
+	               "the last crossing keeps the kart at the finish");
 }
 
 static void TestKingCrimson(void)
@@ -1575,17 +1709,17 @@ static void TestTimeStopPotionContacts(void)
 			SetupRace(CHAOS_TRIGGER_EXTERNAL);
 			sdata->chaosSettings.effects[CHAOS_EFFECT_ZA_WARUDO] = true;
 			sdata->chaosSettings.enabledCount++;
-			struct Instance karts[2] = {0};
+			struct Instance *karts[] = {&(struct Instance){0}, &(struct Instance){0}};
 			struct Thread drivers[2] = {0};
 			for (int i = 0; i < 2; i++)
 			{
-				drivers[i] = (struct Thread){.modelIndex = DYNAMIC_PLAYER, .object = s_tracker.drivers[i], .inst = &karts[i]};
-				karts[i].thread = &drivers[i];
-				s_tracker.drivers[i]->instSelf = &karts[i];
+				drivers[i] = (struct Thread){.modelIndex = DYNAMIC_PLAYER, .object = s_tracker.drivers[i], .inst = karts[i]};
+				karts[i]->thread = &drivers[i];
+				s_tracker.drivers[i]->instSelf = karts[i];
 			}
-			karts[1].matrix.t[0] = 1000;
+			karts[1]->matrix.t[0] = 1000;
 			struct Model model = {.id = models[color]};
-			struct MineWeapon mine = {.instParent = &karts[0]};
+			struct MineWeapon mine = {.instParent = karts[0]};
 			struct Instance potion = {.model = &model};
 			struct Thread thread = {.flags = MINE, .modelIndex = models[color], .inst = &potion, .object = &mine};
 			potion.thread = &thread;
@@ -1593,15 +1727,15 @@ static void TestTimeStopPotionContacts(void)
 			CTR_TEST_CHECK(Chaos_DeferImpact(CHAOS_IMPACT_MINE_DRIVER, &thread, &drivers[0], NULL), "potion contact is retained while time is stopped");
 
 			// Retail potion contact uses a 3D radius of 80 units (0x1900 squared).
-			karts[0].matrix.t[0] = scenario == TARGET_NEAR ? 79 : 80;
+			karts[0]->matrix.t[0] = scenario == TARGET_NEAR ? 79 : 80;
 			if (scenario == TARGET_ABOVE)
 			{
-				karts[0].matrix.t[0] = 0;
-				karts[0].matrix.t[1] = 80;
+				karts[0]->matrix.t[0] = 0;
+				karts[0]->matrix.t[1] = 80;
 			}
 			if (scenario == DIFFERENT_TARGET_NEAR)
 			{
-				karts[1].matrix.t[0] = 0;
+				karts[1]->matrix.t[0] = 0;
 			}
 			if (scenario == ORIGINAL_TARGET_DEAD)
 			{
@@ -1772,6 +1906,33 @@ static void TestThreadOwnerTable(void)
 	s_tracker.JitPools.thread = (struct JitPool){0};
 	Chaos_InitThreadOwners();
 	CTR_TEST_CHECK(sdata->chaosThreadOwners == NULL, "an empty thread pool clears the old table reference");
+}
+
+static void TestHazardParticlePriority(void)
+{
+	CTR_TEST_SECTION("a saturated kart effects pool still emits hazard sprites");
+	struct RacerWorld world;
+	SeedPersonalTimeStop(&world, 2, 0);
+	struct Particle particles[PARTICLE_RACE_CAPACITY + PARTICLE_FLAME_LIFE + 1] = {0};
+	SetupParticleOwnerPool(particles, len(particles));
+	s_tracker.numParticles = 0;
+	s_tracker.particleList_ordinary = NULL;
+	LIST_Clear(&s_tracker.JitPools.particle.free);
+	for (int i = 0; i < (int)len(particles); i++)
+	{
+		LIST_AddFront(&s_tracker.JitPools.particle.free, (void *)&particles[i]);
+	}
+	for (int i = 0; i < PARTICLE_RACE_CAPACITY; i++)
+	{
+		CTR_TEST_CHECK(TestRealParticleInit(PARTICLE_PRIORITY_NORMAL, NULL, NULL) != NULL, "normal effects still receive their full original pool");
+	}
+	for (int i = 0; i <= PARTICLE_FLAME_LIFE; i++)
+	{
+		CTR_TEST_CHECK(TestRealParticleInit(PARTICLE_PRIORITY_NORMAL, NULL, NULL) == NULL, "kart smoke cannot steal a protected slot");
+		CTR_TEST_CHECK(TestRealParticleInit(PARTICLE_PRIORITY_HAZARD, NULL, NULL) != NULL, "the entire active flame can spawn");
+	}
+	CTR_TEST_CHECK(TestRealParticleInit(PARTICLE_PRIORITY_HAZARD, NULL, NULL) == NULL, "the expanded pool remains bounded");
+	CTR_TEST_CHECK_EQ(s_tracker.numParticles, (int)len(particles), "refused requests do not change live counts");
 }
 
 static void TestParticleOwnerTable(void)
@@ -2189,6 +2350,50 @@ static void TestPersonalQueuedVoices(void)
 	CTR_TEST_CHECK_EQ(sdata->chaosRuntime.xaOwner, CHAOS_AUDIO_PLAYER_2, "the selected mask warning retains the immune controller for mixer filtering");
 }
 
+static void TestPhysicsAIRacerOwnership(void)
+{
+	CTR_TEST_SECTION("sixteen shared-physics karts never collide with themselves or duplicate pair searches");
+	struct RacerWorld world;
+	SetupRacers(&world, 1, RACE_FIELD_CONFIG_MAX_RACERS - 1);
+	memset(s_collisionPairs, 0, sizeof(s_collisionPairs));
+	s_recordCollisionPairs = true;
+	for (int i = 0; i < RACE_FIELD_CONFIG_MAX_RACERS; i++)
+	{
+		world.drivers[i].drivingAI.enabled = i > 0;
+		world.drivers[i].actionsFlagSet = 0;
+		s_collisionDriver = i;
+		VehPhysForce_CollideDrivers(&world.threads[i], &world.drivers[i]);
+	}
+	s_recordCollisionPairs = false;
+	for (int i = 0; i < RACE_FIELD_CONFIG_MAX_RACERS; i++)
+	{
+		CTR_TEST_CHECK_EQ(s_collisionPairs[i][i], 0, "a kart is never its own collision candidate");
+		for (int j = i + 1; j < RACE_FIELD_CONFIG_MAX_RACERS; j++)
+		{
+			CTR_TEST_CHECK_EQ(s_collisionPairs[i][j] + s_collisionPairs[j][i], 1, "each distinct pair is searched once regardless of controller ownership");
+		}
+	}
+	CTR_TEST_SECTION("an AI finish records its time without becoming a human or reverting to scripted motion");
+	struct Driver *last = &world.drivers[RACE_FIELD_CONFIG_MAX_RACERS - 1];
+	last->lapIndex = 2;
+	last->driverRank = 0;
+	sdata->numPlayersFinishedRace = 0;
+	int savedLapTimes = s_teleportSavedLaps;
+	PlayLevel_CrossFinishLine(last, false, false);
+	CTR_TEST_CHECK_EQ(last->lapIndex, 3, "slot sixteen can complete a three-lap race");
+	CTR_TEST_CHECK((last->actionsFlagSet & (ACTION_RACE_FINISHED | ACTION_RACE_TIMER_FROZEN)) == (ACTION_RACE_FINISHED | ACTION_RACE_TIMER_FROZEN), "AI finishes freeze the real race time");
+	CTR_TEST_CHECK((last->actionsFlagSet & ACTION_BOT) == 0 && last->drivingAI.enabled, "finishing retains shared physics for restart and race-end transitions");
+	CTR_TEST_CHECK_EQ(s_teleportSavedLaps, savedLapTimes, "AI lap times do not write a human HUD slot");
+	CTR_TEST_SECTION("the spectator viewport's AI cannot write player lap records");
+	s_tracker.spectatorRace = true;
+	s_tracker.gameMode1 = ARCADE_MODE;
+	world.drivers[0].drivingAI.enabled = true;
+	world.drivers[0].lapIndex = 2;
+	PlayLevel_CrossFinishLine(&world.drivers[0], false, false);
+	CTR_TEST_CHECK_EQ(world.drivers[0].lapIndex, 3, "the spectator viewport racer completes laps normally");
+	CTR_TEST_CHECK_EQ(s_teleportSavedLaps, savedLapTimes, "an AI in slot zero does not save personal lap records");
+}
+
 static void TestExpandedHazardCollision(void)
 {
 	CTR_TEST_SECTION("hazards check contact through the last racer slot");
@@ -2434,22 +2639,22 @@ static void TestTimeStop(void)
 	Chaos_Activate(CHAOS_EFFECT_ZA_WARUDO, 1000);
 	const int mineModels[] = {PU_EXPLOSIVE_CRATE, STATIC_BEAKER_RED, STATIC_BEAKER_GREEN};
 	struct Thread mines[3] = {0};
-	struct Instance mineInstances[3] = {0};
+	struct Instance *mineInstances[] = {&(struct Instance){0}, &(struct Instance){0}, &(struct Instance){0}};
 	struct MineWeapon mineObjects[3] = {0};
 	struct Model mineModelData[3] = {0};
 	const int collisionsBeforeMines = s_deferredCollisions;
 	const int nitroBlastsBefore = s_deferredNitroBlasts;
 	for (int i = 0; i < (int)len(mines); i++)
 	{
-		mines[i] = (struct Thread){.flags = MINE, .modelIndex = mineModels[i], .inst = &mineInstances[i], .object = &mineObjects[i]};
-		mineInstances[i].thread = &mines[i];
+		mines[i] = (struct Thread){.flags = MINE, .modelIndex = mineModels[i], .inst = mineInstances[i], .object = &mineObjects[i]};
+		mineInstances[i]->thread = &mines[i];
 		mineModelData[i].id = mineModels[i];
-		mineInstances[i].model = &mineModelData[i];
-		mineInstances[i].instDef = &levelMineDefinition;
+		mineInstances[i]->model = &mineModelData[i];
+		mineInstances[i]->instDef = &levelMineDefinition;
 		mineObjects[i].instParent = &botInstance;
 		CTR_TEST_CHECK(Chaos_DeferImpact(CHAOS_IMPACT_MINE_DRIVER, &mines[i], &humanThread, NULL),
 		               "touching a world Nitro or potion records the human contact without detonating it");
-		mineInstances[i].instDef = NULL;
+		mineInstances[i]->instDef = NULL;
 		mineObjects[i].instParent = &humanInstance;
 		CTR_TEST_CHECK(Chaos_DeferImpact(CHAOS_IMPACT_MINE_DRIVER, &mines[i], &humanThread, NULL),
 		               "human-owned Nitro and potions also defer contact with another human");
@@ -2692,6 +2897,35 @@ static void TestWobbleSteering(void)
 	    "replacement preserves unrelated gravity and its ordering");
 	CTR_TEST_CHECK(memcmp(&items, &sdata->chaosRuntime.players[0].active[2], sizeof(items)) == 0,
 	    "replacement preserves unrelated item restrictions");
+}
+
+static void TestTurboVisualExhaustion(void)
+{
+	CTR_TEST_SECTION("Exhausted visual pools never change earned boosts or publish half a flame pair");
+	SetupRace(CHAOS_TRIGGER_EXTERNAL);
+	struct Thread thread = {.modelIndex = DYNAMIC_ROBOT_CAR};
+	struct Instance inst = {.thread = &thread};
+	const struct Driver initial = {.driverID = 8, .instSelf = &inst, .kartState = KS_NORMAL, .speedApprox = 12345,
+	                               .const_SingleTurboSpeed = 1000, .const_SacredFireSpeed = 2000};
+	for (int scenario = 0; scenario < 3; scenario++)
+	{
+		struct Driver driver = initial;
+		s_fireSecondaryAvailable = scenario != 0;
+		s_firePrimaryAvailable = scenario == 2;
+		s_fireSecondaryFreed = 0;
+		s_fireTurbo = (struct Turbo){0};
+		s_fireSecondary = (struct Instance){0};
+		VehFire_Increment(&driver, 1000, POWER_SLIDE_HANG_TIME, 128);
+		CTR_TEST_CHECK(driver.reserves == 1000 && driver.fireSpeedCap == 1500 && driver.speedApprox == initial.speedApprox,
+		               "both allocation failures preserve the ordinary reserve and fire-level grant without moving the kart");
+		CTR_TEST_CHECK_EQ(s_fireSecondaryFreed, scenario == 1, "a primary allocation failure returns its reserved secondary instance");
+		if (scenario == 2)
+		{
+			CTR_TEST_CHECK(s_fireTurbo.inst == &s_fireSecondary && s_fireSecondary.thread == &s_fireThread && s_fireTurbo.driver == &driver,
+			               "a complete effect binds both flames to the same owning thread");
+		}
+	}
+	s_firePrimaryAvailable = s_fireSecondaryAvailable = false;
 }
 
 static void TestDefectiveBoosts(void)
@@ -3654,7 +3888,7 @@ static void TestFreshStart(void)
 {
 	CTR_TEST_SECTION("Fresh Start replays a human-only start without resetting the race clock");
 	SetupRace(CHAOS_TRIGGER_EXTERNAL);
-	struct Instance instances[2] = {0};
+	struct Instance *instances[] = {&(struct Instance){0}, &(struct Instance){0}};
 	struct Thread threads[2] = {0};
 	struct Icon icon = {0};
 	icon.texLayout.u1 = 24;
@@ -3669,9 +3903,9 @@ static void TestFreshStart(void)
 	for (int i = 0; i < 2; i++)
 	{
 		struct Driver *driver = s_tracker.drivers[i];
-		driver->instSelf = &instances[i];
+		driver->instSelf = instances[i];
 		s_tracker.cameraDC[i].driverToFollow = driver;
-		instances[i].thread = &threads[i];
+		instances[i]->thread = &threads[i];
 		driver->posCurr = (Vec3){100, 100000, 200};
 		driver->velocity = (Vec3){100, 200, 300};
 		driver->quadBlockHeight = -500;
@@ -3720,7 +3954,7 @@ static void TestFreshStart(void)
 	}
 	CTR_TEST_CHECK(sdata->chaosRuntime.restart[0].floating && sdata->chaosRuntime.restart[0].mask != NULL, "an airborne kart is held by its own rescue mask");
 	CTR_TEST_CHECK_EQ(s_restartFallPoses, 1, "the suspended kart reuses the retail rescue falling pose");
-	CTR_TEST_CHECK(!sdata->chaosRuntime.restart[1].floating && instances[1].animIndex == 0 && instances[1].animFrame == 20, "grounded karts return directly to the neutral forward-facing frame");
+	CTR_TEST_CHECK(!sdata->chaosRuntime.restart[1].floating && instances[1]->animIndex == 0 && instances[1]->animFrame == 20, "grounded karts return directly to the neutral forward-facing frame");
 	for (int i = 0; i < 2; i++)
 	{
 		CTR_TEST_CHECK(Chaos_ConsumeCameraBlend(&s_tracker.cameraDC[i]), "each human's camera starts the existing recovery blend at activation");
@@ -4442,6 +4676,12 @@ static void TestSenileMask(void)
 
 int main(void)
 {
+	setvbuf(stdout, NULL, _IONBF, 0);
+	s_racerInstances = calloc(RACE_FIELD_CONFIG_MAX_RACERS, sizeof(*s_racerInstances));
+	if (s_racerInstances == NULL)
+	{
+		CtrTest_Bail("racer instance fixture allocation must succeed");
+	}
 	TestSteeringAndDriverScope();
 	TestSabotage();
 	TestHydraulics();
@@ -4457,6 +4697,7 @@ int main(void)
 	TestTeleport();
 	TestKingCrimson();
 	TestTeleportProgressProjection();
+	TestCustomCourseGates();
 	TestDefectiveTeleport();
 	TestTimeStop();
 	TestPersonalTimeStopOwnership();
@@ -4466,12 +4707,15 @@ int main(void)
 	TestPersonalViewportHud();
 	TestExcludedPlayerHud();
 	TestPersonalQueuedVoices();
+	TestHazardParticlePriority();
 	TestParticleOwnerTable();
 	TestPersonalTimeStopContacts();
 	TestExpandedHazardCollision();
+	TestPhysicsAIRacerOwnership();
 	TestTimeStopPotionContacts();
 	TestWobbleSteering();
 	TestNoReserves();
+	TestTurboVisualExhaustion();
 	TestDefectiveBoosts();
 	TestThisIsFire();
 	TestNoItems();
@@ -4491,5 +4735,6 @@ int main(void)
 	TestAnxiousMask();
 	TestHopInputAndCloudOwnership();
 	TestDriverApplication();
+	free(s_racerInstances);
 	return CtrTest_Summary();
 }

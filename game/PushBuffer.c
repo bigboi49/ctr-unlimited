@@ -1,6 +1,8 @@
 #include <common.h>
+#include <game/twin-turbo/TwinTurbo.h>
 #include <platform/graphics/native_draw_distance.h>
 #include <platform/native_pgxp.h>
+#include <platform/graphics/native_presentation.h>
 
 
 void PushBuffer_Init(struct PushBuffer *pb, int id, int total)
@@ -866,6 +868,7 @@ void PushBuffer_UpdateFrustum(struct PushBuffer *pb)
 	*(s16 *)&pb->data6[0] = retX + cameraPosX;
 	*(s16 *)&pb->data6[2] = retY + cameraPosY;
 	*(s16 *)&pb->data6[4] = retZ + cameraPosZ;
+	NativePresentation_CaptureCullingView(pb);
 	return;
 }
 
@@ -970,7 +973,7 @@ void PushBuffer_FadeAllWindows()
 {
 	struct GameTracker *gGT = sdata->gGT;
 
-	for (int i = 0; i < gGT->numPlyrCurrGame; i++)
+	for (int i = 0; i < Twin_Views(gGT); i++)
 	{
 		PushBuffer_FadeOneWindow(&gGT->pushBuffer[i]);
 	}

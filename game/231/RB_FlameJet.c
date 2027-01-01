@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/ParticleBudget.h>
 
 extern struct BoundingBox fjBounds;
 
@@ -23,7 +24,7 @@ struct ParticleEmitter emSet_fjHeat[0xb] = {[0] =
                                                         {
                                                             .particle_funcPtr = 0,
                                                             .particle_colorFlags = 0xA1,
-                                                            .particle_lifespan = 6,
+                                                            .particle_lifespan = PARTICLE_HEAT_LIFE,
                                                             .particle_Type = 1,
                                                         }
 
@@ -173,7 +174,7 @@ struct ParticleEmitter emSet_fjFire[0x8] = {[0] =
                                                         {
                                                             .particle_funcPtr = 0,
                                                             .particle_colorFlags = 0xA1,
-                                                            .particle_lifespan = 7,
+                                                            .particle_lifespan = PARTICLE_FLAME_LIFE,
                                                             .particle_Type = 0,
                                                         }
 
@@ -287,7 +288,7 @@ void RB_FlameJet_Particles(struct Instance *inst, struct FlameJet *fjObj)
 	struct Particle *particle1;
 	struct Particle *particle2;
 
-	particle1 = Particle_Init(0, GAME_TRACKER->iconGroup[0xA], &emSet_fjFire[0]);
+	particle1 = Particle_Init(PARTICLE_PRIORITY_HAZARD, GAME_TRACKER->iconGroup[0xA], &emSet_fjFire[0]);
 
 	// fire particle
 	if (particle1 != 0)
@@ -326,7 +327,7 @@ void RB_FlameJet_Particles(struct Instance *inst, struct FlameJet *fjObj)
 		return;
 	}
 
-	particle2 = Particle_Init(0, (struct IconGroup *)GAME_TRACKER->ptrSparkle, &emSet_fjHeat[0]);
+	particle2 = Particle_Init(PARTICLE_PRIORITY_HAZARD, (struct IconGroup *)GAME_TRACKER->ptrSparkle, &emSet_fjHeat[0]);
 
 	// heat particle
 	if (particle2 != 0)

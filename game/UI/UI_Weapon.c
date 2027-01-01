@@ -1,5 +1,7 @@
 #include <common.h>
 #include <widescreen.h>
+#include <game/Vehicle/VehItemOptions.h>
+#include <game/Vehicle/VehItemEffects.h>
 
 enum UIWeaponConstants
 {
@@ -34,6 +36,8 @@ enum UIWeaponConstants
 
 static const u32 UI_WEAPON_BG_SHINE_COLOR = 0xff0000u;
 
+#include "UI_RaceItemIcons.c"
+
 // Draw weapon and wumpa fruit in HUD
 void UI_Weapon_DrawSelf(s16 posX, s16 posY, s16 scale, struct Driver *d)
 
@@ -49,6 +53,10 @@ void UI_Weapon_DrawSelf(s16 posX, s16 posY, s16 scale, struct Driver *d)
 	// If you do have "no weapon icon"
 	if (itemID == UI_WEAPON_ITEM_NONE)
 	{
+		if (d->raceItems.drops)
+		{
+			UI_BoxDrawExtra(itemID, posX, posY, scale, d);
+		}
 		return;
 	}
 
@@ -93,10 +101,10 @@ void UI_Weapon_DrawSelf(s16 posX, s16 posY, s16 scale, struct Driver *d)
 		}
 
 		// If this weapon has a quantity (3 missiles)
-		if (d->numHeldItems != 0)
+		if (d->numHeldItems != 0 && itemID <= HELD_ITEM_TURBO_3X)
 		{
 			int quantityX = posX;
-			const struct Icon *icon = gGT->ptrIcons[iconID];
+			const struct Icon *icon = gGT->ptrIcons[itemID == HELD_ITEM_TURBO_3X ? UI_WEAPON_ICON_BASE : iconID];
 			if (icon != NULL)
 			{
 				int iconWidth = ((icon->texLayout.v2 - icon->texLayout.v0) * scale) >> 12;
@@ -110,55 +118,29 @@ void UI_Weapon_DrawSelf(s16 posX, s16 posY, s16 scale, struct Driver *d)
 	// if roulette shuffle
 	else
 	{
-		itemID = 0;
 		pos.x = posX;
 		pos.y = posY;
-
-		// If game is not paused
-		if ((gGT->gameMode1 & PAUSE_ALL) == 0)
+		unsigned int frame = (gGT->gameMode1 & PAUSE_ALL) ? 0 : (unsigned int)rand();
+		if (VehRaceItems_Standard())
 		{
-			// random item
-			itemID = rand();
-
-			// If you're not in Battle Mode
-			if ((gGT->gameMode1 & BATTLE_MODE) == 0)
+			itemID = VehRaceItems_Preview(frame);
+		}
+		else
+		{
+			bool battle = (gGT->gameMode1 & BATTLE_MODE) != 0;
+			itemID = frame % (battle ? UI_WEAPON_ROULETTE_BATTLE_COUNT : UI_WEAPON_ROULETTE_RACING_COUNT);
+			if (itemID == UI_WEAPON_ITEM_SPRING)
 			{
-				itemID = itemID % UI_WEAPON_ROULETTE_RACING_COUNT;
-
-				// replace spring with turbo
-				if (itemID == UI_WEAPON_ITEM_SPRING)
-				{
-					goto LAB_800508ec;
-				}
+				itemID = UI_WEAPON_ITEM_TURBO;
 			}
-
-			// if Battle Mode
-			else
+			if (battle && itemID == UI_WEAPON_ITEM_CLOCK)
 			{
-				itemID = itemID % UI_WEAPON_ROULETTE_BATTLE_COUNT;
-
-				// replace spring
-				if (itemID == UI_WEAPON_ITEM_SPRING)
-				{
-				LAB_800508ec:
-					itemID = UI_WEAPON_ITEM_TURBO;
-				}
-
-				// replace clock
-				else if (itemID == UI_WEAPON_ITEM_CLOCK)
-				{
-					itemID = UI_WEAPON_ITEM_BOMB;
-				}
-
-				// replace warpball
-				else if (itemID == UI_WEAPON_ITEM_WARPBALL)
-				{
-					itemID = UI_WEAPON_ITEM_TNT;
-				}
+				itemID = UI_WEAPON_ITEM_BOMB;
 			}
-
-			// only change icon once per 2 frames,
-			// take advantage of unused padding
+			if (battle && itemID == UI_WEAPON_ITEM_WARPBALL)
+			{
+				itemID = UI_WEAPON_ITEM_TNT;
+			}
 		}
 
 		// if timer is not finished
@@ -177,6 +159,18 @@ void UI_Weapon_DrawSelf(s16 posX, s16 posY, s16 scale, struct Driver *d)
 		posY = pos.y;
 	}
 
+	if (d->raceItems.drops || itemID >= HELD_ITEM_TURBO_3X)
+	{
+		UI_BoxDrawExtra(itemID, posX, posY, scale, d);
+	}
+	if (itemID == HELD_ITEM_TURBO_3X)
+	{
+		iconID = UI_WEAPON_ICON_BASE + HELD_ITEM_TURBO;
+	}
+	else if (itemID >= HELD_ITEM_TURBO_3X)
+	{
+		return;
+	}
 	DecalHUD_DrawWeapon(
 	    // pointer to icon, from array of icon pointers
 	    gGT->ptrIcons[iconID],

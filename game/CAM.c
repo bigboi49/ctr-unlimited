@@ -1,5 +1,10 @@
 #include <common.h>
+#include "RenderLevel/TrackSky.h"
 #include <math.h>
+#include "CAM/CAM_Spectator.h"
+#include "CAM/CAM_GridIntro.h"
+#include <game/twin-turbo/TwinTurbo.h>
+#include <game/Vehicle/VehStages.h>
 #include <platform/native_pgxp.h>
 #include <platform/config/native_config.h>
 #include <platform/config/native_camera_preferences.h>
@@ -149,6 +154,7 @@ static u32 CAM_SkyboxGlow_ClearGradientColor(void)
 
 void CAM_SkyboxGlow(struct SkyboxGlowGradient *grad, struct PushBuffer *pb, struct PrimMem *primMem, u32 *ptrOT)
 {
+	struct NativeSkyBlend skyBlend = TrackSky_ForView(pb);
 	s32 tilt = CAM_SkyboxGlow_CalcTilt(pb);
 	s32 centerY1 = CAM_SkyboxGlow_CalcCenterY(pb);
 	s32 centerY2 = CAM_SkyboxGlow_CalcCenterY(pb);
@@ -161,8 +167,8 @@ void CAM_SkyboxGlow(struct SkyboxGlowGradient *grad, struct PushBuffer *pb, stru
 		s32 toRight = centerY2 - grad->pointTo + tilt;
 		s32 fromLeft = centerY1 - grad->pointFrom - tilt;
 		s32 fromRight = centerY1 - grad->pointFrom + tilt;
-		u32 colorFrom = grad->colorFrom & 0xffffff;
-		u32 colorTo = grad->colorTo & 0xffffff;
+		u32 colorFrom = NativeTrackEnvironment_Color(grad->colorFrom & 0xffffff, skyBlend.horizon, skyBlend.weight);
+		u32 colorTo = NativeTrackEnvironment_Color(grad->colorTo & 0xffffff, skyBlend.top, skyBlend.weight);
 		u32 mask = 0;
 
 		if (toLeft >= 0)
@@ -227,7 +233,7 @@ void CAM_SkyboxGlow(struct SkyboxGlowGradient *grad, struct PushBuffer *pb, stru
 
 			if (CAM_SkyboxGlow_HasClearGradient(i))
 			{
-				CAM_SkyboxGlow_EmitF3(primMem, ptrOT, CAM_SkyboxGlow_ClearGradientColor(), fromX, 0, CAM_SkyboxGlow_PackXY(0, fromLeft));
+				CAM_SkyboxGlow_EmitF3(primMem, ptrOT, NativeTrackEnvironment_Color(CAM_SkyboxGlow_ClearGradientColor(), skyBlend.top, skyBlend.weight), fromX, 0, CAM_SkyboxGlow_PackXY(0, fromLeft));
 			}
 			break;
 		}
@@ -244,7 +250,7 @@ void CAM_SkyboxGlow(struct SkyboxGlowGradient *grad, struct PushBuffer *pb, stru
 
 			if (CAM_SkyboxGlow_HasClearGradient(i))
 			{
-				CAM_SkyboxGlow_EmitF3(primMem, ptrOT, CAM_SkyboxGlow_ClearGradientColor(), fromX, 0, CAM_SkyboxGlow_PackXY(0, fromLeft));
+				CAM_SkyboxGlow_EmitF3(primMem, ptrOT, NativeTrackEnvironment_Color(CAM_SkyboxGlow_ClearGradientColor(), skyBlend.top, skyBlend.weight), fromX, 0, CAM_SkyboxGlow_PackXY(0, fromLeft));
 			}
 			break;
 		}
@@ -260,7 +266,7 @@ void CAM_SkyboxGlow(struct SkyboxGlowGradient *grad, struct PushBuffer *pb, stru
 
 			if (CAM_SkyboxGlow_HasClearGradient(i))
 			{
-				CAM_SkyboxGlow_EmitF3(primMem, ptrOT, CAM_SkyboxGlow_ClearGradientColor(), fromX, screenWidthXY, fromRightXY);
+				CAM_SkyboxGlow_EmitF3(primMem, ptrOT, NativeTrackEnvironment_Color(CAM_SkyboxGlow_ClearGradientColor(), skyBlend.top, skyBlend.weight), fromX, screenWidthXY, fromRightXY);
 			}
 			break;
 		}
@@ -278,7 +284,7 @@ void CAM_SkyboxGlow(struct SkyboxGlowGradient *grad, struct PushBuffer *pb, stru
 
 			if (CAM_SkyboxGlow_HasClearGradient(i))
 			{
-				CAM_SkyboxGlow_EmitF3(primMem, ptrOT, CAM_SkyboxGlow_ClearGradientColor(), fromX, screenWidthXY, fromRightXY);
+				CAM_SkyboxGlow_EmitF3(primMem, ptrOT, NativeTrackEnvironment_Color(CAM_SkyboxGlow_ClearGradientColor(), skyBlend.top, skyBlend.weight), fromX, screenWidthXY, fromRightXY);
 			}
 			break;
 		}
@@ -291,7 +297,7 @@ void CAM_SkyboxGlow(struct SkyboxGlowGradient *grad, struct PushBuffer *pb, stru
 
 			if (CAM_SkyboxGlow_HasClearGradient(i))
 			{
-				CAM_SkyboxGlow_EmitF4(primMem, ptrOT, CAM_SkyboxGlow_ClearGradientColor(), 0, screenWidthXY, CAM_SkyboxGlow_PackXY(0, fromLeft), fromRightXY);
+				CAM_SkyboxGlow_EmitF4(primMem, ptrOT, NativeTrackEnvironment_Color(CAM_SkyboxGlow_ClearGradientColor(), skyBlend.top, skyBlend.weight), 0, screenWidthXY, CAM_SkyboxGlow_PackXY(0, fromLeft), fromRightXY);
 			}
 			break;
 		}
@@ -301,7 +307,7 @@ void CAM_SkyboxGlow(struct SkyboxGlowGradient *grad, struct PushBuffer *pb, stru
 
 void CAM_ClearScreen(struct GameTracker *gGT)
 {
-	s8 numPlyr = gGT->numPlyrCurrGame;
+	s8 numPlyr = Twin_Views(gGT);
 	s8 swap = gGT->swapchainIndex;
 	struct Level *level1 = gGT->level1;
 	struct DB *backDB = gGT->backBuffer;
@@ -375,6 +381,10 @@ void CAM_Init(struct CameraDC *cDC, s32 cameraID, struct Driver *d, struct PushB
 	PROC_BirthWithObject(0x30f, CAM_ThTick, sdata->s_camera, NULL)->inst = (struct Instance *)cDC;
 
 	memset(cDC, 0, sizeof(struct CameraDC));
+	if (cameraID == 0)
+	{
+		CAM_Spectator_Reset();
+	}
 
 	// needed or L2 breaks
 	cDC->cameraID = cameraID;
@@ -397,7 +407,6 @@ s32 CAM_Path_GetNumPoints(void)
 {
 	struct GameTracker *gGT;
 	struct Level *level1;
-	struct SpawnType1 *ptrSpawnType1;
 	s16 *introCam;
 	u16 uVar4;
 
@@ -410,14 +419,7 @@ s32 CAM_Path_GetNumPoints(void)
 		return 0;
 	}
 
-	ptrSpawnType1 = level1->ptrSpawnType1;
-	if (ptrSpawnType1->count < 3)
-	{
-		return 0;
-	}
-
-	void **ptrs = ST1_GETPOINTERS(ptrSpawnType1);
-	introCam = ptrs[ST1_CAMERA_PATH];
+	introCam = (s16 *)GridIntro_CoursePath(level1);
 	if (introCam == NULL)
 	{
 		return 0;
@@ -840,13 +842,21 @@ void CAM_StartLine_FlyIn(struct FlyInData *flyInData, s16 maxFrames, s32 frame, 
 
 	ConvertRotToMatrix(&matrix, &rot);
 
-	CAM_StartLine_FlyIn_FixY(&lev->DriverSpawn[1].pos);
-	CAM_StartLine_FlyIn_FixY(&lev->DriverSpawn[2].pos);
-	CAM_StartLine_FlyIn_FixY(&lev->DriverSpawn[5].pos);
+	// Keep authored restart and grid heights intact on imported courses.
+	SVec3 first = lev->DriverSpawn[1].pos;
+	SVec3 second = lev->DriverSpawn[2].pos;
+	CAM_StartLine_FlyIn_FixY(&first);
+	CAM_StartLine_FlyIn_FixY(&second);
+	if (flyInData->ptrStart != (u8 *)s_gridIntro.path)
+	{
+		lev->DriverSpawn[1].pos.y = first.y;
+		lev->DriverSpawn[2].pos.y = second.y;
+		CAM_StartLine_FlyIn_FixY(&lev->DriverSpawn[5].pos);
+	}
 
-	matrix.t[0] = lev->DriverSpawn[1].pos.x + (lev->DriverSpawn[2].pos.x - lev->DriverSpawn[1].pos.x) / 2;
-	matrix.t[1] = lev->DriverSpawn[1].pos.y + (lev->DriverSpawn[2].pos.y - lev->DriverSpawn[1].pos.y) / 2 + 0x40;
-	matrix.t[2] = lev->DriverSpawn[1].pos.z + (lev->DriverSpawn[2].pos.z - lev->DriverSpawn[1].pos.z) / 2;
+	matrix.t[0] = first.x + (second.x - first.x) / 2;
+	matrix.t[1] = first.y + (second.y - first.y) / 2 + 0x40;
+	matrix.t[2] = first.z + (second.z - first.z) / 2;
 
 	SetRotMatrix(&matrix);
 	SetTransMatrix(&matrix);
@@ -1048,7 +1058,7 @@ void CAM_FollowDriver_Normal(struct CameraDC *cDC, struct Driver *d, SVec3 *push
 	struct ScratchpadStruct *sps = (struct ScratchpadStruct *)scratchWork;
 	struct CameraScratch *cam = &scratchWork->camera;
 	struct GameTracker *gGT = sdata->gGT;
-	struct GamepadBuffer *pad = &sdata->gGamepads->gamepad[d->driverID];
+	struct GamepadBuffer *pad = &sdata->gGamepads->gamepad[cDC->cameraID];
 	s8 state;
 	s16 uVar8;
 	s16 sVar10;
@@ -1078,7 +1088,7 @@ void CAM_FollowDriver_Normal(struct CameraDC *cDC, struct Driver *d, SVec3 *push
 	    ((gGT->gameMode1 & START_OF_RACE) == 0) &&
 
 	    // If you are holding R2
-	    ((pad->buttonsHeldCurrFrame & 0x200) != 0))
+	    !(g_twin.crew==TWIN_RIDE && Twin_HumanRider(d)) && ((pad->buttonsHeldCurrFrame & BTN_R2) != 0))
 	{
 		// Reverse the camera
 		cDC->flags |= CAMERA_FLAG_REVERSE;
@@ -1138,7 +1148,7 @@ void CAM_FollowDriver_Normal(struct CameraDC *cDC, struct Driver *d, SVec3 *push
 	}
 
 	uVar8 = 0;
-	if (gGT->numPlyrCurrGame != 2)
+	if (Twin_Views(gGT) != 2)
 	{
 		uVar8 = 0xff9c;
 	}
@@ -1191,6 +1201,12 @@ void CAM_FollowDriver_Normal(struct CameraDC *cDC, struct Driver *d, SVec3 *push
 			cDC->fireSpeedZoom.timer = 0;
 		}
 	}
+    const bool pairCamera=g_twin.racing && d->driverID==0 && !(d->actionsFlagSet&ACTION_RACE_FINISHED) &&
+        !(cDC->flags & CAMERA_FLAG_MASK_GRAB);
+    // Move the regular chase camera up and back, keeping road look-ahead
+    // steady. Neither a lean nor a swivel steers or zooms the view.
+    int clearance=pairCamera ? (int)fminf(125.f,fmaxf(0.f,(Twin_RiderHeight()-1.54f)*78.f)) : 0;
+    if (pairCamera) { cam->rot.z+=(s16)(79+clearance); }
 	cam->rot.z += cDC->fireSpeedZoom.distanceOffset >> 8;
 
 	gte_SetRotMatrix(&cam->matrix);
@@ -1226,10 +1242,11 @@ void CAM_FollowDriver_Normal(struct CameraDC *cDC, struct Driver *d, SVec3 *push
 		cam->pos.y += cam->delta.y + (s32)zoom->vertDistance;
 	}
 
+    if (pairCamera) { cam->pos.y+=48+clearance; }
 	cam->pos.z += cam->delta.z;
 
 	uVar8 = 0;
-	if (gGT->numPlyrCurrGame != 2)
+	if (Twin_Views(gGT) != 2)
 	{
 		uVar8 = 0xff9c;
 	}
@@ -1282,6 +1299,7 @@ void CAM_FollowDriver_Normal(struct CameraDC *cDC, struct Driver *d, SVec3 *push
 	cam->delta.x += (s32)cam->rot.x;
 	cam->delta.z += (s32)cam->rot.z;
 	cam->delta.y += (s32)cam->rot.y + (s32)zoom->angle[2];
+    if (pairCamera) { cam->delta.y+=12+clearance/5; }
 
 	cDC->desiredRot.x = ((zoom->angle[1] * (s32)cDC->desiredRot.x) + ((0x100 - (s32)zoom->angle[1]) * (s32)d->rotCurr.z)) >> 8;
 
@@ -1587,12 +1605,10 @@ LAB_8001ab04:
 		// if startline camera
 		else
 		{
-			struct SpawnType1 *st1 = gGT->level1->ptrSpawnType1;
-			u8 *cameraPath = NULL;
-			if (st1 != NULL && st1->count > ST1_CAMERA_PATH)
+			u8 *cameraPath = GridIntro_CoursePath(gGT->level1);
+			if (!cameraPath && s_gridIntro.loaded && GridIntro_CanUseShared(gGT))
 			{
-				void **pointers = ST1_GETPOINTERS(st1);
-				cameraPath = pointers[ST1_CAMERA_PATH];
+				cameraPath = (u8 *)s_gridIntro.path;
 			}
 			s32 flyInDone = 0;
 
@@ -1607,10 +1623,10 @@ LAB_8001ab04:
 			// run fly-in animation
 			else
 			{
-				flyInData.ptrEnd = cameraPath + 0x354;
+				flyInData.ptrEnd = cameraPath + GRID_INTRO_POSITION_OFFSET;
 				flyInData.ptrStart = cameraPath;
-				flyInData.frameCount1 = 0x96;
-				flyInData.frameCount2 = 0x8e;
+				flyInData.frameCount1 = GRID_INTRO_POSITIONS;
+				flyInData.frameCount2 = GRID_INTRO_TARGETS;
 
 				// which frame of fly-in you are in
 				x = 0xa5 - (u16)cDC->transitionFrame;
@@ -1805,6 +1821,7 @@ void CAM_ThTick(struct Thread *t)
 	scratchpad = (s16 *)scratchWork;
 	struct CameraScratch *camThTick = &scratchWork->camera;
 	cDC = (struct CameraDC *)t->inst;
+	CAM_Spectator_Update(cDC);
 	d = cDC->driverToFollow;
 	pb = cDC->pushBuffer;
 
@@ -1816,7 +1833,7 @@ void CAM_ThTick(struct Thread *t)
 	if (((((gGT->gameMode1 & (PAUSE_ALL | START_OF_RACE | MAIN_MENU | GAME_CUTSCENE)) == 0) && (d->instSelf->thread->funcThTick == 0)) &&
 	     ((d->actionsFlagSet & ACTION_BOT) == 0)) &&
 	    (((d->kartState != KS_WARP_PAD && (d->kartState != KS_FREEZE)) &&
-	      (((gGT->gameMode2 & 4) == 0 && ((sdata->gGamepads->gamepad[cDC->cameraID].buttonsTapped & BTN_L2_one) != 0))))))
+	      (((gGT->gameMode2 & 4) == 0 && !(g_twin.crew==TWIN_RIDE && Twin_HumanRider(d)) && ((sdata->gGamepads->gamepad[cDC->cameraID].buttonsTapped & BTN_L2_one) != 0))))))
 	{
 		uVar4 = cDC->zoomToggleState + 1;
 		cDC->zoomToggleState = uVar4;
@@ -1842,7 +1859,7 @@ void CAM_ThTick(struct Thread *t)
 	}
 
 	ptrZoomData = &data.NearCam4x3;
-	if (gGT->numPlyrCurrGame == 2)
+	if (Twin_Views(gGT) == 2)
 	{
 		ptrZoomData = &data.NearCam8x3;
 	}
@@ -2297,6 +2314,7 @@ SkipNewCameraEOR:
 	CAM_FollowDriver_Normal(cDC, d, &pb->pos, scratchWork, ptrZoomData);
 
 LAB_8001c150:
+	CAM_Spectator_ApplyGroup(cDC);
 	cDC->cameraModePrev = cDC->cameraMode;
 	if (Chaos_ApplyCameraRules(cDC) && d->underDriver == NULL && d->currBlockTouching == NULL)
 	{
@@ -2305,6 +2323,17 @@ LAB_8001c150:
 		CAM_FindClosestQuadblock((struct ScratchpadStruct *)scratchWork, cDC, d, &probe);
 	}
 
+	if (VehStages_IsStaged(gGT) && (d->underDriver || d->lastValid))
+	{
+		// Choose per viewport. A split-screen racer can be a portal behind.
+		cDC->ptrQuadBlock = d->underDriver && !(d->underDriver->quadFlags & QUADBLOCK_FLAG_KILL_PLANE) ? d->underDriver : d->lastValid;
+		cDC->quadBlockSearchHit = true;
+	}
+	else if (cDC->cameraID == 0 && CAM_Spectator_Target() && d->underDriver)
+	{
+		cDC->ptrQuadBlock = d->underDriver;
+		cDC->quadBlockSearchHit = true;
+	}
 	if (cDC->ptrQuadBlock != 0)
 	{
 		psVar11 = cDC->ptrQuadBlock->pvs;
@@ -2354,4 +2383,10 @@ LAB_8001c150:
 		cDC->flags &= ~CAMERA_FLAG_RESET_RAIN_POS;
 	}
 	cDC->flags &= ~(CAMERA_FLAG_DIRECTION_CHANGED | CAMERA_FLAG_FIRE_SPEED_ZOOM);
+	if (cDC->cameraID == 0 && CAM_Spectator_Target() && CAM_Spectator_View() != SPECTATOR_CHASE)
+	{
+		// MainFrame admits wider geometry after the ordinary visibility pass.
+		cDC->visLeafSrc = cDC->visFaceSrc = cDC->visOVertSrc = cDC->visSCVertSrc = NULL;
+		cDC->visInstSrc = NULL;
+	}
 }

@@ -6,7 +6,7 @@
 #include <string.h>
 
 enum { TRACK_MAP_VRAM_W = 1024, TRACK_MAP_VRAM_H = 512, TRACK_MAP_ICON_BYTES = 32,
-       TRACK_MAP_MAX_FILE = 16 * 1024 * 1024, TRACK_MAP_ICON_TOP = 3, TRACK_MAP_ICON_BOTTOM = 4 };
+       TRACK_MAP_MAX_FILE = NATIVE_TRACK_FILE_MAX_BYTES, TRACK_MAP_ICON_TOP = 3, TRACK_MAP_ICON_BOTTOM = 4 };
 
 static unsigned int TrackMap_U16(const unsigned char *p)
 {
@@ -89,6 +89,27 @@ static int TrackMap_Pixel(const uint16_t *vram, const unsigned char *present, co
 	return 1;
 }
 
+static int TrackMap_BuilderSize(const unsigned char *lev, const unsigned char *top, int *width, int *height)
+{
+	/* TrackMap_Icons validated the LEV and handed us the layout within the icon. */
+	if (memcmp(top - 20, "townmap0", 9) != 0) { return 0; }
+	const size_t payload = TrackMap_U32(lev);
+	const unsigned char *base = lev + 4;
+	if (!TrackMap_Range(payload, 0x134, 4)) { return 0; }
+	const size_t spawn = TrackMap_U32(base + 0x134);
+	if (!spawn || !TrackMap_Range(payload, spawn, 8) || !TrackMap_U32(base + spawn)) { return 0; }
+	const size_t metadata = TrackMap_U32(base + spawn + 4);
+	if (!metadata || !TrackMap_Range(payload, metadata, 20)) { return 0; }
+	const unsigned char *map = base + metadata;
+	int x = (int16_t)TrackMap_U16(map) - (int16_t)TrackMap_U16(map + 4);
+	int z = (int16_t)TrackMap_U16(map + 2) - (int16_t)TrackMap_U16(map + 6);
+	if (x <= 0 || z <= 0 || TrackMap_U16(map + 16) != 0) { return 0; }
+	struct NativeTrackMapSize fit = NativeTrackMap_Fit(x, z, NATIVE_TRACK_MAP_MAX_WIDTH, NATIVE_TRACK_MAP_MAX_HEIGHT);
+	*width = fit.width;
+	*height = fit.height;
+	return 1;
+}
+
 int NativeTrackMap_Decode(struct NativeTrackMap *out, const void *levData, size_t levSize, const void *vrmData, size_t vrmSize)
 {
 	if (out == NULL || levData == NULL || vrmData == NULL) { return 0; }
@@ -110,6 +131,8 @@ int NativeTrackMap_Decode(struct NativeTrackMap *out, const void *levData, size_
 		drawWidth = drawWidth * NATIVE_TRACK_MAP_MAX_HEIGHT / drawHeight;
 		drawHeight = NATIVE_TRACK_MAP_MAX_HEIGHT;
 	}
+	const int builder = NativeTrackMap_IsBuilderSize(width, topHeight) &&
+	                    bottomHeight == topHeight && TrackMap_BuilderSize(levData, top, &drawWidth, &drawHeight);
 	if (drawWidth <= 0 || drawHeight <= 0) { return 0; }
 	size_t pixels = TRACK_MAP_VRAM_W * TRACK_MAP_VRAM_H;
 	uint16_t *vram = calloc(pixels, sizeof(*vram));
@@ -129,13 +152,14 @@ int NativeTrackMap_Decode(struct NativeTrackMap *out, const void *levData, size_
 	int ok = 1, any = 0;
 	for (int y = 0; ok && y < drawHeight; y++)
 	{
-		int sy = y * height / drawHeight;
+		int sy = builder ? (2 * y + 1) * height / (2 * drawHeight) : y * height / drawHeight;
 		const unsigned char *layout = sy < topHeight ? top : bottom;
 		int localY = sy < topHeight ? sy : sy - topHeight;
 		for (int x = 0; x < drawWidth; x++)
 		{
 			uint16_t color;
-			if (!TrackMap_Pixel(vram, present, layout, layout[0] + x * width / drawWidth, layout[1] + localY, &color))
+			int sx = builder ? (2 * x + 1) * width / (2 * drawWidth) : x * width / drawWidth;
+			if (!TrackMap_Pixel(vram, present, layout, layout[0] + sx, layout[1] + localY, &color))
 			{
 				ok = 0; break;
 			}

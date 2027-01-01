@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/twin-turbo/TwinTurbo.h>
 #include <ctr_gte_transfer.h>
 
 void RB_Spider_DrawWebs(struct Thread *t, struct PushBuffer *pb)
@@ -66,7 +67,7 @@ void RB_Spider_DrawWebs(struct Thread *t, struct PushBuffer *pb)
 	}
 
 	gGT = GAME_TRACKER;
-	numPlyr = gGT->numPlyrCurrGame;
+	numPlyr = Twin_Views(gGT);
 	db = gGT->backBuffer;
 
 	p = db->primMem.cursor;

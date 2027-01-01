@@ -232,6 +232,7 @@ static bool MM_CustomCupSelect_UpdateKind(struct RectMenu *menu, u32 tapped)
 				if (s_cupKindDestination == CUSTOM_CUP_KIND_BACK)
 				{
 					MM_CustomCupSelect_Clear();
+					if (GAME_TRACKER->spectatorRace) { MM_JumpTo_Characters(); return true; }
 					MM_DESIRED_MENU = &MM_MENU_CHARACTER_SELECT;
 					MM_Characters_RestoreIDs();
 					return true;
@@ -498,7 +499,7 @@ static bool MM_CustomCupSelect_Update(struct RectMenu *menu)
 {
 	if (s_cupSelectPage == CUSTOM_CUP_SELECT_STANDARD) { return false; }
 	struct GameTracker *gGT = GAME_TRACKER;
-	u32 tapped = (u32)sdata->gGamepads->gamepad[0].buttonsTapped;
+	u32 tapped = (u32)SharedMenu_Pad()->buttonsTapped;
 	if (s_cupSelectPage == CUSTOM_CUP_SELECT_KIND) { return MM_CustomCupSelect_UpdateKind(menu, tapped); }
 	if (s_cupSelectPage == CUSTOM_CUP_SELECT_EDIT)
 	{

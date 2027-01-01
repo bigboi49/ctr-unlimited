@@ -1,7 +1,24 @@
 #include <chaos/chaos_fixture.h>
 #include <game/MAIN/MainGameStart.c>
 
-static bool s_teleported;
+void Twin_Start(struct GameTracker *game)
+{
+    (void)game;
+    CTR_TEST_CHECK(!g_twin.crew && !g_twin.racing, "Chaos has no two-seat session");
+}
+
+static bool s_teleported, s_gridAfterTeleport;
+void VehAI_ArcadeGrid(struct GameTracker *game)
+{
+	(void)game;
+	CTR_TEST_CHECK(s_teleported, "Arcade opponents bind after all spawns");
+}
+
+void LeagueSession_Grid(struct GameTracker *game)
+{
+	(void)game;
+	s_gridAfterTeleport = s_teleported;
+}
 
 void VehBirth_TeleportAll(struct GameTracker *gGT, u32 spawnFlags)
 {
@@ -87,6 +104,7 @@ static void TestIntervalCadence(void)
 	s_teleported = false;
 	Chaos_Reset();
 	MainGameStart_Initialize(&s_tracker, true);
+	CTR_TEST_CHECK(s_gridAfterTeleport, "persistent AI snapshots bind after the last grid reset");
 	CTR_TEST_CHECK(s_teleported && sdata->chaosRuntime.raceInitialized, "the actual race-start callback initializes Chaos after teleporting");
 	CTR_TEST_CHECK(!g_config.chaosMode, "the creation prompt is disabled in this fixture");
 	Tick(5000);

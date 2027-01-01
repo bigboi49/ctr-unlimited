@@ -1,4 +1,5 @@
 #include <common.h>
+#include "HOWL_RaceAudio.h"
 
 void Smart_EnterCriticalSection(void)
 {
@@ -104,6 +105,14 @@ struct ChannelStats *Channel_AllocSlot_AntiSpam(s16 soundID, u8 boolUseAntiSpam,
 		}
 	}
 
+	if (!sdata->channelFree.first && HowlRace_IsCue((u16)soundID))
+	{
+		struct ChannelStats *quiet = HowlRace_QuietEffect((struct ChannelStats *)sdata->channelTaken.first);
+		if (quiet)
+		{
+			Channel_DestroySelf(quiet);
+		}
+	}
 	return Channel_AllocSlot(flags, attr);
 }
 
