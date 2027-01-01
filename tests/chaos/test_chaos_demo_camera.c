@@ -155,6 +155,15 @@ static void TestLevelCameras(void)
 	s_world.spawn.pointers[ST1_CAMERA_EOR] = cameras;
 	Chaos_PrepareDemoCamera(&s_world.level);
 	CTR_TEST_CHECK(sdata->chaosRuntime.demoUsesLevelCameras, "its cameras are used");
+	struct CameraDC *camera = &s_tracker.cameraDC[0];
+	camera->driverToFollow->checkpoint.currentIndex = 8;
+	CTR_TEST_CHECK(Chaos_FindShot(camera) == &cameras[2], "search backwards for a shot");
+	s_world.nodes[8].nextIndex_backward = 8;
+	CTR_TEST_CHECK(Chaos_FindShot(camera) == &cameras[2], "reuse a resolved shot");
+	Chaos_PrepareDemoCamera(&s_world.level);
+	CTR_TEST_CHECK(Chaos_FindShot(camera) == NULL, "new preparation clears the previous result");
+	s_world.nodes[8].nextIndex_backward = 7;
+	CTR_TEST_CHECK(Chaos_FindShot(camera) == NULL, "reuse a missing shot");
 	s_world.spawn.pointers[ST1_CAMERA_EOR] = (void *)0x74736574;
 	s_world.level.configFlags |= TRACK_NO_END_CAMERAS;
 	Chaos_PrepareDemoCamera(&s_world.level);

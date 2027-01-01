@@ -180,9 +180,13 @@ struct ChaosRuntime
 	// Partner slot plus one; zero means this controller owns its original kart.
 	bool cameraBlendPending[CHAOS_MAX_HUMAN_PLAYERS];
 	bool demoCameraActive[CHAOS_MAX_HUMAN_PLAYERS];
-	// The level's own end-of-race cameras are usable, so demoShots stays empty.
 	bool demoUsesLevelCameras;
-	struct ChaosDemoShots demoShots;
+	union
+	{
+		struct ChaosDemoShots demoShots;
+		// Offsets in s16 units from the level camera list. Zero is unresolved, negative is absent.
+		s32 demoCameraOffsets[CHAOS_DEMO_CHECKPOINT_MAX + 1];
+	};
 	u8 teleportForwardCrossings[RACE_FIELD_CONFIG_MAX_RACERS];
 	enum ChaosAudioOwner audioOwner;
 	enum ChaosAudioOwner xaOwner;

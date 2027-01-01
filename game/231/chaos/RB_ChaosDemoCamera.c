@@ -445,10 +445,15 @@ static bool Chaos_HasLevelCameras(const struct Level *level)
 void Chaos_PrepareDemoCamera(const struct Level *level)
 {
 	struct ChaosRuntime *runtime = &sdata->chaosRuntime;
+	runtime->demoUsesLevelCameras = level != NULL && Chaos_HasLevelCameras(level);
+	if (runtime->demoUsesLevelCameras)
+	{
+		memset(runtime->demoCameraOffsets, 0, sizeof(runtime->demoCameraOffsets));
+		return;
+	}
 	// Every checkpoint starts on the shared chase shot.
 	runtime->demoShots = (struct ChaosDemoShots){.shots[CHAOS_DEMO_SHOT_CHASE].mode = CHAOS_DEMO_MODE_CHASE, .count = 1};
-	runtime->demoUsesLevelCameras = level != NULL && Chaos_HasLevelCameras(level);
-	if (level != NULL && !runtime->demoUsesLevelCameras && !(level->configFlags & TRACK_NO_GENERATED_CAMERAS))
+	if (level != NULL && !(level->configFlags & TRACK_NO_GENERATED_CAMERAS))
 	{
 		Chaos_GenerateDemoShots(level, &runtime->demoShots);
 	}
@@ -524,13 +529,27 @@ static s16 *Chaos_FindShot(const struct CameraDC *camera)
 	}
 	// The effect can start between two cameras, so look back for the one this stretch belongs to.
 	s16 *cameras = CAM_EndOfRace_Cameras(level);
-	s16 *shot = NULL;
-	for (int i = 0; i < level->cnt_restart_points && checkpoint < level->cnt_restart_points && shot == NULL; i++)
+	s32 *offset = &runtime->demoCameraOffsets[checkpoint];
+	if (*offset == 0)
 	{
-		shot = CAM_EndOfRace_FindCamera(level, cameras, checkpoint);
-		checkpoint = level->ptr_restart_points[checkpoint].nextIndex_backward;
+		*offset = -1;
+		for (int i = 0; i < level->cnt_restart_points && checkpoint < level->cnt_restart_points; i++)
+		{
+			s16 *shot = CAM_EndOfRace_FindCamera(level, cameras, checkpoint);
+			if (shot != NULL)
+			{
+				*offset = shot - cameras;
+				break;
+			}
+			checkpoint = level->ptr_restart_points[checkpoint].nextIndex_backward;
+			if (runtime->demoCameraOffsets[checkpoint] != 0)
+			{
+				*offset = runtime->demoCameraOffsets[checkpoint];
+				break;
+			}
+		}
 	}
-	return shot;
+	return *offset < 0 ? NULL : cameras + *offset;
 }
 
 bool Chaos_FindDemoCamera(const struct CameraDC *camera, s16 **shot)
