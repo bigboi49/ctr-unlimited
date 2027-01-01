@@ -118,11 +118,6 @@ static bool LOAD_EndCamerasValid(const struct Level *level, size_t length, const
 	{
 		return false;
 	}
-	if (cameras[0] > 0 && (level->ptr_restart_points == NULL || level->cnt_restart_points < 0 ||
-	    !LOAD_TrackRange(level, length, level->ptr_restart_points, level->cnt_restart_points, sizeof(struct CheckpointNode))))
-	{
-		return false;
-	}
 	const size_t available = (length - offset) / sizeof(s16);
 	size_t next = 1;
 	for (int i = 0; i < cameras[0]; i++)
@@ -152,7 +147,21 @@ static bool LOAD_EndCamerasValid(const struct Level *level, size_t length, const
 static void LOAD_CheckEndCameras(struct Level *level, size_t length)
 {
 	struct SpawnType1 *spawn = level->ptrSpawnType1;
-	level->configFlags &= ~TRACK_NO_END_CAMERAS;
+	level->configFlags &= ~(TRACK_NO_END_CAMERAS | TRACK_NO_GENERATED_CAMERAS);
+	if (level->ptr_restart_points == NULL || level->cnt_restart_points < 0 ||
+	    !LOAD_TrackRange(level, length, level->ptr_restart_points, level->cnt_restart_points, sizeof(struct CheckpointNode)))
+	{
+		level->configFlags |= TRACK_NO_END_CAMERAS | TRACK_NO_GENERATED_CAMERAS;
+		return;
+	}
+	const struct mesh_info *mesh = level->ptr_mesh_info;
+	if (!LOAD_TrackRange(level, length, mesh, 1, sizeof(*mesh)) ||
+	    !LOAD_TrackRange(level, length, mesh->bspRoot, mesh->numBspNodes, sizeof(struct BSP)) ||
+	    !LOAD_TrackRange(level, length, mesh->ptrQuadBlockArray, mesh->numQuadBlock, sizeof(struct QuadBlock)) ||
+	    !LOAD_TrackRange(level, length, mesh->ptrVertexArray, mesh->numVertex, sizeof(struct LevVertex)))
+	{
+		level->configFlags |= TRACK_NO_GENERATED_CAMERAS;
+	}
 	if (spawn == NULL)
 	{
 		return;

@@ -232,11 +232,18 @@ static void TestTrackCamera(void)
 		CTR_TEST_CHECK(file.level.configFlags & TRACK_NO_END_CAMERAS, damage[i].name);
 		cameras[damage[i].slot] = original;
 	}
+	file.level.ptr_restart_points = (void *)file.indices;
+	LOAD_CheckEndCameras(&file.level, sizeof(file));
+	CTR_TEST_CHECK((file.level.configFlags & TRACK_NO_END_CAMERAS) && (file.level.configFlags & TRACK_NO_GENERATED_CAMERAS),
+	               "truncated checkpoints disable both camera sources");
+	file.slots[ST1_CAMERA_EOR] = NULL;
+	LOAD_CheckEndCameras(&file.level, sizeof(file));
+	CTR_TEST_CHECK(file.level.configFlags & TRACK_NO_GENERATED_CAMERAS, "checkpoints are checked without a list");
 	file.level.ptr_restart_points = savedNodes;
 	memcpy(cameras, savedValues, sizeof(savedValues));
 	file.level.cnt_restart_points = savedCheckpoints;
 	file.slots[ST1_CAMERA_EOR] = NULL;
-	file.level.configFlags &= ~TRACK_NO_END_CAMERAS;
+	file.level.configFlags &= ~(TRACK_NO_END_CAMERAS | TRACK_NO_GENERATED_CAMERAS);
 
 	CTR_TEST_SECTION("Native visibility follows the area table for each driver");
 	const struct TrackSkyTable *table = TrackSky_Table(&file.level);

@@ -159,6 +159,9 @@ static void TestLevelCameras(void)
 	s_world.level.configFlags |= TRACK_NO_END_CAMERAS;
 	Chaos_PrepareDemoCamera(&s_world.level);
 	CTR_TEST_CHECK(!sdata->chaosRuntime.demoUsesLevelCameras && Chaos_HasDemoShots(), "a slot holding other data is not read");
+	s_world.level.configFlags |= TRACK_NO_GENERATED_CAMERAS;
+	Chaos_PrepareDemoCamera(&s_world.level);
+	CTR_TEST_CHECK(!Chaos_HasDemoShots(), "unsafe fallback data disables the effect");
 }
 
 static bool HasNormalCamera(const struct CameraDC *camera)

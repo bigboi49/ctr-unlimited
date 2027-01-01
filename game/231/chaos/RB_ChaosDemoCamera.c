@@ -448,7 +448,7 @@ void Chaos_PrepareDemoCamera(const struct Level *level)
 	// Every checkpoint starts on the shared chase shot.
 	runtime->demoShots = (struct ChaosDemoShots){.shots[CHAOS_DEMO_SHOT_CHASE].mode = CHAOS_DEMO_MODE_CHASE, .count = 1};
 	runtime->demoUsesLevelCameras = level != NULL && Chaos_HasLevelCameras(level);
-	if (level != NULL && !runtime->demoUsesLevelCameras)
+	if (level != NULL && !runtime->demoUsesLevelCameras && !(level->configFlags & TRACK_NO_GENERATED_CAMERAS))
 	{
 		Chaos_GenerateDemoShots(level, &runtime->demoShots);
 	}
