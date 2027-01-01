@@ -352,13 +352,18 @@ void Chaos_LoadCustomCharacterModels(struct GameTracker *gGT)
 	}
 }
 
+static bool Chaos_EffectFitsRace(const struct GameTracker *gGT, ChaosEffectId effect)
+{
+	return ChaosEvent_EffectFits(effect, gGT->gameMode1, gGT->numPlyrCurrGame, gGT->numBotsNextGame, CustomCharacter_RosterCount());
+}
+
 void Chaos_BeginRace(struct GameTracker *gGT)
 {
 	Chaos_Reset();
 	// Initialization may precede unpausing; GO gates updates, not race setup.
 	const bool eligible = sdata->chaosSettings.armed && !gGT->boolDemoMode &&
 	    ChaosGate_IsRaceEligible(gGT->gameMode1 & ~(PAUSE_ALL | LOADING), gGT->overlayIndex_Threads, true);
-	if (eligible && sdata->chaosSettings.effects[CHAOS_EFFECT_DEMO_CAMERA] && (gGT->gameMode1 & (BATTLE_MODE | CRYSTAL_CHALLENGE)) == 0)
+	if (eligible && sdata->chaosSettings.effects[CHAOS_EFFECT_DEMO_CAMERA] && Chaos_EffectFitsRace(gGT, CHAOS_EFFECT_DEMO_CAMERA))
 	{
 		Chaos_PrepareDemoCamera(gGT->level1);
 	}
@@ -532,7 +537,7 @@ bool Chaos_ActivateForPlayer(ChaosEffectId effect, s32 durationMS, int player)
 	    !Chaos_HasEnabledPlayer() ||
 	    !ChaosEffect_IsEnabled(sdata->chaosSettings.effects, effect) ||
 	    !Chaos_IsEffectReady(effect, player) ||
-	    !ChaosEvent_EffectFits(effect, gGT->gameMode1, gGT->numPlyrCurrGame, gGT->numBotsNextGame, CustomCharacter_RosterCount()))
+	    !Chaos_EffectFitsRace(gGT, effect))
 	{
 		return false;
 	}

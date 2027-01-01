@@ -87,6 +87,15 @@ static void SetupWorld(void)
 
 static void TestPlacedShots(void)
 {
+	CTR_TEST_SECTION("Race setup respects the event rules");
+	SetupWorld();
+	s_tracker.gameMode1 = BATTLE_MODE;
+	Chaos_BeginRace(&s_tracker);
+	CTR_TEST_CHECK(!Chaos_HasDemoShots(), "battle skips camera preparation");
+	s_tracker.gameMode1 = CRYSTAL_CHALLENGE;
+	Chaos_BeginRace(&s_tracker);
+	CTR_TEST_CHECK(!Chaos_HasDemoShots(), "crystal challenge skips camera preparation");
+
 	CTR_TEST_SECTION("Levels without cameras get placed shots");
 	SetupWorld();
 	const struct ChaosDemoShots *shots = &sdata->chaosRuntime.demoShots;
