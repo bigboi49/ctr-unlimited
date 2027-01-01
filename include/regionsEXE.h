@@ -4036,6 +4036,7 @@ struct sData
 	// the deadcoed pair, which the replay verifier compares every recorded frame.
 	u32 chaosRng;
 	struct ChaosRuntime chaosRuntime;
+	struct CamDemoCamera demoCamera;
 	// Pool-lifetime attribution, independent of race activation resets.
 	u8 *chaosThreadOwners;
 	u8 *chaosParticleOwners;

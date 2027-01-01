@@ -666,6 +666,27 @@ int NativeTrackLibrary_IsEnabled(const struct NativeTrackMetadata *track)
 	return NativeTrackLibrary_DisabledPath(track, path, sizeof(path)) && !SDL_GetPathInfo(path, &info);
 }
 
+int NativeTrackLibrary_PickOffered(const struct NativeTrackRegistry *registry, unsigned int mode, unsigned int turn)
+{
+	const int count = (int)NativeTrackRegistry_Count(registry);
+	// Only revisit the library if the requested turn wraps around.
+	for (int pass = 0; pass < 2; pass++)
+	{
+		unsigned int offered = 0;
+		for (int i = 0; i < count; i++)
+		{
+			const int id = NATIVE_TRACK_CUSTOM_ID_BASE + i;
+			if (NativeTrackLibrary_IsOffered(NativeTrackRegistry_Get(registry, id), mode) && offered++ == turn)
+			{
+				return id;
+			}
+		}
+		if (offered == 0) { return -1; }
+		turn %= offered;
+	}
+	return -1;
+}
+
 int NativeTrackLibrary_AllowsDetectedMode(const struct NativeTrackMetadata *track, unsigned int mode)
 {
 	if (track == NULL)

@@ -540,6 +540,7 @@ void CAM_StartOfRace(struct CameraDC *cDC)
 }
 
 #include "CAM/CAM_EndOfRace.c"
+#include "CAM/CAM_DemoCamera.c"
 
 static s32 CAM_MulLo(s32 a, s32 b)
 {
@@ -1670,7 +1671,7 @@ void CAM_ThTick(struct Thread *t)
 	{
 		return;
 	}
-	Chaos_UpdateDemoCamera(cDC);
+	CAM_UpdateDemoCamera(cDC);
 
 	// Changing the zoom would drop a cinematic shot.
 	if ((cDC->flags & CAMERA_FLAG_ARCADE_END_OF_RACE_REQUESTED) == 0 &&
@@ -1715,7 +1716,7 @@ void CAM_ThTick(struct Thread *t)
 		goto SkipNewCameraEOR;
 	}
 
-	if (!Chaos_FindDemoCamera(cDC, &psVar21))
+	if (!CAM_FindDemoCamera(cDC, &psVar21))
 	{
 		psVar19 = CAM_EndOfRace_Cameras(gGT->level1);
 		if (psVar19 == NULL)

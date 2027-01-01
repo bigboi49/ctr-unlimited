@@ -4572,7 +4572,7 @@ static void TestClassicGTA(void)
 		.visFaceSrc = {&packedSource, &packedSource},
 	};
 	const struct mesh_info mesh = {.numBspNodes = 33, .numQuadBlock = 65};
-	Chaos_ApplyLevelVisibilityRules(view, &visibility, &mesh, 0);
+	CAM_ApplyLevelVisibilityRules(view, &visibility, &mesh, 0);
 	CTR_TEST_CHECK(leafLists[0][0] == -1 && leafLists[0][1] == -1 &&
 	               faceLists[0][0] == -1 && faceLists[0][1] == -1 && faceLists[0][2] == -1,
 	               "overhead geometry selection includes leaves and faces excluded by the ground-level PVS");
@@ -4649,7 +4649,7 @@ static void TestClassicGTA(void)
 	CTR_TEST_CHECK(!Chaos_HideCameraQuadBlock(&sample, &roof, vertices), "expiry restores sampled roof visibility too");
 	leafLists[0][0] = 0;
 	faceLists[0][0] = 0;
-	Chaos_ApplyLevelVisibilityRules(view, &visibility, &mesh, 0);
+	CAM_ApplyLevelVisibilityRules(view, &visibility, &mesh, 0);
 	CTR_TEST_CHECK(leafLists[0][0] == 0 && faceLists[0][0] == 0, "expired Classic GTA leaves retail visibility lists alone");
 	Chaos_Activate(CHAOS_EFFECT_CLASSIC_GTA, 1000);
 	Chaos_Reset();

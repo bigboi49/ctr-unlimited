@@ -3,6 +3,7 @@
 #include <platform/custom-tracks/native_track_library.h>
 #include <platform/custom-tracks/native_track_validate.h>
 #include <platform/custom-tracks/native_track_motion.h>
+#include <platform/native_bench.h>
 #include "../RenderLevel/TrackSky.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -369,7 +370,13 @@ void LOAD_NextQueuedFile()
 				sdata->queueLength = 1;
 				sdata->queueReady = 1;
 				sdata->load_inProgress = 0;
-				sdata->mainMenuState = MAIN_MENU_TRACK_SELECT;
+				if (NativeBench_Active())
+				{
+					NativeBench_Finish(false);
+					break;
+				}
+				sdata->mainMenuState = sdata->gGT->boolDemoMode ? MAIN_MENU_TITLE : MAIN_MENU_TRACK_SELECT;
+				sdata->gGT->boolDemoMode = 0;
 				sdata->Loading.OnBegin.AddBitsConfig0 |= MAIN_MENU;
 				MainRaceTrack_RequestLoad(MAIN_MENU_LEVEL);
 			}

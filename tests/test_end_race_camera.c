@@ -1,5 +1,6 @@
 #include <shared/ctr_test.h>
 #include <common.h>
+#include <game/CAM/CAM_DemoCamera.h>
 #include <math.h>
 
 struct sData sdata_static;
@@ -12,7 +13,7 @@ int ratan2(int y, int x)
 	return 0;
 }
 
-void Chaos_EndDemoCamera(struct CameraDC *camera)
+void CAM_EndDemoCamera(struct CameraDC *camera)
 {
 	(void)camera;
 }

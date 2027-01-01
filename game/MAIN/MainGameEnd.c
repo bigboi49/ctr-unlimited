@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/MAIN/MainRaceSystems.h>
 #include <game/adventure-rules/AdventureSession.h>
 #include <extended_lap_times.h>
 #include <platform/custom-tracks/native_track_library.h>
@@ -764,7 +765,7 @@ void MainGameEnd_Initialize(void)
 
 	if ((gGT->gameMode1 & END_OF_RACE) == 0)
 	{
-		Chaos_Reset();
+		Main_ResetRaceSystems();
 		player = gGT->drivers[0];
 		for (int i = 0; i < (int)len(gGT->drivers); i++)
 		{

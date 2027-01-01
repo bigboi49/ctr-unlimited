@@ -90,21 +90,21 @@ static void TestPlacedShots(void)
 	CTR_TEST_SECTION("Race setup respects the event rules");
 	SetupWorld();
 	s_tracker.gameMode1 = BATTLE_MODE;
-	Chaos_BeginRace(&s_tracker);
-	CTR_TEST_CHECK(!Chaos_HasDemoShots(), "battle skips camera preparation");
+	Main_BeginRaceSystems(&s_tracker);
+	CTR_TEST_CHECK(!CAM_HasDemoShots(), "battle skips camera preparation");
 	s_tracker.gameMode1 = CRYSTAL_CHALLENGE;
-	Chaos_BeginRace(&s_tracker);
-	CTR_TEST_CHECK(!Chaos_HasDemoShots(), "crystal challenge skips camera preparation");
+	Main_BeginRaceSystems(&s_tracker);
+	CTR_TEST_CHECK(!CAM_HasDemoShots(), "crystal challenge skips camera preparation");
 
 	CTR_TEST_SECTION("Levels without cameras get placed shots");
 	SetupWorld();
-	const struct ChaosDemoShots *shots = &sdata->chaosRuntime.demoShots;
-	Chaos_PrepareDemoCamera(&s_world.level);
-	bool covered = Chaos_HasDemoShots();
+	const struct CamDemoShots *shots = &sdata->demoCamera.shots;
+	CAM_PrepareDemoCamera(&s_world.level);
+	bool covered = CAM_HasDemoShots();
 	for (int i = 0; i < LOOP_CHECKPOINTS; i++)
 	{
 		const int index = shots->shotAtCheckpoint[i];
-		covered = covered && index < shots->count && shots->shots[index].mode == CHAOS_DEMO_MODE_LOOK_AT;
+		covered = covered && index < shots->count && shots->shots[index].mode == CAM_DEMO_MODE_LOOK_AT;
 	}
 	CTR_TEST_CHECK(covered, "every checkpoint of an open loop has a trackside shot");
 
@@ -113,12 +113,12 @@ static void TestPlacedShots(void)
 	const SVec3 kart = s_world.nodes[0].pos;
 	const int wallX = (eye.x + kart.x) / 2;
 	SetWall(wallX - 1500, wallX + 1500, -500, 8000, (eye.z + kart.z) / 2);
-	Chaos_PrepareDemoCamera(&s_world.level);
+	CAM_PrepareDemoCamera(&s_world.level);
 	CTR_TEST_CHECK(memcmp(&shots->shots[shots->shotAtCheckpoint[0]].pos, &eye, sizeof(eye)) != 0, "a blocked spot is replaced");
 
 	s_world.level.ptr_restart_points = NULL;
-	Chaos_PrepareDemoCamera(&s_world.level);
-	CTR_TEST_CHECK(!Chaos_HasDemoShots() && !Chaos_Activate(CHAOS_EFFECT_DIRECTORS_CUT, EFFECT_MS), "a level with nothing to film refuses the effect");
+	CAM_PrepareDemoCamera(&s_world.level);
+	CTR_TEST_CHECK(!CAM_HasDemoShots() && !Chaos_Activate(CHAOS_EFFECT_DIRECTORS_CUT, EFFECT_MS), "a level with nothing to film refuses the effect");
 }
 
 static void TestBrokenMeshes(void)
@@ -127,20 +127,20 @@ static void TestBrokenMeshes(void)
 	SetupWorld();
 	struct BSP *root = &s_world.bsp[0];
 	struct BSP *leaf = &s_world.bsp[1];
-	CTR_TEST_CHECK(Chaos_IsMeshUsable(&s_world.mesh), "a sound mesh is used");
+	CTR_TEST_CHECK(CAM_Demo_IsMeshUsable(&s_world.mesh), "a sound mesh is used");
 	s_world.wall.index[8] = (u16)len(s_world.vertices);
-	CTR_TEST_CHECK(!Chaos_IsMeshUsable(&s_world.mesh), "a vertex past the end");
+	CTR_TEST_CHECK(!CAM_Demo_IsMeshUsable(&s_world.mesh), "a vertex past the end");
 	s_world.wall.index[8] = 0;
 	leaf->data.leaf.ptrQuadBlockArray = NULL;
-	CTR_TEST_CHECK(!Chaos_IsMeshUsable(&s_world.mesh), "a leaf without its quads");
+	CTR_TEST_CHECK(!CAM_Demo_IsMeshUsable(&s_world.mesh), "a leaf without its quads");
 	leaf->data.leaf.ptrQuadBlockArray = &s_world.wall;
 	leaf->data.leaf.numQuads = 2;
-	CTR_TEST_CHECK(!Chaos_IsMeshUsable(&s_world.mesh), "a leaf with more quads than the level");
+	CTR_TEST_CHECK(!CAM_Demo_IsMeshUsable(&s_world.mesh), "a leaf with more quads than the level");
 	leaf->data.leaf.numQuads = 1;
 	root->data.branch.childID[1] = (BspChildId)len(s_world.bsp);
-	CTR_TEST_CHECK(!Chaos_IsMeshUsable(&s_world.mesh), "a node past the end");
+	CTR_TEST_CHECK(!CAM_Demo_IsMeshUsable(&s_world.mesh), "a node past the end");
 	root->data.branch.childID[1] = 0;
-	CTR_TEST_CHECK(!Chaos_IsMeshUsable(&s_world.mesh), "a tree that loops");
+	CTR_TEST_CHECK(!CAM_Demo_IsMeshUsable(&s_world.mesh), "a tree that loops");
 	static struct BSP chain[COLL_BSP_PENDING_MAX * 2 + 3];
 	for (int i = 0; i < (int)len(chain) - 1; i += 2)
 	{
@@ -152,13 +152,13 @@ static void TestBrokenMeshes(void)
 	chain[len(chain) - 1].data.branch.childID[1] = (BspChildId)BSP_CHILD_ID_NONE;
 	s_world.mesh.bspRoot = chain;
 	s_world.mesh.numBspNodes = (int)len(chain);
-	CTR_TEST_CHECK(!Chaos_IsMeshUsable(&s_world.mesh), "a tree deeper than the search stack");
+	CTR_TEST_CHECK(!CAM_Demo_IsMeshUsable(&s_world.mesh), "a tree deeper than the search stack");
 	for (int i = 0; i < (int)len(chain) - 1; i += 2)
 	{
 		chain[i].data.branch.childID[1] = chain[i].data.branch.childID[0];
 		chain[i].data.branch.childID[0] = (BspChildId)(i + 2);
 	}
-	CTR_TEST_CHECK(Chaos_IsMeshUsable(&s_world.mesh), "visiting the leaf first keeps the mirrored tree within capacity");
+	CTR_TEST_CHECK(CAM_Demo_IsMeshUsable(&s_world.mesh), "visiting the leaf first keeps the mirrored tree within capacity");
 }
 
 static void TestLevelCameras(void)
@@ -168,24 +168,24 @@ static void TestLevelCameras(void)
 	s16 cameras[] = {1, 4, 4, 100, 200, 300};
 	s_world.spawn.header.count = ST1_CAMERA_EOR + 1;
 	s_world.spawn.pointers[ST1_CAMERA_EOR] = cameras;
-	Chaos_PrepareDemoCamera(&s_world.level);
-	CTR_TEST_CHECK(sdata->chaosRuntime.demoUsesLevelCameras, "its cameras are used");
+	CAM_PrepareDemoCamera(&s_world.level);
+	CTR_TEST_CHECK(sdata->demoCamera.usesLevelCameras, "its cameras are used");
 	struct CameraDC *camera = &s_tracker.cameraDC[0];
 	camera->driverToFollow->checkpoint.currentIndex = 8;
-	CTR_TEST_CHECK(Chaos_FindShot(camera) == &cameras[2], "search backwards for a shot");
+	CTR_TEST_CHECK(CAM_Demo_FindShot(camera) == &cameras[2], "search backwards for a shot");
 	s_world.nodes[8].nextIndex_backward = 8;
-	CTR_TEST_CHECK(Chaos_FindShot(camera) == &cameras[2], "reuse a resolved shot");
-	Chaos_PrepareDemoCamera(&s_world.level);
-	CTR_TEST_CHECK(Chaos_FindShot(camera) == NULL, "new preparation clears the previous result");
+	CTR_TEST_CHECK(CAM_Demo_FindShot(camera) == &cameras[2], "reuse a resolved shot");
+	CAM_PrepareDemoCamera(&s_world.level);
+	CTR_TEST_CHECK(CAM_Demo_FindShot(camera) == NULL, "new preparation clears the previous result");
 	s_world.nodes[8].nextIndex_backward = 7;
-	CTR_TEST_CHECK(Chaos_FindShot(camera) == NULL, "reuse a missing shot");
+	CTR_TEST_CHECK(CAM_Demo_FindShot(camera) == NULL, "reuse a missing shot");
 	s_world.spawn.pointers[ST1_CAMERA_EOR] = (void *)0x74736574;
 	s_world.level.configFlags |= TRACK_NO_END_CAMERAS;
-	Chaos_PrepareDemoCamera(&s_world.level);
-	CTR_TEST_CHECK(!sdata->chaosRuntime.demoUsesLevelCameras && Chaos_HasDemoShots(), "a slot holding other data is not read");
+	CAM_PrepareDemoCamera(&s_world.level);
+	CTR_TEST_CHECK(!sdata->demoCamera.usesLevelCameras && CAM_HasDemoShots(), "a slot holding other data is not read");
 	s_world.level.configFlags |= TRACK_NO_GENERATED_CAMERAS;
-	Chaos_PrepareDemoCamera(&s_world.level);
-	CTR_TEST_CHECK(!Chaos_HasDemoShots(), "unsafe fallback data disables the effect");
+	CAM_PrepareDemoCamera(&s_world.level);
+	CTR_TEST_CHECK(!CAM_HasDemoShots(), "unsafe fallback data disables the effect");
 }
 
 static bool HasNormalCamera(const struct CameraDC *camera)
@@ -198,8 +198,8 @@ static bool HasNormalCamera(const struct CameraDC *camera)
 static void ShowShot(struct CameraDC *camera)
 {
 	s16 *shot = NULL;
-	Chaos_UpdateDemoCamera(camera);
-	if (Chaos_FindDemoCamera(camera, &shot) && shot != NULL)
+	CAM_UpdateDemoCamera(camera);
+	if (CAM_FindDemoCamera(camera, &shot) && shot != NULL)
 	{
 		camera->currEOR = shot;
 		camera->cameraMode = shot[0];
@@ -211,7 +211,7 @@ static void ShowShot(struct CameraDC *camera)
 static void StartDemo(struct CameraDC *camera)
 {
 	SetupWorld();
-	Chaos_PrepareDemoCamera(&s_world.level);
+	CAM_PrepareDemoCamera(&s_world.level);
 	Chaos_Activate(CHAOS_EFFECT_DIRECTORS_CUT, EFFECT_MS);
 	ShowShot(camera);
 }
@@ -221,29 +221,62 @@ static void TestHandover(void)
 	CTR_TEST_SECTION("Director's Cut borrows the camera and gives it back");
 	struct CameraDC *camera = &s_tracker.cameraDC[0];
 	StartDemo(camera);
-	CTR_TEST_CHECK(camera->cameraMode == CHAOS_DEMO_MODE_LOOK_AT, "the first shot appears at once");
+	CTR_TEST_CHECK(camera->cameraMode == CAM_DEMO_MODE_LOOK_AT, "the first shot appears at once");
 	Tick(EFFECT_MS);
-	Chaos_UpdateDemoCamera(camera);
+	CAM_UpdateDemoCamera(camera);
 	CTR_TEST_CHECK(HasNormalCamera(camera), "expiry returns the chase camera");
 
 	StartDemo(camera);
 	s_tracker.drivers[0]->kartState = KS_MASK_GRABBED;
 	Tick(EFFECT_MS);
-	Chaos_UpdateDemoCamera(camera);
-	CTR_TEST_CHECK(camera->cameraMode == CHAOS_DEMO_MODE_LOOK_AT, "a mask grab keeps the shot past expiry");
+	CAM_UpdateDemoCamera(camera);
+	CTR_TEST_CHECK(camera->cameraMode == CAM_DEMO_MODE_LOOK_AT, "a mask grab keeps the shot past expiry");
 	s_tracker.drivers[0]->kartState = KS_NORMAL;
-	Chaos_UpdateDemoCamera(camera);
+	CAM_UpdateDemoCamera(camera);
 	CTR_TEST_CHECK(HasNormalCamera(camera), "and returns the camera afterwards");
 
 	StartDemo(camera);
-	Chaos_Reset();
+	Main_ResetRaceSystems();
 	CTR_TEST_CHECK(HasNormalCamera(camera), "race teardown gives the camera back");
 
 	StartDemo(camera);
 	s_tracker.drivers[0]->actionsFlagSet |= ACTION_RACE_FINISHED;
 	CAM_EndOfRace(camera, s_tracker.drivers[0]);
-	Chaos_UpdateDemoCamera(camera);
+	CAM_UpdateDemoCamera(camera);
 	CTR_TEST_CHECK(HasNormalCamera(camera) && (camera->flags & CAMERA_FLAG_BATTLE_END_OF_RACE), "finishing shows the ordinary finish camera");
+}
+
+static void TestTitleDemos(void)
+{
+	CTR_TEST_SECTION("Title screen demos on custom tracks follow the option");
+	SetupWorld();
+	sdata->chaosSettings.armed = false;
+	s_tracker.boolDemoMode = 1;
+	s_tracker.levelID = NATIVE_TRACK_CUSTOM_ID_BASE;
+	Main_BeginRaceSystems(&s_tracker);
+	CTR_TEST_CHECK(!CAM_FilmsDemoRace(), "off by default");
+	g_config.customTrackDemos = true;
+	s_benchActive = true;
+	Main_BeginRaceSystems(&s_tracker);
+	CTR_TEST_CHECK(!CAM_HasDemoShots(), "benchmarks ignore the title demo camera option");
+	s_benchActive = false;
+	Main_BeginRaceSystems(&s_tracker);
+	CTR_TEST_CHECK(CAM_FilmsDemoRace(), "a custom track without cameras is filmed");
+	struct CameraDC *camera = &s_tracker.cameraDC[0];
+	s_tracker.trafficLightsTimer = 1;
+	ShowShot(camera);
+	CTR_TEST_CHECK(HasNormalCamera(camera), "the countdown keeps the chase camera");
+	s_tracker.trafficLightsTimer = 0;
+	ShowShot(camera);
+	Chaos_Reset();
+	CTR_TEST_CHECK(CAM_FilmsDemoRace() && camera->cameraMode == CAM_DEMO_MODE_LOOK_AT,
+	               "resetting Chaos leaves the active title shot intact");
+	s_tracker.boolDemoMode = 0;
+	ShowShot(camera);
+	CTR_TEST_CHECK(camera->cameraMode == CAM_DEMO_MODE_LOOK_AT && camera->currEOR != NULL,
+	               "the shot stays on screen while the transition covers the track");
+	Main_ResetRaceSystems();
+	CTR_TEST_CHECK(!CAM_HasDemoShots() && HasNormalCamera(camera), "race teardown clears title shots and restores the camera");
 }
 
 int main(void)
@@ -252,5 +285,6 @@ int main(void)
 	TestBrokenMeshes();
 	TestLevelCameras();
 	TestHandover();
+	TestTitleDemos();
 	return CtrTest_Summary();
 }

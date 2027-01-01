@@ -241,8 +241,8 @@ int NativeBench_RaceFrames(void)
 	return s_benchRaceFrames;
 }
 
-void NativeBench_Finish(void)
+void NativeBench_Finish(bool success)
 {
 	// The platform's atexit handler closes the perf report.
-	exit(0);
+	exit(success ? EXIT_SUCCESS : EXIT_FAILURE);
 }

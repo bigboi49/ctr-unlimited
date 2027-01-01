@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/CAM/CAM_DemoCamera.h>
 #include <water_visibility.h>
 #include <platform/custom-tracks/native_track_library.h>
 #include "ScenePackets.h"
@@ -794,7 +795,7 @@ void MainFrame_VisMemFullFrame(struct GameTracker *gGT, struct Level *level)
 			camDC->visInstSrc = driverPVS->visInstSrc;
 		}
 
-		Chaos_ApplyLevelVisibilityRules(camDC->pushBuffer, visMem, mesh, playerIndex);
+		CAM_ApplyLevelVisibilityRules(camDC->pushBuffer, visMem, mesh, playerIndex);
 
 		if ((level->configFlags & 4) == 0)
 		{

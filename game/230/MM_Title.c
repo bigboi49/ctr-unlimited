@@ -2,6 +2,7 @@
 #include "TitleTrophy.h"
 #include <platform/native_bench.h>
 #include <platform/native_build_info.h>
+#include "TitleDemo.h"
 
 void MM_Title_DrawBranding(void)
 {
@@ -217,9 +218,15 @@ HANDLE_EXITING:
 
 			GAME_TRACKER->numPlyrNextGame = NativeBench_DemoPlayers();
 
-			// get trackID from demo mode index,
-			// in order of Single Race track selection
-			cutsceneLev = NativeBench_Active() ? NativeBench_LevelID() : MM_ARCADE_TRACKS[MM_DEMO_MODE_INDEX & TITLE_DEMO_INDEX_MASK].levID;
+			if (NativeBench_Active())
+			{
+				cutsceneLev = NativeBench_LevelID();
+			}
+			else
+			{
+				const struct NativeTrackRegistry *tracks = g_config.customTrackDemos ? NativeTrackLibrary_Current() : NULL;
+				cutsceneLev = MM_Title_DemoLevel(MM_DEMO_MODE_INDEX, MM_ARCADE_TRACKS, tracks);
+			}
 
 			// increment counter
 			MM_DEMO_MODE_INDEX += 1;

@@ -8,7 +8,7 @@
 | Save encoding and runtime layouts             | `include/chaos/chaos_save.h`, `include/namespace_Memcard.h`, `include/chaos/chaos_runtime.h` |
 | Eligibility and runtime                       | `include/chaos/chaos_gate.h`, `game/231/chaos/RB_Chaos.c`                                    |
 | Effect implementations                        | `game/231/chaos/RB_ChaosEffects.c`                                                      |
-| Director's Cut shots                          | `game/231/chaos/RB_ChaosDemoCamera.c`                                                  |
+| Director's Cut shots                          | `game/CAM/CAM_DemoCamera.c`                                                  |
 | Thread and particle ownership                 | `game/231/chaos/RB_ChaosOwnership.c`                                                   |
 | Audio attribution, freezing and effect cues   | `game/231/chaos/RB_ChaosAudio.c`                                                       |
 | Shared driving-class constant loader          | `game/Vehicle/VehBirth_Consts.c` (included by `VehBirth.c`)                       |
@@ -621,7 +621,7 @@ viewport looks vertically down from `CHAOS_TOP_DOWN_HEIGHT` (2,560 world units),
 The driver's ground/contact block supplies visibility; only missing ground data
 requires a driver-position camera probe. `Chaos_TopDownDriver` gates presentation
 independently of simulation pause, so pause menus retain the camera/cutaway.
-`Chaos_ApplyLevelVisibilityRules` runs after normal PVS processing and enables all
+`CAM_ApplyLevelVisibilityRules` runs after normal PVS processing and enables all
 leaf/face mask bits for that viewport, leaving geometry selection to the overhead
 frustum instead of the ground-level PVS. It invalidates the decoded-source caches
 so expiry reloads retail masks even when the driver stays on the same block.
@@ -639,21 +639,22 @@ These are per-viewport whole-object cutaways; they do not change collision data
 or shared flags, and do not require checkpoint-owned camera state.
 
 Director's Cut (ID 56, `directors-cut`) requests the end-of-race camera in `CAM_ThTick`
-while the race continues. `Chaos_BeginRace` chooses its shots once, when the effect is
-enabled: a valid list in the level is used as it is, otherwise `RB_ChaosDemoCamera.c`
+while the race continues. `Chaos_BeginRace` requests shots from CAM once per eligible race.
+CAM uses a valid level camera list when available. Otherwise `CAM_DemoCamera.c`
 places look-at shots along the checkpoints. Each stretch tries a fixed grid of spots
 beside the road and keeps the best one that sees at least 75% of its checkpoints through
 drawn geometry; a stretch without one is halved, and what remains shares one chase shot, so the camera
 does not restart inside it. A level with a broken BSP or vertex index gets no placed shots.
 Scenery models are not tested. The same level always gets the same shots. They live in
-`chaosRuntime`, so quick states keep them. A level with no shot at all refuses the effect.
+`sdata->demoCamera`, so quick states keep them. A level with no shot at all refuses the effect.
 Authored lists normally switch on their own checkpoint; when the effect starts between
-two, `Chaos_FindDemoCamera` walks back to the previous one. Placed shots draw the whole
+two, `CAM_FindDemoCamera` walks back to the previous one. Placed shots draw the whole
 level, because the ground-level PVS does not cover their positions. Expiry, race finish
-and `Chaos_Reset` call `Chaos_EndDemoCamera`, which returns to the chase camera without
+and race teardown call `CAM_EndDemoCamera`, which returns to the chase camera without
 a blend. A shot on screen during a mask grab outlasts the effect until the grab ends.
 `LOAD_CheckEndCameras` marks custom levels whose camera slot does not hold a valid list,
-which also protects the ordinary end of race.
+which also protects the ordinary end of race. Title screen demos on custom tracks
+(`custom_track_demos`) use the same placed shots through `CAM_FilmsDemoRace`, without Chaos.
 
 Arena Champions (ID 30, `arena-champions`) uses bots-only scope. Normal
 rank/distance/leader-stat rubber-banding, boost, terrain and damage rules still
