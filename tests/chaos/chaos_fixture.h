@@ -5,6 +5,7 @@
 // Include the real modules in unity order so both suites exercise the same paths.
 #include <shared/ctr_test.h>
 #include <common.h>
+#include <game/MAIN/MainRaceSystems.h>
 #include <platform/music/music_assignments.h>
 #include <game/DotLights.h>
 #include <game/Vehicle/VehPickState.h>
@@ -657,7 +658,7 @@ void COLL_SearchBSP_CallbackPARAM(struct BSP *root, struct BoundingBox *bbox, Co
 	callback(&root[1], sps);
 }
 #include <game/CAM/CAM_EndOfRace.c>
-#include <game/231/chaos/RB_ChaosDemoCamera.c>
+#include <game/CAM/CAM_DemoCamera.c>
 #include <game/231/chaos/RB_ChaosCamera.c>
 #include <game/231/chaos/RB_ChaosControls.c>
 #include <game/231/chaos/RB_ChaosRestart.c>
@@ -1087,7 +1088,7 @@ static void SetupRace(int trigger)
 		.triggerIntervalSeconds = 5, .enabledCount = 1,
 	};
 	sdata->chaosSettings.effects[CHAOS_EFFECT_FLY_ME_TO_THE_MOON] = true;
-	Chaos_BeginRace(&s_tracker);
+	Main_BeginRaceSystems(&s_tracker);
 }
 
 static void Tick(int elapsedMS)

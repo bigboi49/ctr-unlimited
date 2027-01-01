@@ -1,7 +1,6 @@
 #include <common.h>
 #include <chaos/chaos_gate.h>
 #include <game/Vehicle/VehPhysForce.h>
-#include "RB_ChaosDemoCamera.h"
 #include "RB_ChaosRuntime.h"
 
 enum
@@ -75,17 +74,6 @@ static bool Chaos_TopDownHidesInstance(const struct Driver *driver, const struct
 	return nearestDepth < (pushBuffer->pos.y - ceiling) * 4;
 }
 
-static void Chaos_ShowWholeLevel(struct VisMem *visibility, const struct mesh_info *mesh, int playerIndex)
-{
-	// Ground-level PVS omits road hidden behind crests and tunnel entrances.
-	// Let the raised camera's frustum select geometry instead.
-	memset(visibility->visLeafList[playerIndex], 0xff, ((mesh->numBspNodes + 0x1f) >> 5) * sizeof(int));
-	memset(visibility->visFaceList[playerIndex], 0xff, ((mesh->numQuadBlock + 0x1f) >> 5) * sizeof(int));
-	// Force retail lists to be decoded again after expiry, even on the same block.
-	visibility->visLeafSrc[playerIndex] = NULL;
-	visibility->visFaceSrc[playerIndex] = NULL;
-}
-
 static const struct Driver *Chaos_TopDownDriver(const struct PushBuffer *pushBuffer)
 {
 	const struct GameTracker *tracker = sdata->gGT;
@@ -134,19 +122,9 @@ bool Chaos_HideCameraQuadBlock(const struct PushBuffer *pushBuffer, const struct
 	return Chaos_TopDownHidesQuadBlock(driver, block, vertices);
 }
 
-void Chaos_ApplyLevelVisibilityRules(const struct PushBuffer *pushBuffer, struct VisMem *visibility,
-                                   const struct mesh_info *mesh, int playerIndex)
+bool Chaos_UsesTopDownCamera(const struct PushBuffer *pushBuffer)
 {
-	struct CameraDC *camera = &sdata->gGT->cameraDC[playerIndex];
-	const bool placedShot = Chaos_ShowsPlacedShot(camera);
-	if (placedShot)
-	{
-		camera->visInstSrc = (struct Instance **)sdata->gGT->level1->ptrInstDefPtrArray;
-	}
-	if (placedShot || Chaos_TopDownDriver(pushBuffer) != NULL)
-	{
-		Chaos_ShowWholeLevel(visibility, mesh, playerIndex);
-	}
+	return Chaos_TopDownDriver(pushBuffer) != NULL;
 }
 
 bool Chaos_HideCameraInstance(const struct PushBuffer *pushBuffer, const struct Instance *instance, int nearestDepth, bool coversKart)
@@ -159,3 +137,15 @@ bool Chaos_HideCameraInstance(const struct PushBuffer *pushBuffer, const struct 
 	return Chaos_TopDownHidesInstance(driver, pushBuffer, instance, nearestDepth, coversKart);
 }
 
+
+bool Chaos_UsesDirectorsCut(const struct Driver *driver)
+{
+	return sdata->chaosRuntime.raceInitialized && driver != NULL && (driver->actionsFlagSet & ACTION_BOT) == 0 &&
+	       Chaos_HasEffectForDriver(CHAOS_EFFECT_DIRECTORS_CUT, driver);
+}
+
+void Chaos_CancelCameraBlend(int cameraID)
+{
+	sdata->chaosRuntime.cameraBlendPending[cameraID] = false;
+	sdata->chaosRuntime.restart[cameraID].cameraBlendPending = false;
+}

@@ -75,18 +75,12 @@ bool Chaos_OverridesWrongWayWarning(const struct Driver *driver);
 bool Chaos_PlayWrongWayVoice(void);
 bool Chaos_ApplyCameraRules(struct CameraDC *camera);
 void Chaos_ApplyTiltPanicRoll(struct CameraDC *camera);
-// Hands the player's camera to Director's Cut or back, following the effect.
-void Chaos_UpdateDemoCamera(struct CameraDC *camera);
-void Chaos_EndDemoCamera(struct CameraDC *camera);
-// Title screen demos on custom tracks without cameras of their own use the placed shots too.
-bool Chaos_FilmsDemoRace(void);
-// False unless Director's Cut or a title demo uses placed shots. NULL keeps the current shot.
-bool Chaos_FindDemoCamera(const struct CameraDC *camera, s16 **shot);
+bool Chaos_UsesDirectorsCut(const struct Driver *driver);
+void Chaos_CancelCameraBlend(int cameraID);
 // Around the driver's collision stage.
 void Chaos_PushDriver(struct Driver *driver);
 void Chaos_ReleaseDriver(struct Driver *driver);
-void Chaos_ApplyLevelVisibilityRules(const struct PushBuffer *pushBuffer, struct VisMem *visibility,
-                                   const struct mesh_info *mesh, int playerIndex);
+bool Chaos_UsesTopDownCamera(const struct PushBuffer *pushBuffer);
 bool Chaos_HideCameraQuadBlock(const struct PushBuffer *pushBuffer, const struct QuadBlock *block, const struct LevVertex *vertices);
 bool Chaos_HideCameraInstance(const struct PushBuffer *pushBuffer, const struct Instance *instance, int nearestDepth, bool coversKart);
 void Chaos_ApplyItemRules(struct Driver *driver);

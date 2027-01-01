@@ -1,3 +1,4 @@
+#include <game/CAM/CAM_DemoCamera.h>
 /* Some custom levels omit the end-of-race camera list altogether. */
 s16 *CAM_EndOfRace_Cameras(const struct Level *level)
 {
@@ -48,7 +49,7 @@ void CAM_EndOfRace_Battle(struct CameraDC *cDC, struct Driver *d)
 
 void CAM_EndOfRace(struct CameraDC *cDC, struct Driver *d)
 {
-	Chaos_EndDemoCamera(cDC);
+	CAM_EndDemoCamera(cDC);
 	struct GameTracker *gGT = sdata->gGT;
 	if ((gGT->gameMode1 & BATTLE_MODE) == 0 && gGT->numPlyrCurrGame < 3 &&
 	    CAM_EndOfRace_Cameras(gGT->level1) != NULL)

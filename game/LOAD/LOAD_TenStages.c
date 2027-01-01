@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/MAIN/MainRaceSystems.h>
 #include <custom-characters/character_resources.h>
 #include <game/Podium.h>
 #include <game/custom-characters/character_podium.h>
@@ -169,7 +170,7 @@ int LOAD_TenStages(struct GameTracker *gGT, int loadingStage, struct BigHeader *
 	{
 	case 0:
 	{
-		Chaos_Reset();
+		Main_ResetRaceSystems();
 		memset(sdata->chaosCharacterModels, 0, sizeof(sdata->chaosCharacterModels));
 		memset(&sdata->chaosIdentityTargets, 0, sizeof(sdata->chaosIdentityTargets));
 		if (!boolPlayMusicDuringLoading)

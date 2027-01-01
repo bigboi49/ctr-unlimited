@@ -27,6 +27,7 @@
 #include <namespace_RenderTires.h>
 #include <namespace_SelectProfile.h>
 #include <namespace_Main.h>
+#include <camera_demo.h>
 #include <chaos/chaos_runtime.h>
 #include <namespace_DrawLevel.h>
 #include <namespace_UI.h>

@@ -1,4 +1,5 @@
 #include <common.h>
+#include <game/MAIN/MainRaceSystems.h>
 #include <platform.h>
 #include <platform/music/music_assignments.h>
 #include <platform/custom-tracks/native_track_library.h>
@@ -149,7 +150,7 @@ u32 CTR_Main(void)
 
 		// Reset stage, reset music
 		case 2:
-			Chaos_Reset();
+			Main_ResetRaceSystems();
 			Audio_SetState_Safe(1);
 			Music_OnRaceRestart();
 			MEMPACK_PopState();

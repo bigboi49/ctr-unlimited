@@ -3,7 +3,6 @@
 #include <game/Vehicle/VehPickupItem.h>
 #include <game/Vehicle/VehTalkMask.h>
 #include <chaos/chaos_gate.h>
-#include <platform/custom-tracks/native_track_registry.h>
 #include <chaos/chaos_event.h>
 #include <game/custom-characters/character_skins.h>
 #include <platform/native_audio.h>
@@ -12,7 +11,7 @@
 #include "RB_ChaosVacuum.h"
 #include "RB_ChaosGhost.h"
 #include "RB_ChaosControls.h"
-#include "RB_ChaosDemoCamera.h"
+#include <game/CAM/CAM_DemoCamera.h>
 #include "RB_ChaosEffects.h"
 #include "RB_ChaosIdentity.h"
 #include "RB_ChaosItems.h"
@@ -133,7 +132,7 @@ static bool Chaos_HasActivation(ChaosEffectId effect);
 
 bool Chaos_IsEffectReady(ChaosEffectId effect, int player)
 {
-	if (effect == CHAOS_EFFECT_DIRECTORS_CUT && !Chaos_HasDemoShots()) { return false; }
+	if (effect == CHAOS_EFFECT_DIRECTORS_CUT && !CAM_HasDemoShots()) { return false; }
 	if (effect == CHAOS_EFFECT_WRONG_ORCHESTRA && !Music_CanChangeBank()) { return false; }
 	if (effect == CHAOS_EFFECT_EARLY_VERDICT && sdata->numPlayersFinishedRace) { return false; }
 	if (effect == CHAOS_EFFECT_TILT_PANIC || effect == CHAOS_EFFECT_EARLY_VERDICT || effect == CHAOS_EFFECT_SHUFFLE_HAPPENS)
@@ -292,13 +291,6 @@ void Chaos_Reset(void)
 	{
 		if (Chaos_HasActivation(CHAOS_EFFECT_EARLY_VERDICT)) { Chaos_EndMusic(CHAOS_EFFECT_EARLY_VERDICT); }
 		else if (Chaos_HasActivation(CHAOS_EFFECT_TILT_PANIC)) { Chaos_EndMusic(CHAOS_EFFECT_TILT_PANIC); }
-		for (int i = 0; i < (int)len(sdata->chaosRuntime.demoCameraActive); i++)
-		{
-			if (sdata->chaosRuntime.demoCameraActive[i])
-			{
-				Chaos_EndDemoCamera(&sdata->gGT->cameraDC[i]);
-			}
-		}
 		for (int i = 0; i < (int)len(sdata->gGT->drivers); i++)
 		{
 			struct Driver *driver = sdata->gGT->drivers[i];
@@ -366,11 +358,7 @@ void Chaos_BeginRace(struct GameTracker *gGT)
 	    ChaosGate_IsRaceEligible(gGT->gameMode1 & ~(PAUSE_ALL | LOADING), gGT->overlayIndex_Threads, true);
 	if (eligible && sdata->chaosSettings.effects[CHAOS_EFFECT_DIRECTORS_CUT] && Chaos_EffectFitsRace(gGT, CHAOS_EFFECT_DIRECTORS_CUT))
 	{
-		Chaos_PrepareDemoCamera(gGT->level1);
-	}
-	else if (gGT->boolDemoMode && g_config.customTrackDemos && gGT->levelID >= NATIVE_TRACK_CUSTOM_ID_BASE)
-	{
-		Chaos_PrepareDemoCamera(gGT->level1);
+		CAM_PrepareDemoCamera(gGT->level1);
 	}
 	Chaos_PublishEffects();
 	if (!eligible)
