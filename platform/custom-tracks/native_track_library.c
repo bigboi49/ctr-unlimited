@@ -669,22 +669,20 @@ int NativeTrackLibrary_IsEnabled(const struct NativeTrackMetadata *track)
 int NativeTrackLibrary_PickOffered(const struct NativeTrackRegistry *registry, unsigned int mode, unsigned int turn)
 {
 	const int count = (int)NativeTrackRegistry_Count(registry);
-	unsigned int offered = 0;
-	for (int i = 0; i < count; i++)
+	// Only revisit the library if the requested turn wraps around.
+	for (int pass = 0; pass < 2; pass++)
 	{
-		offered += NativeTrackLibrary_IsOffered(NativeTrackRegistry_Get(registry, NATIVE_TRACK_CUSTOM_ID_BASE + i), mode) != 0;
-	}
-	if (offered == 0)
-	{
-		return -1;
-	}
-	unsigned int remaining = turn % offered;
-	for (int i = 0; i < count; i++)
-	{
-		if (NativeTrackLibrary_IsOffered(NativeTrackRegistry_Get(registry, NATIVE_TRACK_CUSTOM_ID_BASE + i), mode) && remaining-- == 0)
+		unsigned int offered = 0;
+		for (int i = 0; i < count; i++)
 		{
-			return NATIVE_TRACK_CUSTOM_ID_BASE + i;
+			const int id = NATIVE_TRACK_CUSTOM_ID_BASE + i;
+			if (NativeTrackLibrary_IsOffered(NativeTrackRegistry_Get(registry, id), mode) && offered++ == turn)
+			{
+				return id;
+			}
 		}
+		if (offered == 0) { return -1; }
+		turn %= offered;
 	}
 	return -1;
 }

@@ -1,7 +1,19 @@
 #include <shared/ctr_test_scratch.h>
+#include <common.h>
+#include <game/230/TitleDemo.h>
 
 #include <platform/custom-tracks/native_track_registry.c>
+
+static int s_pathChecks;
+static bool CountPathCheck(const char *path, SDL_PathInfo *info)
+{
+	s_pathChecks++;
+	return SDL_GetPathInfo(path, info);
+}
+
+#define SDL_GetPathInfo CountPathCheck
 #include <platform/custom-tracks/native_track_library.c>
+#undef SDL_GetPathInfo
 
 static void WriteFixture(const char *directory, const char *name, const char *text)
 {
@@ -97,6 +109,47 @@ static void TestDetectTrackRomLod(void)
 	CTR_TEST_CHECK(!NativeTrackLibrary_TrackRomLod(&track), "off overrides detection");
 	track.trackRomLodDetected = 0; track.trackRomLodOverride = NATIVE_TRACK_ROM_LOD_ON;
 	CTR_TEST_CHECK(NativeTrackLibrary_TrackRomLod(&track), "on overrides detection");
+}
+
+static void TestTitleRotation(const char *root, const struct NativeTrackMetadata *disabled)
+{
+	CTR_TEST_SECTION("title demo track rotation");
+	const struct MainMenu_LevelRow originals[TITLE_DEMO_DRIVER_COUNT] = {
+		{.levID = 3}, {.levID = 5}, {.levID = 7},
+	};
+	struct NativeTrackRegistry *registry = NativeTrackRegistry_Create();
+	CTR_TEST_CHECK_EQ(MM_Title_DemoLevel(1, originals, registry), 5, "an empty library keeps the original order");
+	struct NativeTrackMetadata entry = *disabled;
+	entry.detectionKnown = 1;
+	entry.detectedModes = NATIVE_TRACK_DETECTED_ARCADE;
+	CTR_TEST_CHECK(NativeTrackRegistry_Add(registry, &entry, NULL), "add disabled arcade track");
+	char path[1200];
+	snprintf(path, sizeof(path), "%s/no-bots.lev", root);
+	entry.levPath = path;
+	entry.identity = "no-bots";
+	entry.detectedModes = NATIVE_TRACK_DETECTED_VS;
+	CTR_TEST_CHECK(NativeTrackRegistry_Add(registry, &entry, NULL), "add enabled track without bots");
+	CTR_TEST_CHECK_EQ(MM_Title_DemoLevel(2, originals, registry), 7, "no eligible track leaves the original sequence intact");
+
+	int first, second;
+	entry.detectedModes = NATIVE_TRACK_DETECTED_ARCADE;
+	entry.identity = "first";
+	snprintf(path, sizeof(path), "%s/first.lev", root);
+	if (!NativeTrackRegistry_Add(registry, &entry, &first)) { CtrTest_Bail("first demo track"); }
+	entry.identity = "second";
+	snprintf(path, sizeof(path), "%s/second.lev", root);
+	if (!NativeTrackRegistry_Add(registry, &entry, &second)) { CtrTest_Bail("second demo track"); }
+	const int expected[] = {first, 3, second, 5, first, 7};
+	// Only the disabled track and the requested arcade candidates need a file check.
+	const int maxChecks[] = {2, 2, 3, 2, 5, 2};
+	for (unsigned i = 0; i < SDL_arraysize(expected); i++)
+	{
+		s_pathChecks = 0;
+		CTR_TEST_CHECK_EQ(MM_Title_DemoLevel(i, originals, registry), expected[i], "alternate in library order and wrap");
+		CTR_TEST_CHECK(s_pathChecks <= maxChecks[i], "skip incompatible tracks and stop at the required candidate");
+	}
+	CTR_TEST_CHECK_EQ(MM_Title_DemoLevel(2, originals, NULL), 7, "disabled option uses only original tracks");
+	NativeTrackRegistry_Destroy(registry);
 }
 
 int main(void)
@@ -242,6 +295,7 @@ int main(void)
 	registry = NativeTrackLibrary_Scan(root, &result);
 	metadata = NativeTrackRegistry_Get(registry, NATIVE_TRACK_CUSTOM_ID_BASE);
 	CTR_TEST_CHECK(metadata != NULL && !NativeTrackLibrary_IsEnabled(metadata), "disabled state survives a library rescan");
+	TestTitleRotation(root, metadata);
 	CTR_TEST_CHECK(NativeTrackLibrary_SetEnabled(metadata, 1) && NativeTrackLibrary_IsEnabled(metadata), "a disabled track can be re-enabled");
 	NativeTrackRegistry_Destroy(registry);
 	CTR_TEST_SECTION("unrecognized music fallback");

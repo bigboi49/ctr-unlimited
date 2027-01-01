@@ -72,7 +72,7 @@ int NativeTrackLibrary_AllowsDetectedMode(const struct NativeTrackMetadata *trac
 // Whether menus may offer the track for a mode.
 static inline int NativeTrackLibrary_IsOffered(const struct NativeTrackMetadata *track, unsigned int mode)
 {
-	return NativeTrackLibrary_IsEnabled(track) && NativeTrackLibrary_AllowsDetectedMode(track, mode);
+	return NativeTrackLibrary_AllowsDetectedMode(track, mode) && NativeTrackLibrary_IsEnabled(track);
 }
 // Goes round the tracks offered for a mode; -1 when there are none.
 int NativeTrackLibrary_PickOffered(const struct NativeTrackRegistry *registry, unsigned int mode, unsigned int turn);
