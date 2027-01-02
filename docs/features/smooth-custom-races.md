@@ -1,7 +1,8 @@
 # Smooth races at 60 FPS
 
-Enable **60 FPS Racing** under Options → Graphics, with **PGXP: Perspective**.
-The INI setting is `race_60fps = true` in `[Graphics]`; its default is `false`.
+Expanded enables **60 FPS Racing** and **PGXP Perspective** by default.
+Vanilla leaves both off. To change an existing setup, open Options → Graphics
+or set `race_60fps = true` and `pgxp = Perspective` in `[Graphics]`.
 The option applies immediately when you resume a race.
 
 Single-player and two-player races on original and custom tracks render an

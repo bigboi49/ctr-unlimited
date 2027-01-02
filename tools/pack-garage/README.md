@@ -1,6 +1,12 @@
 # Pack Garage
 
-The Windows release ships a browser for local folders and Google Drive, **Browse Packs.exe**, and the quick installer, **Install Packs.exe**. See the [player guide](../../docs/PACKS.md) for installing a pack or sharing a selection. The executable has no preconfigured library, roster, user credentials or API key. Drive access starts only after the user submits a link. See the [Drive hosting guide](../../docs/DRIVE_PACKS.md).
+The Windows release ships a browser for local folders and Google Drive, **Browse Packs.exe**, and the quick installer, **Install Packs.exe**. See the [player guide](../../docs/PACKS.md) for installing a pack or sharing a selection and the [Drive hosting guide](../../docs/DRIVE_PACKS.md) for publishing a catalogue.
+
+### Optional startup library
+
+For a build that loads a catalogue on first use, set the CMake file path `CTR_PACK_GARAGE_DEFAULT_FILE` or pass `-DefaultLibraryFile` to the standalone build. Keep the file outside the repository. It should contain only the canonical `https://drive.google.com/file/d/FILE_ID/view` link to **pack-garage.zip**, with `?resourcekey=KEY` if required. Anyone with the executable can read and forward that link. Only bundle a library intended for that audience. Clear the CMake option to build without a link.
+
+The last successfully saved choice takes precedence over the built-in library. Windows protects the local preference at `%LOCALAPPDATA%\CTR Funlimited\Pack Garage\drive.bin` for the current user. Choosing **Stop auto-load** or **Forget link** stores an opt-out, so the default stays off across updates. Launching with a local folder argument skips automatic refresh. The check build tests with disposable preferences and a simulated library.
 
 ## Building and checking the browser
 

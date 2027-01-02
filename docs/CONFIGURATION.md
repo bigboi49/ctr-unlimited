@@ -23,9 +23,7 @@ Choose a local player or Guest on startup. **Profiles** in the main menu opens c
 
 ## Configuration profiles
 
-On first launch, choose
-- **Vanilla**: original PS1-like experience
-- **Expanded**: better graphics, qol improvements and extra modes
+The first launch highlights **Expanded**. This preset unlocks all 16 CTR racers including Nitros Oxide, enables 60 FPS racing with perspective correction, and adds the extra game modes. **Vanilla** restores original character progression and presentation. Neither preset changes your per-player Auto Accelerate preference.
 
 You can change it later under **Options > Active Profile** in the main menu. With existing settings, you can
 keep them and use the profile for missing values only, or apply its preset.
@@ -107,8 +105,8 @@ weapon icons and battle points/lives icons will be missing on those tracks.
 
 | Key                      | Values           | Default | Description                                     |
 |--------------------------|------------------|---------|-------------------------------------------------|
-| `unlock_all_characters`  | `true` / `false` | `false` | Unlock all standard characters                  |
-| `unlock_nitros_oxide`    | `true` / `false` | `false` | Add Nitros Oxide to the character select menu   |
+| `unlock_all_characters`  | `true` / `false` | `false` | Unlock all standard characters. On in Expanded. |
+| `unlock_nitros_oxide`    | `true` / `false` | `false` | Add Nitros Oxide to character select. On in Expanded. |
 | `unlock_cup_difficulties` | `true` / `false` | `false` | Unlock all available cup difficulties without changing save progress |
 | `unlock_turbo_track`      | `true` / `false` | `false` | Unlock Turbo Track without changing save progress |
 | `unlock_all_battle_arenas` | `true` / `false` | `false` | Unlock all battle arenas without changing save progress |
@@ -158,7 +156,7 @@ Open **Options → Modifiers → Race Items** from the main menu or during a pau
 | `disable_split_screen_lod` | `true` / `false`                       | `false`  | Use full-detail tracks, models, and effects in split-screen                                            |
 | `fullscreen`               | `true` / `false`                       | `true`   | Borderless fullscreen on startup                                                                       |
 | `vsync`                    | `true` / `false`                       | `false`  | Synchronize presentation to the display refresh; applies immediately, gameplay timing stays unchanged   |
-| `race_60fps` | `true` / `false` | `false` | [Interpolated 60 FPS original and custom-track racing](features/smooth-custom-races.md); retains original game timing |
+| `race_60fps` | `true` / `false` | `false` | [60 FPS racing](features/smooth-custom-races.md) keeps original game timing. On in Expanded. |
 | `aspect_ratio`             | `4:3`, `16:9`, `16:10`, `21:9`         | `4:3`    | Display aspect ratio                                                                                   |
 | `dithering`                | `true` / `false`                       | `true`   | Enable color dithering                                                                                 |
 | `render_scale`             | `Original`, `2X`, `3X`, `4X`, `Native` | `Native` | Internal render resolution; Native follows the presentation viewport                                   |

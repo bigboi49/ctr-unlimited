@@ -32,7 +32,7 @@ Check the staged directory with **Open pack folder** in Pack Garage. Leave the Z
 - For a link that follows future updates, use Drive's **Copy link** directly on **pack-garage.zip**. This also works if a chat service strips the end of the generated link. This link trusts the current version in Drive.
 - A plain Drive folder link omits the catalogue file ID. The app needs one of the two links above. Friends never need to paste a Google password, API key or sign-in code.
 
-The checksums protect against incomplete or changed files. They cannot verify the identity of whoever shared the link. Use a trusted source. Pack Garage sends requests to Google only when you browse a link or request packs. The game and local ZIP browser work offline.
+The checksums protect against incomplete or changed files. They cannot verify the identity of whoever shared the link. Use a trusted source. Pack Garage refreshes a saved or bundled catalogue on startup. Press **Ctrl+L** to stop automatic loading or change the link. The game and local ZIP browser work offline.
 
 ## Updates and troubleshooting
 

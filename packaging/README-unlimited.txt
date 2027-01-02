@@ -8,6 +8,10 @@ FIRST RACE
 3. Let setup finish. Choose Expanded at the first preset screen, then
    select a player profile or Guest. Arcade is a good first race.
 
+Expanded unlocks all 16 CTR racers and targets 60 FPS in one- and
+two-player races. Auto Accelerate starts off for each player.
+Updates preserve saved settings. Use Options to change them.
+
 Use an unmodified NTSC-U data track in raw MODE2/2352 BIN format.
 Select the BIN file, even when your disc dump also has a CUE file.
 Changing an ISO's extension will not convert it to this format.
@@ -23,11 +27,12 @@ EXTRA RACERS AND TRACKS
 The original roster and tracks work on their own. Add-ons are supplied
 separately. Close the game and open Browse Packs.exe.
 
-For Google Drive, paste the owner's Pack Garage link and click Browse.
-The link to pack-garage.zip also works. A normal folder link needs the
-extra catalogue ID. No sign-in is required. Browse previews, choose
-racers and tracks, then check My picks. Install picks downloads only
-your new selections. Download ZIPs saves the selected packs for later.
+Pack Garage refreshes the saved or built-in catalogue at startup. Press
+Ctrl+L to switch libraries, refresh, or turn off automatic loading.
+For another library, paste the link to pack-garage.zip and click Browse.
+No sign-in is required. Browse previews, choose racers and tracks, then
+check My picks. Install picks downloads only your new selections.
+Download ZIPs saves the selected packs for later.
 
 For local packs, open or drop a folder with the individual ZIPs inside.
 Leave the ZIPs closed. You can also use Install Packs.exe for whole ZIPs.

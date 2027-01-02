@@ -29,6 +29,10 @@ namespace Unlimited
         readonly string driveHelp;
         readonly DriveHttp driveHttp;
         readonly DriveLibrary.Read readDrive;
+        readonly DriveBookmark bookmark;
+        readonly DriveLink defaultLink;
+        DriveLink savedLink;
+        bool unreadableBookmark, startingDrive;
         readonly Dictionary<string,Button> jumps = new Dictionary<string,Button>();
         readonly Dictionary<Choice,Button> cards = new Dictionary<Choice,Button>();
         readonly DispatcherTimer resize = new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(90) };
@@ -461,7 +465,8 @@ namespace Unlimited
             View<ProgressBar>("Progress").IsIndeterminate=!canStop;
             View<ProgressBar>("Progress").Value=0;
             Label("ProgressTitle").Text=caption;
-            Label("ProgressDetail").Text=canStop?"Checking your choices":"Reading names and previews";
+            Label("ProgressDetail").Text=startingDrive?"Loading names and previews from Google Drive":
+                canStop?"Checking your choices":"Reading names and previews";
             var worker=new BackgroundWorker{WorkerReportsProgress=true};
             worker.DoWork+=delegate(object s,DoWorkEventArgs e) {
                 int last=-1;
@@ -529,19 +534,107 @@ namespace Unlimited
             Label("LinkInfo").Foreground=error==null?Sky:Ink("#FFB097");
         }
 
-        void BrowseDrive()
+        void UpdateDriveOptions()
         {
-            if(busy)return;
+            bool pinned=driveInput.Text.Contains("#garage=");
+            bool remember=View<CheckBox>("RememberLink").IsChecked==true;
+            var follow=View<CheckBox>("FollowUpdates");
+            follow.Visibility=pinned && remember ? Visibility.Visible : Visibility.Collapsed;
+            bool saved=savedLink!=null;
+            bool same=saved && driveInput.Text.Trim()==savedLink.ShareUrl;
+            bool bundled=saved && defaultLink!=null && savedLink.ShareUrl==defaultLink.ShareUrl;
+            Action("BrowseLink").Content=same ? "Refresh" : "Browse";
+            Action("DefaultLink").Visibility=defaultLink!=null && !bundled ? Visibility.Visible : Visibility.Collapsed;
+            Action("ForgetLink").Visibility=saved || unreadableBookmark ? Visibility.Visible : Visibility.Collapsed;
+            Action("ForgetLink").Content=bundled ? "Stop auto-load" : "Forget link";
+            Action("ForgetLink").ToolTip="Stop opening Drive at startup and clear your saved link. Installed packs stay in place.";
+            Hint(null);
+            if (pinned && remember)
+            {
+                Label("LinkInfo").Text=follow.IsChecked==true ?
+                    "This version will be verified first. Future refreshes will trust the owner's latest catalogue." :
+                    "This link checks a specific version. Select Follow updates to save the file link instead.";
+            }
+            else if (same && remember)
+            {
+                Label("LinkInfo").Text="Only the catalogue refreshes at startup. Choose packs to download them.";
+            }
+            else if (!remember && saved)
+            {
+                Label("LinkInfo").Text="Browse once. Your current startup library will stay the same.";
+            }
+        }
+
+        void LoadBookmark()
+        {
+            View<CheckBox>("RememberLink").Visibility=bookmark==null ? Visibility.Collapsed : Visibility.Visible;
+            if (bookmark==null) { return; }
+            try { savedLink=bookmark.Load(defaultLink); }
+            catch (Exception) { unreadableBookmark=true; }
+        }
+
+        bool SaveBookmark(DriveLink link)
+        {
+            if (bookmark==null) { return false; }
+            if (!unreadableBookmark && savedLink!=null && link!=null && savedLink.ShareUrl==link.ShareUrl)
+            {
+                return true;
+            }
+            try
+            {
+                if (link!=null && defaultLink!=null && link.ShareUrl==defaultLink.ShareUrl)
+                {
+                    bookmark.UseDefault();
+                }
+                else { bookmark.Save(link); }
+                savedLink=link;
+                unreadableBookmark=false;
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        void ForgetDrive()
+        {
+            if (!SaveBookmark(null))
+            {
+                Hint("Windows could not clear the saved link. Check your local app data folder.");
+                return;
+            }
+            driveInput.Clear();
+            UpdateDriveOptions();
+            Label("LinkInfo").Text="Automatic loading is off. Your installed packs are unchanged.";
+            driveInput.Focus();
+        }
+
+        void BrowseDrive(bool startup=false)
+        {
+            if (busy) { return; }
             DriveLink link;
             try { link=DriveLink.Parse(driveInput.Text); }
             catch(Exception e) { Hint(e.Message);driveInput.Focus();driveInput.SelectAll();return; }
+            bool remember=!startup && bookmark!=null && View<CheckBox>("RememberLink").IsChecked==true;
+            bool follow=link.Digest!=null && View<CheckBox>("FollowUpdates").IsChecked==true;
+            startingDrive=startup;
             Hint(null);
             Library next=null;
-            Work("Opening Google Drive",true, report=>{
+            Work(startup?"Refreshing pack catalogue":"Opening Google Drive",true, report=>{
                 next=new DriveLibrary(readDrive,()=>stop).Browse(link,report);
                 next.SetGame(library.Game);
                 return null;
-            },result=>UseLibrary(next),Hint);
+            },result=>{
+                startingDrive=false;
+                if (stop) { Hint("Stopped. Your startup library is unchanged."); return; }
+                var target=follow ? new DriveLink(link.Id,link.Key) : link;
+                bool saveFailed=remember && !SaveBookmark(target);
+                UseLibrary(next);
+                if (saveFailed) { Alert("The library opened, but Windows could not save the link for next time."); }
+            },message=>{
+                startingDrive=false;
+                Hint(message);
+                driveInput.Focus();
+                driveInput.SelectAll();
+            });
         }
 
         void Sources(bool show)
@@ -556,7 +649,10 @@ namespace Unlimited
             Label("Channel").Text=show?"":library.Drive?"DRIVE":library.OnDemand?"ONLINE":"LOCAL";
             if(show)
             {
-                Hint(null);
+                View<CheckBox>("RememberLink").IsChecked=bookmark!=null;
+                driveInput.Text=savedLink==null ? "" : savedLink.ShareUrl;
+                UpdateDriveOptions();
+                if (unreadableBookmark) { Hint("Could not read the saved link. Choose a library or forget the link."); }
                 driveInput.Focus();
                 driveInput.SelectAll();
             }
@@ -611,9 +707,11 @@ namespace Unlimited
             menu.IsOpen=true;
         }
         public Picker(Library data) : this(data,null) { }
-        internal Picker(Library data,DriveLibrary.Read reader)
+        internal Picker(Library data,DriveLibrary.Read reader,DriveBookmark settings=null,DriveLink bundled=null,bool autoOpen=true)
         {
             library=data;
+            bookmark=settings;
+            defaultLink=bundled;
             using (var src=Assembly.GetExecutingAssembly().GetManifestResourceStream("Library.xaml"))
                 window=(Window)XamlReader.Load(src);
             window.Width=Math.Min(window.Width,SystemParameters.WorkArea.Width-20);
@@ -625,7 +723,8 @@ namespace Unlimited
             driveHttp=new DriveHttp(()=>stop);
             readDrive=reader??driveHttp.Open;
             driveInput.TextChanged+=delegate {
-                Hint(null);
+                View<CheckBox>("FollowUpdates").IsChecked=false;
+                UpdateDriveOptions();
                 Label("LinkHint").Visibility=driveInput.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
             };
             driveInput.KeyDown+=delegate(object o,KeyEventArgs e){
@@ -637,7 +736,16 @@ namespace Unlimited
                 try {driveInput.Text=Clipboard.GetText().Trim();driveInput.Focus();driveInput.SelectAll();}
                 catch(System.Runtime.InteropServices.ExternalException) {Hint("Could not paste. Try Ctrl+V in the link box.");}
             });
-            Hook("BrowseLink",BrowseDrive);
+            Hook("BrowseLink",()=>BrowseDrive());
+            Hook("ForgetLink",ForgetDrive);
+            Hook("DefaultLink",()=>{
+                View<CheckBox>("RememberLink").IsChecked=true;
+                driveInput.Text=defaultLink.ShareUrl;
+                UpdateDriveOptions();
+                BrowseDrive();
+            });
+            View<CheckBox>("RememberLink").Click+=delegate { UpdateDriveOptions(); };
+            View<CheckBox>("FollowUpdates").Click+=delegate { UpdateDriveOptions(); };
             Hook("Stop",()=>{stop=true;driveHttp.Cancel();Action("Stop").IsEnabled=false;Action("Stop").Content="Stopping…";});
             Hook("Racers",()=>SetTab(0));Hook("Tracks",()=>SetTab(1));Hook("Picks",()=>SetTab(2));
             Hook("Style",EngineMenu);
@@ -681,8 +789,19 @@ namespace Unlimited
                 var paths=e.Data.GetData(DataFormats.FileDrop) as string[];
                 if(paths!=null && paths.Length==1 && Directory.Exists(paths[0])) ReadFolder(paths[0]);
             };
-            window.Loaded+=delegate{ShowLibrary();};
-            window.Closing+=delegate(object s,CancelEventArgs e){e.Cancel=busy;};
+            window.Loaded+=delegate{
+                LoadBookmark();
+                ShowLibrary();
+                if (autoOpen && savedLink!=null)
+                {
+                    Sources(true);
+                    BrowseDrive(true);
+                }
+            };
+            window.Closing+=delegate(object s,CancelEventArgs e){
+                if (startingDrive) { stop=true; driveHttp.Cancel(); }
+                else { e.Cancel=busy; }
+            };
             window.Closed+=delegate{resize.Stop();};
         }
 
@@ -709,7 +828,11 @@ namespace Unlimited
                     File.Exists(FilePath.Combine(root,"Play CTR Unlimited.exe"))) && PackReader.IsGame(root) &&
                     File.Exists(FilePath.Combine(root,"game","crash_team_racing_expanded.exe")))library.SetGame(root);
                 var app=new Application();
+#if HOSTED
                 var picker=new Picker(library);
+#else
+                var picker=new Picker(library,null,DriveBookmark.CurrentUser(),DriveLink.Bundled(),args.Length==0);
+#endif
                 return app.Run(picker.window);
             }
             catch(Exception ex)

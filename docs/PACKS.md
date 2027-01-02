@@ -11,7 +11,11 @@ You need a working copy of Funlimited and your own game data first. Each pack is
 
 ### Google Drive
 
-In version 0.1.3 or later, paste a Pack Garage link and press **Browse**. If another library is already open, choose **Google Drive…** or press **Ctrl+L**. Use the full link supplied by the library owner or the regular Drive link to **pack-garage.zip** inside their folder. A plain folder link lacks the catalogue ID.
+Pack Garage loads the current catalogue from a saved link or the library included with your build. Choose **Google Drive…** or press **Ctrl+L** to refresh, switch libraries or paste a link. **Browse** remembers a new link for your Windows account only after the catalogue opens. Uncheck **Remember link and refresh at startup** to browse once.
+
+The regular Drive link to **pack-garage.zip** follows updates automatically. A generated link ending in `#garage=…` checks a specific version. Select **Follow updates** before opening that link to verify the first version and then save the file link. A plain folder link lacks the catalogue ID.
+
+**Stop auto-load** or **Forget link** turns off automatic Drive requests and leaves installed packs alone. **Use default library** restores a bundled catalogue where available. If Drive is unavailable, retry later or open a local ZIP folder. Starting the browser with a folder argument opens that folder offline.
 
 You can browse without a Google account. The first download contains only previews and the file list. Selecting **Install picks** skips existing installations. **Download ZIPs** saves all selected archives for later use. Medium includes Low. High includes both. Only one ZIP is fetched per racer.
 
@@ -25,7 +29,7 @@ For a quick full-pack install, open **Install Packs.exe** and select one or more
 
 ### Sharing a selection
 
-Select the desired content in Pack Garage and click **Save pack ZIPs**. A new folder contains just those choices at the selected detail level. Share only add-ons you have permission to distribute. Send only the saved ZIPs, separately from the public game link. Never send your game folder, BIN, saves or settings. A recipient can browse the folder without your catalogue or a login. Game downloads contain no add-on packs, Google account details or Drive links.
+Select the desired content in Pack Garage and click **Save pack ZIPs**. A new folder contains just those choices at the selected detail level. Share only add-ons you have permission to distribute. Send only the saved ZIPs, separately from the public game link. Never send your game folder, BIN, saves or settings. A recipient can browse the folder without your catalogue or a login. Game downloads contain no add-on packs or Google account credentials.
 
 ### Optional disk compression
 

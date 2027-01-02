@@ -23,12 +23,23 @@ if(WIN32 AND CMAKE_HOST_WIN32)
             VERBATIM
         )
         get_filename_component(ctr_pack_framework "${CTR_PACK_CSC}" DIRECTORY)
+        set(CTR_PACK_GARAGE_DEFAULT_FILE "" CACHE FILEPATH "Optional file containing a shareable Pack Garage catalogue link")
+        set(ctr_garage_resource "")
+        if(CTR_PACK_GARAGE_DEFAULT_FILE)
+            file(READ "${CTR_PACK_GARAGE_DEFAULT_FILE}" ctr_garage_url)
+            string(STRIP "${ctr_garage_url}" ctr_garage_url)
+            if(NOT ctr_garage_url MATCHES "^https://drive[.]google[.]com/file/d/[A-Za-z0-9_-]+/view([?]resourcekey=[A-Za-z0-9_-]+)?$")
+                message(FATAL_ERROR "The Pack Garage default must be a canonical Drive file link to pack-garage.zip")
+            endif()
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CTR_PACK_GARAGE_DEFAULT_FILE}")
+            set(ctr_garage_resource "/resource:$<SHELL_PATH:${CTR_PACK_GARAGE_DEFAULT_FILE}>,PackGarage.default")
+        endif()
         add_custom_target(ctr_pack_garage
             COMMAND "${CMAKE_COMMAND}" -E make_directory "${ctr_pack_dir}"
             COMMAND "${CMAKE_COMMAND}" -E env --unset=LIB "${CTR_PACK_CSC}" /nologo /target:winexe /optimize+ /debug-
-                /codepage:65001 /main:Unlimited.Picker
+                /codepage:65001 /main:Unlimited.Picker ${ctr_garage_resource}
                 "/lib:$<SHELL_PATH:${ctr_pack_framework}/WPF>"
-                /r:WindowsBase.dll /r:PresentationCore.dll /r:PresentationFramework.dll /r:System.Xaml.dll
+                /r:WindowsBase.dll /r:PresentationCore.dll /r:PresentationFramework.dll /r:System.Xaml.dll /r:System.Security.dll
                 /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll
                 /r:System.Runtime.Serialization.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll
                 "/out:$<SHELL_PATH:${ctr_pack_dir}/Browse Packs.exe>"

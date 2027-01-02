@@ -8,6 +8,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 
 namespace Unlimited
 {
@@ -28,6 +29,8 @@ namespace Unlimited
             var link=DriveLink.Parse(host+share);
             Library.Check(link.Id=="my-file_12" && link.Key=="0-key" && link.Content.Host=="drive.google.com",
                           "Incorrect Drive file link.");
+            Library.Check(DriveLink.Parse(link.ShareUrl).Key=="0-key" && !link.ShareUrl.Contains("usp="),
+                          "Saved link retained tracking parameters or lost its key.");
             Reject(()=>DriveLink.Parse(host+"drive/folders/plain_123"));
             Reject(()=>DriveLink.Parse("https://drive.google.com.example.org/"+share));
             Reject(()=>DriveLink.Parse(host+share+"&id=some_file"));
@@ -61,7 +64,7 @@ namespace Unlimited
                 wrapper=output.ToArray();
             }
             DriveLibrary.Read open=(file,limit)=>{
-                if(file.Id=="fake_index")return new MemoryStream(wrapper,false);
+                if (file.Id=="fake_index" || file.Id=="second_index") { return new MemoryStream(wrapper,false); }
                 int i=Int32.Parse(file.Id.Substring("fake_id_".Length));
                 Library.Check(file.Key=="key-"+i && files[i].size==limit,"Wrong file key or size.");
                 requests.Add(files[i].file);
@@ -71,6 +74,7 @@ namespace Unlimited
             Reject(()=>new DriveLibrary(open,null).Browse(DriveLink.Parse(prefix+new string('0',64)),(n,s)=>{}));
             string hash=Library.Digest(new MemoryStream(wrapper,false));
             var remote=new DriveLibrary(open,null).Browse(DriveLink.Parse(prefix+hash),(n,s)=>{});
+            Picker.CheckStartup(open,prefix+hash);
             Library.Check(remote.Drive && remote.OnDemand && requests.Count==0 && remote.Items.Count==staged.Items.Count,
                 "Browsing previews requested extra files or lost entries.");
             return remote;
@@ -83,6 +87,7 @@ namespace Unlimited
             {
                 if (args.Length != 1) throw new ArgumentException("Pass a single pack folder.");
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
                 new Picker(new Library()).CheckWindow();
                 CheckLinks();
                 var data = Library.OpenFolder(args[0]);
@@ -118,6 +123,106 @@ namespace Unlimited
 
     internal sealed partial class Picker
     {
+        void WaitForBrowse()
+        {
+            var timer=System.Diagnostics.Stopwatch.StartNew();
+            while (busy)
+            {
+                Library.Check(timer.Elapsed.TotalSeconds<30,"Drive test timed out.");
+                window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
+                System.Threading.Thread.Sleep(10);
+            }
+            window.UpdateLayout();
+        }
+
+        internal static void CheckStartup(DriveLibrary.Read read,string pinned)
+        {
+            string folder=Path.Combine(Path.GetTempPath(),"garage-test-"+Guid.NewGuid().ToString("N"));
+            string path=Path.Combine(folder,"test.bin");
+            var settings=new DriveBookmark(path);
+            var bundled=new DriveLink("fake_index",null);
+            int calls=0;
+            bool offline=false;
+            DriveLibrary.Read reader=(file,limit)=>{
+                calls++;
+                if (offline || file.Id=="failed_link") { throw new DriveUnavailable("Offline test"); }
+                return read(file,limit);
+            };
+            Func<bool,Picker> launch=auto=>{
+                var browser=new Picker(new Library(),reader,settings,bundled,auto);
+                browser.window.ShowActivated=browser.window.ShowInTaskbar=false;
+                browser.window.Opacity=0;
+                browser.window.Show();
+                browser.WaitForBrowse();
+                return browser;
+            };
+            try
+            {
+                var p=launch(true);
+                Library.Check(p.library.Drive && calls==1 && !File.Exists(path),"Fresh install missed the bundled catalogue.");
+                p.Sources(true);
+                p.driveInput.Text=pinned;
+                p.BrowseDrive();
+                p.WaitForBrowse();
+                Library.Check(settings.Load(bundled).ShareUrl==pinned,"Pinned link changed on save.");
+                p.window.Close();
+
+                p=launch(true);
+                Library.Check(p.library.Drive && calls==3,"Reopening did not refresh exactly one catalogue.");
+                p.Sources(true);
+                p.driveInput.Text=new DriveLink("failed_link",null).ShareUrl;
+                p.BrowseDrive();
+                p.WaitForBrowse();
+                Library.Check(p.library.Drive && settings.Load(bundled).ShareUrl==pinned,"A failed link replaced a working one.");
+                p.driveInput.Text=pinned;
+                p.View<CheckBox>("FollowUpdates").IsChecked=true;
+                p.BrowseDrive();
+                p.WaitForBrowse();
+                Library.Check(!File.Exists(path) && settings.Load(bundled).Digest==null,"Explicit follow did not restore default.");
+                p.window.Close();
+
+                offline=true;
+                p=launch(true);
+                Library.Check(calls==6 && p.Action("WelcomeOpen").IsVisible && p.Action("WelcomeOpen").IsEnabled &&
+                              p.Label("LinkInfo").Text.Contains("Offline"),"Offline fallback blocked local browsing.");
+                p.ForgetDrive();
+                p.window.Close();
+                p=launch(true);
+                Library.Check(calls==6 && p.Action("DefaultLink").IsVisible,"Disabled startup contacted Drive.");
+                p.window.Close();
+                settings.UseDefault();
+                p=launch(false);
+                Library.Check(calls==6,"An explicit local folder contacted Drive.");
+                p.window.Close();
+                offline=false;
+                var alternate=new DriveLink("second_index","0-key");
+                settings.Save(alternate);
+                p=launch(true);
+                Library.Check(calls==7 && p.savedLink.ShareUrl==alternate.ShareUrl && p.library.Drive,
+                              "The saved file did not take precedence over the default.");
+                p.Sources(true);
+                p.driveInput.Text=bundled.ShareUrl;
+                p.View<CheckBox>("RememberLink").IsChecked=false;
+                p.BrowseDrive();
+                p.WaitForBrowse();
+                Library.Check(settings.Load(bundled).ShareUrl==alternate.ShareUrl,"Browsing once changed the saved library.");
+                p.Sources(true);
+                p.Action("DefaultLink").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                p.WaitForBrowse();
+                Library.Check(p.library.Drive && !File.Exists(path) && p.savedLink.ShareUrl==bundled.ShareUrl,"Default library was not restored.");
+                p.window.Close();
+                File.WriteAllText(path,"broken preferences");
+                p=launch(true);
+                Library.Check(calls==9 && p.Action("ForgetLink").IsVisible,"Unreadable settings tried to open a link.");
+                p.window.Close();
+                Console.WriteLine("Default library, refresh, version pins, failed links, offline fallback and opt-out passed.");
+            }
+            finally
+            {
+                if (Directory.Exists(folder)) { Directory.Delete(folder,true); }
+            }
+        }
+
         public void CheckWindow()
         {
             window.ShowActivated = window.ShowInTaskbar = false;

@@ -1689,6 +1689,12 @@ static void TestAutoAcceleratePersistence(void)
 	CTR_TEST_SECTION("Auto Accelerate is opt-in, per slot and independent of device bindings");
 	char path[512];
 	TestFilePath(path, sizeof(path));
+	remove(path);
+	NativeControls_Init();
+	for (int player = 0; player < PLATFORM_INPUT_PAD_COUNT; ++player)
+	{
+		CTR_TEST_CHECK(!NativeControls_GetAutoAccelerate(player), "fresh installs use manual throttle for every player");
+	}
 	FILE *file = fopen(path, "w");
 	fprintf(file, "[Assignment]\nplayer1 = auto\n[Vibration]\nplayer2 = false\n");
 	fclose(file);

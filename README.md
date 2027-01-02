@@ -10,6 +10,8 @@ Race up to 16 karts, build a career in League, or share a kart in Twin Turbo. **
 2. Open **Play CTR Funlimited.exe**. Select your own **US Crash Team Racing BIN** (NTSC-U, **SCUS-94426**). Setup copies it and prepares the AI for all 18 original race tracks offline. Later launches reuse the saved routes.
 3. Choose **Expanded** on the first preset screen. Pick a [profile or Guest](docs/features/PLAYER_PROFILES.md) and try **Arcade**.
 
+Expanded starts with all 16 CTR racers unlocked, including Nitros Oxide. Single-player and two-player races target 60 FPS with the original driving physics. Auto Accelerate starts off for each player. You can change these [settings](docs/CONFIGURATION.md) in Options. An update keeps your saved choices.
+
 Use an unmodified raw MODE2/2352 data track. If you have a BIN and a CUE, pick the BIN. You can also put it in `assets\ctr-u.bin` yourself. The Windows download includes the launcher, **Browse Packs.exe** (Pack Garage) and **Install Packs.exe**. It needs no development tools. The original roster and tracks work without add-ons. Game data, music and third-party packs are separate.
 
 **Upgrading from CTR Unlimited?** Close the game. Back up your game folder. Copy the **contents** of the extracted `CTR Funlimited` folder into your existing install and replace matching program files. Keep your `assets`, profiles, settings and saves. Use **Play CTR Funlimited.exe** from now on. There is no need to redownload packs.
@@ -43,11 +45,11 @@ The game looks for `assets` beside the executable, then one and two folders abov
 
 ## Add racers and tracks
 
-Close the game and open **Browse Packs.exe**. Paste a trusted [Google Drive library link](docs/PACKS.md#google-drive) and select **Browse**, or open a folder of local pack ZIPs. Pick individual racers, whole rosters or tracks, choose a model quality where available and select **Install picks**. Drive browsing fetches previews first. Only selected packs download. Local folders work offline. The game comes without a library link.
+Close the game and open **Browse Packs.exe**. On Windows, the packaged browser refreshes the [Google Drive catalogue](docs/PACKS.md#google-drive) automatically. Press **Ctrl+L** to change libraries, stop auto-loading or restore the default library. You can also open a folder of local ZIPs offline. Pick individual racers, whole rosters or tracks, choose a model quality where available and select **Install picks**. Only selected packs download.
 
 For a quick install, drop one or more ZIPs onto **Install Packs.exe**. Both tools preserve existing folders. You can also use **Track storage** in Pack Garage to compress installed course data on a Windows NTFS drive. This is optional and reversible.
 
-See [Installing and making packs](docs/PACKS.md) for manual installation, updating content and including learned AI routes with a track. Packs are optional. No external content is downloaded on startup.
+See [Installing and making packs](docs/PACKS.md) for manual installation, updating content and including learned AI routes with a track. Packs are optional. The game itself starts offline.
 
 ## What to try
 

@@ -9,6 +9,8 @@ using System.Linq;
 using System.Net;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Unlimited
@@ -40,6 +42,32 @@ namespace Unlimited
             {
                 return new Uri("https://drive.google.com/uc?export=download&id="+Id+
                                (String.IsNullOrEmpty(Key)?"":"&resourcekey="+Key));
+            }
+        }
+        // Rebuild from validated fields. Never persist unrelated query strings
+        // or a website's account selector from a pasted URL.
+        internal string ShareUrl
+        {
+            get
+            {
+                if (Digest != null)
+                {
+                    return "https://drive.google.com/drive/folders/"+Folder+"#garage="+Id+"."+Key+"."+Digest;
+                }
+                return "https://drive.google.com/file/d/"+Id+"/view"+
+                       (String.IsNullOrEmpty(Key) ? "" : "?resourcekey="+Key);
+            }
+        }
+        internal static DriveLink Bundled()
+        {
+            using (var data = typeof(DriveLink).Assembly.GetManifestResourceStream("PackGarage.default"))
+            {
+                if (data == null) { return null; }
+                using (var reader = new StreamReader(data))
+                {
+                    try { return Parse(reader.ReadToEnd()); }
+                    catch (ArgumentException) { return null; }
+                }
             }
         }
         internal static DriveLink Parse(string value)
@@ -80,6 +108,62 @@ namespace Unlimited
             if(!ValidId(id) || !ValidKey(key))throw new ArgumentException(help);
             return new DriveLink(id,key);
         }
+    }
+
+    // One validated catalogue link per Windows user, outside the portable game.
+    internal sealed class DriveBookmark
+    {
+        const int MaxBytes = 8192;
+        readonly string path;
+
+        internal DriveBookmark(string file) { path = file; }
+
+        internal static DriveBookmark CurrentUser()
+        {
+            string root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            return String.IsNullOrEmpty(root) ? null :
+                new DriveBookmark(Path.Combine(root,"CTR Funlimited","Pack Garage","drive.bin"));
+        }
+
+        internal DriveLink Load(DriveLink defaultLink)
+        {
+            byte[] stored;
+            try
+            {
+                using (var file = File.OpenRead(path))
+                using (var reader = new BinaryReader(file))
+                {
+                    if (file.Length == 0 || file.Length > MaxBytes)
+                    {
+                        throw new InvalidDataException("Unreadable saved link.");
+                    }
+                    stored = reader.ReadBytes((int)file.Length);
+                }
+            }
+            catch (FileNotFoundException) { return defaultLink; }
+            catch (DirectoryNotFoundException) { return defaultLink; }
+            byte[] data = ProtectedData.Unprotect(stored,null,DataProtectionScope.CurrentUser);
+            string text = Encoding.UTF8.GetString(data);
+            return text=="off" ? null : DriveLink.Parse(text);
+        }
+
+        internal void Save(DriveLink link)
+        {
+            // Explicitly disabling startup must survive an upgrade that bundles a library.
+            string value = link == null ? "off" : link.ShareUrl;
+            byte[] data = ProtectedData.Protect(Encoding.UTF8.GetBytes(value),null,DataProtectionScope.CurrentUser);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string temp = path+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try
+            {
+                File.WriteAllBytes(temp,data);
+                if (File.Exists(path)) { File.Replace(temp,path,null); }
+                else { File.Move(temp,path); }
+            }
+            finally { File.Delete(temp); }
+        }
+
+        internal void UseDefault() { File.Delete(path); }
     }
 
     internal sealed class DriveLibrary
@@ -152,7 +236,7 @@ namespace Unlimited
                 if(link.Digest!=null)
                 {
                     Library.Check(Library.Digest(buffer)==link.Digest,
-                        "The Drive catalogue changed or did not download completely. Ask for the latest link.");
+                        "This version could not be verified. Retry or ask the owner for an updated link. The pack-garage.zip file link follows updates.");
                     buffer.Position=0;
                 }
                 report(50,"Checking the file list");
@@ -239,6 +323,7 @@ namespace Unlimited
                 DriveLibrary.CheckStop(cancelled);
                 if(!Allowed(address))throw new DriveUnavailable(NoAccess);
                 var request=(HttpWebRequest)WebRequest.Create(address);
+                request.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
                 request.Method="GET";
                 request.UserAgent="CTR-Funlimited-Pack-Garage/1";
                 request.AllowAutoRedirect=false;

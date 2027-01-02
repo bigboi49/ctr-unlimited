@@ -526,6 +526,10 @@ static void TestShippedPresets(void)
 	               "Expanded preset applies the agreed options");
 	CTR_TEST_CHECK(g_config.skipIntro, "shipped preset preserves options it does not list");
 	CTR_TEST_CHECK(g_config.chaosMode, "Expanded enables the shared Chaos prompt");
+	CTR_TEST_CHECK(g_config.race60fps && g_config.pgxpMode == PGXP_MODE_PERSPECTIVE,
+	               "Expanded enables 60 FPS racing and its required perspective mode");
+	CTR_TEST_CHECK(g_config.unlockAllCharacters && g_config.unlockNitrosOxide,
+	               "Expanded opens the complete CTR roster including Oxide");
 	CTR_TEST_CHECK_EQ(g_config.raceKartCount, 16, "Expanded requests the full field");
 	CTR_TEST_CHECK(NativeConfig_ApplyPresetFile(CTR_PRESET_SOURCE_DIR "/vanilla.ini") == CONFIG_LOAD_OK,
 	               "shipped Vanilla preset is valid");
@@ -534,6 +538,8 @@ static void TestShippedPresets(void)
 	               g_config.bossCutscenes == BOSS_CUTSCENES_UNSKIPPABLE && g_config.loadingScreen == LOADING_SCREEN_VANILLA,
 	               "Vanilla preset restores the corresponding options");
 	CTR_TEST_CHECK(!g_config.chaosMode, "switching to Vanilla disables the shared Chaos prompt");
+	CTR_TEST_CHECK(!g_config.race60fps && !g_config.unlockAllCharacters && !g_config.unlockNitrosOxide,
+	               "Vanilla restores original presentation and character progression");
 	CTR_TEST_CHECK_EQ(g_config.raceKartCount, 8, "Vanilla restores the default field");
 	g_config = initial;
 }
@@ -549,6 +555,18 @@ static void TestPresetExecutableDirectory(void)
 	               "selection reads the preset beside the executable");
 	CTR_TEST_CHECK(NativeProfile_LoadStartup() == PROFILE_STARTUP_READY,
 	               "startup reads the preset beside the executable and the profile from the asset base");
+	CTR_TEST_CHECK(g_config.race60fps && g_config.unlockAllCharacters && g_config.unlockNitrosOxide,
+	               "fresh Expanded startup retains the presentation and roster defaults");
+	char configPath[512];
+	NativePath_Join(configPath, sizeof(configPath), NativeStr8_FromCString(s_testBaseDir), NATIVE_STR8_LIT("config.ini"));
+	g_config.race60fps = false;
+	g_config.unlockAllCharacters = false;
+	g_config.unlockNitrosOxide = false;
+	NativeConfig_Save();
+	CTR_TEST_CHECK(NativeProfile_LoadStartup() == PROFILE_STARTUP_READY && !g_config.race60fps &&
+	               !g_config.unlockAllCharacters && !g_config.unlockNitrosOxide,
+	               "saved player choices override the new Expanded defaults after a restart");
+	remove(configPath);
 	remove(profilePath);
 	s_testExecutableDir = NULL;
 	g_config = initial;

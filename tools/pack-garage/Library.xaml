@@ -87,7 +87,7 @@
     </StackPanel>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
      <TextBlock Name="Channel" Text="LOCAL" VerticalAlignment="Center" Margin="0,0,10,0" FontWeight="Bold" Foreground="{StaticResource Mint}" FontSize="11"/>
-     <Button Name="OpenDrive" Height="35" Padding="10,7" Margin="0,0,6,0" Content="Google Drive…" ToolTip="Paste a Drive library link (Ctrl+L)"/>
+     <Button Name="OpenDrive" Height="35" Padding="10,7" Margin="0,0,6,0" Content="Google Drive…" ToolTip="Refresh, change or forget a Drive library (Ctrl+L)"/>
      <Button Name="OpenFolder" Height="35" Padding="10,7" Content="Folder…" ToolTip="Open a local folder of pack ZIPs or a catalogue. You can also drop a folder here."/>
     </StackPanel>
    </Grid>
@@ -222,8 +222,12 @@
     <Border Background="#142438" CornerRadius="8" Padding="22,17" Margin="0,18,0,12" BorderBrush="#334B66" BorderThickness="1">
      <StackPanel>
       <Grid>
-       <TextBlock Text="Google Drive" FontSize="19" FontWeight="Bold"/>
-       <TextBlock Text="NO SIGN-IN" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Mint}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+       <StackPanel Orientation="Horizontal">
+        <TextBlock Text="Google Drive" FontSize="19" FontWeight="Bold"/>
+        <TextBlock Text="NO SIGN-IN" FontSize="11" FontWeight="Bold" Margin="14,2,0,0" Foreground="{StaticResource Mint}" VerticalAlignment="Center"/>
+       </StackPanel>
+       <Button Name="DefaultLink" Visibility="Collapsed" HorizontalAlignment="Right" Content="Use default library" Padding="10,3"
+               ToolTip="Open the library that came with this build and use it at startup."/>
       </Grid>
       <Grid Margin="0,12,0,8">
        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -237,8 +241,18 @@
        <Button Name="PasteLink" Content="Paste" Grid.Column="1" Height="41" Margin="7,0,0,0" ToolTip="Paste the link from your clipboard"/>
        <Button Name="BrowseLink" Content="Browse" Grid.Column="2" Height="41" FontSize="15" Background="{StaticResource Gold}" Foreground="#122032" Padding="18,6" Margin="7,0,0,0" ToolTip="Open just the catalogue (Enter)"/>
       </Grid>
+      <DockPanel Margin="0,1,0,7" LastChildFill="False">
+       <Button Name="ForgetLink" DockPanel.Dock="Right" Visibility="Collapsed" Content="Forget link" FontSize="12"
+               Height="26" Padding="10,2" ToolTip="Remove the saved link on this PC. Your installed packs stay in place."/>
+       <CheckBox Name="RememberLink" IsChecked="True" Foreground="{StaticResource Soft}" FontSize="13" Height="26"
+                 VerticalContentAlignment="Center" Content="Remember link and refresh at startup"
+                 ToolTip="Save this link for your Windows account after it opens. Uncheck to browse once without changing your saved link."/>
+       <CheckBox Name="FollowUpdates" Visibility="Collapsed" Margin="18,0,0,0" Foreground="{StaticResource Soft}"
+                 FontSize="13" VerticalContentAlignment="Center" Content="Follow updates"
+                 ToolTip="Verify the first catalogue, then save its file link to follow later versions."/>
+      </DockPanel>
       <TextBlock Name="LinkInfo" FontSize="13" Foreground="{StaticResource Soft}" TextWrapping="Wrap" LineHeight="18"
-                 Text="Use the owner's generated link or the link to pack-garage.zip. Only open libraries you trust."/>
+                 Text="Use the pack-garage.zip file link for automatic updates. Only open libraries you trust."/>
      </StackPanel>
     </Border>
     <Grid Margin="0,4,0,0">
