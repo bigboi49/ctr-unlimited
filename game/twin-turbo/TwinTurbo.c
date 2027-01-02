@@ -139,11 +139,12 @@ static struct PodiumPreview *Twin_LoadRacePoses(struct CharacterReference rider)
     struct PodiumPreview *p=calloc(1,sizeof(*p));
     if (!p) { return NULL; }
     size_t size=0;
-    p->buffer=LOAD_ReadCustomCharacterFileOwned(path,LOAD_CHARACTER_MODEL_HOST_MAX_BYTES,&size,&p->textures);
+    unsigned char installedQuality = 0;
+    p->buffer=LOAD_ReadCustomCharacterFileOwned(path,LOAD_CHARACTER_MODEL_HOST_MAX_BYTES,&size,&p->textures,&installedQuality);
     if (p->buffer && p->textures)
     {
         struct Model *model=LOAD_RelocateCustomCharacterModel(p->buffer);
-        if (g_config.characterDetail==CHARACTER_DETAIL_LOW) { p->reduced=CharacterLod_Build(model,-1); }
+        if (installedQuality == NATIVE_CHARACTER_QUALITY_LOW || g_config.characterDetail==CHARACTER_DETAIL_LOW) { p->reduced=CharacterLod_Build(model,-1); }
         const struct ModelHeader *h=p->reduced ? p->reduced : model->headers;
         if (PodiumPreview_Topology(p,h,NULL) && PodiumPreview_Clips(p,h) && (p->frameCount==1 || p->frameCount==2)) { return p; }
     }

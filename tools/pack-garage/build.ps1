@@ -1,0 +1,29 @@
+param([string]$Output, [string]$GameSource, [switch]$Check, [switch]$Hosted)
+$ErrorActionPreference = 'Stop'
+$parent = Split-Path -Parent $PSScriptRoot
+if (-not $GameSource) {
+    $GameSource = Split-Path -Parent $parent
+    if (-not (Test-Path -LiteralPath (Join-Path $GameSource 'tools\PackInstaller.cs'))) {
+        $GameSource = Join-Path $parent 'ctr-unlimited'
+    }
+}
+$GameSource = (Resolve-Path -LiteralPath $GameSource).Path
+if ($Hosted -and $Check) { throw 'Select either the check build or the online build.' }
+if (-not $Output) {
+    if ($Check -or $Hosted) { throw 'Set an output file for the check or online build.' }
+    $Output = Join-Path (Get-Location).Path 'Browse Packs.exe'
+}
+$Output = [System.IO.Path]::GetFullPath($Output)
+$fx = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+if (-not (Test-Path (Join-Path $fx 'csc.exe'))) { $fx = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319' }
+$refs = @('System.Core','System.Drawing','System.IO.Compression','System.IO.Compression.FileSystem','System.Runtime.Serialization','System.Windows.Forms','System.Xaml','System.Xml','WPF\WindowsBase','WPF\PresentationCore','WPF\PresentationFramework')
+$argsForCsc = @('/nologo','/target:winexe','/optimize+','/debug-','/codepage:65001','/main:Unlimited.Picker',"/out:$Output","/resource:$PSScriptRoot\Library.xaml,Library.xaml")
+foreach ($ref in $refs) { $argsForCsc += "/reference:$fx\$ref.dll" }
+$argsForCsc += @((Join-Path $GameSource 'tools\PackInstaller.cs'),(Join-Path $GameSource 'tools\CompactRacers.cs'),(Join-Path $PSScriptRoot 'Library.cs'),(Join-Path $PSScriptRoot 'Picker.cs'))
+$argsForCsc += @((Join-Path $PSScriptRoot 'Distribution.cs'),(Join-Path $PSScriptRoot 'TrackStorage.cs'),
+    (Join-Path $GameSource 'tools\CompactTracks.cs'),"/resource:$GameSource\tools\track_stream.py,track_stream.py")
+if ($Hosted) { $argsForCsc += '/define:HOSTED' }
+if ($Check) { $argsForCsc += '/define:TEST_LIBRARY'; $argsForCsc += (Join-Path $PSScriptRoot 'Verify.cs'); $argsForCsc = $argsForCsc -replace '/main:Unlimited.Picker', '/main:Unlimited.Verify' -replace '/target:winexe', '/target:exe' }
+& (Join-Path $fx 'csc.exe') @argsForCsc
+if ($LASTEXITCODE) { throw 'Pack browser build failed.' }
+Get-Item -LiteralPath $Output | Select-Object Name, Length

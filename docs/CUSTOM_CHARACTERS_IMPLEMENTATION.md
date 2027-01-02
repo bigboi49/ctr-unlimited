@@ -546,3 +546,14 @@ the finer model range would clamp far tyres to its front edge.
 This reduces competing surfaces in dense armour and hair previews while
 preserving race and retail-model ordering. The existing ordering-table allocator
 still bounds the allocation; model geometry and alpha cutouts are retained.
+
+## Compact character downloads
+
+See the [pack guide](PACKS.md#choosing-model-quality) for the player-facing choices. The Windows installer accepts v1 and v2 character archives. A v2 pack can alias an identical authored medium mesh to the high mesh, share identical sounds of the same codec, and store repeated texture pages once per character. A character has no dependencies on another folder.
+
+* The model envelope, pointer map and animations keep their native format. A CTX2 trailer replaces the inline CTX1 pages with a count and tuples of texture key, bank offset and full record length. Each value is an unsigned 32-bit little-endian integer. A single file named `models/shared.ctb` holds the CTB1 magic, total size and standard CTX1 page records. The four words of a page are the key, width, height and RGBA byte length, followed by pixels.
+* Optional `models/detail.ctq` holds CTQ1, total size, maximum level (1, 2 or 3) and row count. Each sorted row has five words. The first identifies a page by its absolute offset in the bank. Two pairs contain absolute offsets and lengths in the detail file for Low and Medium. A zero pair reuses the bank page. The table is followed by reduced CTX1 page records. Identical reduced pages may share an offset. The short renderer key is insufficient to establish identical source pixels across poses.
+* At load time the reader reconstructs one model from its requested pages, remaps texture keys only in validated native layout fields and keeps the existing texture upload checks. It never changes UVs or animation data. The installed ceiling also limits geometry selection. A missing detail file means a conventional single-level bank. Old CTX1 files continue to work independently.
+* Each compact manifest carries archive checksums and the expected SHA-256 and size of each reconstructed model at its highest level. The original INI is stored when references changed. The installer uses these to verify both representations before exposing any folder. On a game without compact support it expands the highest level into ordinary files and restores aliases. The optional older ZIP export does the same before packing.
+
+The authoring helper downsamples directly from the original page with an alpha-weighted box filter. It rejects new conflicting texture keys. It does not modify the authoring assets. Verify each archive with the Windows installer after generation.

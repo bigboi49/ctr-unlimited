@@ -179,6 +179,7 @@ int main(int argc, char *argv[])
 #if defined(CTR_PORTABLE_RELEASE) && defined(CTR_PACKED_ROADS) && !defined(CTR_LOCAL_ROADS)
 			puts("CTR Unlimited portable (local route cache)");
 #endif
+			puts("CTR Unlimited character packs v2 (CTX2)");
 			return 0;
 		}
 	}

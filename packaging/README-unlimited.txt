@@ -20,12 +20,30 @@ opening the launcher.
 
 EXTRA RACERS AND TRACKS
 
-The original roster and tracks work on their own. For optional Unlimited
-packs, close the game, open Install Packs.exe, and select the pack ZIPs
-without extracting them. You can select several at once. Use only packs
-from sources you trust. Launch the game again to see the new additions.
+The original roster and tracks work on their own. Add-ons are supplied
+separately. Close the game and put trusted individual pack ZIPs together
+in a folder. Leave these ZIPs closed. Open Browse Packs.exe, choose Open
+folder, select the racers and tracks you want and click Install picks.
+You can also open Install Packs.exe and select complete pack ZIPs.
 
-UPDATING FROM 0.1.0
+Save pack ZIPs makes a separate folder of your picks. For older installers,
+tick Save ZIPs for 0.1.1 or older first. Share only content you have
+permission to distribute. Keep your game folder and BIN private.
+
+Compress tracks on disk is optional and off by default. The full install
+must fit first. Use Track storage to compress or restore installed add-on
+tracks on a local NTFS drive. Windows handles the files transparently.
+
+Where available, choose a racer download in Pack Garage. Medium is the
+default and includes Low. High includes both smaller levels. In the game,
+Character Detail selects Low, Balanced (Medium), Full (High) or Auto.
+Each racer stops at its installed level. Tracks and existing installs are
+unaffected. Keep all files inside each racer folder together.
+
+To change an installed pack, close the game and move its old racer folders
+to a backup outside assets before installing their replacements.
+
+UPDATING FROM 0.1.0 OR 0.1.1
 
 Close the game and extract this ZIP into the same parent folder. Let
 Windows replace the included program files. Keep your assets and saves.
@@ -36,7 +54,7 @@ cannot serve as the base game.
 
 IF YOU NEED HELP
 
-Keep the game subfolder with both programs. If the Windows download
+Keep the game subfolder with all three programs. If the Windows download
 contains only source folders, get the Windows ZIP under Releases instead.
 Use a short writable folder path, outside Program Files. Keep the game
 folder private once you add your BIN, profiles, saves and packs.

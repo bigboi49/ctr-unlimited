@@ -3,7 +3,6 @@
 // game thread. Never retain pointers into the refreshable roster.
 #include <platform/custom-characters/native_character_preview.h>
 #include <platform/custom-characters/native_character_model.h>
-#include <platform/native_external_file.h>
 #include <SDL3/SDL.h>
 
 struct NativeCharacterPreviewJob
@@ -12,18 +11,16 @@ struct NativeCharacterPreviewJob
     SDL_AtomicInt ready;
     unsigned char *bytes;
     size_t limit, size;
+    int quality;
+    unsigned char installedQuality;
     uint64_t hashes[256];
     char *path;
 };
 
-static bool CharacterPreview_Read(struct NativeCharacterPreviewJob *job, struct NativeExternalFile *file)
+static bool CharacterPreview_Read(struct NativeCharacterPreviewJob *job)
 {
-    if (!file) { return false; }
-    job->size = NativeExternalFile_Size(file);
-    if (job->size < 8 || job->size > job->limit) { return false; }
-    const size_t capacity = NativeExternalFile_SectorBytes(file);
-    job->bytes = malloc(capacity);
-    if (!job->bytes || !NativeCharacterModel_Read(file,job->bytes,capacity)) { return false; }
+    job->bytes = NativeCharacterModel_LoadQuality(job->path, job->limit, &job->size, job->quality, &job->installedQuality);
+    if (!job->bytes) { return false; }
     const unsigned char *bytes = job->bytes;
     const size_t map = ModelTexture_Word(bytes);
     if (map > job->size - 8) { return false; }
@@ -48,9 +45,7 @@ static bool CharacterPreview_Read(struct NativeCharacterPreviewJob *job, struct 
 static int SDLCALL CharacterPreview_Worker(void *userdata)
 {
     struct NativeCharacterPreviewJob *job = userdata;
-    struct NativeExternalFile *file = NativeExternalFile_Open(job->path);
-    const bool valid = CharacterPreview_Read(job,file);
-    if (file) { NativeExternalFile_Close(file); }
+    const bool valid = CharacterPreview_Read(job);
     if (!valid) { free(job->bytes); job->bytes = NULL; }
     SDL_SetAtomicInt(&job->ready,1);
     return 0;
@@ -65,10 +60,11 @@ void NativeCharacterPreview_Discard(struct NativeCharacterPreviewJob *job)
     free(job);
 }
 
-struct NativeCharacterPreviewJob *NativeCharacterPreview_Begin(const char *path, size_t limit)
+struct NativeCharacterPreviewJob *NativeCharacterPreview_Begin(const char *path, size_t limit, int quality)
 {
     struct NativeCharacterPreviewJob *job = calloc(1,sizeof(*job));
     if (!job) { return NULL; }
+    job->quality = quality;
     job->limit = limit;
     job->path = malloc(strlen(path)+1);
     if (job->path)
@@ -80,7 +76,7 @@ struct NativeCharacterPreviewJob *NativeCharacterPreview_Begin(const char *path,
     return job;
 }
 
-bool NativeCharacterPreview_Poll(struct NativeCharacterPreviewJob **pending, void **buffer,
+bool NativeCharacterPreview_Poll(struct NativeCharacterPreviewJob **pending, void **buffer, unsigned char *installedQuality,
                                  struct NativeModelTextureLease **lease)
 {
     struct NativeCharacterPreviewJob *job = *pending;
@@ -94,6 +90,7 @@ bool NativeCharacterPreview_Poll(struct NativeCharacterPreviewJob **pending, voi
         if (NativeCharacterModel_Validate(job->bytes,arena))
         {
             void *compact = realloc(job->bytes,arena);
+            *installedQuality = job->installedQuality;
             *buffer = compact ? compact : job->bytes;
             job->bytes = NULL;
         }

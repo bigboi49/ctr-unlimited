@@ -22,6 +22,15 @@ def row(base, record, rank):
         raise ValueError("Unsafe download name")
     if not re.fullmatch(r"[a-f0-9]{64}", record["sha256"]):
         raise ValueError("Invalid checksum")
+    levels = record.get("levels", [])
+    if levels:
+        if len(levels) != 2 or group != "characters" or record.get("quality") != 3:
+            raise ValueError("Unexpected quality options")
+        for n, label in enumerate(("low", "medium")):
+            alt = levels[n]
+            if (alt.get("file") != filename[:-4] + "-" + label + ".zip" or alt.get("quality") != n+1 or
+                    not re.fullmatch(r"[a-f0-9]{64}", alt["sha256"])):
+                raise ValueError("Unexpected quality file")
     title = escape(record["title"])
     entries = record["entries"]
     if group == "tracks":
@@ -35,12 +44,24 @@ def row(base, record, rank):
             [x["name"] for x in entries], key=str.casefold)) + "</p>"
     credits = " · ".join(sorted({escape(e["credit"]) for e in entries if e.get("credit")}))
     keyword = title + " " + " ".join(escape(v["name"]) for v in entries)
+    choices = levels+[record]
+    def variants(content):
+        if not levels:
+            return content(record)
+        return "".join(f'<span data-quality="{n}"{"" if n == 2 else " hidden"}>{content(obj)}</span>'
+                       for n, obj in enumerate(choices, 1))
+    def download(obj):
+        label = ["", "Low", "Medium", "High"][obj.get("quality", 0)]
+        return (f'<a class="get" download href="{obj["file"]}" aria-label="Download {title} {label} ZIP">'
+                f'{size(obj["size"])} <span aria-hidden="true">↓</span></a>')
+    installed = variants(lambda o: size(o["installed"]) + " installed")
+    checksum = variants(lambda o: o["sha256"])
     return f'''<article data-kind="{group}" data-search="{keyword}">
 <span class="index" aria-hidden="true">{rank:02}</span>
-<div class="main"><h2>{title}</h2><p class="meta">{hint} <i></i> {size(record["installed"])} installed</p>
+<div class="main"><h2>{title}</h2><p class="meta">{hint} <i></i> {installed}</p>
 <details><summary>{"Racers and details" if names else "Track details"}</summary>
-{names}<p>{credits}</p><p class="sha">SHA-256 <code>{record["sha256"]}</code></p></details></div>
-<a class="get" download href="{filename}" aria-label="Download {title} ZIP">{size(record["size"])} <span aria-hidden="true">↓</span></a>
+{names}<p>{credits}</p><p class="sha">SHA-256 <code>{checksum}</code></p></details></div>
+<div>{variants(download)}</div>
 </article>'''
 
 
@@ -63,7 +84,7 @@ input{margin-left:auto;background:#1f3047;padding:10px 15px;width:min(340px,100%
 :focus-visible{outline:3px solid #82dcff;outline-offset:3px}
 #count{font-variant-numeric:tabular-nums;font-size:.9rem;color:#aec2db;padding:5px 0 12px}
 article{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:start;border-top:1px solid #34425a;padding:20px 0}
-article[hidden]{display:none}h2{font-weight:740;line-height:1.25;letter-spacing:-.02em;font-size:1.28rem;margin:0}
+[hidden]{display:none!important} .levels{display:flex;align-items:center;gap:6px;margin:14px 0;flex-wrap:wrap}.levels span{color:#aec2db;font-size:.9rem}.levels button{padding:6px 12px}.levels button[aria-pressed=true]{background:#72dfc8}h2{font-weight:740;line-height:1.25;letter-spacing:-.02em;font-size:1.28rem;margin:0}
 .index{font:italic 700 20px/1.25 Consolas,monospace;color:#718da9}.meta{display:flex;gap:11px;align-items:center;color:#aec2db;font-size:.92rem;margin-top:4px}
 i{background:#ffba43;border-radius:50%;width:4px;height:4px;flex-shrink:0}article[data-kind=tracks] i{background:#5de2ca}
 .get{white-space:nowrap;display:flex;align-items:center;gap:15px;color:#fff;text-decoration:none;background:#263b55;font-weight:700;border-radius:6px;line-height:1.4;padding:8px 15px}
@@ -74,6 +95,7 @@ footer{border-top:1px solid #34425a;margin-bottom:38px;color:#a5bad3;font-size:.
 <div class="brand"><span class="check"></span>CTR Unlimited</div>
 <h1>Pack library</h1>
 <p>@@NUM@@</p>
+@@LEVELS@@
 <p>Close the game, open <strong>Install Packs.exe</strong> and choose your ZIPs together. Restart to play.</p>
 <p class="hint">@@NOTICE@@</p></header>
 <main><nav aria-label="Browse the library">
@@ -86,7 +108,12 @@ footer{border-top:1px solid #34425a;margin-bottom:38px;color:#a5bad3;font-size:.
 <footer>Original game data required. Check a file with <a href="SHA256SUMS" download>SHA256SUMS</a>.
 Only install packs you trust.</footer>
 <script>
-const tabs=[...document.querySelectorAll('button')],rows=[...document.querySelectorAll('article')];
+const levels=[...document.querySelectorAll('button[data-level]')];
+levels.forEach(b=>b.addEventListener('click',()=>{
+ levels.forEach(o=>o.setAttribute('aria-pressed',String(o===b)));
+ document.querySelectorAll('[data-quality]').forEach(o=>o.hidden=o.dataset.quality!==b.dataset.level);
+}));
+const tabs=[...document.querySelectorAll('button[data-pick]')],rows=[...document.querySelectorAll('article')];
 const box=document.querySelector('#filter'),statusText=document.querySelector('#count');
 let section='all';
 function update(){
@@ -112,9 +139,26 @@ def catalog(base, local=True):
     summary = (f'{groups["characters"]} racers and {groups["tracks"]} tracks. '
                f'{size(sum(r["size"] for r in data))} to download everything, '
                f'{size(sum(r["installed"] for r in data))} installed.')
+    selector = ""
+    if any(r.get("levels") for r in data):
+        summary = f'{groups["characters"]} racers and {groups["tracks"]} tracks. '
+        for n in range(1, 4):
+            variant = [(r.get("levels", []) + [r])[n-1] if r.get("levels") else r for r in data]
+            summary += (f'<span data-quality="{n}"{"" if n == 2 else " hidden"}>'
+                        f'{size(sum(r["size"] for r in variant))} for all packs, '
+                        f'{size(sum(r["installed"] for r in variant))} installed.</span>')
+        selector = """<div class="levels" role="group" aria-label="Racer model quality">
+<strong>Model quality</strong>
+<button data-level="1" aria-pressed="false">Low</button>
+<button data-level="2" aria-pressed="true">Medium</button>
+<button data-level="3" aria-pressed="false">High</button>
+<span data-quality="1" hidden>Low only</span>
+<span data-quality="2">Includes Low</span>
+<span data-quality="3" hidden>Includes Medium and Low</span></div>"""
     notice = "Local preview. Keep these files private until distribution rights are confirmed." if local else ""
     rows = "\n".join(row(base, record, i) for i, record in enumerate(data, 1))
-    page = PAGE.replace("@@NUM@@", summary).replace("@@NOTICE@@", notice).replace("@@ROWS@@", rows)
+    page = PAGE.replace("@@NUM@@", summary).replace("@@LEVELS@@", selector)
+    page = page.replace("@@NOTICE@@", notice).replace("@@ROWS@@", rows)
     (base / "index.html").write_text(page, encoding="utf8")
 
 

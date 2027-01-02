@@ -10,7 +10,7 @@ Race up to 16 karts, build a career in League, or share a kart in Twin Turbo. Un
 2. Open **Play CTR Unlimited.exe**. Select your own **US Crash Team Racing BIN** (NTSC-U, **SCUS-94426**). Setup copies it and prepares the AI for all 18 original race tracks offline. Later launches reuse the saved routes.
 3. Choose **Expanded** on the first preset screen. Pick a [profile or Guest](docs/features/PLAYER_PROFILES.md) and try **Arcade**.
 
-Use an unmodified raw MODE2/2352 data track. If you have a BIN and a CUE, pick the BIN. You can also put it in `assets\ctr-u.bin` yourself. The Windows download includes the launcher and **Install Packs.exe**. It needs no development tools. The original roster and tracks work without add-ons. Game data, music and third-party packs are separate.
+Use an unmodified raw MODE2/2352 data track. If you have a BIN and a CUE, pick the BIN. You can also put it in `assets\ctr-u.bin` yourself. The Windows download includes the launcher, **Browse Packs.exe** (Pack Garage) and **Install Packs.exe**. It needs no development tools. The original roster and tracks work without add-ons. Game data, music and third-party packs are separate.
 
 **Black screen on first launch in 0.1.0?** The European disc (SCES-02105) shares the original race courses but has a different menu and model layout. Close the game and extract the latest Windows ZIP over your game folder. Open **Play CTR Unlimited.exe**. If it detects an incompatible installed disc, choose **Yes** to keep a backup and select your US BIN. Choosing **No** leaves the disc in place. Your saves and packs stay in the folder.
 
@@ -41,7 +41,9 @@ The game looks for `assets` beside the executable, then one and two folders abov
 
 ## Add racers and tracks
 
-Close the game. Open **Install Packs.exe** next to the game and select one or more trusted Unlimited ZIPs. You can also drop the ZIPs onto the installer. Start the game again to browse the additions. Different files already installed under the same name are left untouched.
+Close the game and open **Browse Packs.exe**. Select **Open folder…** and choose a folder containing trusted Unlimited pack ZIPs. Pick individual racers or whole groups, choose a model quality where available, then press **Install picks**. The Windows release contains no add-on catalogue. Pack Garage reads local files and works offline.
+
+For a quick install, drop one or more ZIPs onto **Install Packs.exe**. Both tools preserve existing folders. You can also use **Track storage** in Pack Garage to compress installed course data on a Windows NTFS drive. This is optional and reversible.
 
 See [Installing and making packs](docs/PACKS.md) for manual installation, updating content and including learned AI routes with a track. Packs are optional. No external content is downloaded on startup.
 
@@ -64,7 +66,7 @@ Folder import and ZIP installation work without external patch tools. The option
 
 ## Source and attribution
 
-Unlimited changes dated 1 January 2027 include the AI, League, Twin Turbo, pack tools, profiles, rendering and interface work. These changes were developed with AI assistance. The original Expanded history and attributions remain available. See [LICENSE](LICENSE) for GPL terms and [third-party notices](THIRD_PARTY_NOTICES.md) for components with their own terms. The source license does not provide rights to distribute game assets.
+Unlimited changes dated 1–2 January 2027 include the AI, League, Twin Turbo, pack tools, profiles, rendering and interface work. These changes were developed with AI assistance. The original Expanded history and attributions remain available. See [LICENSE](LICENSE) for GPL terms and [third-party notices](THIRD_PARTY_NOTICES.md) for components with their own terms. The source license does not provide rights to distribute game assets.
 
 ## Credits
 

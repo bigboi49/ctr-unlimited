@@ -11,12 +11,16 @@ import json
 from pathlib import Path
 import re
 import tempfile
-from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED, ZIP_LZMA
 
 from pack_catalog import catalog
+import compact_racers
 
 FORM = "ctr-unlimited-pack-v1"
-CHARACTER = re.compile(r"character\.ini|icon/(?:pixels|palette)\.bin|"
+COMPACT_TRACK = "ctr-unlimited-track-lzma-v1"
+LARGE_LEVEL = 8 * 1024**2
+TRACK_PAYLOAD = frozenset(("track.lev", "track.vrm", "track.ctv", "track.rai"))
+CHARACTER = re.compile(r"models/(?:shared\.ctb|detail\.ctq)|character\.ini|icon/(?:pixels|palette)\.bin|"
                        r"models/(?:hi|med|low|podium_(?:win|lose)(?:_2)?|twin)\.ctr|"
                        r"audio/[A-Za-z0-9_-]+\.(?:xa|sfx)")
 TRACK = re.compile(r"track\.(?:ini|lev|vrm|ctv)|preview\.jpg")
@@ -78,6 +82,8 @@ def collect(assets, kind):
                 raise ValueError(f"Only ordinary data files are allowed in {directory.name}")
             members[relative] = path if path != ini else text.encode("utf8")
         missing = REQUIRED[kind] - members.keys()
+        if kind == "characters" and compact_racers.MED in missing and meta.get("med") == compact_racers.HI:
+            missing.remove(compact_racers.MED)
         if missing:
             raise ValueError(f"Missing {sorted(missing)} in {directory.name}")
         if kind == "characters":
@@ -88,12 +94,12 @@ def collect(assets, kind):
         yield (kind, slug(group), group if kind == "characters" else label), entry, members
 
 
-def write_entry(archive, destination, data):
+def write_entry(archive, destination, data, level=4, *, lzma=False):
     # Fixed ZIP metadata. Do not export usernames, local paths, times or permissions.
     info = ZipInfo(destination)
     info.create_system = 0
     info.external_attr = 0x20
-    archive.writestr(info, data, compress_type=ZIP_DEFLATED, compresslevel=4)
+    archive.writestr(info, data, compress_type=ZIP_LZMA if lzma else ZIP_DEFLATED, compresslevel=None if lzma else level)
     return dict(path=destination, bytes=len(data), sha256=sha256(data).hexdigest())
 
 
@@ -105,25 +111,49 @@ def digest(path):
     return h.hexdigest()
 
 
-def build_pack(target, key, items):
+def build_pack(target, key, items, legacy=False):
     kind, group, title = key
     pack = f"{kind}-{group}"
     manifest = dict(format=FORM, pack=pack, kind=kind, title=title, entries=[], files=[])
+    if kind == "tracks" and not legacy and len(items) == 1:
+        level = items[0][1]["track.lev"]
+        if (len(level) if isinstance(level, bytes) else level.stat().st_size) >= LARGE_LEVEL:
+            manifest["format"] = COMPACT_TRACK
+    if kind == "characters" and not legacy:
+        levels = {compact_racers.installed_level(members) for _,members in items}
+        if len(levels) != 1:
+            raise ValueError("An exported ZIP must have a single detail ceiling")
+        if level := levels.pop():
+            manifest["quality"] = level
     with tempfile.TemporaryDirectory(prefix=".building-", dir=target) as scratch:
         path = Path(scratch) / (pack + ".zip")
         with ZipFile(path, "w") as archive:
             for entry, members in items:
+                metadata = {}
+                if kind == "characters":
+                    members, metadata, old_size = compact_racers.encode(members, legacy)
+                    if metadata:
+                        manifest["format"] = compact_racers.FORMAT
+                        entry = dict(entry, legacySize=old_size)
                 manifest["entries"].append(entry)
                 for relative, source in members.items():
                     dest = f"assets/{kind}/{entry['folder']}/{relative}"
                     data = source if isinstance(source, bytes) else source.read_bytes()
                     if not data or len(data) > 512 * 1024**2:
                         raise ValueError(f"Empty or oversized member {dest}")
-                    manifest["files"].append(write_entry(archive, dest, data))
+                    # Keep the manifest, preview and settings readable by a normal ZIP reader.
+                    method14 = manifest["format"] == COMPACT_TRACK and relative in TRACK_PAYLOAD
+                    member = write_entry(archive, dest, data, 6 if kind == "characters" else 4, lzma=method14)
+                    member.update(metadata.get(relative, {}))
+                    manifest["files"].append(member)
             write_entry(archive, f"packs/{pack}.json", json.dumps(manifest, sort_keys=True).encode("ascii"))
         result = dict(file=path.name, title=title, kind=kind, size=path.stat().st_size,
                       installed=sum(r["bytes"] for r in manifest["files"]), entries=manifest["entries"],
                       count=len(items), sha256=digest(path))
+        if manifest["format"] != FORM:
+            result["format"] = manifest["format"]
+        if "quality" in manifest:
+            result["quality"] = manifest["quality"]
         path.replace(target / path.name)
     print(f"{pack}  {len(items)} entries  {result['size']/2**20:.1f} MiB", flush=True)
     return result
@@ -162,6 +192,7 @@ def main():
     parser.add_argument("assets", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--only", action="append", help="Build only this pack ID (repeatable)")
+    parser.add_argument("--legacy", action="store_true", help="Write conventional v1 racers and tracks for older installers")
     parser.add_argument("--jobs", type=int, choices=range(1, 5), default=2)
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--routes", type=Path, help="Trusted offline ctr_pack_roads output folder")
@@ -179,6 +210,25 @@ def main():
                 parser.error(f"Duplicate identity {entry['id']}")
             ids.add(name)
             groups[key].append((entry, members))
+    # Re-exporting a game can include several tiers within the same universe.
+    # Keep those as distinct archives without silently upgrading any assets.
+    if not args.legacy:
+        for key, items in list(groups.items()):
+            kind, group, title = key
+            if kind != "characters":
+                continue
+            by_level = defaultdict(list)
+            for entry, members in items:
+                by_level[compact_racers.installed_level(members)].append((entry, members))
+            if len(by_level) < 2:
+                continue
+            del groups[key]
+            for level, selected_items in by_level.items():
+                label = ("standard", "low", "medium", "high")[level]
+                next_key = kind, slug(group+"-"+label), title
+                if next_key in groups:
+                    parser.error("Conflicting group names when separating installed model levels")
+                groups[next_key] = selected_items
     names = {f"{k}-{g}": (k, g, title) for k, g, title in groups}
     if len(names) != len(groups) or not names:
         parser.error("No supported content or duplicate pack names")
@@ -195,7 +245,7 @@ def main():
         attach_routes(groups, args.routes.resolve(strict=True), args.write_pins, parser)
     target.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        results = list(pool.map(lambda name: build_pack(target, names[name], groups[names[name]]), selected))
+        results = list(pool.map(lambda name: build_pack(target, names[name], groups[names[name]], args.legacy), selected))
     if args.only and (target / "catalog.json").exists():
         old = json.loads((target / "catalog.json").read_text(encoding="utf8"))
         updated = {entry["file"] for entry in results}
@@ -204,7 +254,8 @@ def main():
                     and (target / entry["file"]).is_file()]
         results.sort(key=lambda entry: entry["file"])
     (target / "catalog.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf8")
-    (target / "SHA256SUMS").write_text("".join(f"{i['sha256']}  {i['file']}\n" for i in results), encoding="ascii")
+    (target / "SHA256SUMS").write_text("".join(f"{i['sha256']}  {i['file']}\n"
+                                                     for top in results for i in [top]+top.get("levels", [])), encoding="ascii")
     catalog(target)
 
 

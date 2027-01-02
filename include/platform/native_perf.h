@@ -56,6 +56,7 @@ struct NativePerfFrameInfo
 #if defined(CTR_INTERNAL)
 int NativePerf_ConfigureFromArgs(int argc, char **argv);
 int NativePerf_IsEnabled(void);
+void NativePerf_FrameCheckLoaded(void);
 void NativePerf_FrameCheckPresent(void);
 int NativePerf_FrameCheckTick(const char *prefix, int racers, int views, int performance, int texelBlend, int imports, const char *detail, int reduced);
 void NativePerf_Shutdown(void);

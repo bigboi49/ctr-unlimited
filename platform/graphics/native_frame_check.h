@@ -10,7 +10,7 @@ enum { FRAME_CHECK_WINDOW = 120, FRAME_CHECK_CAP = 4096 };
 struct NativeFrameCheck
 {
 	int enabled, running, count, ticks, gpuCount, over25, over50, overBudget;
-	u64 last;
+	u64 last, launch, loaded, racing;
 	double total, rolling, worst, peak, draws, triangles, peakTriangles, level, objects, submit, ai;
 	double interval[FRAME_CHECK_CAP], work[FRAME_CHECK_CAP], gpu[FRAME_CHECK_CAP];
 };

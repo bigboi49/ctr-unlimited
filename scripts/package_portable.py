@@ -67,7 +67,7 @@ def resources():
 
 def content(build, runtime, version, revision):
     yield 'game/' + GAME, checked_binary(build / GAME)
-    for exe in ('Install Packs.exe', 'Play CTR Unlimited.exe'):
+    for exe in ('Install Packs.exe', 'Browse Packs.exe', 'Play CTR Unlimited.exe'):
         yield exe, checked_binary(build / exe)
     yield 'assets/', b''
     welcome = (ROOT / 'packaging/README-unlimited.txt').read_text(encoding='utf8')

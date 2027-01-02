@@ -36,6 +36,7 @@ struct CustomCharacterModelCache
 	struct ModelHeader *reduced;
 	char identity[256];
 	bool attempted;
+	unsigned char installedQuality; // The downloaded pack caps detail even when the menu asks for Full.
 	int detail;
 };
 

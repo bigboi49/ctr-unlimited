@@ -109,14 +109,11 @@ static int CharacterImport_Compare(const char *original, const char *patched, ui
 static int CharacterImport_ValidModel(const char *path)
 {
 	enum { MODEL_IMPORT_MAX_BYTES = 32 * 1024 * 1024 };
-	struct NativeExternalFile *file = NativeExternalFile_Open(path);
-	size_t size = file != NULL ? NativeExternalFile_Size(file) : 0;
-	size_t capacity = file != NULL ? NativeExternalFile_SectorBytes(file) : 0;
-	void *bytes = size > 0 && size <= MODEL_IMPORT_MAX_BYTES ? malloc(capacity) : NULL;
-	int ok = bytes != NULL && NativeCharacterModel_Read(file, bytes, capacity);
+	size_t size;
+	void *bytes = NativeCharacterModel_Load(path, MODEL_IMPORT_MAX_BYTES, &size);
+	if (bytes == NULL) { return 0; }
 	free(bytes);
-	NativeExternalFile_Close(file);
-	return ok;
+	return 1;
 }
 
 /* The patched display name, when it differs from retail and is valid manifest text. */

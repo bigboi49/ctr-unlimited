@@ -213,6 +213,8 @@ if(BUILD_TESTING)
             add_test(NAME test_pack_installer
                 COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_packs.py"
                     "$<TARGET_FILE_DIR:crash_team_racing_expanded>/Install Packs.exe")
+            add_test(NAME test_pack_catalogue
+                COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/pack-garage/test_stage.py")
         endif()
     endif()
 endif()

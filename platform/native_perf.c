@@ -411,6 +411,15 @@ internal s32 NativePerf_ArgPresent(int argc, char **argv, const char *name)
 
 static struct NativeFrameCheck s_frameCheck;
 
+// Capture both milestones so a fixed start countdown cannot hide a change in loading time.
+void NativePerf_FrameCheckLoaded(void)
+{
+	if (s_frameCheck.enabled && !s_frameCheck.loaded)
+	{
+		s_frameCheck.loaded = SDL_GetPerformanceCounter();
+	}
+}
+
 void NativePerf_FrameCheckPresent(void)
 {
 	struct NativeFrameCheck *c = &s_frameCheck;
@@ -426,7 +435,12 @@ int NativePerf_FrameCheckTick(const char *prefix, int racers, int views, int per
 {
 	struct NativeFrameCheck *c = &s_frameCheck;
 	if (!c->enabled) { return 1; }
-	if (!c->running) { c->running = 1; return 0; }
+	if (!c->running)
+	{
+		c->racing = SDL_GetPerformanceCounter();
+		c->running = 1;
+		return 0;
+	}
 	if (c->total < 30000.0 && c->count < FRAME_CHECK_CAP && c->ticks < FRAME_CHECK_CAP) { return 0; }
 	c->running = 0;
 	char path[600];
@@ -445,6 +459,11 @@ int NativePerf_FrameCheckTick(const char *prefix, int racers, int views, int per
 	fprintf(out, "%s  |  %d karts, %d view(s), %dx%d output, Performance Mode %s, indexed blending %s\n",
 	        NativeLaunch_Get()->captureHud ? "CAPTURE" : smooth ? "SMOOTH" : "CHECK", racers, views, w, h, performance ? "on" : "off", texelBlend ? "single pass" : "legacy");
 	fprintf(out, "%s\n", NativeRenderer_FrameCheckInfo());
+	if (c->loaded >= c->launch && c->racing >= c->loaded)
+	{
+		fprintf(out, "Startup to loaded race %.2f ms    To green %.2f ms\n",
+		        NativePerf_CounterToMs(c->loaded - c->launch), NativePerf_CounterToMs(c->racing - c->launch));
+	}
 	fprintf(out, "Custom models loaded %d    Mean submitted triangles %.0f    Peak %.0f per update\n",
 	        imports, c->triangles/ticks, c->peakTriangles);
 	fprintf(out, "Character detail %s    Reduced meshes available %d\n", detail, reduced);
@@ -469,6 +488,7 @@ int NativePerf_ConfigureFromArgs(int argc, char **argv)
 {
 	if (NativeLaunch_Get()->frameCheck)
 	{
+		s_frameCheck.launch = SDL_GetPerformanceCounter();
 		s_enabled = s_frameCheck.enabled = 1;
 		return 0;
 	}

@@ -76,6 +76,9 @@ def check(root, image, reference):
     disc = root / 'assets/ctr-u.bin'
     cached = root / '.cache/roads'
     require((root / 'Install Packs.exe').is_file(), 'No installer')
+    require((root / 'Browse Packs.exe').is_file(), 'No Pack Garage')
+    require((root / 'game/setup/runtime/_lzma.pyd').is_file(), 'No track decoder')
+    require(not (root / 'catalog.json').exists() and not list(root.glob('*.zip')), 'Unexpected add-on library')
     require(not any(disc.parent.iterdir()) and not cached.exists(), 'Unexpected bundled game data')
     setup(root, expect_error=True)
     check_edition(root)

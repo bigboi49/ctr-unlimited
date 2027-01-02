@@ -7,6 +7,7 @@
 
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 enum
 {
@@ -331,6 +332,7 @@ int NativeCharacterModel_Read(struct NativeExternalFile *file, void *destination
 	       NativeCharacterModel_Validate(destination, NativeExternalFile_Size(file));
 }
 
+#include "native_character_bank.c"
 int NativeCharacterModel_AnimationCount(const char *path)
 {
 	unsigned char word[4];

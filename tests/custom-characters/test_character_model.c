@@ -365,6 +365,146 @@ static void TestCharacterManagement(const char *root, const char *modelPath)
 	NativeCharacterLibrary_Shutdown();
 }
 
+static void TestTextureBank(const char *directory)
+{
+	enum { BASE = CHARACTER_FIXTURE_MODEL_BYTES };
+	char path[1200], bankPath[1200];
+	snprintf(path, sizeof(path), "%scompact.ctr", directory);
+	snprintf(bankPath, sizeof(bankPath), "%sshared.ctb", directory);
+
+	/* Store a blue and a red pixel, request them in reverse order. */
+	unsigned char bank[48] = {'C','T','B','1', 48,0,0,0,
+	    7,0,0,0, 1,0,0,0, 1,0,0,0, 4,0,0,0, 0,0,255,255,
+	    8,0,0,0, 1,0,0,0, 1,0,0,0, 4,0,0,0, 255,0,0,255};
+	unsigned char input[BASE + 32] = {0}, expected[BASE + 48] = {0};
+	const unsigned char refs[32] = {'C','T','X','2', 2,0,0,0,
+	    8,0,0,0, 28,0,0,0, 20,0,0,0, 7,0,0,0, 8,0,0,0, 20,0,0,0};
+	CharacterModelFixture_Build(input, 0, false);
+	memcpy(input + BASE, refs, sizeof(refs));
+	memcpy(expected, input, BASE + 8);
+	expected[BASE + 3] = '1';
+	memcpy(expected + BASE + 8, bank + 28, 20);
+	memcpy(expected + BASE + 28, bank + 8, 20);
+
+	size_t size = 0;
+	CtrTest_WriteFile(path, input, sizeof(input));
+	CTR_TEST_CHECK(!NativeCharacterModel_Load(path, sizeof(expected), &size) && !size,
+	               "compact models require their own texture bank");
+	CtrTest_WriteFile(bankPath, bank, sizeof(bank));
+	CTR_TEST_CHECK(!NativeCharacterModel_Load(path, sizeof(expected) - 1, &size) && !size,
+	               "the size limit applies to the reconstructed bytes");
+	void *bytes = NativeCharacterModel_Load(path, sizeof(expected), &size);
+	CTR_TEST_CHECK(bytes && size == sizeof(expected) && !memcmp(bytes, expected, size),
+	               "shared pages expand in the model's original order");
+	free(bytes);
+
+	CtrTest_PutLE32(input + BASE + 12, UINT32_MAX);
+	CtrTest_WriteFile(path, input, sizeof(input));
+	CTR_TEST_CHECK(!NativeCharacterModel_Load(path, sizeof(expected), &size), "out-of-bank reference rejected");
+	memcpy(input + BASE, refs, sizeof(refs));
+	CtrTest_WriteFile(path, input, sizeof(input) - 1);
+	CTR_TEST_CHECK(!NativeCharacterModel_Load(path, sizeof(expected), &size), "truncated references rejected");
+	CtrTest_WriteFile(path, input, sizeof(input));
+	bank[28] = 5;
+	CtrTest_WriteFile(bankPath, bank, sizeof(bank));
+	CTR_TEST_CHECK(!NativeCharacterModel_Load(path, sizeof(expected), &size), "wrong texture key rejected");
+	bank[28] = 8;
+	bank[32] = 2;
+	CtrTest_WriteFile(bankPath, bank, sizeof(bank));
+	CTR_TEST_CHECK(!NativeCharacterModel_Load(path, sizeof(expected), &size), "invalid dimensions rejected");
+	remove(bankPath);
+
+	CtrTest_WriteFile(path, expected, sizeof(expected));
+	bytes = NativeCharacterModel_Load(path, sizeof(expected), &size);
+	CTR_TEST_CHECK(bytes && size == sizeof(expected) && !memcmp(bytes, expected, size),
+	               "ordinary CTX1 loads unchanged with no texture bank");
+	free(bytes);
+	remove(path);
+}
+
+static void TestQualityPage(unsigned char *page, unsigned key, unsigned width)
+{
+	CtrTest_PutLE32(page, key);
+	CtrTest_PutLE32(page + 4, width);
+	CtrTest_PutLE32(page + 8, 1);
+	CtrTest_PutLE32(page + 12, width * 4);
+	memset(page + 16, key, width * 4);
+}
+
+static void TestModelQuality(const char *directory)
+{
+	enum { LOW = 16 + 256*4, MEDIUM = 16 + 512*4, HIGH = 16 + 1024*4 };
+	char path[1200], bankPath[1200], detailPath[1200];
+	snprintf(path, sizeof(path), "%slayered.ctr", directory);
+	snprintf(bankPath, sizeof(bankPath), "%sshared.ctb", directory);
+	snprintf(detailPath, sizeof(detailPath), "%sdetail.ctq", directory);
+	unsigned char model[DRAWABLE_BYTES + 20], bank[8 + HIGH] = {'C','T','B','1'};
+	unsigned char detail[36 + LOW + MEDIUM] = {'C','T','Q','1'};
+	BuildDrawableModel(model);
+	unsigned char *payload = model + 4;
+	payload[DRAWABLE_HEADER + 23] = 0x80;
+	for (unsigned i = 0; i < DRAWABLE_VERTICES; i++)
+	{
+		CtrTest_PutLE32(payload + DRAWABLE_COMMANDS + 4 + 4*i, DrawableCommand(i, 0, 1));
+	}
+	payload[DRAWABLE_LAYOUT + 2] = 9;
+	payload[DRAWABLE_LAYOUT + 3] = payload[DRAWABLE_LAYOUT + 6] = 0;
+	payload[DRAWABLE_LAYOUT + 7] = 0x80;
+	unsigned char *refs = model + DRAWABLE_BYTES;
+	memcpy(refs, "CTX2", 4);
+	CtrTest_PutLE32(refs + 4, 1);
+	CtrTest_PutLE32(refs + 8, 9);
+	CtrTest_PutLE32(refs + 12, 8);
+	CtrTest_PutLE32(refs + 16, HIGH);
+	CtrTest_WriteFile(path, model, sizeof(model));
+	CtrTest_PutLE32(bank + 4, sizeof(bank));
+	TestQualityPage(bank + 8, 9, 1024);
+	CtrTest_WriteFile(bankPath, bank, sizeof(bank));
+	CtrTest_PutLE32(detail + 4, sizeof(detail));
+	CtrTest_PutLE32(detail + 8, 3);
+	CtrTest_PutLE32(detail + 12, 1);
+	CtrTest_PutLE32(detail + 16, 8);
+	CtrTest_PutLE32(detail + 20, 36);
+	CtrTest_PutLE32(detail + 24, LOW);
+	CtrTest_PutLE32(detail + 28, 36 + LOW);
+	CtrTest_PutLE32(detail + 32, MEDIUM);
+	TestQualityPage(detail + 36, 7, 256);
+	TestQualityPage(detail + 36 + LOW, 8, 512);
+	CtrTest_WriteFile(detailPath, detail, sizeof(detail));
+	size_t size = 0;
+	unsigned char cap = 0;
+	for (int quality = 1; quality <= 3; quality++)
+	{
+		size_t page = quality == 3 ? HIGH : quality == 2 ? MEDIUM : LOW;
+		size_t total = DRAWABLE_BYTES + 8 + page;
+		unsigned char *loaded = NativeCharacterModel_LoadQuality(path, total, &size, quality, &cap);
+		CTR_TEST_CHECK(loaded && size == total && cap == 3 && loaded[4 + DRAWABLE_LAYOUT + 2] == 6 + quality &&
+		               loaded[4 + DRAWABLE_LAYOUT + 7] == 0x80 && loaded[size-1] == 6 + quality,
+		               "selected layer updates the layout key and reads only its pages");
+		free(loaded);
+	}
+	CtrTest_PutLE32(detail + 20, 32);
+	CtrTest_WriteFile(detailPath, detail, sizeof(detail));
+	CTR_TEST_CHECK(!NativeCharacterModel_LoadQuality(path, 8192, &size, 1, &cap) && !size,
+	               "a page pointing inside the table is rejected");
+	CTR_TEST_CHECK(!NativeCharacterModel_LoadQuality(path, 8192, &size, 4, &cap), "unknown request rejected");
+	CtrTest_PutLE32(detail + 4, 16);
+	CtrTest_PutLE32(detail + 8, 1);
+	CtrTest_PutLE32(detail + 12, 0);
+	CtrTest_WriteFile(detailPath, detail, 16);
+	CtrTest_PutLE32(bank + 4, 8 + LOW);
+	TestQualityPage(bank + 8, 9, 256);
+	CtrTest_PutLE32(refs + 16, LOW);
+	CtrTest_WriteFile(path, model, sizeof(model));
+	CtrTest_WriteFile(bankPath, bank, 8 + LOW);
+	void *bytes = NativeCharacterModel_LoadQuality(path, 8192, &size, 3, &cap);
+	CTR_TEST_CHECK(bytes && cap == 1 && size == DRAWABLE_BYTES + 8 + LOW, "Full respects a Low-only install");
+	free(bytes);
+	remove(detailPath);
+	remove(bankPath);
+	remove(path);
+}
+
 static void TestModelRole(const char *directory)
 {
 	char racerPath[1200], posePath[1200];
@@ -385,16 +525,10 @@ int main(int argc, char **argv)
 	/* Optional local check: ordinary CTest runs never need game assets. */
 	if (argc == 3 && strcmp(argv[1], "--check-file") == 0)
 	{
-		struct NativeExternalFile *file = NativeExternalFile_Open(argv[2]);
-		if (file == NULL)
-		{
-			CtrTest_Bail("could not open the requested model");
-		}
-		size_t capacity = NativeExternalFile_SectorBytes(file);
-		void *buffer = malloc(capacity);
-		CTR_TEST_CHECK(buffer != NULL && NativeCharacterModel_Read(file, buffer, capacity), "the requested model is valid");
+		size_t size;
+		void *buffer = NativeCharacterModel_Load(argv[2], 32u * 1024 * 1024, &size);
+		CTR_TEST_CHECK(buffer != NULL && size > 0, "the requested model and its texture references are valid");
 		free(buffer);
-		NativeExternalFile_Close(file);
 		return CtrTest_Summary();
 	}
 	CTR_TEST_SECTION("character model envelope");
@@ -432,6 +566,8 @@ int main(int argc, char **argv)
 	CTR_TEST_CHECK(NativeCharacterModel_Read(file, buffer, sizeof(buffer)), "a valid model can be read");
 	CTR_TEST_CHECK(memcmp(model, buffer, sizeof(model)) == 0 && buffer[sizeof(buffer) - 1] == 0, "the source bytes and zero padding are preserved");
 	NativeExternalFile_Close(file);
+	TestTextureBank(directory);
+	TestModelQuality(directory);
 	TestModelRole(directory);
 	TestCharacterMetadata(directory, path);
 	TestCharacterManagement(directory, path);

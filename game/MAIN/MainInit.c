@@ -13,6 +13,7 @@
 
 #if defined(CTR_INTERNAL)
 #include <platform/native_checkpoint.h>
+#include <platform/native_perf.h>
 #endif
 
 static void MainInit_SetRenderedQuadBlockDestinations(int numPlayers)
@@ -603,6 +604,13 @@ void MainInit_FinalizeInit(struct GameTracker *gGT)
 	if (gGT->Debug_ToggleNormalSpawn != 0)
 	{
 		MainGameStart_Initialize(gGT, 1);
+#if defined(CTR_INTERNAL)
+		// Record a ready grid before any fly-in or countdown can consume time.
+		if (NativeLaunch_Get()->frameCheck && gGT->drivers[0])
+		{
+			NativePerf_FrameCheckLoaded();
+		}
+#endif
 
 		if (g_config.skipStartCountdown)
 		{

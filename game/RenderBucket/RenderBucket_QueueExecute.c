@@ -2157,18 +2157,20 @@ static struct RenderBucketEntry *RenderBucket_QueueDraw(struct Instance *inst, s
 
 	// Keep the authored LOD walk and fade range. Select an alternate drawing
 	// stream independently for each camera, never for collisions or gameplay.
-	if ((mh->flags & NATIVE_MODEL_TEXTURE_INDEX16) && g_config.characterDetail!=CHARACTER_DETAIL_FULL &&
-	    !(inst->flags & SCREENSPACE_INSTANCE) && !(gameMode1 & MAIN_MENU))
+	if ((mh->flags & NATIVE_MODEL_TEXTURE_INDEX16) && !(inst->flags & SCREENSPACE_INSTANCE) && !(gameMode1 & MAIN_MENU))
 	{
 		const struct Driver *focus=GAME_TRACKER->cameraDC[playerIndex].driverToFollow;
-		if (NativeCharacterDetail_Reduced(g_config.characterDetail, g_config.performanceMode, focus && focus->instSelf==inst,
-		                                  viewDepth, idpp->mh && idpp->mh!=mh))
+		for (int i=0;i<(int)len(sdata->customDriverModels);i++)
 		{
-			for (int i=0;i<(int)len(sdata->customDriverModels);i++)
+			const struct CustomCharacterModelCache *cache=&sdata->customDriverModels[i];
+			if (cache->model != inst->model) { continue; }
+			int mode = NativeCharacterDetail_Capped(g_config.characterDetail, cache->installedQuality);
+			if (cache->reduced && NativeCharacterDetail_Reduced(mode, g_config.performanceMode, focus && focus->instSelf==inst,
+			                                                   viewDepth, idpp->mh && idpp->mh!=mh))
 			{
-				struct CustomCharacterModelCache *cache=&sdata->customDriverModels[i];
-				if (cache->model==inst->model && cache->reduced) { mh=cache->reduced; break; }
+				mh = cache->reduced;
 			}
+			break;
 		}
 	}
 	idpp->mh = mh;

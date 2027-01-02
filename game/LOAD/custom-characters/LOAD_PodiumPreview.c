@@ -263,6 +263,7 @@ struct PodiumPreview *PodiumPreview_Load(struct CharacterReference racer,bool wi
 	struct PodiumPreview *a=calloc(1,sizeof(*a));
 	if (!a) { return NULL; }
 	struct VramHeader *tim=NULL;
+	unsigned char installedQuality = 0;
 	if (racer.identity)
 	{
 		const struct NativeCharacterMetadata *entry=NativeCharacterLibrary_Find(racer.identity);
@@ -271,7 +272,7 @@ struct PodiumPreview *PodiumPreview_Load(struct CharacterReference racer,bool wi
 		for (int i=0;i<2 && !path;i++) { path=NativeCharacterLibrary_ModelPath(entry,role+1-i); }
 		if (!path && !win) { path=NativeCharacterLibrary_ModelPath(entry,NATIVE_CHARACTER_MODEL_PODIUM_WIN); }
 		size_t bytes;
-		if (path) { a->buffer=LOAD_ReadCustomCharacterFileOwned(path,LOAD_CHARACTER_MODEL_HOST_MAX_BYTES,&bytes,&a->textures); }
+		if (path) { a->buffer=LOAD_ReadCustomCharacterFileOwned(path,LOAD_CHARACTER_MODEL_HOST_MAX_BYTES,&bytes,&a->textures,&installedQuality); }
 	}
 	else
 	{
@@ -292,7 +293,7 @@ struct PodiumPreview *PodiumPreview_Load(struct CharacterReference racer,bool wi
 	if (a->buffer)
 	{
 		struct Model *model=LOAD_RelocateCustomCharacterModel(a->buffer);
-		if (racer.identity && g_config.characterDetail==CHARACTER_DETAIL_LOW) { a->reduced=CharacterLod_Build(model,-1); }
+		if (racer.identity && (installedQuality == NATIVE_CHARACTER_QUALITY_LOW || g_config.characterDetail==CHARACTER_DETAIL_LOW)) { a->reduced=CharacterLod_Build(model,-1); }
 		const struct ModelHeader *h=a->reduced ? a->reduced : model->headers;
 		ok=PodiumPreview_Topology(a,h,tim) && PodiumPreview_Clips(a,h);
 	}

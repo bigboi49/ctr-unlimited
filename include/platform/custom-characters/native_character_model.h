@@ -9,6 +9,22 @@ struct NativeExternalFile;
 /* Read and validate a model into caller-owned, sector-rounded storage. */
 int NativeCharacterModel_Read(struct NativeExternalFile *file, void *destination, size_t capacity);
 
+/* Ordered independently of the menu enum. Legacy and unlayered packs use
+   their existing textures. The optional installedQuality result is zero for these
+   packs, or the maximum installed level for a layered download. */
+enum
+{
+	NATIVE_CHARACTER_QUALITY_LOW = 1,
+	NATIVE_CHARACTER_QUALITY_MEDIUM,
+	NATIVE_CHARACTER_QUALITY_HIGH
+};
+void *NativeCharacterModel_LoadQuality(const char *path, size_t limit, size_t *size, int quality, unsigned char *installedQuality);
+
+/* Load a validated model, resolving any character-local texture references.
+   Both the file and restored byte count must fit limit. The caller owns the
+   returned allocation and releases it with free. */
+void *NativeCharacterModel_Load(const char *path, size_t limit, size_t *size);
+
 /* Check that drawing and animating the model stays inside its file and the draw's
    scratch buffers: the relocation table, every pointer the renderer follows, command
    lists, color and texture indices, frames and vertex streams. It does not judge

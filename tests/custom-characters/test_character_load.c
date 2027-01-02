@@ -10,9 +10,9 @@
 struct NativeCharacterPreviewJob { int polls; };
 static struct NativeCharacterPreviewJob s_previewJob;
 static int s_workerAvailable, s_starts, s_discards;
-struct NativeCharacterPreviewJob *NativeCharacterPreview_Begin(const char *path, size_t limit)
+struct NativeCharacterPreviewJob *NativeCharacterPreview_Begin(const char *path, size_t limit, int quality)
 {
-	(void)path; (void)limit;
+	(void)path; (void)limit; (void)quality;
 	if (!s_workerAvailable) { return NULL; }
 	s_starts++;
 	s_previewJob.polls = 0;
@@ -22,9 +22,9 @@ void NativeCharacterPreview_Discard(struct NativeCharacterPreviewJob *job)
 {
 	if (job) { s_discards++; }
 }
-bool NativeCharacterPreview_Poll(struct NativeCharacterPreviewJob **job, void **buffer, struct NativeModelTextureLease **lease)
+bool NativeCharacterPreview_Poll(struct NativeCharacterPreviewJob **job, void **buffer, unsigned char *installedQuality, struct NativeModelTextureLease **lease)
 {
-	(void)buffer; (void)lease;
+	(void)buffer; (void)lease; (void)installedQuality;
 	(*job)->polls++;
 	return false;
 }
@@ -513,6 +513,12 @@ static int CountDetailTriangles(const struct ModelHeader *h)
 static void TestCharacterDetail(void)
 {
 	CTR_TEST_SECTION("render-only character detail");
+	CTR_TEST_CHECK(NativeCharacterDetail_Capped(CHARACTER_DETAIL_FULL, 0) == CHARACTER_DETAIL_FULL &&
+	               NativeCharacterDetail_Capped(CHARACTER_DETAIL_FULL, NATIVE_CHARACTER_QUALITY_MEDIUM) == CHARACTER_DETAIL_BALANCED &&
+	               NativeCharacterDetail_Capped(CHARACTER_DETAIL_LOW, NATIVE_CHARACTER_QUALITY_HIGH) == CHARACTER_DETAIL_LOW &&
+	               NativeCharacterDetail_Capped(CHARACTER_DETAIL_AUTO, NATIVE_CHARACTER_QUALITY_LOW) == CHARACTER_DETAIL_LOW &&
+	               NativeCharacterDetail_Capped(CHARACTER_DETAIL_AUTO, NATIVE_CHARACTER_QUALITY_MEDIUM) == CHARACTER_DETAIL_AUTO,
+	               "Mixed installed levels limit each character independently");
 	CTR_TEST_CHECK(NativeCharacterDetail_Reduced(CHARACTER_DETAIL_LOW,false,true,1,false), "Low includes the followed driver");
 	CTR_TEST_CHECK(!NativeCharacterDetail_Reduced(CHARACTER_DETAIL_FULL,true,false,9000,true), "Full overrides Performance Mode");
 	CTR_TEST_CHECK(!NativeCharacterDetail_Reduced(CHARACTER_DETAIL_AUTO,true,true,9000,true), "Auto protects the camera target");
@@ -597,19 +603,19 @@ int main(int argc, char **argv)
 
 	CTR_TEST_SECTION("custom model memory reserve");
 	s_freeBytes = 1024 + 104;
-	struct Model *model = LOAD_ReadCustomCharacterModel(path, 1024);
+	struct Model *model = LOAD_ReadCustomCharacterModel(path, 1024, NULL);
 	CTR_TEST_CHECK(model == (struct Model *)((char *)s_buffer + 4), "a model fitting exactly beside the reserve is loaded");
 	CTR_TEST_CHECK(s_freeBytes == 1024 && s_allocations == 1 && s_relocations == 1, "the aligned allocation retains the complete reserve");
 	CTR_TEST_CHECK(model != NULL && model->headers == (struct ModelHeader *)((char *)model + 24), "accepted models are relocated before use");
 
 	s_freeBytes = 1024 + 103;
-	CTR_TEST_CHECK(LOAD_ReadCustomCharacterModel(path, 1024) == NULL, "alignment cannot consume the last bytes of the reserve");
+	CTR_TEST_CHECK(LOAD_ReadCustomCharacterModel(path, 1024, NULL) == NULL, "alignment cannot consume the last bytes of the reserve");
 	CTR_TEST_CHECK(s_freeBytes == 1127 && s_allocations == 1 && s_relocations == 1, "a rejected model never reaches allocation or relocation");
 	s_freeBytes = 1023;
-	CTR_TEST_CHECK(LOAD_ReadCustomCharacterModel(path, 1024) == NULL, "a reserve larger than free memory cannot wrap into available space");
-	CTR_TEST_CHECK(LOAD_ReadCustomCharacterModel(path, -1) == NULL, "a negative reserve is rejected");
+	CTR_TEST_CHECK(LOAD_ReadCustomCharacterModel(path, 1024, NULL) == NULL, "a reserve larger than free memory cannot wrap into available space");
+	CTR_TEST_CHECK(LOAD_ReadCustomCharacterModel(path, -1, NULL) == NULL, "a negative reserve is rejected");
 	s_freeBytes = 104;
-	CTR_TEST_CHECK(LOAD_ReadCustomCharacterModel(path, 0) != NULL && s_freeBytes == 0, "a menu preview only needs the actual aligned model allocation");
+	CTR_TEST_CHECK(LOAD_ReadCustomCharacterModel(path, 0, NULL) != NULL && s_freeBytes == 0, "a menu preview only needs the actual aligned model allocation");
 
 	CTR_TEST_SECTION("race admission and fallback");
 	static struct GameTracker tracker;
@@ -716,7 +722,7 @@ int main(int argc, char **argv)
 	WriteModel(path, false);
 	s_freeBytes = 4096;
 	int allocations = s_allocations;
-	CTR_TEST_CHECK(LOAD_ReadCustomCharacterModel(path, 1024) == NULL && s_allocations == allocations, "invalid models are rejected before committing arena memory");
+	CTR_TEST_CHECK(LOAD_ReadCustomCharacterModel(path, 1024, NULL) == NULL && s_allocations == allocations, "invalid models are rejected before committing arena memory");
 	CTR_TEST_CHECK(s_warnings == 5, "each rejected model emits one fallback warning");
 	CtrTestScratch_Remove("test-character-load", "model.ctr");
 	return CtrTest_Summary();

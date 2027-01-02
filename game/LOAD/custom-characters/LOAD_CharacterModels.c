@@ -3,6 +3,7 @@
 #include <platform/custom-characters/native_character_model.h>
 #include <platform/native_external_file.h>
 #include <platform/native_log.h>
+#include <platform/graphics/native_character_detail.h>
 #include <platform/native_model_textures.h>
 #include <platform/custom-characters/native_character_preview.h>
 #include <game/custom-characters/character_policy.h>
@@ -20,10 +21,25 @@ enum { LOAD_CHARACTER_MODEL_HOST_MAX_BYTES = 32 * 1024 * 1024 };
 // so with more entries than viewports the least recently used one is never shown.
 enum { LOAD_CHARACTER_PREVIEW_CACHE_COUNT = 2 * len(((struct GameTracker *)0)->pushBuffer) };
 
+// The installed tier is a ceiling, independent of the authored hi/med slot.
+// Auto keeps the standard proximity rule for geometry. Texture swaps happen
+// at load time only and never as the camera passes a racer.
+static int LOAD_CharacterQuality(void)
+{
+	if (g_config.characterDetail == CHARACTER_DETAIL_LOW) { return NATIVE_CHARACTER_QUALITY_LOW; }
+	if (g_config.characterDetail == CHARACTER_DETAIL_BALANCED ||
+	    (g_config.characterDetail == CHARACTER_DETAIL_AUTO && g_config.performanceMode))
+	{
+		return NATIVE_CHARACTER_QUALITY_MEDIUM;
+	}
+	return NATIVE_CHARACTER_QUALITY_HIGH;
+}
+
 struct LOAD_CharacterPreview
 {
 	struct ModelHeader *reduced;
-	bool low;
+	int quality;
+	unsigned char installedQuality;
 	char identity[NATIVE_CHARACTER_TEXT_BYTES];
 	void *buffer;
 	struct NativeModelTextureLease *textures;
@@ -59,49 +75,37 @@ void LOAD_ResetCharacterModelCache(void)
 // Reads a validated envelope into host memory. maxBytes bounds its arena payload;
 // the optional host texture trailer has a separate file/cache budget.
 static void *LOAD_ReadCustomCharacterFileOwned(const char *path, size_t maxBytes, size_t *size,
-                                              struct NativeModelTextureLease **textures)
+                                              struct NativeModelTextureLease **textures, unsigned char *installedQuality)
 {
 	if (textures != NULL) { *textures = NULL; }
-	struct NativeExternalFile *file = NativeExternalFile_Open(path);
-	if (file == NULL)
+	void *bytes = NativeCharacterModel_LoadQuality(path, LOAD_CHARACTER_MODEL_HOST_MAX_BYTES, size, LOAD_CharacterQuality(), installedQuality);
+	if (bytes == NULL)
 	{
-		Platform_LogWarn("[Custom Characters] Cannot open %s; using the retail base\n", path);
+		Platform_LogWarn("[Custom Characters] Cannot load %s; using the retail base\n", path);
 		return NULL;
 	}
-	size_t capacity = NativeExternalFile_SectorBytes(file);
-	*size = NativeExternalFile_Size(file);
-	void *bytes = NULL;
-	if (*size > LOAD_CHARACTER_MODEL_HOST_MAX_BYTES)
+	bool prepared = textures != NULL
+	    ? NativeModelTextures_PreparePreview(bytes, *size, size, textures)
+	    : NativeModelTextures_Prepare(bytes, *size, size);
+	if (!prepared || !NativeCharacterModel_Validate(bytes, *size) || MEMPACK_ALIGN_SIZE(*size) > maxBytes)
 	{
-		Platform_LogWarn("[Custom Characters] Not enough memory for %s; using the retail base\n", path);
+		Platform_LogWarn("[Custom Characters] Model or native textures exceed the budget: %s\n", path);
+		if (textures != NULL) { NativeModelTextures_ReleasePreview(*textures); *textures = NULL; }
+		free(bytes);
+		return NULL;
 	}
-	else
+	if (textures != NULL)
 	{
-		bytes = malloc(capacity);
-		if (bytes != NULL && !NativeCharacterModel_Read(file, bytes, capacity))
-		{
-			free(bytes);
-			bytes = NULL;
-		}
-		if (bytes == NULL) { Platform_LogWarn("[Custom Characters] Cannot load %s; using the retail base\n", path); }
-		bool prepared = bytes != NULL && (textures != NULL
-		    ? NativeModelTextures_PreparePreview(bytes, *size, size, textures)
-		    : NativeModelTextures_Prepare(bytes, *size, size));
-		if (bytes != NULL && (!prepared || !NativeCharacterModel_Validate(bytes, *size) || MEMPACK_ALIGN_SIZE(*size) > maxBytes))
-		{
-			Platform_LogWarn("[Custom Characters] Model or native textures exceed the budget: %s\n", path);
-			if (textures != NULL) { NativeModelTextures_ReleasePreview(*textures); *textures = NULL; }
-			free(bytes);
-			bytes = NULL;
-		}
+		/* The owned preview keeps the relocated model, never the uploaded pixels. */
+		void *compact = realloc(bytes, *size);
+		if (compact != NULL) { bytes = compact; }
 	}
-	NativeExternalFile_Close(file);
 	return bytes;
 }
 
 static void *LOAD_ReadCustomCharacterFile(const char *path, size_t maxBytes, size_t *size)
 {
-	return LOAD_ReadCustomCharacterFileOwned(path, maxBytes, size, NULL);
+	return LOAD_ReadCustomCharacterFileOwned(path, maxBytes, size, NULL, NULL);
 }
 
 // Resolves the model's internal offsets in place.
@@ -134,12 +138,12 @@ static struct Model *LOAD_RelocateCustomCharacterModel(char *buffer)
 }
 
 // Copies a validated model file into the current pack, leaving reservedBytes free.
-static char *LOAD_ReadCustomCharacterBuffer(const char *path, int reservedBytes, const char *label)
+static char *LOAD_ReadCustomCharacterBuffer(const char *path, int reservedBytes, const char *label, unsigned char *installedQuality)
 {
 	int freeBytes = MEMPACK_GetFreeBytes();
 	size_t available = reservedBytes < 0 || freeBytes < reservedBytes ? 0 : (size_t)(freeBytes - reservedBytes);
 	size_t size;
-	void *temporary = LOAD_ReadCustomCharacterFile(path, available, &size);
+	void *temporary = LOAD_ReadCustomCharacterFileOwned(path, available, &size, NULL, installedQuality);
 	if (temporary == NULL) { return NULL; }
 	char *buffer = MEMPACK_AllocMem((int)size, (char *)label);
 	memcpy(buffer, temporary, size);
@@ -147,9 +151,9 @@ static char *LOAD_ReadCustomCharacterBuffer(const char *path, int reservedBytes,
 	return buffer;
 }
 
-static struct Model *LOAD_ReadCustomCharacterModel(const char *path, int reservedBytes)
+static struct Model *LOAD_ReadCustomCharacterModel(const char *path, int reservedBytes, unsigned char *installedQuality)
 {
-	char *buffer = LOAD_ReadCustomCharacterBuffer(path, reservedBytes, "custom player model");
+	char *buffer = LOAD_ReadCustomCharacterBuffer(path, reservedBytes, "custom player model", installedQuality);
 	return buffer != NULL ? LOAD_RelocateCustomCharacterModel(buffer) : NULL;
 }
 
@@ -217,12 +221,13 @@ static void *LOAD_AnimateCharacterModel(struct Model *model, int baseID, int det
 
 void *LOAD_ReadCustomPodiumModel(const char *path, int modelID, bool racer, int reservedBytes)
 {
-	char *buffer = path != NULL ? LOAD_ReadCustomCharacterBuffer(path, reservedBytes, "custom podium model") : NULL;
+	unsigned char installedQuality = 0;
+	char *buffer = path != NULL ? LOAD_ReadCustomCharacterBuffer(path, reservedBytes, "custom podium model", &installedQuality) : NULL;
 	if (buffer == NULL) { return NULL; }
 	struct Model *model = LOAD_RelocateCustomCharacterModel(buffer);
 	model->id = (s16)modelID;
 	if (racer) { LOAD_FreezeCharacterModel(model); }
-	if (g_config.characterDetail==CHARACTER_DETAIL_LOW && reservedBytes>=0)
+	if ((installedQuality == NATIVE_CHARACTER_QUALITY_LOW || g_config.characterDetail==CHARACTER_DETAIL_LOW) && reservedBytes>=0)
 	{
 		struct ModelHeader *reduced=CharacterLod_Build(model, reservedBytes);
 		if (reduced) { model->headers=reduced; }
@@ -329,7 +334,7 @@ static struct Model *LOAD_ResolveCustomCharacterModel(const struct CharacterMode
 		memcpy(cached->identity, request->identity, strlen(request->identity) + 1);
 		cached->attempted = true;
 		cached->detail = request->detail;
-		cached->model = LOAD_ReadCustomCharacterModel(path, reservedBytes);
+		cached->model = LOAD_ReadCustomCharacterModel(path, reservedBytes, &cached->installedQuality);
 		LOAD_AnimateCharacterModel(cached->model, request->baseID, request->detail, request->animations, false, reservedBytes);
 	}
 	return cached != NULL && strcmp(cached->identity, request->identity) == 0 ? cached->model : NULL;
@@ -370,7 +375,7 @@ struct Model *LOAD_GetDriverModel(int driverID, int baseID)
 static void LOAD_FinishCharacterPreview(struct LOAD_CharacterPreview *preview)
 {
 	preview->model=LOAD_RelocateCustomCharacterModel(preview->buffer);
-	if (!preview->low) { return; }
+	if (preview->installedQuality != NATIVE_CHARACTER_QUALITY_LOW && preview->quality != NATIVE_CHARACTER_QUALITY_LOW) { return; }
 	preview->reduced=CharacterLod_Build(preview->model,-1);
 	if (preview->reduced) { preview->model->headers=preview->reduced; }
 }
@@ -384,15 +389,15 @@ static struct LOAD_CharacterPreview *LOAD_LoadCharacterPreview(const struct Char
 		if (candidate->identity[0] == '\0' || candidate->lastUse < slot->lastUse) { slot = candidate; }
 	}
 	LOAD_ReleaseCharacterPreview(slot);
-	slot->low = g_config.characterDetail == CHARACTER_DETAIL_LOW;
+	slot->quality = LOAD_CharacterQuality();
 	snprintf(slot->identity, sizeof(slot->identity), "%s", request->identity);
 	size_t size;
 	// On a cache miss load a private copy without stalling input. Fall
 	// back to the original synchronous reader if no worker is available.
-	slot->pending = NativeCharacterPreview_Begin(path, LOAD_CHARACTER_MODEL_HOST_MAX_BYTES);
+	slot->pending = NativeCharacterPreview_Begin(path, LOAD_CHARACTER_MODEL_HOST_MAX_BYTES, slot->quality);
 	if (slot->pending != NULL) { return slot; }
 	// Previews hold the rest pose, which rebuilt animations leave unchanged.
-	slot->buffer = LOAD_ReadCustomCharacterFileOwned(path, LOAD_CHARACTER_MODEL_HOST_MAX_BYTES, &size, &slot->textures);
+	slot->buffer = LOAD_ReadCustomCharacterFileOwned(path, LOAD_CHARACTER_MODEL_HOST_MAX_BYTES, &size, &slot->textures, &slot->installedQuality);
 	if (slot->buffer != NULL) { LOAD_FinishCharacterPreview(slot); }
 	return slot;
 }
@@ -404,14 +409,14 @@ static struct Model *LOAD_GetCustomPreviewModel(const struct CharacterModelReque
 	struct LOAD_CharacterPreview *preview = NULL;
 	for (size_t index = 0; index < len(s_characterPreviews) && preview == NULL; index++)
 	{
-		if (s_characterPreviews[index].low == (g_config.characterDetail == CHARACTER_DETAIL_LOW) &&
+		if (s_characterPreviews[index].quality == LOAD_CharacterQuality() &&
 		    strcmp(s_characterPreviews[index].identity, request->identity) == 0) { preview = &s_characterPreviews[index]; }
 	}
 	if (preview == NULL) { preview = LOAD_LoadCharacterPreview(request, path); }
 	preview->lastUse = ++s_characterPreviewClock;
 	if (preview->pending != NULL)
 	{
-		if (!NativeCharacterPreview_Poll(&preview->pending, &preview->buffer, &preview->textures))
+		if (!NativeCharacterPreview_Poll(&preview->pending, &preview->buffer, &preview->installedQuality, &preview->textures))
 		{
 			*loading = true;
 			return NULL;
@@ -446,7 +451,7 @@ static struct
 	int baseID;
 	unsigned char animations[NATIVE_CHARACTER_ANIMATIONS];
 	bool animated;
-	bool low;
+	int quality;
 	struct ModelHeader *reduced;
 	void *buffer;
 	void *animationBuffer;
@@ -468,7 +473,7 @@ void LOAD_ReleaseCharacterModelCandidate(void)
 static bool LOAD_CharacterModelCandidateMatches(int baseID, const char *modelPath, const unsigned char *animations)
 {
 	bool animated = animations != NULL;
-	return s_characterModelCandidate.low == (g_config.characterDetail == CHARACTER_DETAIL_LOW) &&
+	return s_characterModelCandidate.quality == LOAD_CharacterQuality() &&
 	       strcmp(s_characterModelCandidate.path, modelPath) == 0 && s_characterModelCandidate.animated == animated &&
 	       (!animated || (s_characterModelCandidate.baseID == baseID &&
 	                      memcmp(s_characterModelCandidate.animations, animations, sizeof(s_characterModelCandidate.animations)) == 0));
@@ -484,17 +489,18 @@ struct Model *LOAD_GetCharacterModelCandidate(int baseID, const char *modelPath,
 		snprintf(s_characterModelCandidate.path, sizeof(s_characterModelCandidate.path), "%s", modelPath);
 		s_characterModelCandidate.baseID = baseID;
 		s_characterModelCandidate.animated = animations != NULL;
-		s_characterModelCandidate.low = g_config.characterDetail == CHARACTER_DETAIL_LOW;
+		s_characterModelCandidate.quality = LOAD_CharacterQuality();
+		unsigned char installedQuality = 0;
 		if (animations != NULL) { memcpy(s_characterModelCandidate.animations, animations, sizeof(s_characterModelCandidate.animations)); }
 		size_t size;
 		s_characterModelCandidate.buffer = LOAD_ReadCustomCharacterFileOwned(modelPath, LOAD_CHARACTER_MODEL_HOST_MAX_BYTES, &size,
-		    &s_characterModelCandidate.textures);
+		    &s_characterModelCandidate.textures, &installedQuality);
 		if (s_characterModelCandidate.buffer != NULL)
 		{
 			s_characterModelCandidate.model = LOAD_RelocateCustomCharacterModel(s_characterModelCandidate.buffer);
 			s_characterModelCandidate.animationBuffer = LOAD_AnimateCharacterModel(s_characterModelCandidate.model, baseID,
 			    NATIVE_CHARACTER_MODEL_HI, animations, true, 0);
-			if (s_characterModelCandidate.low)
+			if (installedQuality == NATIVE_CHARACTER_QUALITY_LOW || s_characterModelCandidate.quality == NATIVE_CHARACTER_QUALITY_LOW)
 			{
 				s_characterModelCandidate.reduced = CharacterLod_Build(s_characterModelCandidate.model,-1);
 				if (s_characterModelCandidate.reduced) { s_characterModelCandidate.model->headers = s_characterModelCandidate.reduced; }
@@ -550,11 +556,12 @@ void LOAD_FinalizeCharacterModels(struct BigHeader *bigfile)
 		LOAD_ResolveCharacterModel(&request, true, reservedBytes);
 	}
 	// The whole field and its animations take priority over optional geometry.
-	if (g_config.characterDetail==CHARACTER_DETAIL_FULL || (gGT->gameMode1 & MAIN_MENU) || reservedBytes<0) { return; }
+	if ((gGT->gameMode1 & MAIN_MENU) || reservedBytes<0) { return; }
 	for (int i=0; i<(int)len(sdata->customDriverModels); i++)
 	{
 		struct CustomCharacterModelCache *cache=&sdata->customDriverModels[i];
-		if (!cache->model || cache->reduced) { continue; }
+		int mode = NativeCharacterDetail_Capped(g_config.characterDetail, cache->installedQuality);
+		if (!cache->model || cache->reduced || mode == CHARACTER_DETAIL_FULL) { continue; }
 		cache->reduced=CharacterLod_Build(cache->model,reservedBytes);
 		if (cache->reduced && getenv("CTR_CHARACTER_DETAIL_LOG"))
 		{

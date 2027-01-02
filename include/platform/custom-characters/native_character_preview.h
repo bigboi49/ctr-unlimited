@@ -8,8 +8,8 @@ struct NativeModelTextureLease;
 
 // The worker owns a private copy of the file until the render thread takes
 // the completed preview. A null job asks the caller to load synchronously.
-struct NativeCharacterPreviewJob *NativeCharacterPreview_Begin(const char *path, size_t limit);
+struct NativeCharacterPreviewJob *NativeCharacterPreview_Begin(const char *path, size_t limit, int quality);
 void NativeCharacterPreview_Discard(struct NativeCharacterPreviewJob *job);
-bool NativeCharacterPreview_Poll(struct NativeCharacterPreviewJob **job, void **buffer,
+bool NativeCharacterPreview_Poll(struct NativeCharacterPreviewJob **job, void **buffer, unsigned char *installedQuality,
                                  struct NativeModelTextureLease **lease);
 #endif

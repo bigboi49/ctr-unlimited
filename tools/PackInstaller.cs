@@ -22,6 +22,7 @@ namespace Unlimited
         [DataMember] public string pack { get; set; }
         [DataMember] public string kind { get; set; }
         [DataMember] public string title { get; set; }
+        [DataMember(EmitDefaultValue=false)] public int quality { get; set; }
         [DataMember] public Record[] entries { get; set; }
         [DataMember] public Member[] files { get; set; }
     }
@@ -29,19 +30,26 @@ namespace Unlimited
     {
         [DataMember] public string folder { get; set; }
         [DataMember] public string id { get; set; }
+        [DataMember(EmitDefaultValue=false)] public string name { get; set; }
+        [DataMember(EmitDefaultValue=false)] public string credit { get; set; }
+        [DataMember(EmitDefaultValue=false)] public long legacySize { get; set; }
     }
     [DataContract] internal sealed class Member
     {
         [DataMember] public string path { get; set; }
         [DataMember] public string sha256 { get; set; }
         [DataMember] public long bytes { get; set; }
+        [DataMember(EmitDefaultValue=false)] public long originalBytes { get; set; }
+        [DataMember(EmitDefaultValue=false)] public string originalSha256 { get; set; }
+        [DataMember(EmitDefaultValue=false)] public string legacyIni { get; set; }
     }
 
     internal static class PackReader
     {
-        const long MaxData = 4L * 1024 * 1024 * 1024;
+        internal const string OriginalFormat = "ctr-unlimited-pack-v1";
+        internal const long MaxData = 4L * 1024 * 1024 * 1024;
         const int MaxMember = 512 * 1024 * 1024;
-        const int MaxIni = 128 * 1024;
+        internal const int MaxIni = 128 * 1024;
         static readonly Regex Safe = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9_-]{0,89}\z");
         static readonly Regex Device = new Regex(@"\A(?:aux|con|prn|nul|com[0-9]|lpt[0-9])(?:\.|\z)",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -91,21 +99,37 @@ namespace Unlimited
             Pack p;
             using (var reader = list[0].Open()) p = (Pack)serializer.ReadObject(reader);
             manifestPath = list[0].FullName;
-            Require(p != null && p.format == "ctr-unlimited-pack-v1" &&
+            Require(p != null && (p.format == OriginalFormat || (p.format == CompactRacers.Format && p.kind == "characters") ||
+                    (p.format == CompactTracks.Format && p.kind == "tracks")) &&
                     (p.kind == "characters" || p.kind == "tracks") && p.pack != null &&
                     p.pack.StartsWith(p.kind + "-", StringComparison.Ordinal) &&
                     Safe.IsMatch(p.pack.Substring(p.kind.Length + 1)) &&
                     manifestPath == "packs/" + p.pack + ".json", "Unrecognized pack format or name.");
+            Require(p.quality == 0 || (p.format == CompactRacers.Format && p.quality >= 1 && p.quality <= 3),
+                    "Unrecognized model detail level.");
             Require(p.entries != null && p.entries.Length > 0 && p.entries.Length <= 1000 &&
                     p.files != null && p.files.Length + 1 == zip.Entries.Count, "Incomplete manifest.");
+            if (p.format == CompactTracks.Format)
+            {
+                Require(p.entries.Length == 1 && p.files.Length <= 6, "Expected a single compressed course.");
+            }
             return p;
+        }
+
+        // Browse only whitelisted data and previews. Installation always reopens and hashes every member.
+        internal static Pack Describe(ZipArchive zip)
+        {
+            string manifest;
+            Pack pack = Manifest(zip, out manifest);
+            Check(pack, zip, manifest);
+            return pack;
         }
 
         static Dictionary<string, ZipArchiveEntry> Check(Pack p, ZipArchive zip, string manifest)
         {
             bool characters = p.kind == "characters";
             var required = characters ? CharacterFiles : TrackFiles;
-            var layout = characters ? Character : Track;
+            bool compact = p.format == CompactRacers.Format;
             var folders = new HashSet<string>(IgnoreCase);
             var ids = new HashSet<string>(IgnoreCase);
             var names = new HashSet<string>(IgnoreCase);
@@ -125,8 +149,17 @@ namespace Unlimited
                         !Device.IsMatch(row.folder) && folders.Add(row.folder) && row.id != null &&
                         Regex.IsMatch(row.id, @"\A[A-Za-z0-9_:.-]{1,96}\z") && ids.Add(row.id),
                         "Invalid or duplicate content identity.");
+                if (p.quality != 0)
+                {
+                    string folder = prefix + row.folder + "/";
+                    Require(members.ContainsKey(folder + CompactRacers.Bank) &&
+                            members.ContainsKey(folder + CompactRacers.Detail), "Missing model detail data.");
+                }
                 foreach (string file in required)
+                {
+                    if (compact && file == "models/med.ctr") continue; // checked against the actual .ini
                     Require(members.ContainsKey(prefix + row.folder + "/" + file), "Missing " + file + ".");
+                }
             }
             var exact = new HashSet<string>(p.entries.Select(x => x.folder), StringComparer.Ordinal);
             var described = new HashSet<string>(StringComparer.Ordinal);
@@ -138,8 +171,10 @@ namespace Unlimited
                         m.sha256 != null && Regex.IsMatch(m.sha256, @"\A[a-f0-9]{64}\z"),
                         "Unexpected file or missing checksum.");
                 string[] parts = m.path.Substring(prefix.Length).Split(new char[] {'/'}, 2);
-                Require(parts.Length == 2 && exact.Contains(parts[0]) && layout.IsMatch(parts[1]) &&
-                        !parts[1].Split('/').Any(x => Device.IsMatch(x)), "File outside the data layout.");
+                Require(parts.Length == 2 && exact.Contains(parts[0]) &&
+                        (characters ? SafeCharacterPath(parts[1]) || (compact && parts[1] == CompactRacers.Bank)
+                                         || (p.quality > 0 && parts[1] == CompactRacers.Detail)
+                                    : Track.IsMatch(parts[1])), "File outside the data layout.");
                 Require(m.bytes > 0 && m.bytes <= MaxMember && members[m.path].Length == m.bytes &&
                         (!m.path.EndsWith(".ini", StringComparison.Ordinal) || m.bytes <= MaxIni),
                         "Missing or oversized file.");
@@ -154,38 +189,99 @@ namespace Unlimited
             return BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
         }
 
-        static void ReadMember(ZipArchiveEntry entry, Member m, string target, byte[] buffer, string wantedId)
+        internal static bool SafeCharacterPath(string relative)
+        {
+            return Character.IsMatch(relative) && !relative.Split('/').Any(x => Device.IsMatch(x));
+        }
+
+        internal static void CheckIni(string ini, string wantedId, string path)
+        {
+            string text = ini.TrimStart('\ufeff');
+            var found = Identity.Matches(text);
+            Require(found.Count == 1 && found[0].Groups[1].Value == wantedId &&
+                    text.IndexOf('\0') < 0 && !Regex.IsMatch(text, @"(?:[.][.][\\/]|[a-zA-Z]:[\\/]|\\|=[ \t]*/)"),
+                    "Unexpected identity or external path in " + path + ".");
+        }
+
+        static void ReadMember(Stream source, Stream dest, Member m, byte[] buffer, string wantedId)
         {
             using (var sha = SHA256.Create())
-            using (var source = entry.Open())
             using (var ini = wantedId == null ? null : new MemoryStream())
-            using (Stream dest = target == null ? Stream.Null :
-                   (Stream)new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                long size = 0;
-                int n;
-                while ((n = source.Read(buffer, 0, buffer.Length)) > 0)
+                long remaining = m.bytes;
+                while (remaining > 0)
                 {
-                    size += n;
-                    Require(size <= m.bytes, "Entry is larger than advertised.");
+                    int n = source.Read(buffer, 0, (int)Math.Min(remaining, buffer.Length));
+                    Require(n > 0, "Incomplete or invalid data for " + m.path + ".");
+                    remaining -= n;
                     sha.TransformBlock(buffer, 0, n, buffer, 0);
                     dest.Write(buffer, 0, n);
-                    if (ini != null) ini.Write(buffer, 0, n);
+                    if (ini != null) { ini.Write(buffer, 0, n); }
                 }
                 sha.TransformFinalBlock(buffer, 0, 0);
-                Require(size == m.bytes && Hex(sha.Hash) == m.sha256, "Checksum failed for " + m.path + ".");
-                if (ini != null)
+                Require(Hex(sha.Hash) == m.sha256, "Checksum failed for " + m.path + ".");
+                if (ini != null) { CheckIni(new UTF8Encoding(false, true).GetString(ini.ToArray()), wantedId, m.path); }
+            }
+        }
+
+        static void VisitFiles(string source, Pack pack, Dictionary<string, ZipArchiveEntry> members,
+                               Func<Member, Stream> destination, Action<int> progress)
+        {
+            var ids = pack.entries.ToDictionary(x => x.folder, x => x.id);
+            byte[] buffer = new byte[128 * 1024];
+            long done = 0, total = pack.files.Sum(m => m.bytes);
+            Action<Member, Stream> visit = (m, input) =>
+            {
+                using (Stream output = destination(m))
                 {
-                    string text = new UTF8Encoding(false, true).GetString(ini.ToArray()).TrimStart('\ufeff');
-                    var found = Identity.Matches(text);
-                    Require(found.Count == 1 && found[0].Groups[1].Value == wantedId &&
-                            text.IndexOf('\0') < 0 && !Regex.IsMatch(text, @"(?:[.][.][\\/]|[a-zA-Z]:[\\/]|\\|=[ \t]*/)"),
-                            "Unexpected identity or external path in " + m.path + ".");
+                    string id = m.path.EndsWith(".ini", StringComparison.Ordinal) ? ids[m.path.Split('/')[2]] : null;
+                    ReadMember(input, output, m, buffer, id);
+                }
+                done += m.bytes;
+                progress((int)(100 * done / total));
+            };
+            if (pack.format == CompactTracks.Format)
+            {
+                CompactTracks.Visit(source, pack, visit);
+                return;
+            }
+            foreach (Member m in pack.files)
+            {
+                using (var input = members[m.path].Open())
+                {
+                    visit(m, input);
+                    Require(input.ReadByte() == -1, "Entry is larger than advertised.");
                 }
             }
         }
 
-        static void CheckExisting(string parent, Pack p, HashSet<string> same)
+        static void WriteTrack(string source, ZipArchive output, Pack pack,
+                               Dictionary<string, ZipArchiveEntry> members, Action<int> progress)
+        {
+            VisitFiles(source, pack, members, m => output.CreateEntry(m.path).Open(), progress);
+            pack.format = OriginalFormat;
+            using (var stream = output.CreateEntry("packs/" + pack.pack + ".json").Open())
+            {
+                new DataContractJsonSerializer(typeof(Pack)).WriteObject(stream, pack);
+            }
+        }
+
+        static bool SameFiles(string dest, string prefix, Member[] files)
+        {
+            foreach (var m in files.Where(m => m.path.StartsWith(prefix, StringComparison.Ordinal)))
+            {
+                string path = Path.Combine(dest, m.path.Substring(prefix.Length));
+                if (!File.Exists(path)) return false;
+                Plain(Path.GetDirectoryName(path));
+                Plain(path);
+                using (var file = File.OpenRead(path))
+                using (var sha = SHA256.Create())
+                    if (file.Length != m.bytes || Hex(sha.ComputeHash(file)) != m.sha256) return false;
+            }
+            return true;
+        }
+
+        static void CheckExisting(string parent, Pack p, HashSet<string> same, Pack original = null)
         {
             Plain(parent);
             var ids = new Dictionary<string, string>(IgnoreCase);
@@ -210,18 +306,58 @@ namespace Unlimited
                 const string message = " already exists with different files. Move it outside assets to keep a backup first.";
                 Require(Directory.Exists(dest), row.folder + message);
                 string prefix = "assets/" + p.kind + "/" + row.folder + "/";
-                foreach (var m in p.files.Where(m => m.path.StartsWith(prefix, StringComparison.Ordinal)))
-                {
-                    string relative = m.path.Substring(prefix.Length);
-                    string path = Path.Combine(dest, relative);
-                    Require(File.Exists(path), row.folder + message);
-                    Plain(Path.GetDirectoryName(path));
-                    Plain(path);
-                    using (var file = File.OpenRead(path))
-                    using (var sha = SHA256.Create())
-                        Require(file.Length == m.bytes && Hex(sha.ComputeHash(file)) == m.sha256, row.folder + message);
-                }
+                Require(SameFiles(dest, prefix, p.files) || (original != null && SameFiles(dest, prefix, original.files)),
+                        row.folder + message);
                 same.Add(row.folder);
+            }
+        }
+
+        // Write a new, ordinary ZIP for an unmodified legacy installer.
+        // The caller supplies a private staging name and publishes it only on success.
+        internal static void ExportOriginal(string source, string target, Action<int> progress)
+        {
+            bool created = false;
+            try
+            {
+                using (var input = ZipFile.OpenRead(source))
+                {
+                    string manifest;
+                    Pack p = Manifest(input, out manifest);
+                    Require(p.format == CompactRacers.Format || p.format == CompactTracks.Format, "Expected a compact pack.");
+                    var members = Check(p, input, manifest);
+                    using (var file = File.Open(target, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+                    {
+                        created = true;
+                        using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
+                        {
+                            if (p.format == CompactTracks.Format) { WriteTrack(source, zip, p, members, n => progress(n * 3 / 4)); }
+                            else { CompactRacers.WriteOriginal(zip, p, members, n => progress(n * 3 / 4)); }
+                        }
+                    }
+                }
+                Apply(target, null, n => progress(75 + n / 4));
+            }
+            catch
+            {
+                if (created && File.Exists(target)) File.Delete(target);
+                throw;
+            }
+        }
+
+        static void PublishDirectory(string from, string to)
+        {
+            // A newly extracted file may still be open briefly in a Windows scanner.
+            // Never remove or replace a destination created by another program.
+            for (int attempt = 0; ; attempt++)
+            {
+                try { Directory.Move(from, to); return; }
+                catch (Exception ex)
+                {
+                    int error = ex.HResult & 0xffff;
+                    if (!(ex is IOException || ex is UnauthorizedAccessException) ||
+                        (error != 5 && error != 32) || attempt >= 4 || Directory.Exists(to) || File.Exists(to)) { throw; }
+                    System.Threading.Thread.Sleep(60 << attempt);
+                }
             }
         }
 
@@ -234,13 +370,11 @@ namespace Unlimited
                 string description;
                 Pack p = Manifest(zip, out description);
                 var members = Check(p, zip, description);
-                var ids = p.entries.ToDictionary(x => x.folder, x => x.id);
+                bool compact = p.format == CompactRacers.Format;
+                bool restore = compact && root != null && !CompactRacers.Supports(root);
                 string stage = null, parent = null;
                 var same = new HashSet<string>(IgnoreCase);
                 var moved = new List<string>();
-                var buffer = new byte[128 * 1024];
-                long bytes = 0, total = p.files.Sum(x => x.bytes);
-                int shown = -1;
                 try
                 {
                     if (root != null)
@@ -251,32 +385,40 @@ namespace Unlimited
                         Plain(root);
                         Plain(assets);
                         parent = Directory.CreateDirectory(Path.Combine(assets, p.kind)).FullName;
-                        CheckExisting(parent, p, same);
+                        if (!compact) CheckExisting(parent, p, same);
                         string fresh = Path.Combine(assets, ".incoming-" + Guid.NewGuid().ToString("N"));
                         Require(!Directory.Exists(fresh), "Could not create a fresh staging folder.");
                         stage = Directory.CreateDirectory(fresh).FullName;
                     }
-                    foreach (var m in p.files)
+                    if (compact)
                     {
-                        string[] parts = m.path.Split(new char[] {'/'}, 4);
-                        string target = null;
-                        if (stage != null && !same.Contains(parts[2]))
+                        Pack original = CompactRacers.Visit(p, members, restore, (m, data) =>
                         {
-                            target = Path.Combine(stage, parts[2], parts[3]);
+                            if (stage == null) return;
+                            string path = Path.Combine(stage, m.path.Substring("assets/characters/".Length));
+                            Directory.CreateDirectory(Path.GetDirectoryName(path));
+                            using (var file = File.Open(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                                file.Write(data, 0, data.Length);
+                        }, progress);
+                        if (stage != null) CheckExisting(parent, restore ? original : p, same, restore ? null : original);
+                    }
+                    else
+                    {
+                        VisitFiles(zipPath, p, members, m =>
+                        {
+                            string[] parts = m.path.Split(new char[] {'/'}, 4);
+                            if (stage == null || same.Contains(parts[2])) { return Stream.Null; }
+                            string target = Path.Combine(stage, parts[2], parts[3]);
                             Directory.CreateDirectory(Path.GetDirectoryName(target));
-                        }
-                        ReadMember(members[m.path], m, target, buffer,
-                                   m.path.EndsWith(".ini", StringComparison.Ordinal) ? ids[parts[2]] : null);
-                        bytes += m.bytes;
-                        int percent = (int)(100 * bytes / total);
-                        if (percent != shown) { progress(percent); shown = percent; }
+                            return new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                        }, progress);
                     }
                     if (stage != null)
                     {
                         foreach (var row in p.entries)
                         {
                             if (same.Contains(row.folder)) continue;
-                            Directory.Move(Path.Combine(stage, row.folder), Path.Combine(parent, row.folder));
+                            PublishDirectory(Path.Combine(stage, row.folder), Path.Combine(parent, row.folder));
                             moved.Add(row.folder);
                         }
                     }
@@ -294,7 +436,8 @@ namespace Unlimited
                     if (stage != null && Directory.Exists(stage)) Directory.Delete(stage, true);
                 }
                 if (root == null) return p.pack + "  verified";
-                return p.pack + "    " + moved.Count + " installed, " + same.Count + " already present";
+                return p.pack + "    " + moved.Count + " installed, " + same.Count + " already present" +
+                       (restore ? " (older game layout)" : "");
             }
         }
     }
