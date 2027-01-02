@@ -21,6 +21,7 @@
 #define NATIVE_DISC_IMAGE_PVD_LBA           16u
 #define NATIVE_DISC_IMAGE_PVD_ROOT_RECORD   156u
 #define NATIVE_DISC_IMAGE_DIRECTORY_FLAG    0x02u
+#define NATIVE_DISC_IMAGE_US_FILE_COUNT     608u
 
 // Each image must have one MODE2/2352 data track at byte zero. The user
 // supplies all disc contents; native only uses this sector contract to read it.
@@ -603,6 +604,19 @@ int NativeDiscImage_ReadFileBytesOn(enum NativeDiscImageId id, const char *path,
 int NativeDiscImage_FindFile(const char *path, struct NativeDiscImageFile *fileOut)
 {
 	return NativeDiscImage_FindFileOn(NATIVE_DISC_IMAGE_BASE, path, fileOut);
+}
+
+// The regional editions share many courses but use different indices for
+// models and menus. Validate only the base image, never the optional voice disc.
+int NativeDiscImage_IsUsArchive(const struct NativeDiscImageFile *archive)
+{
+	struct NativeDiscImageFile executable;
+	u8 header[NATIVE_DISC_IMAGE_FORM1_DATA_SIZE];
+
+	return NativeDiscImage_FindFile("SCUS_944.26", &executable) && executable.size != 0 &&
+	       !NativeDiscImage_FindFile("SCES_021.05", &executable) &&
+	       NativeDiscImage_ReadDataSectors(archive, 0, 1, header) &&
+	       NativeDiscImage_ReadLE32(header) == 0 && NativeDiscImage_ReadLE32(header + 4) == NATIVE_DISC_IMAGE_US_FILE_COUNT;
 }
 
 int NativeDiscImage_ReadDataSectors(const struct NativeDiscImageFile *file, u32 sector, u32 sectorCount, void *dst)

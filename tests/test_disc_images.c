@@ -21,7 +21,7 @@ static void TestDisc_Sector(FILE *file, u32 lba, const u8 *data)
 	}
 }
 
-static void TestDisc_Create(const char *dir, const char *name, u32 fileLba, u8 marker)
+static void TestDisc_Create(const char *dir, const char *name, u32 fileLba, u8 marker, const char *serial, u32 count)
 {
 	char path[1024];
 	u8 data[2048] = {0};
@@ -46,8 +46,21 @@ static void TestDisc_Create(const char *dir, const char *name, u32 fileLba, u8 m
 	TestDisc_WriteLE32(&data[10], 2048);
 	data[32] = 10;
 	memcpy(&data[33], "FILE.BIN;1", 10);
+	if (serial != NULL)
+	{
+		u8 *record = data + data[0];
+		record[32] = (u8)strlen(serial);
+		record[0] = 33 + record[32];
+		memcpy(record + 33, serial, record[32]);
+		TestDisc_WriteLE32(record + 2, fileLba);
+		TestDisc_WriteLE32(record + 10, 2048);
+	}
 	TestDisc_Sector(file, 17, data);
 	memset(data, marker, sizeof(data));
+	if (serial != NULL)
+	{
+		TestDisc_WriteLE32(data + 4, count);
+	}
 	TestDisc_Sector(file, fileLba, data);
 	fclose(file);
 }
@@ -59,8 +72,8 @@ int main(void)
 	struct NativeDiscImageFile base = {0}, europe = {0};
 	u8 data[2048];
 	CtrTestScratch_Open(dir, sizeof(dir), "test-disc-images", NULL);
-	TestDisc_Create(dir, "ctr-u.bin", 18, 'U');
-	TestDisc_Create(dir, "ctr-e.bin", 19, 'E');
+	TestDisc_Create(dir, "ctr-u.bin", 18, 'U', NULL, 0);
+	TestDisc_Create(dir, "ctr-e.bin", 19, 'E', "SCES_021.05;1", 723);
 	CTR_TEST_SECTION("independent disc sources");
 	CTR_TEST_CHECK(NativeDiscImage_Init(dir), "base image initializes");
 	CTR_TEST_CHECK(NativeDiscImage_FindFile("FILE.BIN", &base), "legacy lookup uses the base image");
@@ -69,6 +82,17 @@ int main(void)
 	CTR_TEST_CHECK(NativeDiscImage_ReadDataSectorsOn(NATIVE_DISC_IMAGE_EUROPE, &europe, 0, 1, data) && data[0] == 'E', "European reads use European sectors");
 	CTR_TEST_CHECK(NativeDiscImage_ReadDataSectors(&base, 0, 1, data) && data[0] == 'U', "base reads remain independent after European reads");
 	CTR_TEST_CHECK(!NativeDiscImage_FindFileOn(NATIVE_DISC_IMAGE_COUNT, "FILE.BIN", &base), "invalid image IDs are rejected");
+	CTR_TEST_SECTION("game data compatibility");
+	CTR_TEST_CHECK(!NativeDiscImage_IsUsArchive(&base), "an unidentified image cannot supply menu models");
+	NativeDiscImage_Init(NULL);
+	TestDisc_Create(dir, "ctr-u.bin", 18, 0, "SCES_021.05;1", 608);
+	CTR_TEST_CHECK(NativeDiscImage_Init(dir) && !NativeDiscImage_IsUsArchive(&base), "European executable rejected even with the US file count");
+	NativeDiscImage_Init(NULL);
+	TestDisc_Create(dir, "ctr-u.bin", 18, 0, "SCUS_944.26;1", 723);
+	CTR_TEST_CHECK(NativeDiscImage_Init(dir) && !NativeDiscImage_IsUsArchive(&base), "US serial cannot mask an incompatible archive layout");
+	NativeDiscImage_Init(NULL);
+	TestDisc_Create(dir, "ctr-u.bin", 18, 0, "SCUS_944.26;1", 608);
+	CTR_TEST_CHECK(NativeDiscImage_Init(dir) && NativeDiscImage_IsUsArchive(&base), "US data works alongside an optional European voice disc");
 	NativeDiscImage_Init(NULL);
 	snprintf(path, sizeof(path), "%sctr-e.bin", dir);
 	remove(path);

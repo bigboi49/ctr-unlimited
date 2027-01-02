@@ -7,7 +7,7 @@ Players only need the [Windows download](https://github.com/bigboi49/ctr-unlimit
 Start in a clean checkout of the revision you intend to publish. Use a new output folder. Replace the version number for each release.
 
 ```powershell
-cmake -S . -B build-portable -G "Visual Studio 17 2022" -A Win32 -DCTR_PORTABLE_RELEASE=ON -DCRASH_TEAM_RACING_EXPANDED_VERSION=0.1.0-unlimited
+cmake -S . -B build-portable -G "Visual Studio 17 2022" -A Win32 -DCTR_PORTABLE_RELEASE=ON "-DCRASH_TEAM_RACING_EXPANDED_VERSION=0.1.1-unlimited"
 cmake --build build-portable --config Release --parallel 2
 ctest --test-dir build-portable -C Release --output-on-failure
 ```
@@ -20,10 +20,10 @@ Download the [CPython 3.14.11 Windows embeddable package, 32-bit](https://www.py
 
 ```powershell
 python -B scripts/package_portable.py --runtime build-portable/python-3.14.11-embed-win32.zip
-python -B scripts/test_portable.py dist/CTR-Unlimited-0.1.0-Windows.zip
+python -B scripts/test_portable.py dist/CTR-Unlimited-0.1.1-Windows.zip
 ```
 
-The second command checks a trusted local build in temporary storage, including missing input, unsuitable files and protection of existing data. Local preview builds can use the packaging switch `--preview` while editing. Publish only the clean build.
+The second command checks a trusted local build in temporary storage, including missing input, the disc ID, the resource layout and protection of existing data. The course files alone cannot identify a US disc. The test with a real BIN also checks that a previously verified course cache cannot bypass the edition check. Local preview builds can use the packaging switch `--preview` while editing. Publish only the clean build.
 
 ## Compare local AI routes
 
@@ -35,7 +35,7 @@ cmake -S . -B build-reference -G "Visual Studio 17 2022" -A Win32 "-DCTR_GAME_DA
 cmake --build build-reference --config Release --target ctr_pack_roads
 New-Item -ItemType Directory -Force build-reference/verified
 .\build-reference\Release\ctr_pack_roads.exe --original build-reference/verified
-python -B scripts/test_portable.py dist/CTR-Unlimited-0.1.0-Windows.zip --bin "$disc" --reference build-reference/verified
+python -B scripts/test_portable.py dist/CTR-Unlimited-0.1.1-Windows.zip --bin "$disc" --reference build-reference/verified
 ```
 
 The signatures in `include/platform/custom-tracks/original_road_signatures.inc` record a level number, byte length and SHA-256 in level order. Update them from an independently verified C export when the route data changes. Keep the generated data local. A mismatched signature stops setup before an incompatible plan can be installed.

@@ -7,10 +7,12 @@ Race up to 16 karts, build a career in League, or share a kart in Twin Turbo. Un
 ## Play on Windows
 
 1. Under **Assets** on the release page, get the ZIP with **Windows** in its name. Extract the entire ZIP to a writable folder.
-2. Open **Play CTR Unlimited.exe**. Select your own **NTSC-U Crash Team Racing BIN**. Setup copies it and prepares the AI for all 18 original race tracks offline. Later launches reuse the saved routes.
+2. Open **Play CTR Unlimited.exe**. Select your own **US Crash Team Racing BIN** (NTSC-U, **SCUS-94426**). Setup copies it and prepares the AI for all 18 original race tracks offline. Later launches reuse the saved routes.
 3. Choose **Expanded** on the first preset screen. Pick a [profile or Guest](docs/features/PLAYER_PROFILES.md) and try **Arcade**.
 
 Use an unmodified raw MODE2/2352 data track. If you have a BIN and a CUE, pick the BIN. You can also put it in `assets\ctr-u.bin` yourself. The Windows download includes the launcher and **Install Packs.exe**. It needs no development tools. The original roster and tracks work without add-ons. Game data, music and third-party packs are separate.
+
+**Black screen on first launch in 0.1.0?** The European disc (SCES-02105) shares the original race courses but has a different menu and model layout. Close the game and extract the latest Windows ZIP over your game folder. Open **Play CTR Unlimited.exe**. If it detects an incompatible installed disc, choose **Yes** to keep a backup and select your US BIN. Choosing **No** leaves the disc in place. Your saves and packs stay in the folder.
 
 ## Build and play on Windows
 

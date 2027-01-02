@@ -3,6 +3,7 @@ import argparse
 import filecmp
 from hashlib import sha256
 from pathlib import Path
+import struct
 import subprocess
 import tempfile
 from zipfile import ZipFile
@@ -20,6 +21,55 @@ def setup(root, *args, expect_error=False):
             f"Unexpected setup result {result.returncode}, {result.stderr!r}")
     if expect_error:
         require(result.stderr.strip(), "Setup must explain why a disc was rejected")
+    return result.stderr
+
+
+def sample_disc(serial, entries):
+    """Synthetic directory only. Put the serial after the archive, like the retail disc."""
+    sector_count = 21
+    sectors = [bytearray(2352) for _ in range(sector_count)]
+    for raw in sectors:
+        raw[:12] = b'\x00' + b'\xff' * 10 + b'\x00'
+        raw[15] = 2
+    pvd = memoryview(sectors[16])[24:]
+    pvd[:7] = b'\x01CD001\x01'
+    struct.pack_into('<I', pvd, 80, sector_count)
+    pvd[156] = 34
+    struct.pack_into('<I', pvd, 158, 17)
+    struct.pack_into('<I', pvd, 166, 2048)
+    pvd[181], pvd[188] = 2, 1
+    directory = sectors[17]
+    cursor = 24
+    for name in (b'BIGFILE.BIG;1', serial):
+        length = 33 + len(name)
+        directory[cursor] = length
+        struct.pack_into('<I', directory, cursor + 2, 18)
+        struct.pack_into('<I', directory, cursor + 10, 6144)
+        directory[cursor + 32] = len(name)
+        directory[cursor + 33:cursor + length] = name
+        cursor += length
+    struct.pack_into('<I', sectors[18], 28, entries)
+    return b''.join(sectors)
+
+
+def check_edition(root):
+    source = root / 'renamed US disc.bin'
+    target = root / 'assets/ctr-u.bin'
+    cases = [(b'SCES_021.05;1', 608, b'SCES-02105'),
+             (b'SCUS_944.26;1', 723, b'layout'),
+             (b'OTHER.EXE;1', 608, b'SCUS-94426')]
+    for serial, entries, expected in cases:
+        raw = sample_disc(serial, entries)
+        source.write_bytes(raw)
+        message = setup(root, source, expect_error=True)
+        require(expected in message and b'SCUS-94426' in message, f'Wrong edition guidance: {message!r}')
+        require(not target.exists() and source.read_bytes() == raw, 'Incompatible image was copied or changed')
+    target.write_bytes(sample_disc(b'SCES_021.05;1', 723))
+    original = target.read_bytes()
+    require(b'SCES-02105' in setup(root, expect_error=True), 'Previously installed European disc missed')
+    require(target.read_bytes() == original, 'Silent setup changed an existing disc')
+    target.unlink()
+    print('Wrong edition, misleading serial and previously installed disc checks passed.', flush=True)
 
 
 def check(root, image, reference):
@@ -28,6 +78,7 @@ def check(root, image, reference):
     require((root / 'Install Packs.exe').is_file(), 'No installer')
     require(not any(disc.parent.iterdir()) and not cached.exists(), 'Unexpected bundled game data')
     setup(root, expect_error=True)
+    check_edition(root)
     wrong = root / 'wrong data.bin'
     wrong.write_bytes(bytes(2352 * 18))
     setup(root, wrong, expect_error=True)
@@ -48,6 +99,24 @@ def check(root, image, reference):
             require(plan.read_bytes() == (reference / plan.name).read_bytes(),
                     f'{plan.name} differs from the C exporter')
     times = [p.stat().st_mtime_ns for p in plans]
+    # Change only the boot ID of our disposable copy. All course bytes and
+    # cached routes still match, reproducing the blind spot in the old setup.
+    with disc.open('r+b') as stream:
+        root_sector = 16 * 2352 + 24 + 158
+        stream.seek(root_sector)
+        directory = struct.unpack('<I', stream.read(4))[0] * 2352 + 24
+        stream.seek(directory)
+        index = stream.read(2048).upper().find(b'SCUS_944.26')
+        require(index >= 0, 'US executable missing from root directory')
+        stream.seek(directory + index)
+        serial = stream.read(11)
+        stream.seek(directory + index)
+        stream.write(b'SCES_021.05')
+    require(b'SCES-02105' in setup(root, expect_error=True), 'Warm startup trusted the cached courses')
+    with disc.open('r+b') as stream:
+        stream.seek(directory + index)
+        stream.write(serial)
+    require(filecmp.cmp(disc, image, shallow=False), 'Test did not restore the disc copy')
     setup(root)
     require(times == [p.stat().st_mtime_ns for p in plans], 'A second run rebuilt existing routes')
     expected = plans[3].read_bytes()

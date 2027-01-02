@@ -29,6 +29,11 @@ namespace CtrUnlimited
         readonly ProgressBar progress = new ProgressBar();
         bool busy;
 
+        sealed class WrongEditionException : Exception
+        {
+            public WrongEditionException(string message) : base(message) {}
+        }
+
         static string Image(string supplied)
         {
             if (supplied != null) return Path.GetFullPath(supplied);
@@ -51,6 +56,7 @@ namespace CtrUnlimited
                 Arguments = "-I -B -X utf8 -u \"" + Setup + "\" . \"" + source + "\""
             };
             string problem = null;
+            bool wrongEdition = false;
             using (Process child = Process.Start(info))
             {
                 child.BeginErrorReadLine();
@@ -61,10 +67,16 @@ namespace CtrUnlimited
                     int percent;
                     if (split < 1 || !int.TryParse(line.Substring(0, split), out percent)) continue;
                     string message = line.Substring(split + 1);
-                    if (percent == -1) problem = message;
+                    if (percent == -2 || percent == -1)
+                    {
+                        wrongEdition = percent == -2;
+                        problem = message;
+                    }
                     else if (percent >= 0 && percent <= 100) show(percent, message);
                 }
                 child.WaitForExit();
+                if (child.ExitCode != 0 && wrongEdition)
+                    throw new WrongEditionException(problem);
                 if (child.ExitCode != 0)
                     throw new InvalidDataException(problem ?? "The local course check failed. " + Incomplete);
             }
@@ -90,7 +102,7 @@ namespace CtrUnlimited
             details.Text = Welcome;
             status.SetBounds(24, 137, 516, 28);
             status.ForeColor = Color.FromArgb(184, 211, 241);
-            status.Text = "Use the raw NTSC-U data track (MODE2/2352).";
+            status.Text = "US edition only (SCUS-94426, raw MODE2/2352).";
             progress.SetBounds(26, 179, 512, 22);
             progress.Visible = false;
             choose.SetBounds(26, 179, 202, 44);
@@ -137,9 +149,34 @@ namespace CtrUnlimited
             Opacity = 1;
         }
 
+        bool OfferBackup(string message, DateTime checkedWriteTime)
+        {
+            string name = "Previous disc " + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".bin";
+            string prompt = message + "\n\nKeep the installed BIN as \"" + name +
+                "\" in your game folder and return to the file picker?\n\nNo leaves the installation unchanged.";
+            if (MessageBox.Show(this, prompt, Title, MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                                MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return false;
+            try
+            {
+                if (File.GetLastWriteTimeUtc(Bin) != checkedWriteTime)
+                    throw new IOException("The game file changed during setup. Please reopen the launcher.");
+                // File.Move refuses to overwrite a backup from another launch.
+                File.Move(Bin, Path.Combine(Root, name));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return false;
+            }
+        }
+
         void Begin(string source)
         {
             if (busy) return;
+            bool installed = String.Equals(source, Bin, StringComparison.OrdinalIgnoreCase) && File.Exists(Bin);
+            DateTime checkedWriteTime = installed ? File.GetLastWriteTimeUtc(Bin) : DateTime.MinValue;
             busy = true;
             choose.Enabled = choose.Visible = false;
             progress.Visible = true;
@@ -161,15 +198,25 @@ namespace CtrUnlimited
                 if (e.Error != null)
                 {
                     Reveal();
-                    string help = e.Error.Message;
-                    if (File.Exists(Bin))
-                        help += "\n\nIf you need to replace the disc, move assets\\ctr-u.bin out of this folder first.";
-                    MessageBox.Show(this, help, Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    if (File.Exists(Bin)) { Close(); return; }
+                    bool recover = installed && e.Error is WrongEditionException;
+                    if (recover)
+                    {
+                        if (!OfferBackup(e.Error.Message, checkedWriteTime)) { Close(); return; }
+                    }
+                    else
+                    {
+                        string help = e.Error.Message;
+                        if (File.Exists(Bin))
+                            help += "\n\nIf you need to replace the disc, move assets\\ctr-u.bin out of this folder first.";
+                        MessageBox.Show(this, help, Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        if (File.Exists(Bin)) { Close(); return; }
+                    }
                     progress.Visible = false;
                     choose.Enabled = choose.Visible = true;
                     details.Text = Welcome;
-                    status.Text = "Your original file has not been changed.";
+                    status.Text = recover ? "Previous BIN saved. Choose the US edition (SCUS-94426)." :
+                                            "Your original file has not been changed.";
+                    if (recover) choose.PerformClick();
                     return;
                 }
                 try

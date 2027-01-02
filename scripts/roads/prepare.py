@@ -15,6 +15,12 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 BLOCK = 2048
+US_ARCHIVE_ENTRIES = 608
+US_REQUIRED = "Choose the original US Crash Team Racing BIN (NTSC-U, SCUS-94426)."
+
+
+class WrongEdition(ValueError):
+    """This disc cannot supply the game's fixed NTSC-U resource indices."""
 
 
 class Archive:
@@ -39,6 +45,8 @@ class Archive:
             self.stride, self.offset = BLOCK, 0
         self.records = self.read(0, 3 * BLOCK)
         reserved, self.count = struct.unpack_from("<II", self.records)
+        if self.start and self.count != US_ARCHIVE_ENTRIES:
+            raise WrongEdition("The game archive has an incompatible file layout. " + US_REQUIRED)
         if reserved != 0 or not 144 <= self.count <= len(self.records) // 8 - 1:
             raise ValueError("Expected an NTSC-U game image or its extracted BIGFILE.BIG")
 
@@ -58,6 +66,8 @@ class Archive:
         sector = struct.unpack_from("<I", volume, 158)[0]
         size = struct.unpack_from("<I", volume, 166)[0]
         records = self.read(sector, size)
+        archive = None
+        files = set()
         i = 0
         while i < size:
             length = records[i]
@@ -66,11 +76,21 @@ class Archive:
                 continue
             if length < 34 or i + length > size or 33 + records[i + 32] > length:
                 raise ValueError("Invalid disc directory")
-            name = records[i+33:i+33+records[i+32]].split(b";")[0]
-            if name.upper() == b"BIGFILE.BIG":
-                return struct.unpack_from("<I", records, i+2)[0], struct.unpack_from("<I", records, i+10)[0]
+            if not records[i+25] & 2:
+                name = records[i+33:i+33+records[i+32]].rstrip().split(b";")[0].upper()
+                files.add(name)
+                if name == b"BIGFILE.BIG":
+                    archive = struct.unpack_from("<I", records, i+2)[0], struct.unpack_from("<I", records, i+10)[0]
             i += length
-        raise ValueError("BIGFILE.BIG was not found in the supplied image")
+        # The European disc shares all 36 checked race files. Its later menu
+        # and model indices differ, so course checks alone cannot identify it.
+        if b"SCES_021.05" in files:
+            raise WrongEdition("This is the European edition of CTR (SCES-02105). " + US_REQUIRED)
+        if b"SCUS_944.26" not in files:
+            raise WrongEdition("This disc does not contain the US game. " + US_REQUIRED)
+        if archive is None or not archive[0]:
+            raise ValueError("BIGFILE.BIG was not found in the supplied image")
+        return archive
 
     def entry(self, index):
         if index < 0 or index >= self.count:

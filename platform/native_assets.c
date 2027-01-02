@@ -847,12 +847,32 @@ internal int NativeAssets_ValidateXA(u32 *missing)
 	return 1;
 }
 
+internal int NativeAssets_CheckBaseArchive(void)
+{
+	char path[NATIVE_ASSETS_PATH_MAX];
+	struct NativeDiscImageFile archive;
+	if (NativeAssets_ResolvePath(NATIVE_ASSETS_BIGFILE_PATH, path, sizeof(path)))
+	{
+		return 1;
+	}
+	if (!NativeDiscImage_FindFile(NATIVE_ASSETS_BIGFILE_PATH, &archive))
+	{
+		return NativeAssets_CheckRequiredFile(NATIVE_ASSETS_BIGFILE_PATH);
+	}
+	if (!NativeDiscImage_IsUsArchive(&archive))
+	{
+		fprintf(stderr, NATIVE_LOG_PREFIX "Incompatible ctr-u.bin. Use the original US CTR disc (NTSC-U, SCUS-94426).\n");
+		return 0;
+	}
+	return 1;
+}
+
 int NativeAssets_Validate(void)
 {
 	int ok = 1;
 	u32 missingXA = 0;
 
-	ok &= NativeAssets_CheckRequiredFile(NATIVE_ASSETS_BIGFILE_PATH);
+	ok &= NativeAssets_CheckBaseArchive();
 	ok &= NativeAssets_CheckRequiredFile(NATIVE_ASSETS_KART_HWL_PATH);
 
 	if (ok)

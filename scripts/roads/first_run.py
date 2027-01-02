@@ -12,7 +12,7 @@ import tempfile
 
 from build_road_catalog import validate_routes
 from build_road_network import apply_sequences, apply_techniques, compile_network
-from prepare import extract
+from prepare import WrongEdition, extract
 from road_cache import serialize
 
 HERE = Path(__file__).resolve().parent
@@ -121,6 +121,9 @@ def prepare(root, source):
 if __name__ == '__main__':
     try:
         prepare(Path(sys.argv[1]).resolve(), Path(sys.argv[2]) if len(sys.argv) > 2 else None)
+    except WrongEdition as exc:
+        status(-2, str(exc))
+        sys.exit(1)
     except (ValueError, OSError, struct.error, KeyError, RuntimeError) as exc:
         status(-1, str(exc))
         sys.exit(1)
