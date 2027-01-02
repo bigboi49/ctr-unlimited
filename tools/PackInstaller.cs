@@ -93,7 +93,7 @@ namespace Unlimited
             Require(zip.Entries.Count >= 4 && zip.Entries.Count <= 20001, "Unexpected pack size.");
             var list = zip.Entries.Where(z => z.FullName.StartsWith("packs/", StringComparison.Ordinal)).ToList();
             Require(list.Count == 1 && list[0].Length > 0 && list[0].Length <= 6 * 1024 * 1024,
-                    "Select an Unlimited pack ZIP that contains its manifest.");
+                    "Select a Funlimited pack ZIP that contains its manifest.");
             var serializer = new DataContractJsonSerializer(typeof(Pack),
                 new DataContractJsonSerializerSettings { MaxItemsInObjectGraph = 120000 });
             Pack p;
@@ -452,7 +452,7 @@ namespace Unlimited
         bool busy;
         public Installer(string[] files)
         {
-            Text = "CTR Unlimited - Install packs";
+            Text = "CTR Funlimited - Install packs";
             Font = new Font("Segoe UI", 10);
             ClientSize = new Size(625, 410);
             StartPosition = FormStartPosition.CenterScreen;
@@ -479,7 +479,7 @@ namespace Unlimited
             choose.Font = new Font(Font, FontStyle.Bold);
             choose.Enabled = root != null;
             choose.Click += delegate {
-                using (var picker = new OpenFileDialog { Filter = "Unlimited packs (*.zip)|*.zip", Multiselect = true })
+                using (var picker = new OpenFileDialog { Filter = "Funlimited packs (*.zip)|*.zip", Multiselect = true })
                     if (picker.ShowDialog(this) == DialogResult.OK) Install(picker.FileNames);
             };
             status.SetBounds(24, 186, 576, 28);

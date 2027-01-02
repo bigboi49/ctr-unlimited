@@ -8,8 +8,8 @@ using System.IO;
 using System.Text;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyTitle("Play CTR Unlimited")]
-[assembly: System.Reflection.AssemblyProduct("CTR Unlimited")]
+[assembly: System.Reflection.AssemblyTitle("Play CTR Funlimited")]
+[assembly: System.Reflection.AssemblyProduct("CTR Funlimited")]
 
 namespace CtrUnlimited
 {
@@ -20,8 +20,8 @@ namespace CtrUnlimited
         static readonly string Game = Path.Combine(Root, @"game\crash_team_racing_expanded.exe");
         static readonly string Interpreter = Path.Combine(Root, @"game\setup\runtime\python.exe");
         static readonly string Setup = Path.Combine(Root, @"game\setup\first_run.py");
-        const string Title = "CTR Unlimited";
-        const string Incomplete = "Please extract the entire Windows ZIP into a folder you can write to, then open Play CTR Unlimited.exe there.";
+        const string Title = "CTR Funlimited";
+        const string Incomplete = "Please extract the entire Windows ZIP into a folder you can write to, then open Play CTR Funlimited.exe there.";
         const string Welcome = "Choose your own US Crash Team Racing disc image. Setup copies the BIN into this folder and prepares the 18 original tracks offline.";
         readonly Label details = new Label();
         readonly Label status = new Label();
@@ -94,7 +94,7 @@ namespace CtrUnlimited
             MaximizeBox = false;
             ClientSize = new Size(568, 256);
             var heading = new Label {
-                Text = "CTR UNLIMITED", AutoSize = true, Location = new Point(20, 15),
+                Text = "CTR FUNLIMITED", AutoSize = true, Location = new Point(20, 15),
                 Font = new Font("Segoe UI", 21, FontStyle.Bold | FontStyle.Italic),
                 ForeColor = Color.FromArgb(255, 204, 69)
             };

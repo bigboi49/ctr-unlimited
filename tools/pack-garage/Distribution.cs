@@ -1,6 +1,6 @@
-// Versioned, content-only library for a future approved GitHub release.
-// The local browser never contacts a server. The hosted build has one fixed
-// public source. No archive or catalogue supplies a host, command or executable.
+// The user can open a staged folder or a Google Drive library. Only the
+// optional maintainer feed requires the reviewed channel. No catalogue supplies
+// a URL or a command. Each transport resolves validated pack names itself.
 using System;
 using System.IO;
 using System.IO.Compression;
@@ -21,20 +21,43 @@ namespace Unlimited
     internal sealed class Distribution
     {
         internal const string IndexName="pack-index.zip";
-        const int Limit=16*1024*1024;
-        readonly Func<string,string,Stream> open;
+        internal const int Limit=16*1024*1024;
+        readonly Func<Stream> index;
+        readonly Func<Collection,Stream> openPack;
+        internal readonly string LocalRoot;
+        internal readonly bool Drive;
         readonly string expected;
         string release;
         internal Distribution(Func<string,string,Stream> read,string channel)
         {
-            open=read;
+            index=()=>read("latest",IndexName);
+            openPack=pack=>read(release+(pack.quality==1?"-low":pack.quality==2?"-medium":""),pack.file);
             expected=channel;
+        }
+        // A library the user explicitly selected can be a private preview or
+        // a reviewed snapshot. A hosted release still pins its own channel.
+        internal Distribution(Func<Stream> readIndex, Func<Collection,Stream> readPack, string localRoot)
+        {
+            index=readIndex;
+            openPack=readPack;
+            LocalRoot=localRoot;
+            Drive=localRoot==null;
+        }
+        internal static string Subfolder(Collection pack)
+        {
+            return pack.quality==1 ? "low" : pack.quality==2 ? "medium" : "";
+        }
+        internal static Distribution Folder(string root)
+        {
+            root=Path.GetFullPath(root);
+            return new Distribution(()=>File.OpenRead(Path.Combine(root,IndexName)),
+                pack=>File.OpenRead(Path.Combine(root,Subfolder(pack),pack.file)),root);
         }
         internal void ReadIndex(Action<Collection,ZipArchive> read)
         {
             using (var local=new MemoryStream())
             {
-                using (var source=open("latest", IndexName))
+                using (var source=index())
                 {
                     byte[] chunk=new byte[65536];
                     int n;
@@ -64,7 +87,7 @@ namespace Unlimited
                     using (var s=item.Open())
                         data=(Book)new DataContractJsonSerializer(typeof(Book)).ReadObject(s);
                     Library.Check(data!=null && (data.format=="ctr-unlimited-browser-v1" || data.format=="ctr-unlimited-browser-v2") &&
-                        data.channel==expected &&
+                        (expected!=null ? data.channel==expected : data.channel=="private" || data.channel=="reviewed") &&
                         data.packs!=null && data.packs.Length>0 && data.packs.Length<=999 &&
                         !String.IsNullOrEmpty(data.tag) && Regex.IsMatch(data.tag,@"\Apacks-[a-z0-9][a-z0-9.-]{0,61}\z") && !data.tag.Contains(".."),
                         "This catalogue is incompatible with this browser.");
@@ -84,8 +107,7 @@ namespace Unlimited
         internal void Fetch(Collection pack,string dest,Action<int> progress)
         {
             Library.Check(pack.Provider==this && !String.IsNullOrEmpty(release),"Unknown library version.");
-            string tag=release+(pack.quality==1?"-low":pack.quality==2?"-medium":"");
-            using (var source=open(tag,pack.file))
+            using (var source=openPack(pack))
             using (var output=new FileStream(dest,FileMode.CreateNew,FileAccess.Write,FileShare.None))
             {
                 byte[] buffer=new byte[128*1024];
@@ -101,7 +123,7 @@ namespace Unlimited
             }
         }
 #if HOSTED || TEST_LIBRARY
-        const string Source="https://github.com/bigboi49/ctr-unlimited-packs/releases/";
+        const string Source="https://github.com/bigboi49/ctr-funlimited-packs/releases/";
         internal static Stream GetRelease(string tag,string file)
         {
             return PublicFile(new Uri(Source+(tag=="latest"?"latest/download/":"download/"+tag+"/")+file));
@@ -117,7 +139,7 @@ namespace Unlimited
                     "Unexpected download location.");
                 var req=(HttpWebRequest)WebRequest.Create(address);
                 req.Method="GET";
-                req.UserAgent="CTR-Unlimited-Pack-Garage/1";
+                req.UserAgent="CTR-Funlimited-Pack-Garage/1";
                 req.AutomaticDecompression=DecompressionMethods.None;
                 req.AllowAutoRedirect=false;
                 req.Timeout=30000;req.ReadWriteTimeout=30000;

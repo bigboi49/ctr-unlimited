@@ -177,9 +177,10 @@ int main(int argc, char *argv[])
 		{
 			printf("Crash Team Racing Expanded %s (%s)\n", NativeBuildInfo_GetVersion(), NativeBuildInfo_GetBuildId());
 #if defined(CTR_PORTABLE_RELEASE) && defined(CTR_PACKED_ROADS) && !defined(CTR_LOCAL_ROADS)
-			puts("CTR Unlimited portable (local route cache)");
+			puts("CTR Funlimited portable (local route cache)");
 #endif
-			puts("CTR Unlimited character packs v2 (CTX2)");
+			// Older installers locate the CTX2 capability by this exact substring.
+			puts("Compatible with CTR Unlimited character packs v2 (CTX2)");
 			return 0;
 		}
 	}
@@ -256,7 +257,7 @@ int main(int argc, char *argv[])
 #endif
 
 	const bool crewProof=launch->twinProof[0] || (launch->twinLocal && launch->validationSplit && launch->captureHud);
-	Platform_Init("Crash Team Racing Unlimited", crewProof ? 1600 : 800, crewProof ? 900 : 600);
+	Platform_Init("Crash Team Racing Funlimited", crewProof ? 1600 : 800, crewProof ? 900 : 600);
 
 #if defined(CTR_INTERNAL)
 	if (NativePerf_ConfigureFromArgs(argc, argv) != 0)

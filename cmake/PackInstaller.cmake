@@ -34,9 +34,9 @@ if(WIN32 AND CMAKE_HOST_WIN32)
                 "/out:$<SHELL_PATH:${ctr_pack_dir}/Browse Packs.exe>"
                 /resource:track_stream.py,track_stream.py /resource:pack-garage\\Library.xaml,Library.xaml
                 PackInstaller.cs CompactRacers.cs CompactTracks.cs
-                pack-garage\\Library.cs pack-garage\\Picker.cs pack-garage\\TrackStorage.cs pack-garage\\Distribution.cs
+                pack-garage\\Library.cs pack-garage\\Picker.cs pack-garage\\TrackStorage.cs pack-garage\\Distribution.cs pack-garage\\GoogleDrive.cs
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tools"
-            COMMENT "Building Pack Garage for local ZIPs and catalogues"
+            COMMENT "Building Pack Garage for local folders and Drive libraries"
             VERBATIM
         )
         add_dependencies(crash_team_racing_expanded ctr_pack_installer ctr_pack_garage)
@@ -45,7 +45,7 @@ if(WIN32 AND CMAKE_HOST_WIN32)
                 COMMAND "${CMAKE_COMMAND}" -E make_directory "${ctr_pack_dir}"
                 COMMAND "${CMAKE_COMMAND}" -E env --unset=LIB "${CTR_PACK_CSC}" /nologo /target:winexe /optimize+ /debug-
                     /r:System.Windows.Forms.dll /r:System.Drawing.dll
-                    "/out:$<SHELL_PATH:${ctr_pack_dir}/Play CTR Unlimited.exe>" PortableLauncher.cs
+                    "/out:$<SHELL_PATH:${ctr_pack_dir}/Play CTR Funlimited.exe>" PortableLauncher.cs
                 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tools"
                 COMMENT "Building the portable first-run launcher"
                 VERBATIM

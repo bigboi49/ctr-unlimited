@@ -1,28 +1,30 @@
-# Crash Team Racing Unlimited
+# Crash Team Racing Funlimited
 
-Race up to 16 karts, build a career in League, or share a kart in Twin Turbo. Unlimited is a PC source fork of [Crash Team Racing Expanded v3.6.1](https://github.com/thecodingbob/ctr-expanded/tree/v3.6.1), which builds on [CTR Native](https://github.com/CTR-tools/ctr-native).
+Race up to 16 karts, build a career in League, or share a kart in Twin Turbo. **CTR Funlimited** is a PC source fork of [Crash Team Racing Expanded v3.6.1](https://github.com/thecodingbob/ctr-expanded/tree/v3.6.1), which builds on [CTR Native](https://github.com/CTR-tools/ctr-native).
 
-**[Download CTR Unlimited for Windows](https://github.com/bigboi49/ctr-unlimited/releases/latest)** · [Install packs](docs/PACKS.md) · [Controls](docs/features/CONTROLS.md)
+**[Download CTR Funlimited for Windows](https://github.com/bigboi49/ctr-funlimited/releases/latest)** · [Install packs](docs/PACKS.md) · [Controls](docs/features/CONTROLS.md)
 
 ## Play on Windows
 
 1. Under **Assets** on the release page, get the ZIP with **Windows** in its name. Extract the entire ZIP to a writable folder.
-2. Open **Play CTR Unlimited.exe**. Select your own **US Crash Team Racing BIN** (NTSC-U, **SCUS-94426**). Setup copies it and prepares the AI for all 18 original race tracks offline. Later launches reuse the saved routes.
+2. Open **Play CTR Funlimited.exe**. Select your own **US Crash Team Racing BIN** (NTSC-U, **SCUS-94426**). Setup copies it and prepares the AI for all 18 original race tracks offline. Later launches reuse the saved routes.
 3. Choose **Expanded** on the first preset screen. Pick a [profile or Guest](docs/features/PLAYER_PROFILES.md) and try **Arcade**.
 
 Use an unmodified raw MODE2/2352 data track. If you have a BIN and a CUE, pick the BIN. You can also put it in `assets\ctr-u.bin` yourself. The Windows download includes the launcher, **Browse Packs.exe** (Pack Garage) and **Install Packs.exe**. It needs no development tools. The original roster and tracks work without add-ons. Game data, music and third-party packs are separate.
 
-**Black screen on first launch in 0.1.0?** The European disc (SCES-02105) shares the original race courses but has a different menu and model layout. Close the game and extract the latest Windows ZIP over your game folder. Open **Play CTR Unlimited.exe**. If it detects an incompatible installed disc, choose **Yes** to keep a backup and select your US BIN. Choosing **No** leaves the disc in place. Your saves and packs stay in the folder.
+**Upgrading from CTR Unlimited?** Close the game. Back up your game folder. Copy the **contents** of the extracted `CTR Funlimited` folder into your existing install and replace matching program files. Keep your `assets`, profiles, settings and saves. Use **Play CTR Funlimited.exe** from now on. There is no need to redownload packs.
+
+**Black screen on first launch in 0.1.0?** The European disc (SCES-02105) shares the original race courses but has a different menu and model layout. Close the game and extract the latest Windows ZIP over your game folder. Open **Play CTR Funlimited.exe**. If it detects an incompatible installed disc, choose **Yes** to keep a backup and select your US BIN. Choosing **No** leaves the disc in place. Your saves and packs stay in the folder.
 
 ## Build and play on Windows
 
 Use Visual Studio 2022 or Build Tools with **Desktop development with C++**, the x86 compiler, a Windows SDK and CMake. Install Git and Python 3.10 or newer. The regular build uses only Python's standard library. A recent CMake (3.25 or newer) is recommended for the presets.
 
-1. Open **Developer PowerShell for VS 2022** and clone the Unlimited branch.
+1. Open **Developer PowerShell for VS 2022** and clone the `unlimited` branch. This branch keeps the fork’s earlier name.
 
    ```powershell
-   git clone --branch unlimited https://github.com/bigboi49/ctr-unlimited.git
-   Set-Location ctr-unlimited
+   git clone --branch unlimited https://github.com/bigboi49/ctr-funlimited.git
+   Set-Location ctr-funlimited
    New-Item -ItemType Directory -Force assets
    ```
 
@@ -41,7 +43,7 @@ The game looks for `assets` beside the executable, then one and two folders abov
 
 ## Add racers and tracks
 
-Close the game and open **Browse Packs.exe**. Select **Open folder…** and choose a folder containing trusted Unlimited pack ZIPs. Pick individual racers or whole groups, choose a model quality where available, then press **Install picks**. The Windows release contains no add-on catalogue. Pack Garage reads local files and works offline.
+Close the game and open **Browse Packs.exe**. Paste a trusted [Google Drive library link](docs/PACKS.md#google-drive) and select **Browse**, or open a folder of local pack ZIPs. Pick individual racers, whole rosters or tracks, choose a model quality where available and select **Install picks**. Drive browsing fetches previews first. Only selected packs download. Local folders work offline. The game comes without a library link.
 
 For a quick install, drop one or more ZIPs onto **Install Packs.exe**. Both tools preserve existing folders. You can also use **Track storage** in Pack Garage to compress installed course data on a Windows NTFS drive. This is optional and reversible.
 
@@ -66,7 +68,7 @@ Folder import and ZIP installation work without external patch tools. The option
 
 ## Source and attribution
 
-Unlimited changes dated 1–2 January 2027 include the AI, League, Twin Turbo, pack tools, profiles, rendering and interface work. These changes were developed with AI assistance. The original Expanded history and attributions remain available. See [LICENSE](LICENSE) for GPL terms and [third-party notices](THIRD_PARTY_NOTICES.md) for components with their own terms. The source license does not provide rights to distribute game assets.
+Funlimited changes dated 1–2 January 2027 include the AI, League, Twin Turbo, pack tools, profiles, rendering and interface work. These changes were developed with AI assistance. The original Expanded history and attributions remain available. See [LICENSE](LICENSE) for GPL terms and [third-party notices](THIRD_PARTY_NOTICES.md) for components with their own terms. The source license does not provide rights to distribute game assets.
 
 ## Credits
 

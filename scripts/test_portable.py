@@ -15,7 +15,7 @@ def require(condition, message):
 
 
 def setup(root, *args, expect_error=False):
-    result = subprocess.run([root / 'Play CTR Unlimited.exe', '--prepare-only', *args],
+    result = subprocess.run([root / 'Play CTR Funlimited.exe', '--prepare-only', *args],
                             capture_output=True, cwd=root, timeout=600)
     require(result.returncode == int(expect_error),
             f"Unexpected setup result {result.returncode}, {result.stderr!r}")
@@ -145,12 +145,12 @@ def main():
     with tempfile.TemporaryDirectory(prefix='CTR portable ') as directory:
         with ZipFile(args.zip) as bundle:
             for name in bundle.namelist():
-                require(name.startswith('CTR Unlimited/') and '..' not in name and '\\' not in name,
+                require(name.startswith('CTR Funlimited/') and '..' not in name and '\\' not in name,
                         f'Unexpected archive entry {name}')
                 require(Path(name).suffix.lower() not in ('.bin', '.iso', '.big', '.lev', '.rai', '.ctr', '.sav'),
                         f'Unexpected game content {name}')
             bundle.extractall(directory)
-        root = Path(directory) / 'CTR Unlimited'
+        root = Path(directory) / 'CTR Funlimited'
         check(root, args.bin.resolve(strict=True) if args.bin else None, args.reference)
 
 

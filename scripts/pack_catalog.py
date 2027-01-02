@@ -69,7 +69,7 @@ PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>CTR Unlimited · Pack library</title>
+<title>CTR Funlimited · Pack library</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101926;color:#f3f5fa;font:16px/1.5 "Segoe UI",system-ui,sans-serif}
 header,main,footer{width:min(100% - 40px,970px);margin:auto}header{padding:40px 0 28px}
@@ -92,7 +92,7 @@ i{background:#ffba43;border-radius:50%;width:4px;height:4px;flex-shrink:0}articl
 footer{border-top:1px solid #34425a;margin-bottom:38px;color:#a5bad3;font-size:.9rem;padding-top:18px}footer a{color:#a8dcff}
 @media(max-width:700px){header{padding:24px 0 14px}nav{position:static}input{width:100%;margin:7px 0 0}article{grid-template-columns:minmax(0,1fr) auto;gap:9px}.index{display:none}button{padding:9px 10px}.get{font-size:.84rem;gap:6px;padding:8px}h2{font-size:1.07rem}.meta{font-size:.81rem;flex-wrap:wrap;gap:6px}}
 </style></head><body><header>
-<div class="brand"><span class="check"></span>CTR Unlimited</div>
+<div class="brand"><span class="check"></span>CTR Funlimited</div>
 <h1>Pack library</h1>
 <p>@@NUM@@</p>
 @@LEVELS@@

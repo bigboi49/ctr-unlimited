@@ -47,7 +47,7 @@ for file in resources/text/*/{expanded,language,retail}.toml; do
 done
 
 cat >"$PACKAGE_DIR/README.txt" <<EOF
-Crash Team Racing Unlimited Linux x86 ${VERSION} build
+Crash Team Racing Funlimited Linux x86 ${VERSION} build
 
 Game assets are not included.
 

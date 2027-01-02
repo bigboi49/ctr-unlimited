@@ -4,7 +4,10 @@ $parent = Split-Path -Parent $PSScriptRoot
 if (-not $GameSource) {
     $GameSource = Split-Path -Parent $parent
     if (-not (Test-Path -LiteralPath (Join-Path $GameSource 'tools\PackInstaller.cs'))) {
-        $GameSource = Join-Path $parent 'ctr-unlimited'
+        $GameSource = Join-Path $parent 'ctr-funlimited'
+        if (-not (Test-Path -LiteralPath (Join-Path $GameSource 'tools\PackInstaller.cs'))) {
+            $GameSource = Join-Path $parent 'ctr-unlimited'
+        }
     }
 }
 $GameSource = (Resolve-Path -LiteralPath $GameSource).Path
@@ -20,7 +23,7 @@ $refs = @('System.Core','System.Drawing','System.IO.Compression','System.IO.Comp
 $argsForCsc = @('/nologo','/target:winexe','/optimize+','/debug-','/codepage:65001','/main:Unlimited.Picker',"/out:$Output","/resource:$PSScriptRoot\Library.xaml,Library.xaml")
 foreach ($ref in $refs) { $argsForCsc += "/reference:$fx\$ref.dll" }
 $argsForCsc += @((Join-Path $GameSource 'tools\PackInstaller.cs'),(Join-Path $GameSource 'tools\CompactRacers.cs'),(Join-Path $PSScriptRoot 'Library.cs'),(Join-Path $PSScriptRoot 'Picker.cs'))
-$argsForCsc += @((Join-Path $PSScriptRoot 'Distribution.cs'),(Join-Path $PSScriptRoot 'TrackStorage.cs'),
+$argsForCsc += @((Join-Path $PSScriptRoot 'Distribution.cs'),(Join-Path $PSScriptRoot 'GoogleDrive.cs'),(Join-Path $PSScriptRoot 'TrackStorage.cs'),
     (Join-Path $GameSource 'tools\CompactTracks.cs'),"/resource:$GameSource\tools\track_stream.py,track_stream.py")
 if ($Hosted) { $argsForCsc += '/define:HOSTED' }
 if ($Check) { $argsForCsc += '/define:TEST_LIBRARY'; $argsForCsc += (Join-Path $PSScriptRoot 'Verify.cs'); $argsForCsc = $argsForCsc -replace '/main:Unlimited.Picker', '/main:Unlimited.Verify' -replace '/target:winexe', '/target:exe' }

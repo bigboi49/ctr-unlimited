@@ -47,7 +47,7 @@ __pycache__/
 # Feature plans
 /.plans
 
-# Unlimited local settings, profiles, test runs and optional packs.
+# Funlimited local settings, profiles, test runs and optional packs.
 /config.ini
 /profile.ini
 /controls.ini
@@ -60,6 +60,11 @@ __pycache__/
 /saves/
 /packs/
 /local-packs/
+/drive-library/
+/ctr-drive-library/
+/review.csv
+/pack-garage.zip
+/pack-index.zip
 /game/Vehicle/navigation/*
 !/game/Vehicle/navigation/lanes.inc
 !/game/Vehicle/navigation/repairs.inc

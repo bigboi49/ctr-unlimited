@@ -1,12 +1,12 @@
 # Driving AI and track packs
 
-Unlimited uses a shared driving controller. It sends steering, throttle, brake, hop and slide inputs through normal kart physics. A route tells a racer what is coming up. The controller still decides how to react to traffic, weapons and the kart's actual momentum.
+Funlimited uses a shared driving controller. It sends steering, throttle, brake, hop and slide inputs through normal kart physics. A route tells a racer what is coming up. The controller still decides how to react to traffic, weapons and the kart's actual momentum.
 
 ## What ships where
 
 | Source | What the game uses |
 | --- | --- |
-| Original circuits in the Windows download | **Play CTR Unlimited.exe** reads 18 original courses from the owner's BIN and prepares verified routes in `.cache/roads`. It repairs missing or damaged files on the next launch. |
+| Original circuits in the Windows download | **Play CTR Funlimited.exe** reads 18 original courses from the owner's BIN and prepares verified routes in `.cache/roads`. It repairs missing or damaged files on the next launch. |
 | Original circuits in a developer build | CMake combines local course data with the same recipes under `scripts/roads/road-networks` and writes generated tables under the build folder. |
 | Reviewed track pack | A small `track.rai` beside `track.lev` carries that course's learned network. A compatible game loads it when the course is used, including when the pack arrived after the game was built. |
 | Developer track | A source build can compile reviewed routes from installed track folders. An explicitly compiled plan takes precedence over a pack. |

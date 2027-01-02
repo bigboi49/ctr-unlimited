@@ -1,6 +1,6 @@
 # Pack Garage
 
-The Windows release ships an offline browser, **Browse Packs.exe**, and the quick installer, **Install Packs.exe**. See the [player guide](../../docs/PACKS.md) for installing a pack or sharing a selection. The executable contains no roster, catalogue, access credentials or add-on download endpoint in its default build.
+The Windows release ships a browser for local folders and Google Drive, **Browse Packs.exe**, and the quick installer, **Install Packs.exe**. See the [player guide](../../docs/PACKS.md) for installing a pack or sharing a selection. The executable has no preconfigured library, roster, user credentials or API key. Drive access starts only after the user submits a link. See the [Drive hosting guide](../../docs/DRIVE_PACKS.md).
 
 ## Building and checking the browser
 
@@ -11,9 +11,10 @@ $check = Join-Path 'D:\TestGame' 'ctr-garage-check.exe'
 .\tools\pack-garage\build.ps1 -Check -Output $check
 & $check 'D:\LocalPacks'
 python -B tools/pack-garage/test_stage.py
+node tools/pack-garage/test_drive.js
 ```
 
-When testing compressed tracks, keep the check executable next to the portable release's `game` folder. Both pack tools use the included isolated decoder. They do not search PATH for local Python installations. `-Check` exercises the empty view, the supplied collection, mixed selections, minimum window size and both ZIP exports. It needs no disc and installs nothing.
+When testing compressed tracks, keep the check executable next to the portable release's `game` folder. Both pack tools use the included isolated decoder. They do not search PATH for local Python installations. `-Check` exercises the empty view, the supplied collection, mixed selections, minimum window size and both ZIP exports. It needs no disc and installs nothing. When given a staged folder with `pack-index.zip`, the same command also serves its contents from an in-memory Drive fixture. It checks link parsing, redirect policy and that only selected ZIPs are requested. The optional Node.js test uses simulated Apps Script services to check the owner script, including paging, missing files, permissions and refreshes.
 
 ## Local libraries
 
@@ -23,7 +24,7 @@ A catalogue entry with `ctr-unlimited-track-lzma-v1` contains one track. Store a
 
 ## Preparing an optional catalogue
 
-The separate staging script writes files to a new local directory. It does not upload them. The default game build never contacts a pack server. There is an optional experimental hosted build for maintainers who configure a reviewed library.
+The separate staging script writes files to a new local directory. It does not upload them. Open the staged folder itself in Pack Garage to check it locally. The optional maintainer feed accepts only reviewed libraries.
 
 ```powershell
 python -B tools/pack-garage/stage_library.py local-packs --review-sheet review.csv

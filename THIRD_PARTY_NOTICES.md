@@ -6,7 +6,7 @@ Racing Expanded.
 
 ## Windows portable setup
 
-CTR Unlimited includes a subset of the unmodified CPython 3.14.11 Windows
+CTR Funlimited includes a subset of the unmodified CPython 3.14.11 Windows
 embeddable runtime for preparing local AI routes. The Python Software
 Foundation license and bundled notices are in `game/setup/runtime/LICENSE.txt`.
 The `python314._pth` search path is configured for this application.
@@ -19,7 +19,7 @@ the portable download.
 ## Optional local track import tools
 
 The xdelta importer invokes separate executables; these are not
-linked into Crash Team Racing Expanded. The Unlimited Windows ZIP omits
+linked into Crash Team Racing Expanded. The Funlimited Windows ZIP omits
 these tools. Developers can use `scripts/setup-track-tools.ps1` to install
 pinned, SHA-256-verified releases in `assets/tools/`. CTR-tools binaries and
 DLLs come from the upstream Windows release **r14**.

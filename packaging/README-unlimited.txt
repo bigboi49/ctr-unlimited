@@ -1,9 +1,9 @@
-CTR UNLIMITED    /    WINDOWS    /    {{VERSION}}
+CTR FUNLIMITED    /    WINDOWS    /    {{VERSION}}
 
 FIRST RACE
 
 1. Extract the whole ZIP to a folder you can write to, such as Games.
-2. Open Play CTR Unlimited.exe and choose your own US Crash Team Racing
+2. Open Play CTR Funlimited.exe and choose your own US Crash Team Racing
    disc image (SCUS-94426). You can also drop the BIN onto the launcher.
 3. Let setup finish. Choose Expanded at the first preset screen, then
    select a player profile or Guest. Arcade is a good first race.
@@ -21,10 +21,17 @@ opening the launcher.
 EXTRA RACERS AND TRACKS
 
 The original roster and tracks work on their own. Add-ons are supplied
-separately. Close the game and put trusted individual pack ZIPs together
-in a folder. Leave these ZIPs closed. Open Browse Packs.exe, choose Open
-folder, select the racers and tracks you want and click Install picks.
-You can also open Install Packs.exe and select complete pack ZIPs.
+separately. Close the game and open Browse Packs.exe.
+
+For Google Drive, paste the owner's Pack Garage link and click Browse.
+The link to pack-garage.zip also works. A normal folder link needs the
+extra catalogue ID. No sign-in is required. Browse previews, choose
+racers and tracks, then check My picks. Install picks downloads only
+your new selections. Download ZIPs saves the selected packs for later.
+
+For local packs, open or drop a folder with the individual ZIPs inside.
+Leave the ZIPs closed. You can also use Install Packs.exe for whole ZIPs.
+Use only libraries and packs from people you trust.
 
 Save pack ZIPs makes a separate folder of your picks. For older installers,
 tick Save ZIPs for 0.1.1 or older first. Share only content you have
@@ -43,10 +50,14 @@ unaffected. Keep all files inside each racer folder together.
 To change an installed pack, close the game and move its old racer folders
 to a backup outside assets before installing their replacements.
 
-UPDATING FROM 0.1.0 OR 0.1.1
+UPDATING FROM CTR UNLIMITED
 
-Close the game and extract this ZIP into the same parent folder. Let
-Windows replace the included program files. Keep your assets and saves.
+Close the game and back up your installation. Open the extracted
+CTR Funlimited folder. Copy its contents into the existing game folder.
+Let Windows replace matching program files. Keep your assets, saves and
+settings. Start Play CTR Funlimited.exe instead of the older launcher.
+Existing packs still work. Update any shortcuts you use.
+
 If the launcher detects an incompatible disc, choose Yes to move the
 installed BIN to a dated backup in your game folder and select the US
 BIN. Choosing No leaves it in place. The European edition (SCES-02105)
@@ -59,10 +70,10 @@ contains only source folders, get the Windows ZIP under Releases instead.
 Use a short writable folder path, outside Program Files. Keep the game
 folder private once you add your BIN, profiles, saves and packs.
 
-Release page    https://github.com/bigboi49/ctr-unlimited/releases
-Game controls   https://github.com/bigboi49/ctr-unlimited/blob/unlimited/docs/features/CONTROLS.md
-Packs           https://github.com/bigboi49/ctr-unlimited/blob/unlimited/docs/PACKS.md
-Source          https://github.com/bigboi49/ctr-unlimited/tree/{{REVISION}}
+Release page    https://github.com/bigboi49/ctr-funlimited/releases
+Game controls   https://github.com/bigboi49/ctr-funlimited/blob/unlimited/docs/features/CONTROLS.md
+Packs           https://github.com/bigboi49/ctr-funlimited/blob/unlimited/docs/PACKS.md
+Source          https://github.com/bigboi49/ctr-funlimited/tree/{{REVISION}}
 
 An unofficial community project built on Crash Team Racing Expanded.
 No disc image, generated course files or add-on packs are included.

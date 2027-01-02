@@ -84,6 +84,7 @@ namespace Unlimited
         public readonly List<string> Warnings = new List<string>();
         public readonly string Root;
         public readonly bool OnDemand;
+        public readonly bool Drive;
         public string Game { get; private set; }
         public bool OlderGame { get; private set; }
         const int MaxPreview = 4 * 1024 * 1024;
@@ -273,7 +274,9 @@ namespace Unlimited
         }
         public Library(Distribution source)
         {
-            OnDemand=true;
+            Root=source.LocalRoot;
+            OnDemand=Root==null;
+            Drive=source.Drive;
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             source.ReadIndex(delegate(Collection group,ZipArchive index){
@@ -294,6 +297,14 @@ namespace Unlimited
             });
         }
         public Library() { }
+
+        // A staged library may sit on a streamed drive. Open just the index,
+        // even when thousands of ZIPs are present.
+        public static Library OpenFolder(string folder)
+        {
+            return !File.Exists(Path.Combine(folder,"catalog.json")) && File.Exists(Path.Combine(folder,Distribution.IndexName))
+                ? new Library(Distribution.Folder(folder)) : new Library(folder);
+        }
 
         // A shared selection can be just the ZIPs. Build the catalogue only in
         // memory. Never write the source folder or run anything found there.
@@ -388,7 +399,7 @@ namespace Unlimited
             {
                 path = Path.GetFullPath(path);
                 Check(PackReader.IsGame(path) && File.Exists(Path.Combine(path, "game", "crash_team_racing_expanded.exe")),
-                      "Choose the Play CTR Unlimited.exe from a game folder where you have already set up the US disc.");
+                      "Choose the launcher from a game folder where you have already set up the US disc.");
             }
             Game = path;
             OlderGame = path != null && !CompactRacers.Supports(path);
@@ -543,13 +554,14 @@ namespace Unlimited
                 {
                     if(pack.Provider!=null)
                     {
-                        tick(0,"Downloading");
-                        pack.Provider.Fetch(pack,partial,n=>tick(n*2/3,"Downloading"));
+                        string step = pack.Provider.LocalRoot==null ? "Downloading" : "Reading";
+                        tick(0,step);
+                        pack.Provider.Fetch(pack,partial,n=>tick(n*2/3,step));
                         tick(66,"Checking");
                         using(var hold=File.Open(partial,FileMode.Open,FileAccess.Read,FileShare.Read))
                         {
                             Library.Check(hold.Length==pack.size && Library.Digest(hold)==pack.sha256,
-                                "Downloaded ZIP differs from its catalogue.");
+                                "The ZIP differs from its catalogue. Reopen the library or check with the owner.");
                             Match(hold,pack,members);
                             notes.Add(finish(partial,67));
                         }
@@ -583,7 +595,13 @@ namespace Unlimited
                     }
                 }
                 catch (OperationCanceledException) { stopped=true; break; }
-                catch (Exception ex) { notes.Add(caption + "  /  " + ex.Message); failures++; }
+                catch (Exception ex)
+                {
+                    if(cancel!=null && cancel()) { stopped=true; break; }
+                    notes.Add(caption + "  /  " + ex.Message);
+                    failures++;
+                    if(ex is DriveUnavailable)break;
+                }
                 finally
                 {
                     if (File.Exists(partial)) File.Delete(partial);

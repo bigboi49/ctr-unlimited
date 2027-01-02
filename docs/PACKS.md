@@ -1,19 +1,31 @@
 # Installing racers and tracks
 
-You need a working copy of Unlimited and your own game data first. Each pack is an optional ZIP. A character pack may contain a whole group. A track pack contains one course, with an optional learned AI route.
+You need a working copy of Funlimited and your own game data first. Each pack is an optional ZIP. A character pack may contain a whole group. A track pack contains one course, with an optional learned AI route.
 
 ## Windows
 
-1. Set up your own US BIN with **Play CTR Unlimited.exe** from the [Windows download](https://github.com/bigboi49/ctr-unlimited/releases/latest). Close the game.
-2. Save trusted pack ZIPs in one folder. If a file-sharing service bundles them into a single ZIP, extract the outer download once. Leave the individual `characters-*.zip` and `tracks-*.zip` packs closed.
-3. Start **Browse Packs.exe**. Choose **Open folder…** or drop the folder into Pack Garage. Select the racers or courses you want, check **My picks**, then click **Install picks**. If asked, select **Play CTR Unlimited.exe** in your game folder.
-4. Start the game again. Look for the new group on character select or the new course on track select.
+1. Set up your own US BIN with **Play CTR Funlimited.exe** from the [Windows download](https://github.com/bigboi49/ctr-funlimited/releases/latest). Close the game.
+2. Start **Browse Packs.exe** and choose a [Google Drive library](#google-drive) or a [local folder](#local-folder).
+3. Pick racers by game or choose tracks individually. Check **My picks** and the download size, then select **Install picks**. If asked, choose **Play CTR Funlimited.exe** in your installed game folder. Older **Play CTR Unlimited.exe** launchers also work.
+4. Start the game again. Look for your new racers on character select and courses on track select.
+
+### Google Drive
+
+In version 0.1.3 or later, paste a Pack Garage link and press **Browse**. If another library is already open, choose **Google Drive…** or press **Ctrl+L**. Use the full link supplied by the library owner or the regular Drive link to **pack-garage.zip** inside their folder. A plain folder link lacks the catalogue ID.
+
+You can browse without a Google account. The first download contains only previews and the file list. Selecting **Install picks** skips existing installations. **Download ZIPs** saves all selected archives for later use. Medium includes Low. High includes both. Only one ZIP is fetched per racer.
+
+A link works for anyone who has it. Open libraries only from people you trust. Google can limit downloads or require a browser check. A warning page is never installed. If interrupted, completed packs stay in place. Use **Hide installed** to retry. [Prepare your own library](DRIVE_PACKS.md).
+
+### Local folder
+
+Keep trusted pack ZIPs together. If a file-sharing service bundles them into a single ZIP, extract the outer download once. Leave individual `characters-*.zip` and `tracks-*.zip` packs closed. Choose **Open pack folder…** or drag their folder into Pack Garage.
 
 For a quick full-pack install, open **Install Packs.exe** and select one or more ZIPs, or drop the ZIPs onto its window. Keep the `game` folder with the three programs. No additional Python or compression tool is required in the portable release.
 
 ### Sharing a selection
 
-Select the desired content in Pack Garage and click **Save pack ZIPs**. A new folder contains just those choices at the selected detail level. Share only add-ons you have permission to distribute. Send only the saved ZIPs, separately from the public game link. Never send your game folder, BIN, saves or settings. A recipient can browse the folder without your catalogue or a login. The public build has no connection to a private library.
+Select the desired content in Pack Garage and click **Save pack ZIPs**. A new folder contains just those choices at the selected detail level. Share only add-ons you have permission to distribute. Send only the saved ZIPs, separately from the public game link. Never send your game folder, BIN, saves or settings. A recipient can browse the folder without your catalogue or a login. Game downloads contain no add-on packs, Google account details or Drive links.
 
 ### Optional disk compression
 
@@ -23,7 +35,7 @@ To change this later, close the game and use **Track storage**. Select already i
 
 The installer finds the same `assets` folder as the game. It checks file names, required data, sizes and checksums before moving a pack into place. Existing matching folders are kept. A different copy or duplicate identity blocks that pack. Other selected ZIPs can still install.
 
-**Only use trusted packs.** Integrity checks detect damaged files. They do not identify a pack's creator or guarantee the safety of arbitrary game data. Unlimited packs never need to run a program included in a ZIP.
+**Only use trusted packs.** Integrity checks detect damaged files. They do not identify a pack's creator or guarantee the safety of arbitrary game data. Funlimited packs never need to run a program included in a ZIP.
 
 ## Choosing model quality
 

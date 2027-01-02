@@ -27,7 +27,7 @@ RUNTIME_FILES = (
     '_lzma.pyd', '_zstd.pyd',
 )
 GAME = 'crash_team_racing_expanded.exe'
-FOLDER = 'CTR Unlimited/'
+FOLDER = 'CTR Funlimited/'
 SETUP = 'game/setup/'
 
 
@@ -37,9 +37,9 @@ def git(*args):
 
 def identify(build, preview):
     version = subprocess.check_output([build / GAME, '--version'], text=True)
-    if 'CTR Unlimited portable (local route cache)' not in version.splitlines():
+    if 'CTR Funlimited portable (local route cache)' not in version.splitlines():
         raise ValueError('Configure with -DCTR_PORTABLE_RELEASE=ON. Never distribute a local-data build.')
-    match = re.search(r'Expanded (\d+\.\d+\.\d+)-unlimited \(([0-9a-f]+)(-dirty)?\)', version)
+    match = re.search(r'Expanded (\d+\.\d+\.\d+)-funlimited \(([0-9a-f]+)(-dirty)?\)', version)
     if not match or match[2] != git('rev-parse', '--short=12', 'HEAD'):
         raise ValueError('Reconfigure the Windows portable build for the current source revision and version.')
     if not preview and (match[3] or git('status', '--porcelain', '--untracked-files=no')):
@@ -67,7 +67,7 @@ def resources():
 
 def content(build, runtime, version, revision):
     yield 'game/' + GAME, checked_binary(build / GAME)
-    for exe in ('Install Packs.exe', 'Browse Packs.exe', 'Play CTR Unlimited.exe'):
+    for exe in ('Install Packs.exe', 'Browse Packs.exe', 'Play CTR Funlimited.exe'):
         yield exe, checked_binary(build / exe)
     yield 'assets/', b''
     welcome = (ROOT / 'packaging/README-unlimited.txt').read_text(encoding='utf8')
@@ -108,7 +108,7 @@ def content(build, runtime, version, revision):
 def make_package(build, runtime, dist, preview):
     version, revision = identify(build, preview)
     label = '-local-preview' if preview else ''
-    output = dist / f'CTR-Unlimited-{version}-Windows{label}.zip'
+    output = dist / f'CTR-Funlimited-{version}-Windows{label}.zip'
     dist.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dist) as stage:
         temporary = Path(stage) / output.name

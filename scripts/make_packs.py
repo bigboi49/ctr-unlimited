@@ -1,4 +1,4 @@
-"""Make optional, data-only Unlimited add-ons from a local assets directory.
+"""Make optional, data-only Funlimited add-ons from a local assets directory.
 
 No game image, settings, editor output, imported music or conversion metadata
 is copied. This does not grant permission to distribute someone else's work.

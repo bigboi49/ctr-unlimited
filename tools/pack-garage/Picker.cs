@@ -25,7 +25,10 @@ namespace Unlimited
         Library library;
         readonly Window window;
         readonly UniformGrid tiles;
-        readonly TextBox search;
+        readonly TextBox search, driveInput;
+        readonly string driveHelp;
+        readonly DriveHttp driveHttp;
+        readonly DriveLibrary.Read readDrive;
         readonly Dictionary<string,Button> jumps = new Dictionary<string,Button>();
         readonly Dictionary<Choice,Button> cards = new Dictionary<Choice,Button>();
         readonly DispatcherTimer resize = new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(90) };
@@ -334,7 +337,7 @@ namespace Unlimited
             Label("Guide").Text=tab==1?"Choose tracks individually or select the whole list.":"Choose individual racers or select a whole game’s roster.";
             Label("Guide").Visibility=selected.Length==0?Visibility.Visible:Visibility.Collapsed;
             Label("Game").Text=library.Game==null?"Choose game folder":"Change game folder";
-            Action("Destination").ToolTip=library.Game??"Choose the Play CTR Unlimited.exe in your installed game folder.";
+            Action("Destination").ToolTip=library.Game??"Choose Play CTR Funlimited.exe or the earlier Play CTR Unlimited.exe in the game folder.";
             Action("AllShown").Content=matches.Length==1?(matches[0].Selected?"Deselect":"Select"):
                 matches.Length>0 && matches.All(x=>x.Selected)?"Deselect all "+matches.Length:"Select all "+(matches.Length>0?matches.Length.ToString():"");
             Action("AllShown").IsEnabled=matches.Length>0;
@@ -368,7 +371,7 @@ namespace Unlimited
             Label("Status").Text=library.Warnings.Count>0 ? Qty(library.Warnings.Count,"unavailable pack")+". Check the ZIP files in this library." :
                 library.Game!=null ? "Game   /   "+library.Game : library.OnDemand ?
                 "Only your picks will download. Install them here or save the ZIPs for Install Packs.exe." :
-                library.Items.Count==0 ? "For first-time setup, run Play CTR Unlimited.exe with your own US BIN." :
+                library.Items.Count==0 ? "For first-time setup, run Play CTR Funlimited.exe with your own US BIN." :
                 "Local packs   /   Choose a game folder to install or save ZIPs for Install Packs.exe.";
         }
         void PageBy(int jump)
@@ -388,8 +391,8 @@ namespace Unlimited
         }
         bool ChooseGame()
         {
-            var picker = new OpenFileDialog { Title="Choose Play CTR Unlimited.exe in the game folder", CheckFileExists=true,
-                Filter="CTR Unlimited launcher|Play CTR Unlimited.exe", Multiselect=false };
+            var picker = new OpenFileDialog { Title="Choose your game launcher", CheckFileExists=true,
+                Filter="Game launcher|Play CTR Funlimited.exe;Play CTR Unlimited.exe", Multiselect=false };
             if(picker.ShowDialog(window)!=true) return false;
             try
             {
@@ -402,7 +405,7 @@ namespace Unlimited
         }
         void Alert(string message)
         {
-            MessageBox.Show(window,message,"CTR Unlimited  /  Pack Garage",MessageBoxButton.OK,MessageBoxImage.Warning);
+            MessageBox.Show(window,message,"CTR Funlimited  /  Pack Garage",MessageBoxButton.OK,MessageBoxImage.Warning);
         }
         void Run(bool install)
         {
@@ -417,7 +420,10 @@ namespace Unlimited
             bool oldZips=!install && items.Any(i=>i.Group.CanExpand) && View<CheckBox>("OlderZips").IsChecked==true;
             if(install)
             {
-                string confirm=(library.OnDemand?"Download and install ":"Install ")+plan+" ("+Library.Size(items.Sum(x=>x.Space(library.OlderGame)))+") in\n"+game+"?\n\nClose the game before installing. Existing folders will be left in place.";
+                string confirm=(library.OnDemand?"Download and install ":"Install ")+plan+"?\n\n";
+                if(library.OnDemand)confirm+="Download    "+Library.Size(items.Sum(x=>x.Compressed))+"\n";
+                confirm+="Space needed    "+Library.Size(items.Sum(x=>x.Space(library.OlderGame)))+
+                    "\n\n"+game+"\n\nClose the game before installing. Existing folders will be left in place.";
                 if(compress)confirm+="\n\nWindows will try to compress the new track data after installing. The full size is needed during setup.";
                 if(library.OlderGame && items.Any(i=>i.Group.Compact))
                     confirm+="\n\nRacers will be expanded for this game. No upgrade is needed.";
@@ -444,12 +450,12 @@ namespace Unlimited
                 });
         }
 
-        void Work(string caption, bool canStop, Func<Action<int,string>,string> run, Action<string> complete)
+        void Work(string caption, bool canStop, Func<Action<int,string>,string> run, Action<string> complete, Action<string> onError=null)
         {
             if(busy)return;
             busy=true; stop=false;
             Action("Stop").IsEnabled=canStop; Action("Stop").Content=canStop?"Cancel":"Reading…";
-            View<Grid>("Body").IsEnabled=false;
+            View<Grid>("Body").IsEnabled=View<Grid>("Welcome").IsEnabled=Action("OpenDrive").IsEnabled=false;
             View<StackPanel>("Tabs").IsEnabled=Action("OpenFolder").IsEnabled=false;
             View<Grid>("ProgressOverlay").Visibility=Visibility.Visible;
             View<ProgressBar>("Progress").IsIndeterminate=!canStop;
@@ -471,11 +477,12 @@ namespace Unlimited
             worker.RunWorkerCompleted+=delegate(object s,RunWorkerCompletedEventArgs e) {
                 worker.Dispose();busy=false;
                 View<Grid>("ProgressOverlay").Visibility=Visibility.Collapsed;
-                View<Grid>("Body").IsEnabled=View<StackPanel>("Tabs").IsEnabled=Action("OpenFolder").IsEnabled=true;
+                View<Grid>("Body").IsEnabled=View<Grid>("Welcome").IsEnabled=Action("OpenDrive").IsEnabled=View<StackPanel>("Tabs").IsEnabled=Action("OpenFolder").IsEnabled=true;
                 try{library.SetGame(library.Game);}catch(Exception){library.SetGame(null);}
                 Refresh(false);
                 if(e.Error!=null)
                 {
+                    if(onError!=null) { onError(stop?"Stopped. Your current library is unchanged.":e.Error.Message); return; }
                     if(e.Error is OperationCanceledException)
                         MessageBox.Show(window,e.Error.Message,"Stopped",MessageBoxButton.OK,MessageBoxImage.Information);
                     else Alert(e.Error.Message);
@@ -500,27 +507,67 @@ namespace Unlimited
             if(busy)return;
             Library next=null;
             Work("Opening pack folder",false, report=>{
-                next=new Library(folder);
+                next=Library.OpenFolder(folder);
                 next.SetGame(library.Game);
                 return null;
-            },result=>{
-                var picked=new HashSet<string>(library.Items.Where(x=>x.Selected).Select(x=>x.id));
-                foreach(var item in next.Items)item.Selected=picked.Contains(item.id);
-                library=next;
-                Label("Channel").Text="LOCAL";
-                Label("Cost").Text="ZIPs (est.)";
-                View<CheckBox>("HideInstalled").IsChecked=false;
-                ShowLibrary();
-            });
+            },result=>UseLibrary(next));
+        }
+
+        void UseLibrary(Library next)
+        {
+            var picked=new HashSet<string>(library.Items.Where(x=>x.Selected).Select(x=>x.id));
+            foreach(var item in next.Items)item.Selected=picked.Contains(item.id);
+            library=next;
+            driveInput.Clear();
+            View<CheckBox>("HideInstalled").IsChecked=false;
+            ShowLibrary();
+        }
+
+        void Hint(string error)
+        {
+            Label("LinkInfo").Text=error??driveHelp;
+            Label("LinkInfo").Foreground=error==null?Sky:Ink("#FFB097");
+        }
+
+        void BrowseDrive()
+        {
+            if(busy)return;
+            DriveLink link;
+            try { link=DriveLink.Parse(driveInput.Text); }
+            catch(Exception e) { Hint(e.Message);driveInput.Focus();driveInput.SelectAll();return; }
+            Hint(null);
+            Library next=null;
+            Work("Opening Google Drive",true, report=>{
+                next=new DriveLibrary(readDrive,()=>stop).Browse(link,report);
+                next.SetGame(library.Game);
+                return null;
+            },result=>UseLibrary(next),Hint);
+        }
+
+        void Sources(bool show)
+        {
+            bool empty=library.Items.Count==0;
+            show=show || empty;
+            Action("BackToPicks").Visibility=empty?Visibility.Collapsed:Visibility.Visible;
+            View<Grid>("Welcome").Visibility=show?Visibility.Visible:Visibility.Collapsed;
+            View<Grid>("Body").Visibility=View<StackPanel>("Tabs").Visibility=
+                Action("OpenDrive").Visibility=Action("OpenFolder").Visibility=
+                show?Visibility.Collapsed:Visibility.Visible;
+            Label("Channel").Text=show?"":library.Drive?"DRIVE":library.OnDemand?"ONLINE":"LOCAL";
+            if(show)
+            {
+                Hint(null);
+                driveInput.Focus();
+                driveInput.SelectAll();
+            }
+            else driveInput.Clear();
         }
 
         void ShowLibrary()
         {
-            bool empty=library.Items.Count==0;
-            View<Grid>("Welcome").Visibility=empty?Visibility.Visible:Visibility.Collapsed;
-            View<Grid>("Body").Visibility=View<StackPanel>("Tabs").Visibility=Action("OpenFolder").Visibility=
-                empty?Visibility.Collapsed:Visibility.Visible;
-            SetTab(empty || library.Items.Any(c=>c.Group.Racers)?0:1);
+            Sources(false);
+            Label("Cost").Text=library.OnDemand?"Download":"ZIPs (est.)";
+            SetTab(library.Items.Count==0 || library.Items.Any(c=>c.Group.Racers)?0:1);
             Action("OpenFolder").ToolTip=library.Root??"Choose a folder of pack ZIPs.";
             if (library.Warnings.Count>0)
                 Alert("Skipped "+library.Warnings.Count+" pack(s).\n\n"+String.Join("\n",library.Warnings.Take(8)));
@@ -529,7 +576,7 @@ namespace Unlimited
         void StorageMenu()
         {
             if(busy || (library.Game==null && !ChooseGame()))return;
-            var menu=new ContextMenu { PlacementTarget=Action(library.Items.Count==0?"WelcomeStorage":"Storage"), Placement=PlacementMode.Bottom };
+            var menu=new ContextMenu { PlacementTarget=Action(View<Grid>("Welcome").IsVisible?"WelcomeStorage":"Storage"), Placement=PlacementMode.Bottom };
             var selected=library.Items.Where(e=>e.Selected && !e.Group.Racers && e.InGame).Select(e=>e.folder).ToArray();
             string scopeLabel=selected.Length>0 ? Qty(selected.Length,"selected installed track") : "all installed add-on tracks";
             foreach(bool shrink in new[]{true,false})
@@ -563,7 +610,8 @@ namespace Unlimited
             }
             menu.IsOpen=true;
         }
-        public Picker(Library data)
+        public Picker(Library data) : this(data,null) { }
+        internal Picker(Library data,DriveLibrary.Read reader)
         {
             library=data;
             using (var src=Assembly.GetExecutingAssembly().GetManifestResourceStream("Library.xaml"))
@@ -572,12 +620,25 @@ namespace Unlimited
             window.Height=Math.Min(window.Height,SystemParameters.WorkArea.Height-22);
             tiles=View<UniformGrid>("Tiles");
             search=View<TextBox>("Search");
-            if(library.OnDemand)
-            {
-                Label("Channel").Text="ONLINE";
-                Label("Cost").Text="Download";
-            }
-            Hook("Stop",()=>{stop=true;Action("Stop").IsEnabled=false;Action("Stop").Content="Stopping…";});
+            driveInput=View<TextBox>("DriveInput");
+            driveHelp=Label("LinkInfo").Text;
+            driveHttp=new DriveHttp(()=>stop);
+            readDrive=reader??driveHttp.Open;
+            driveInput.TextChanged+=delegate {
+                Hint(null);
+                Label("LinkHint").Visibility=driveInput.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
+            };
+            driveInput.KeyDown+=delegate(object o,KeyEventArgs e){
+                if(e.Key==Key.Enter){BrowseDrive();e.Handled=true;}
+            };
+            Hook("OpenDrive",()=>Sources(true));
+            Hook("BackToPicks",()=>{Sources(false);Refresh(false);});
+            Hook("PasteLink",()=>{
+                try {driveInput.Text=Clipboard.GetText().Trim();driveInput.Focus();driveInput.SelectAll();}
+                catch(System.Runtime.InteropServices.ExternalException) {Hint("Could not paste. Try Ctrl+V in the link box.");}
+            });
+            Hook("BrowseLink",BrowseDrive);
+            Hook("Stop",()=>{stop=true;driveHttp.Cancel();Action("Stop").IsEnabled=false;Action("Stop").Content="Stopping…";});
             Hook("Racers",()=>SetTab(0));Hook("Tracks",()=>SetTab(1));Hook("Picks",()=>SetTab(2));
             Hook("Style",EngineMenu);
             Hook("QualityLow",()=>SetQuality(1));
@@ -601,7 +662,12 @@ namespace Unlimited
             window.PreviewKeyDown+=delegate(object s, KeyEventArgs e){
                 if(busy)return;
                 if(e.Key==Key.O && Keyboard.Modifiers==ModifierKeys.Control){OpenFolder();e.Handled=true;return;}
-                if(library.Items.Count==0)return;
+                if(e.Key==Key.L && Keyboard.Modifiers==ModifierKeys.Control){Sources(true);e.Handled=true;return;}
+                if(View<Grid>("Welcome").IsVisible)
+                {
+                    if(e.Key==Key.Escape && library.Items.Count>0){Sources(false);Refresh(false);e.Handled=true;}
+                    return;
+                }
                 if(e.Key==Key.F && Keyboard.Modifiers==ModifierKeys.Control){search.Focus();search.SelectAll();e.Handled=true;}
                 if(e.Key==Key.Escape && search.Text!=""){search.Clear();e.Handled=true;}
                 if(e.Key==Key.PageDown){PageBy(1);e.Handled=true;}
@@ -631,15 +697,16 @@ namespace Unlimited
 #else
                 string source=args.Length==1 ? FilePath.GetFullPath(args[0]) : AppDomain.CurrentDomain.BaseDirectory;
                 var library=new Library();
-                if (args.Length==1 || File.Exists(FilePath.Combine(source,"catalog.json")) ||
+                if (args.Length==1 || File.Exists(FilePath.Combine(source,"catalog.json")) || File.Exists(FilePath.Combine(source,Distribution.IndexName)) ||
                     Directory.EnumerateFiles(source,"tracks-*.zip").Any() || Directory.EnumerateFiles(source,"characters-*.zip").Any())
                 {
-                    try { library=new Library(source); }
+                    try { library=Library.OpenFolder(source); }
                     catch(Exception error) { library.Warnings.Add(error.Message); }
                 }
 #endif
                 string root=AppDomain.CurrentDomain.BaseDirectory;
-                if(File.Exists(FilePath.Combine(root,"Play CTR Unlimited.exe")) && PackReader.IsGame(root) &&
+                if((File.Exists(FilePath.Combine(root,"Play CTR Funlimited.exe")) ||
+                    File.Exists(FilePath.Combine(root,"Play CTR Unlimited.exe"))) && PackReader.IsGame(root) &&
                     File.Exists(FilePath.Combine(root,"game","crash_team_racing_expanded.exe")))library.SetGame(root);
                 var app=new Application();
                 var picker=new Picker(library);
@@ -647,7 +714,7 @@ namespace Unlimited
             }
             catch(Exception ex)
             {
-                MessageBox.Show(ex.GetBaseException().Message,"CTR Unlimited  /  Pack Garage",MessageBoxButton.OK,MessageBoxImage.Warning);
+                MessageBox.Show(ex.GetBaseException().Message,"CTR Funlimited  /  Pack Garage",MessageBoxButton.OK,MessageBoxImage.Warning);
                 return 1;
             }
         }

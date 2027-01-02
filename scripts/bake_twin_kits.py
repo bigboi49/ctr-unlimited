@@ -1,4 +1,4 @@
-"""Bake the Unlimited passenger hardware. Only regeneration needs NumPy.
+"""Bake the Funlimited passenger hardware. Only regeneration needs NumPy.
 
 The game loads the occupied front kart from the owner's disc. The garage
 inspection shell and the paint tiles are made from primitives.
