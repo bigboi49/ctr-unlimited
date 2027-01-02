@@ -152,7 +152,7 @@ internal void Platform_CalcFPS(void)
 
 internal void Platform_GetWindowName(const char *appName, char *buffer, size_t bufferSize)
 {
-#ifdef CTR_INTERNAL
+#if defined(CTR_INTERNAL) && !defined(CTR_PORTABLE_RELEASE)
 	snprintf(buffer, bufferSize, "%s | Internal", appName);
 #else
 	snprintf(buffer, bufferSize, "%s", appName);

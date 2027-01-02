@@ -88,9 +88,10 @@ def extract(source, destination):
                 if sha256(payload).hexdigest() != row["sha256"][mode]:
                     raise ValueError(f"{row['track']} {mode} does not match the original NTSC-U data. "
                                      "Use an unmodified local copy.")
-                directory = destination / row["track"] / mode
-                directory.mkdir(parents=True, exist_ok=True)
-                (directory / "data.lev").write_bytes(payload)
+                if destination is not None:
+                    directory = destination / row["track"] / mode
+                    directory.mkdir(parents=True, exist_ok=True)
+                    (directory / "data.lev").write_bytes(payload)
 
 
 def main():

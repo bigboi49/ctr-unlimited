@@ -18,7 +18,6 @@
 enum
 {
 	ROAD_NONE = 65535,
-	ROAD_ARC_DISABLED_HOP = -32768,
 	ROAD_WALK = 0,
 	ROAD_JUMP = 1,
 	ROAD_DROP = 2,
@@ -74,7 +73,6 @@ enum
 	ROAD_GUIDE_SEARCH = 8,
 	ROAD_GUIDE_SAMPLE_LIMIT = 48,
 	ROAD_GUIDE_REJOIN = 700,
-	ROAD_CORNER_REJOIN = 1050,
 	ROAD_CORNER_BLEND = 2400,
 	ROAD_CORNER_SPACING = 210, // LINE_SPACING in build_corner_guide.py
 	ROAD_CORNER_JUMP_PREVIEW = 4,
@@ -270,40 +268,43 @@ static void VehAIRoad_StartFlow(void)
 	s_roadSplitJoined = false;
 }
 
-// Store only one optional course at a time. This is also the negative
+// Store only one course at a time. This is also the negative
 // lookup cache, so a course without a companion file does no per-tick I/O.
 #ifdef CTR_PACKED_ROADS
 static unsigned s_roadRevision;
 static bool s_roadReported;
 static VehAIRoadCache s_packedRoad;
-static const VehAIRoadNetwork *VehAIRoad_Packed(const struct NativeTrackMetadata *track)
+static const VehAIRoadNetwork *VehAIRoad_Packed(int level, const struct NativeTrackMetadata *track)
 {
 	static unsigned char *contents;
+	static int loadedLevel = -2;
 	static char identity[128], path[1024];
-	if (!track->levPath || strlen(track->identity) >= sizeof(identity) ||
-	    strlen(track->levPath) >= sizeof(path))
+	const char *id = track ? track->identity : "";
+	const char *file = track ? track->levPath : "";
+	if (!file || strlen(id) >= sizeof(identity) || strlen(file) >= sizeof(path))
 	{
 		return NULL;
 	}
-	if (strcmp(identity, track->identity) != 0 || strcmp(path, track->levPath) != 0)
+	if (loadedLevel != level || strcmp(identity, id) != 0 || strcmp(path, file) != 0)
 	{
-		strcpy(identity, track->identity);
-		strcpy(path, track->levPath);
+		loadedLevel = level;
+		strcpy(identity, id);
+		strcpy(path, file);
 		s_roadRevision++;
 		s_roadReported = false;
 		free(contents);
 		memset(&s_packedRoad, 0, sizeof(s_packedRoad));
 		size_t size;
-		contents = NativeRoadPack_Load(identity, path, &size);
+		contents = track ? NativeRoadPack_Load(identity, path, &size) : NativeRoadPack_LoadOriginal(level, &size);
 		if (contents)
 		{
 			RoadStream stream = {contents, size, 0, false};
-			if (!RoadCache_Transfer(&stream, &s_packedRoad))
+			if (!RoadCache_Transfer(&stream, &s_packedRoad) || s_packedRoad.net.level != (track ? -1 : level))
 			{
 				free(contents);
 				contents = NULL;
 				memset(&s_packedRoad, 0, sizeof(s_packedRoad));
-				Platform_LogWarn("[Track AI] Unsupported plan layout for %s.\n", identity);
+				Platform_LogWarn("[Track AI] Unsupported plan layout for level %d.\n", level);
 			}
 		}
 	}
@@ -331,7 +332,7 @@ static const VehAIRoadNetwork *VehAIRoad_Network(int level)
 			}
 #endif
 #ifdef CTR_PACKED_ROADS
-			return VehAIRoad_Packed(track);
+			return VehAIRoad_Packed(level, track);
 #endif
 		}
 		return NULL;
@@ -344,6 +345,11 @@ static const VehAIRoadNetwork *VehAIRoad_Network(int level)
 		{
 			return s_roadNetworks[i];
 		}
+	}
+#elif defined(CTR_PACKED_ROADS)
+	if (level >= DINGO_CANYON && level <= TURBO_TRACK)
+	{
+		return VehAIRoad_Packed(level, NULL);
 	}
 #else
 	(void)level;

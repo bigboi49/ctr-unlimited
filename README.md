@@ -2,7 +2,15 @@
 
 Race up to 16 karts, build a career in League, or share a kart in Twin Turbo. Unlimited is a PC source fork of [Crash Team Racing Expanded v3.6.1](https://github.com/thecodingbob/ctr-expanded/tree/v3.6.1), which builds on [CTR Native](https://github.com/CTR-tools/ctr-native).
 
-**Bring your own NTSC-U copy of Crash Team Racing.** This repository contains source code and build instructions. The disc, extracted game files, add-on racers, custom courses, voices and music are separate. The original roster and tracks work without add-ons.
+**[Download CTR Unlimited for Windows](https://github.com/bigboi49/ctr-unlimited/releases/latest)** · [Install packs](docs/PACKS.md) · [Controls](docs/features/CONTROLS.md)
+
+## Play on Windows
+
+1. Under **Assets** on the release page, get the ZIP with **Windows** in its name. Extract the entire ZIP to a writable folder.
+2. Open **Play CTR Unlimited.exe**. Select your own **NTSC-U Crash Team Racing BIN**. Setup copies it and prepares the AI for all 18 original race tracks offline. Later launches reuse the saved routes.
+3. Choose **Expanded** on the first preset screen. Pick a [profile or Guest](docs/features/PLAYER_PROFILES.md) and try **Arcade**.
+
+Use an unmodified raw MODE2/2352 data track. If you have a BIN and a CUE, pick the BIN. You can also put it in `assets\ctr-u.bin` yourself. The Windows download includes the launcher and **Install Packs.exe**. It needs no development tools. The original roster and tracks work without add-ons. Game data, music and third-party packs are separate.
 
 ## Build and play on Windows
 
@@ -48,7 +56,7 @@ See [Installing and making packs](docs/PACKS.md) for manual installation, updati
 
 ## Building and testing
 
-To run the Windows test suite after building, use `ctest --test-dir build-msvc-x86 -C Release --output-on-failure`. See [AI route generation](docs/AI_ROAD_NETWORK.md) for custom tracks and builds without disc data. [Replay and race checks](docs/REPLAYS.md) describes the in-game diagnostics. [Memory layout](docs/MEMORY_MODEL.md) explains the 32-bit target.
+To run the Windows test suite after building, use `ctest --test-dir build-msvc-x86 -C Release --output-on-failure`. See [AI route generation](docs/AI_ROAD_NETWORK.md) for custom tracks and builds without disc data. [Packaging a Windows release](docs/WINDOWS_RELEASE.md) explains how to produce and check the portable download. [Replay and race checks](docs/REPLAYS.md) describes the in-game diagnostics. [Memory layout](docs/MEMORY_MODEL.md) explains the 32-bit target.
 
 Folder import and ZIP installation work without external patch tools. The optional Windows Xdelta import tools require a separate configuration step. See the [pack guide](docs/PACKS.md) before enabling them.
 

@@ -17,6 +17,20 @@ if(WIN32 AND CMAKE_HOST_WIN32)
             VERBATIM
         )
         add_dependencies(crash_team_racing_expanded ctr_pack_installer)
+        if(CTR_PORTABLE_RELEASE)
+            add_custom_target(ctr_portable_launcher
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "${ctr_pack_dir}"
+                COMMAND "${CMAKE_COMMAND}" -E env --unset=LIB "${CTR_PACK_CSC}" /nologo /target:winexe /optimize+ /debug-
+                    /r:System.Windows.Forms.dll /r:System.Drawing.dll
+                    "/out:$<SHELL_PATH:${ctr_pack_dir}/Play CTR Unlimited.exe>" PortableLauncher.cs
+                WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tools"
+                COMMENT "Building the portable first-run launcher"
+                VERBATIM
+            )
+            add_dependencies(crash_team_racing_expanded ctr_portable_launcher)
+        endif()
+    elseif(CTR_PORTABLE_RELEASE)
+        message(FATAL_ERROR "Packaging the Windows release requires the .NET Framework compiler for setup and pack installation.")
     else()
         message(STATUS "No .NET Framework compiler. Use the manual pack installation instructions.")
     endif()

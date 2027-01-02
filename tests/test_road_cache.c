@@ -2,6 +2,7 @@
 #include <game/Vehicle/VehAIRoadCache.h>
 #ifdef CTR_PACKED_ROADS
 #include <platform/custom-tracks/native_road_pack.h>
+const char *NativeAssets_GetBaseDir(void) { return NULL; }
 #endif
 
 int main(void)
@@ -51,6 +52,18 @@ int main(void)
 	size_t size = 44;
 	CTR_TEST_CHECK(!NativeRoadPack_Load("test:unknown", "test/track.lev", &size) && !size,
 	               "unknown tracks keep normal navigation");
+	CTR_TEST_CHECK(!NativeRoadPack_LoadOriginal(-1, &size) && !NativeRoadPack_LoadOriginal(NITRO_COURT, &size)
+	               && !NativeRoadPack_LoadOriginal(TURBO_TRACK, &size) && !size,
+	               "custom tracks, arenas and absent local cache roots do not select an original plan");
 #endif
+	writer.used = 0;
+	output.net.level = TURBO_TRACK;
+	CTR_TEST_CHECK(RoadCache_Transfer(&writer, &output), "allows the last original race course");
+	reader = (RoadStream){bytes, writer.used, 0, false};
+	CTR_TEST_CHECK(RoadCache_Transfer(&reader, &input) && input.net.level == TURBO_TRACK,
+	               "the local route keeps the original course index");
+	writer.used = 0;
+	output.net.level = NITRO_COURT;
+	CTR_TEST_CHECK(!RoadCache_Transfer(&writer, &output), "rejects arena IDs in original race routes");
 	return CtrTest_Summary();
 }

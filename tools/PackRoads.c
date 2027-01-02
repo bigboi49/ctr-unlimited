@@ -3,7 +3,9 @@
 #include <stdlib.h>
 #include <game/Vehicle/VehAIRoadCache.h>
 
-enum { ROAD_ARC_DISABLED_HOP = -32768 };
+#ifdef CTR_EXPORT_ORIGINAL_ROADS
+#include <catalog.inc>
+#endif
 #include <custom.inc>
 
 static bool WritePlan(const char *folder, const char *identity, const VehAIRoadNetwork *net)
@@ -36,7 +38,20 @@ static bool WritePlan(const char *folder, const char *identity, const VehAIRoadN
 
 int main(int argc, char **argv)
 {
-	if (argc != 2) { fprintf(stderr, "Usage: ctr_pack_roads OUTPUT_DIRECTORY\n"); return 2; }
+#ifdef CTR_EXPORT_ORIGINAL_ROADS
+	if (argc == 3 && strcmp(argv[1], "--original") == 0)
+	{
+		for (size_t i = 0; i < sizeof(s_roadNetworks) / sizeof(s_roadNetworks[0]); ++i)
+		{
+			const VehAIRoadNetwork *net = s_roadNetworks[i];
+			char id[16];
+			snprintf(id, sizeof(id), "%02d", net->level);
+			if (!WritePlan(argv[2], id, net)) { fprintf(stderr, "Cannot write route %s\n", id); return 1; }
+		}
+		return 0;
+	}
+#endif
+	if (argc != 2) { fprintf(stderr, "Usage: ctr_pack_roads [--original] OUTPUT_DIRECTORY\n"); return 2; }
 	int written = 0;
 	for (size_t i = 0; i < sizeof(s_customRoadNetworks) / sizeof(s_customRoadNetworks[0]); ++i)
 	{

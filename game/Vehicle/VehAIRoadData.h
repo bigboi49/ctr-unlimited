@@ -5,6 +5,8 @@
 #include "VehAIArc.h"
 
 // Internal planner data, shared with the offline track pack exporter.
+enum { ROAD_ARC_DISABLED_HOP = -32768, ROAD_CORNER_REJOIN = 1050 };
+
 typedef struct
 {
 	u16 quad, checkpoint, first, count;

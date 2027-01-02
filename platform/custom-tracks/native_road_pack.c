@@ -11,11 +11,16 @@
 #include <openssl/evp.h>
 #endif
 #include <platform/native_log.h>
+#include <platform/native_assets.h>
 
 // Only accept the data authored for this stable ID. The expected size and
 // digest live in the executable, independent of anything in a downloaded ZIP.
 static const struct { const char *identity; size_t bytes; const char *digest; } s_reviewedRoads[] = {
 #include <platform/custom-tracks/road_signatures.inc>
+};
+
+static const struct { int level; size_t bytes; const char *digest; } s_originalRoads[] = {
+#include <platform/custom-tracks/original_road_signatures.inc>
 };
 
 static bool RoadPack_Verify(unsigned char *data, size_t bytes, const char *expected)
@@ -43,6 +48,39 @@ static bool RoadPack_Verify(unsigned char *data, size_t bytes, const char *expec
 	return true;
 }
 
+static unsigned char *RoadPack_Read(const char *path, size_t bytes, const char *digest, size_t *size)
+{
+	if (!bytes || bytes > 32 * 1024 * 1024) { return NULL; }
+	SDL_IOStream *stream = SDL_IOFromFile(path, "rb");
+	if (!stream) { return NULL; }
+	unsigned char *data = SDL_GetIOSize(stream) == (Sint64)bytes ? malloc(bytes) : NULL;
+	bool complete = data && SDL_ReadIO(stream, data, bytes) == bytes;
+	SDL_CloseIO(stream);
+	if (complete && RoadPack_Verify(data, bytes, digest))
+	{
+		*size = bytes;
+		return data;
+	}
+	free(data);
+	Platform_LogWarn("[Track AI] Ignored a changed or incomplete route file.\n");
+	return NULL;
+}
+
+unsigned char *NativeRoadPack_LoadOriginal(int level, size_t *size)
+{
+	*size = 0;
+	if (level < 0 || (size_t)level >= SDL_arraysize(s_originalRoads) || level != s_originalRoads[level].level)
+	{
+		return NULL;
+	}
+	const char *root = NativeAssets_GetBaseDir();
+	if (!root || !root[0]) { return NULL; }
+	char path[1024];
+	int length = snprintf(path, sizeof(path), "%s/.cache/roads/%02d.rai", root, level);
+	if (length < 0 || length >= (int)sizeof(path)) { return NULL; }
+	return RoadPack_Read(path, s_originalRoads[level].bytes, s_originalRoads[level].digest, size);
+}
+
 unsigned char *NativeRoadPack_Load(const char *identity, const char *level, size_t *size)
 {
 	*size = 0;
@@ -61,21 +99,7 @@ unsigned char *NativeRoadPack_Load(const char *identity, const char *level, size
 	for (size_t i = 0; i < SDL_arraysize(s_reviewedRoads); ++i)
 	{
 		if (strcmp(s_reviewedRoads[i].identity, identity) != 0) { continue; }
-		size_t bytes = s_reviewedRoads[i].bytes;
-		if (!bytes || bytes > 32 * 1024 * 1024) { return NULL; }
-		SDL_IOStream *stream = SDL_IOFromFile(path, "rb");
-		if (!stream) { return NULL; }
-		unsigned char *data = SDL_GetIOSize(stream) == (Sint64)bytes ? malloc(bytes) : NULL;
-		bool complete = data && SDL_ReadIO(stream, data, bytes) == bytes;
-		SDL_CloseIO(stream);
-		if (complete && RoadPack_Verify(data, bytes, s_reviewedRoads[i].digest))
-		{
-			*size = bytes;
-			return data;
-		}
-		free(data);
-		Platform_LogWarn("[Track AI] Ignored a changed or incomplete plan for %s.\n", identity);
-		break;
+		return RoadPack_Read(path, s_reviewedRoads[i].bytes, s_reviewedRoads[i].digest, size);
 	}
 	return NULL;
 }

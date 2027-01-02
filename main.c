@@ -176,6 +176,9 @@ int main(int argc, char *argv[])
 		if (NativeArg_IsVersion(argv[argIndex]))
 		{
 			printf("Crash Team Racing Expanded %s (%s)\n", NativeBuildInfo_GetVersion(), NativeBuildInfo_GetBuildId());
+#if defined(CTR_PORTABLE_RELEASE) && defined(CTR_PACKED_ROADS) && !defined(CTR_LOCAL_ROADS)
+			puts("CTR Unlimited portable (local route cache)");
+#endif
 			return 0;
 		}
 	}
@@ -252,7 +255,7 @@ int main(int argc, char *argv[])
 #endif
 
 	const bool crewProof=launch->twinProof[0] || (launch->twinLocal && launch->validationSplit && launch->captureHud);
-	Platform_Init("Crash Team Racing Expanded",crewProof ? 1600 : 800,crewProof ? 900 : 600);
+	Platform_Init("Crash Team Racing Unlimited", crewProof ? 1600 : 800, crewProof ? 900 : 600);
 
 #if defined(CTR_INTERNAL)
 	if (NativePerf_ConfigureFromArgs(argc, argv) != 0)

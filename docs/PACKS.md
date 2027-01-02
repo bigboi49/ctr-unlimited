@@ -5,8 +5,8 @@ You need a working copy of Unlimited and your own game data first. Each pack is 
 ## Windows
 
 1. Close the game. Leave the ZIPs compressed.
-2. Open **Install Packs.exe** beside the game and choose the ZIPs. You can select several at once or drop them onto the installer.
-3. Check the installation summary. Start the game. Look for the new group on character select or the new course on track select.
+2. Open **Install Packs.exe** beside **Play CTR Unlimited.exe** in the [Windows download](https://github.com/bigboi49/ctr-unlimited/releases/latest). Choose one or more ZIPs or drop them onto the installer. In a source build, the installer is beside the game executable.
+3. Check the installation summary. Start the game again. Look for the new group on character select or the new course on track select.
 
 The installer finds the same `assets` folder as the game. It checks file names, required data, sizes and checksums before moving a pack into place. Existing matching folders are kept. A different copy or duplicate identity blocks that pack. Other selected ZIPs can still install.
 

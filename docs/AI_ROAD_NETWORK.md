@@ -6,12 +6,13 @@ Unlimited uses a shared driving controller. It sends steering, throttle, brake, 
 
 | Source | What the game uses |
 | --- | --- |
-| Original circuits | The build reads 18 original race courses from the owner's NTSC-U copy. It combines local track geometry with the recipes under `scripts/roads/road-networks` and writes generated tables under the build folder. |
+| Original circuits in the Windows download | **Play CTR Unlimited.exe** reads 18 original courses from the owner's BIN and prepares verified routes in `.cache/roads`. It repairs missing or damaged files on the next launch. |
+| Original circuits in a developer build | CMake combines local course data with the same recipes under `scripts/roads/road-networks` and writes generated tables under the build folder. |
 | Reviewed track pack | A small `track.rai` beside `track.lev` carries that course's learned network. A compatible game loads it when the course is used, including when the pack arrived after the game was built. |
 | Developer track | A source build can compile reviewed routes from installed track folders. An explicitly compiled plan takes precedence over a pack. |
 | Other course or incompatible data | The same driver falls back to the track's normal navigation. The extra learned line and shortcut choices require a matching network. |
 
-Game data, recordings and generated course tables stay outside the source repository. An empty source checkout can compile and run the code-only tests without game files. To enable all original AI routes, put `ctr-u.bin` in `assets` before configuring. If you add it later, rerun configuration and rebuild. You can also set `-DCTR_GAME_DATA=<absolute file path>`. This build option does not relocate the game's runtime assets.
+Game data, recordings and generated course tables stay outside the source repository. An empty source checkout can compile and run the code-only tests without game files. To compile the original routes into a private developer build, put `ctr-u.bin` in `assets` before configuring. If you add it later, rerun configuration and rebuild. You can also set `-DCTR_GAME_DATA=<absolute file path>`. This build option does not relocate the game's runtime assets. See [Windows packaging](WINDOWS_RELEASE.md) for the separate portable build and comparison procedure.
 
 ## What a driver decides
 
@@ -23,7 +24,7 @@ Difficulty changes execution, reactions and risk. Easy avoids discretionary powe
 
 The track identity stays stable when new courses change menu order. The loader checks the ID, file length and SHA-256 against the game's own list of reviewed plans. It reconstructs pointer-free records and checks the loaded mesh, checkpoint count and drivable corners. If the track changes, the controller can decline the plan and use normal navigation. A checksum in a downloaded ZIP alone cannot register an AI file.
 
-One custom network is held in memory at a time. The game reuses the decoded plan during a race. The Windows version uses the system digest provider. On other native builds, install OpenSSL development files for the target architecture to enable verified AI packs.
+The game holds one file-backed network at a time and reuses the decoded plan during a race. An original route must match its level number as well as its signature. A custom pack cannot supply an original course's route. The Windows version uses the system digest provider. On other native builds, install OpenSSL development files for the target architecture to enable verified AI packs.
 
 A game log line containing `[Track AI] Activated packed route` confirms that the plan passed the in-game checks. For automated runs, check `road_network`, `passed` and the individual finish flags in the [race result](REPLAYS.md). A finish alone does not prove that a learned network loaded.
 

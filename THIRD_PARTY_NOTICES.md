@@ -4,14 +4,25 @@ This project vendors third-party software and contains modified third-party
 derivatives. Keep this file with source and binary distributions of Crash Team
 Racing Expanded.
 
+## Windows portable setup
+
+CTR Unlimited includes a subset of the unmodified CPython 3.14.11 Windows
+embeddable runtime for preparing local AI routes. The Python Software
+Foundation license and bundled notices are in `game/setup/runtime/LICENSE.txt`.
+The `python314._pth` search path is configured for this application.
+[CPython release and source](https://www.python.org/downloads/release/python-31411/).
+
+The tomlc17 parser by CK Tan is included under the MIT license. The full
+text is in `externals/tomlc17/LICENSE` and `game/LICENSE-tomlc17.txt` in
+the portable download.
+
 ## Optional local track import tools
 
 The xdelta importer invokes separate executables; these are not
-linked into Crash Team Racing Expanded. The Windows build runs
-`scripts/setup-track-tools.ps1` to install pinned, SHA-256-verified releases in
-`assets/tools/`. CTR-tools binaries and DLLs come from the upstream Windows
-release **r14**. Windows release archives include the tools, license texts,
-`README.txt`, and the r14 source archive under `assets/tools/sources/`.
+linked into Crash Team Racing Expanded. The Unlimited Windows ZIP omits
+these tools. Developers can use `scripts/setup-track-tools.ps1` to install
+pinned, SHA-256-verified releases in `assets/tools/`. CTR-tools binaries and
+DLLs come from the upstream Windows release **r14**.
 
 - **xdelta3 3.2.2**, Jonathan MacDonald and contributors, Apache-2.0:
   <https://github.com/jmacd/xdelta/tree/v3.2.2>.

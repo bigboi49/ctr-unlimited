@@ -22,6 +22,10 @@ from road_route_choices import compile_route_splits, shares_junction
 
 
 def terrain_speeds():
+    # Portable setup includes just the multipliers exported by the source build.
+    bundled = Path(__file__).with_name('terrain-speeds.json')
+    if bundled.is_file():
+        return {int(i): speed for i, speed in json.loads(bundled.read_text()).items()}
     root = Path(__file__).resolve().parents[2]
     declarations = (root / 'include/namespace_Level.h').read_text()
     names = re.findall(r'TERRAIN_\w+', declarations.split('enum TerrainType', 1)[1].split('};', 1)[0])

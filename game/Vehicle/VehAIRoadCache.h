@@ -91,7 +91,7 @@ static bool RoadCache_Transfer(RoadStream *s, VehAIRoadCache *cache)
 	ROAD_VALUE(n->vertexCount);
 	ROAD_VALUE(n->checkpointCount);
 	ROAD_VALUE(n->flowPlanes);
-	if (n->level != -1 || n->numAreas < 1 || n->numAreas >= 65535 ||
+	if (n->level < -1 || n->level > TURBO_TRACK || n->numAreas < 1 || n->numAreas >= 65535 ||
 	    n->numEdges < 1 || n->numEdges >= 65535 || n->quadCount < 1 || n->vertexCount < 1 ||
 	    n->checkpointCount < 2 || n->checkpointCount > 256 ||
 	    (n->flowPlanes != 0 && n->flowPlanes != 1 && n->flowPlanes != 2 && n->flowPlanes != 4))
